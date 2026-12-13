@@ -4,16 +4,18 @@ import { render } from 'vitest-browser-svelte';
 import Page from './+page.svelte';
 
 describe('+page.svelte', () => {
-	it('renders the Deriv toolbar, bottom D mark, theme switcher, and settings', async () => {
+	it('renders the Deriv toolbar, bottom brand mark, theme switcher, and settings', async () => {
 		await render(Page);
 
-		await expect.element(page.getByLabelText('Deriv logo')).toHaveTextContent('D');
+		const brandMark = page.getByLabelText('Deriv logo');
+		await expect.element(brandMark).toBeVisible();
+		expect(brandMark.element().querySelector('svg path')).not.toBeNull();
 		await expect.element(page.getByRole('button', { name: 'Write' })).toHaveClass('active');
 
 		// Verify recessed shell vs. elevated foreground canvas sheet layering
 		const toolbarEl = page.getByRole('navigation', { name: 'Deriv toolbar' }).element();
 		const stageEl = document.querySelector('.canvas-stage')!;
-		expect(toolbarEl.contains(page.getByLabelText('Deriv logo').element())).toBe(true);
+		expect(toolbarEl.contains(brandMark.element())).toBe(true);
 		expect(Number(getComputedStyle(stageEl).zIndex)).toBeGreaterThan(
 			Number(getComputedStyle(toolbarEl).zIndex)
 		);

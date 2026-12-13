@@ -807,7 +807,16 @@
 			</div>
 		</div>
 
-		<div class="brand-mark" aria-label="Deriv logo" title="Deriv">D</div>
+		<div class="brand-mark" role="img" aria-label="Deriv logo" title="Deriv">
+			<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+				<path
+					d="M18.4 16.42C25.45 5.07 42.6 5.32 44.02 19.27C45.83 37.09 34.7 56.28 22.2 55.67C14.58 55.3 12.44 48.56 12.89 42.93C13.57 34.64 21.15 26.93 30.48 27.91C40.93 29.01 48.25 38.19 51.47 46.72"
+					stroke="currentColor"
+					stroke-width="6.6"
+					stroke-linecap="butt"
+				/>
+			</svg>
+		</div>
 	</nav>
 
 	{#if cacheToast}
@@ -1130,7 +1139,7 @@
 		background-size: 160px 160px;
 	}
 
-	/* Bottom D monogram mark living in the shell gutter */
+	/* Bottom brand mark living in the shell gutter */
 	.brand-mark {
 		width: 32px;
 		height: 32px;
@@ -1138,11 +1147,13 @@
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
-		font-weight: 800;
-		font-size: 15px;
-		letter-spacing: -0.04em;
 		color: var(--active-text);
 		background: var(--active-bg);
+	}
+
+	.brand-mark svg {
+		width: 20px;
+		height: 20px;
 	}
 
 	.hint {
@@ -1325,8 +1336,12 @@
 		.brand-mark {
 			width: 36px;
 			height: 36px;
-			font-size: 16px;
 			align-self: center;
+		}
+
+		.brand-mark svg {
+			width: 22px;
+			height: 22px;
 		}
 
 		.canvas-stage {
