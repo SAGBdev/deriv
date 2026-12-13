@@ -243,18 +243,14 @@
 		if (!ctx) return;
 
 		const isDark = resolvedTheme === 'dark';
+		// Read resolved CSS color properties (Canvas2D cannot parse raw light-dark() custom properties)
 		const styles = getComputedStyle(canvasEl);
-		const bgColor =
-			styles.getPropertyValue('--color-bg').trim() || (isDark ? '#111110' : '#f4f3f1');
-		const fgColor =
-			styles.getPropertyValue('--color-fg').trim() || (isDark ? '#e8e6e2' : '#171614');
+		const bgColor = styles.backgroundColor || (isDark ? '#111110' : '#f4f3f1');
+		const fgColor = styles.color || (isDark ? '#e8e6e2' : '#171614');
 		const dotColor =
-			styles.getPropertyValue('--color-canvas-dot').trim() ||
-			(isDark ? 'rgba(193, 190, 184, 0.2)' : 'rgba(69, 67, 63, 0.24)');
-		const selectionStroke =
-			styles.getPropertyValue('--color-info').trim() || (isDark ? '#6dcce0' : '#0b6884');
-		const selectionFill =
-			styles.getPropertyValue('--color-selection-fill').trim() || 'rgba(109, 204, 224, 0.12)';
+			styles.caretColor || (isDark ? 'rgba(193, 190, 184, 0.2)' : 'rgba(69, 67, 63, 0.24)');
+		const selectionStroke = styles.accentColor || (isDark ? '#6dcce0' : '#0b6884');
+		const selectionFill = styles.textDecorationColor || 'rgba(109, 204, 224, 0.12)';
 		const inkOverride = isDark ? fgColor : undefined;
 
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1183,6 +1179,11 @@
 		height: 100%;
 		touch-action: none;
 		cursor: crosshair;
+		background-color: var(--color-bg);
+		color: var(--color-fg);
+		caret-color: var(--color-canvas-dot);
+		accent-color: var(--color-info);
+		text-decoration-color: var(--color-selection-fill);
 	}
 
 	.canvas.pan-cursor {

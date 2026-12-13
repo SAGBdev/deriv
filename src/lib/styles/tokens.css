@@ -94,7 +94,7 @@
 		oklch(0.807 0.005 var(--neutral-hue) / 0.2)
 	);
 	--color-selection-fill: color-mix(in oklab, var(--color-info) 12%, transparent);
-	--grain-opacity: light-dark(0.04, 0.055);
+	--grain-opacity: 0.04;
 
 	/* Elevation */
 	--shadow-popover: 0 8px 28px
@@ -151,6 +151,7 @@ textarea {
 
 [data-theme='dark'] {
 	color-scheme: dark;
+	--grain-opacity: 0.055;
 }
 
 :focus-visible {

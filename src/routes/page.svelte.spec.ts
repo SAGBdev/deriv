@@ -1,6 +1,7 @@
 import { page } from 'vitest/browser';
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import '#lib/styles/tokens.css';
 import Page from './+page.svelte';
 
 describe('+page.svelte', () => {
@@ -15,10 +16,14 @@ describe('+page.svelte', () => {
 		// Verify recessed shell vs. elevated foreground canvas sheet layering
 		const toolbarEl = page.getByRole('navigation', { name: 'Deriv toolbar' }).element();
 		const stageEl = document.querySelector('.canvas-stage')!;
+		const grainEl = document.querySelector('.paper-grain')!;
+		const canvasEl = document.querySelector('canvas')!;
 		expect(toolbarEl.contains(brandMark.element())).toBe(true);
 		expect(Number(getComputedStyle(stageEl).zIndex)).toBeGreaterThan(
 			Number(getComputedStyle(toolbarEl).zIndex)
 		);
+		expect(Number(getComputedStyle(grainEl).opacity)).toBeLessThan(0.1);
+		expect(getComputedStyle(canvasEl).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
 		await expect
 			.element(page.getByRole('combobox', { name: 'OCR provider' }))
 			.toHaveValue('onnx-worker');
