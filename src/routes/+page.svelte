@@ -124,6 +124,12 @@
 		themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'
 	);
 
+	$effect(() => {
+		if (typeof document !== 'undefined') {
+			document.documentElement.dataset.theme = resolvedTheme;
+		}
+	});
+
 	const selectedOnnxPreset = $derived(
 		ONNX_MODEL_PRESETS.find((p) => p.id === onnxPresetId) ?? ONNX_MODEL_PRESETS[0]
 	);
@@ -1023,12 +1029,39 @@
 
 		<div class="rail-footer">
 			<div class="brand-mark" role="img" aria-label="Deriv logo" title="Deriv">
-				<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+				<svg class="brand-mark-compact" viewBox="0 0 64 64" fill="none" aria-hidden="true">
 					<path
 						d="M18.4 16.42C25.45 5.07 42.6 5.32 44.02 19.27C45.83 37.09 34.7 56.28 22.2 55.67C14.58 55.3 12.44 48.56 12.89 42.93C13.57 34.64 21.15 26.93 30.48 27.91C40.93 29.01 48.25 38.19 51.47 46.72"
 						stroke="currentColor"
 						stroke-width="6.6"
 						stroke-linecap="butt"
+					/>
+				</svg>
+				<svg class="brand-mark-wide" viewBox="0 0 170 64" fill="none" aria-hidden="true">
+					<!-- d -->
+					<path
+						d="M18.4 16.42C25.45 5.07 42.6 5.32 44.02 19.27C45.83 37.09 34.7 56.28 22.2 55.67C14.58 55.3 12.44 48.56 12.89 42.93C13.57 34.64 21.15 26.93 30.48 27.91C40.93 29.01 48.25 38.19 51.47 46.72"
+						stroke="currentColor"
+						stroke-width="6.6"
+						stroke-linecap="butt"
+					/>
+					<!-- e -->
+					<path
+						d="M89.2 39.2H63.4C64.1 46.2 68.5 50.1 74.5 50.1C79.1 50.1 82.4 47.9 83.9 44.6H90.5C88.3 51.3 82.3 55.6 74.4 55.6C64.2 55.6 56.9 48.2 56.9 38.3C56.9 28.4 64.1 21.1 73.9 21.1C83.7 21.1 90.2 28.2 90.2 37.6C90.2 38.2 90.1 38.7 89.2 39.2ZM63.6 34.6H83.5C82.9 29.1 79.1 26.2 73.9 26.2C68.6 26.2 64.6 29.2 63.6 34.6Z"
+						fill="currentColor"
+					/>
+					<!-- r -->
+					<path
+						d="M95.5 21.8H102.1V27.4C104.2 23.1 107.8 21.2 112.6 21.2H114.2V27.7H112.1C105.7 27.7 102.3 31.3 102.3 38.5V54.9H95.5V21.8Z"
+						fill="currentColor"
+					/>
+					<!-- i -->
+					<circle cx="121.4" cy="13.2" r="4.3" fill="currentColor" />
+					<rect x="118" y="21.8" width="6.8" height="33.1" fill="currentColor" />
+					<!-- v -->
+					<path
+						d="M129.6 21.8H136.8L145.9 47.4L155 21.8H162.1L149.4 54.9H142.3L129.6 21.8Z"
+						fill="currentColor"
 					/>
 				</svg>
 			</div>
@@ -1437,6 +1470,10 @@
 		height: 26px;
 	}
 
+	.brand-mark-wide {
+		display: none;
+	}
+
 	/* In-sidebar mode guide (visible on wide desktop sidebar, hidden on mobile & thin mode) */
 	.mode-guide {
 		display: none;
@@ -1755,8 +1792,13 @@
 			display: inline-flex;
 		}
 
-		.brand-mark svg {
-			width: 28px;
+		.brand-mark-compact {
+			display: none;
+		}
+
+		.brand-mark-wide {
+			display: block;
+			width: auto;
 			height: 28px;
 		}
 
@@ -1813,6 +1855,16 @@
 			flex-direction: column-reverse;
 			align-items: center;
 			gap: 10px;
+		}
+
+		.workspace.sidebar-thin .brand-mark-compact {
+			display: block;
+			width: 28px;
+			height: 28px;
+		}
+
+		.workspace.sidebar-thin .brand-mark-wide {
+			display: none;
 		}
 
 		.workspace.sidebar-thin .settings-panel {
