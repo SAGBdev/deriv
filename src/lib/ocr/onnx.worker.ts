@@ -1,4 +1,11 @@
-import { env, pipeline, RawImage, type ImageToTextPipeline } from '@huggingface/transformers';
+import {
+	cat,
+	env,
+	PreTrainedTokenizer,
+	Tensor,
+	VisionEncoderDecoderModel
+} from '@huggingface/transformers';
+import { FORMULANET_SIZE, preprocessBlobForFormulaNet } from './preprocess';
 import type { OcrProgress } from './types';
 
 export interface OnnxWorkerRequest {
@@ -28,31 +35,22 @@ export type OnnxWorkerResponse =
 
 env.allowLocalModels = false;
 
-let cachedModelId: string | null = null;
-let cachedDevice: 'webgpu' | 'wasm' = 'wasm';
-let cachedPipelinePromise: Promise<ImageToTextPipeline> | null = null;
-
-async function hasWebGpu(): Promise<boolean> {
-	if (typeof navigator === 'undefined' || !('gpu' in navigator)) return false;
-	try {
-		const gpu = (navigator as Navigator & { gpu?: { requestAdapter: () => Promise<unknown> } }).gpu;
-		const adapter = await gpu?.requestAdapter();
-		return Boolean(adapter);
-	} catch {
-		return false;
-	}
+interface LoadedModel {
+	model: VisionEncoderDecoderModel;
+	tokenizer: PreTrainedTokenizer;
+	device: 'webgpu' | 'wasm';
 }
 
-function getPipeline(modelId: string, requestId: number): Promise<ImageToTextPipeline> {
-	if (cachedPipelinePromise && cachedModelId === modelId) {
-		return cachedPipelinePromise;
+let cachedModelId: string | null = null;
+let cachedLoadPromise: Promise<LoadedModel> | null = null;
+
+function loadModel(modelId: string, requestId: number): Promise<LoadedModel> {
+	if (cachedLoadPromise && cachedModelId === modelId) {
+		return cachedLoadPromise;
 	}
 
 	cachedModelId = modelId;
-	cachedPipelinePromise = (async () => {
-		const useWebGpu = await hasWebGpu();
-		cachedDevice = useWebGpu ? 'webgpu' : 'wasm';
-
+	cachedLoadPromise = (async () => {
 		const postProgress = (progress: OcrProgress) => {
 			const msg: OnnxWorkerResponse = { type: 'progress', id: requestId, progress };
 			self.postMessage(msg);
@@ -60,77 +58,81 @@ function getPipeline(modelId: string, requestId: number): Promise<ImageToTextPip
 
 		postProgress({
 			status: 'loading',
-			message: `Loading ${modelId} (${cachedDevice.toUpperCase()})…`
+			message: `Loading ${modelId} (WASM)…`
 		});
 
-		const createPipe = (device: 'webgpu' | 'wasm') =>
-			pipeline('image-to-text', modelId, {
-				device,
-				progress_callback: (info: { status?: string; file?: string; progress?: number }) => {
-					if (info.status === 'progress' && typeof info.progress === 'number') {
-						postProgress({
-							status: 'downloading',
-							file: info.file,
-							progress: Math.round(info.progress),
-							message: `Downloading ${info.file ?? 'model'} (${Math.round(info.progress)}%)…`
-						});
-					} else if (info.status === 'ready') {
-						postProgress({
-							status: 'ready',
-							message: 'Model ready.'
-						});
-					}
-				}
-			});
-
 		try {
-			return await createPipe(cachedDevice);
+			const [model, tokenizer] = await Promise.all([
+				VisionEncoderDecoderModel.from_pretrained(modelId, {
+					dtype: 'fp32',
+					progress_callback: (info: { status?: string; file?: string; progress?: number }) => {
+						if (info.status === 'progress' && typeof info.progress === 'number') {
+							postProgress({
+								status: 'downloading',
+								file: info.file,
+								progress: Math.round(info.progress),
+								message: `Downloading ${info.file ?? 'model'} (${Math.round(info.progress)}%)…`
+							});
+						} else if (info.status === 'ready') {
+							postProgress({
+								status: 'ready',
+								message: 'Model ready.'
+							});
+						}
+					}
+				}),
+				PreTrainedTokenizer.from_pretrained(modelId)
+			]);
+
+			return { model, tokenizer, device: 'wasm' as const };
 		} catch (err) {
-			if (cachedDevice === 'webgpu') {
-				cachedDevice = 'wasm';
-				postProgress({
-					status: 'loading',
-					message: 'WebGPU unavailable for this model, falling back to WASM…'
-				});
-				return await createPipe('wasm');
-			}
-			cachedPipelinePromise = null;
+			cachedLoadPromise = null;
 			cachedModelId = null;
 			throw err;
 		}
 	})();
 
-	return cachedPipelinePromise;
+	return cachedLoadPromise;
 }
 
 async function handleRecognize(data: OnnxWorkerRequest): Promise<void> {
 	try {
-		const pipe = await getPipeline(data.modelId, data.id);
+		const { model, tokenizer, device } = await loadModel(data.modelId, data.id);
 
 		const recognizingMsg: OnnxWorkerResponse = {
 			type: 'progress',
 			id: data.id,
 			progress: {
 				status: 'recognizing',
-				message: `Recognizing formula (${cachedDevice.toUpperCase()})…`
+				message: `Recognizing formula (${device.toUpperCase()})…`
 			}
 		};
 		self.postMessage(recognizingMsg);
 
-		const image = await RawImage.fromBlob(data.blob);
-		const output = await pipe(image);
+		const normalized = await preprocessBlobForFormulaNet(data.blob);
+		const singleChannel = new Tensor('float32', normalized, [
+			1,
+			1,
+			FORMULANET_SIZE,
+			FORMULANET_SIZE
+		]);
+		const pixelValues = cat([singleChannel, singleChannel, singleChannel], 1);
 
-		const first = Array.isArray(output) ? output[0] : output;
-		const rawText =
-			first && typeof first === 'object' && 'generated_text' in first
-				? String(first.generated_text ?? '')
-				: '';
+		const outputs = await model.generate({
+			inputs: pixelValues,
+			max_new_tokens: 256
+		});
+
+		const decoded = tokenizer.batch_decode(outputs as Tensor, {
+			skip_special_tokens: true
+		});
+		const rawText = decoded[0] ?? '';
 
 		const response: OnnxWorkerResponse = {
 			type: 'result',
 			id: data.id,
 			rawText,
-			device: cachedDevice
+			device
 		};
 		self.postMessage(response);
 	} catch (err) {
