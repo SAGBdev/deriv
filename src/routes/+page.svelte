@@ -1852,6 +1852,17 @@
 
 		.mode-guide {
 			display: flex;
+			width: 204px;
+			box-sizing: border-box;
+			flex-shrink: 0;
+			opacity: 1;
+			visibility: visible;
+			transition:
+				opacity var(--motion) ease 70ms,
+				visibility 0s linear 0s,
+				background-color var(--motion) ease,
+				border-color var(--motion) ease,
+				color var(--motion) ease;
 		}
 
 		.hint {
@@ -1901,9 +1912,17 @@
 			pointer-events: none;
 		}
 
-		.workspace.sidebar-thin .provider-select,
-		.workspace.sidebar-thin .mode-guide {
+		.workspace.sidebar-thin .provider-select {
 			display: none;
+		}
+
+		.workspace.sidebar-thin .mode-guide {
+			opacity: 0;
+			visibility: hidden;
+			pointer-events: none;
+			transition:
+				opacity 90ms ease 0s,
+				visibility 0s linear 90ms;
 		}
 
 		.workspace.sidebar-thin .hint {
