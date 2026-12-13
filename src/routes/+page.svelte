@@ -1322,7 +1322,12 @@
 				</label>
 
 				<div class="popover-actions">
-					<button type="button" class="primary" onclick={copyForLlm} disabled={!latex.trim()}>
+					<button
+						type="button"
+						class={['primary', { copied }]}
+						onclick={copyForLlm}
+						disabled={!latex.trim()}
+					>
 						{copied ? 'Copied!' : 'Copy for LLM'}
 					</button>
 				</div>
@@ -1401,7 +1406,7 @@
 		min-width: 0;
 		min-height: 0;
 		margin: 0 8px 8px;
-		border-radius: 20px;
+		border-radius: var(--radius-sheet-sm);
 		border: 1px solid var(--color-border-subtle);
 		background: var(--color-bg);
 		box-shadow: var(--shadow-sheet);
@@ -1609,7 +1614,7 @@
 
 	.btn-shortcut {
 		margin-left: auto;
-		font-size: 11px;
+		font-size: var(--text-xs);
 		opacity: 0.65;
 	}
 
@@ -1620,8 +1625,18 @@
 		opacity: 0.85;
 	}
 
-	button:hover:not(:disabled) {
+	button:hover:not(:disabled):not(.active) {
 		background: var(--color-accent-subtle);
+	}
+
+	button.mode-erase:hover:not(:disabled):not(.active) {
+		background: var(--color-warning-subtle);
+		color: var(--color-warning);
+	}
+
+	button.mode-capture:hover:not(:disabled):not(.active) {
+		background: var(--color-info-subtle);
+		color: var(--color-info);
 	}
 
 	button:disabled {
@@ -1634,16 +1649,30 @@
 		color: var(--color-accent-fg);
 	}
 
+	button.active:hover:not(:disabled) {
+		opacity: 0.88;
+	}
+
 	button.mode-erase.active {
 		background: var(--color-warning-subtle);
 		border-color: color-mix(in oklab, var(--color-warning) 45%, transparent);
 		color: var(--color-warning);
 	}
 
+	button.mode-erase.active:hover:not(:disabled) {
+		opacity: 1;
+		border-color: color-mix(in oklab, var(--color-warning) 70%, transparent);
+	}
+
 	button.mode-capture.active {
 		background: var(--color-info-subtle);
 		border-color: color-mix(in oklab, var(--color-info) 45%, transparent);
 		color: var(--color-info);
+	}
+
+	button.mode-capture.active:hover:not(:disabled) {
+		opacity: 1;
+		border-color: color-mix(in oklab, var(--color-info) 70%, transparent);
 	}
 
 	button.size-btn {
@@ -1664,6 +1693,18 @@
 		opacity: 0.88;
 	}
 
+	button.primary.copied {
+		background: var(--color-success-subtle);
+		border-color: color-mix(in oklab, var(--color-success) 45%, transparent);
+		color: var(--color-success);
+	}
+
+	button.primary.copied:hover:not(:disabled) {
+		background: var(--color-success-subtle);
+		border-color: color-mix(in oklab, var(--color-success) 70%, transparent);
+		opacity: 1;
+	}
+
 	.provider-select {
 		font-size: var(--text-sm);
 		line-height: var(--leading-tight);
@@ -1674,6 +1715,11 @@
 		border-radius: var(--radius-sm);
 		cursor: pointer;
 		max-width: 160px;
+		transition: border-color var(--motion) ease;
+	}
+
+	.provider-select:hover {
+		border-color: var(--color-border-strong);
 	}
 
 	.icon-btn {
@@ -1792,11 +1838,11 @@
 			display: inline-flex;
 		}
 
-		.brand-mark-compact {
+		.brand-mark svg.brand-mark-compact {
 			display: none;
 		}
 
-		.brand-mark-wide {
+		.brand-mark svg.brand-mark-wide {
 			display: block;
 			width: auto;
 			height: 28px;
@@ -1857,13 +1903,13 @@
 			gap: 10px;
 		}
 
-		.workspace.sidebar-thin .brand-mark-compact {
+		.workspace.sidebar-thin .brand-mark svg.brand-mark-compact {
 			display: block;
 			width: 28px;
 			height: 28px;
 		}
 
-		.workspace.sidebar-thin .brand-mark-wide {
+		.workspace.sidebar-thin .brand-mark svg.brand-mark-wide {
 			display: none;
 		}
 
@@ -2003,6 +2049,13 @@
 		border-radius: var(--radius-sm);
 		background: var(--color-bg-subtle);
 		color: var(--color-fg);
+		transition: border-color var(--motion) ease;
+	}
+
+	.field input:hover,
+	.field select:hover,
+	textarea:hover {
+		border-color: var(--color-border-strong);
 	}
 
 	textarea {
@@ -2016,7 +2069,7 @@
 		font-size: var(--text-xs);
 		background: var(--color-bg-muted);
 		padding: 1px 5px;
-		border-radius: 3px;
+		border-radius: var(--radius-xs);
 	}
 
 	.popover-actions {

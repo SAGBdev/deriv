@@ -11,7 +11,13 @@ describe('+page.svelte', () => {
 		const brandMark = page.getByLabelText('Deriv logo');
 		await expect.element(brandMark).toBeVisible();
 		expect(brandMark.element().querySelector('svg path')).not.toBeNull();
-		await expect.element(page.getByRole('button', { name: 'Write' })).toHaveClass('active');
+		const writeBtn = page.getByRole('button', { name: 'Write' });
+		await expect.element(writeBtn).toHaveClass('active');
+
+		// Hovering an active monochrome button must keep its accent background (not flip to subtle gray)
+		const activeBgBefore = getComputedStyle(writeBtn.element()).backgroundColor;
+		await writeBtn.hover();
+		expect(getComputedStyle(writeBtn.element()).backgroundColor).toBe(activeBgBefore);
 
 		// Verify recessed shell vs. elevated foreground canvas sheet layering
 		const toolbarEl = page.getByRole('navigation', { name: 'Deriv toolbar' }).element();
@@ -32,7 +38,7 @@ describe('+page.svelte', () => {
 		await expect.element(page.getByRole('button', { name: 'Erase' })).toHaveClass('active');
 
 		await page.getByRole('button', { name: 'L', exact: true }).click();
-		await expect.element(page.getByRole('button', { name: 'Write' })).toHaveClass('active');
+		await expect.element(writeBtn).toHaveClass('active');
 
 		await page.getByRole('button', { name: 'Capture' }).click();
 		await expect.element(page.getByRole('button', { name: 'Capture' })).toHaveClass('active');
@@ -49,11 +55,13 @@ describe('+page.svelte', () => {
 		await page.getByRole('button', { name: 'Expand sidebar' }).click();
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(false);
 
-		// Cycle theme: System -> Light -> Dark
+		// Cycle theme: System -> Light -> Dark and verify documentElement sync
 		await page.getByRole('button', { name: 'Theme: System' }).click();
 		await expect.element(page.getByRole('button', { name: 'Theme: Light' })).toBeInTheDocument();
+		expect(document.documentElement.dataset.theme).toBe('light');
 		await page.getByRole('button', { name: 'Theme: Light' }).click();
 		await expect.element(page.getByRole('button', { name: 'Theme: Dark' })).toBeInTheDocument();
+		expect(document.documentElement.dataset.theme).toBe('dark');
 
 		await page.getByRole('button', { name: 'OCR settings' }).click();
 		await expect.element(page.getByText('In-Browser ONNX Model')).toBeInTheDocument();

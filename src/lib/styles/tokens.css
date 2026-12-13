@@ -108,6 +108,7 @@
 	--radius-sm: 7px;
 	--radius-md: 8px;
 	--radius-lg: 12px;
+	--radius-sheet-sm: 20px;
 	--radius-sheet: 24px;
 	--radius-pill: 999px;
 
@@ -129,6 +130,8 @@
 
 html,
 body {
+	background-color: var(--color-shell);
+	color: var(--color-fg);
 	font-family: var(--font-sans);
 	font-size: var(--text-base);
 	line-height: var(--leading-normal);
