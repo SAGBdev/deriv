@@ -47,11 +47,19 @@ describe('+page.svelte', () => {
 		expect(modeGuideEl.getAttribute('data-mode')).toBe('capture');
 		expect(hintEl.getAttribute('data-mode')).toBe('capture');
 
-		// Toggle wide <-> thin sidebar and verify workspace class updates
+		// Toggle wide <-> thin sidebar and verify zero icon/logo coordinate shift
 		const workspaceEl = document.querySelector('.workspace')!;
+		const brandSvgEl = document.querySelector('.brand-mark-svg')!;
+		const writeSvgEl = writeBtn.element().querySelector('svg')!;
+		const brandBefore = brandSvgEl.getBoundingClientRect();
+		const writeBefore = writeSvgEl.getBoundingClientRect();
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(false);
 		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(true);
+		expect(Math.round(brandSvgEl.getBoundingClientRect().x)).toBe(Math.round(brandBefore.x));
+		expect(Math.round(brandSvgEl.getBoundingClientRect().y)).toBe(Math.round(brandBefore.y));
+		expect(Math.round(writeSvgEl.getBoundingClientRect().x)).toBe(Math.round(writeBefore.x));
+		expect(Math.round(writeSvgEl.getBoundingClientRect().y)).toBe(Math.round(writeBefore.y));
 		await page.getByRole('button', { name: 'Expand sidebar' }).click();
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(false);
 

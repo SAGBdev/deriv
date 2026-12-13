@@ -1028,43 +1028,9 @@
 		</div>
 
 		<div class="rail-footer">
-			<div class="brand-mark" role="img" aria-label="Deriv logo" title="Deriv">
-				<svg class="brand-mark-compact" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-					<path
-						d="M18.4 16.42C25.45 5.07 42.6 5.32 44.02 19.27C45.83 37.09 34.7 56.28 22.2 55.67C14.58 55.3 12.44 48.56 12.89 42.93C13.57 34.64 21.15 26.93 30.48 27.91C40.93 29.01 48.25 38.19 51.47 46.72"
-						stroke="currentColor"
-						stroke-width="6.6"
-						stroke-linecap="butt"
-					/>
-				</svg>
-				<svg class="brand-mark-wide" viewBox="0 0 170 64" fill="none" aria-hidden="true">
-					<path
-						d="M10.9 16.42C17.95 5.07 35.1 5.32 36.52 19.27C38.33 37.09 27.2 56.28 14.7 55.67C7.08 55.3 4.94 48.56 5.39 42.93C6.07 34.64 13.65 26.93 22.98 27.91C33.43 29.01 40.75 38.19 43.97 46.72"
-						stroke="currentColor"
-						stroke-width="6.6"
-						stroke-linecap="butt"
-					/>
-					<path
-						fill-rule="evenodd"
-						d="M87.23 42.19H59.04C59.47 47.6 62.43 52.11 67.82 52.11C72.67 52.11 76.8 50.93 77.88 47.03H85.7C83.75 56.4 77.74 58.78 67.82 58.78C57.9 58.78 50.58 50.27 50.58 39.64C50.58 29.02 57.68 20.18 68.42 20.18C79.15 20.18 87.23 26.06 87.23 39.43V42.19ZM59.04 36.01H79.1C78.66 29.45 72.86 26.85 68.42 26.85C63.97 26.85 59.47 29.45 59.04 36.01Z"
-						fill="currentColor"
-					/>
-					<path
-						d="M93.11 20.87H100.78V26.9C102.3 22.89 106.89 20.18 111.44 20.18H113.23V28.46H109.13C104.69 28.46 100.78 32.69 100.78 39.03V58.33H93.11Z"
-						fill="currentColor"
-					/>
-					<circle cx="122.52" cy="10.85" r="5.04" fill="currentColor" />
-					<rect x="118.73" y="20.83" width="7.81" height="37.57" fill="currentColor" />
-					<path
-						d="M131.14 20.89H139.45L149.64 50.54L159.6 20.89H167.89L153.92 58.24H145.13Z"
-						fill="currentColor"
-					/>
-				</svg>
-			</div>
-
 			<button
 				type="button"
-				class="icon-btn sidebar-toggle"
+				class="tool-btn sidebar-toggle"
 				onclick={toggleSidebar}
 				aria-label={sidebarThin ? 'Expand sidebar' : 'Collapse sidebar'}
 				title={sidebarThin ? 'Wide sidebar ([)' : 'Thin sidebar ([)'}
@@ -1102,7 +1068,35 @@
 						<path d="m16 15-3-3 3-3" />
 					</svg>
 				{/if}
+				<span class="btn-label">Collapse</span>
+				<kbd class="btn-shortcut">[</kbd>
 			</button>
+
+			<div class="brand-mark" role="img" aria-label="Deriv logo" title="Deriv">
+				<svg class="brand-mark-svg" viewBox="0 0 170 64" fill="none" aria-hidden="true">
+					<path
+						d="M10.9 16.42C17.95 5.07 35.1 5.32 36.52 19.27C38.33 37.09 27.2 56.28 14.7 55.67C7.08 55.3 4.94 48.56 5.39 42.93C6.07 34.64 13.65 26.93 22.98 27.91C33.43 29.01 40.75 38.19 43.97 46.72"
+						stroke="currentColor"
+						stroke-width="6.6"
+						stroke-linecap="butt"
+					/>
+					<path
+						fill-rule="evenodd"
+						d="M87.23 42.19H59.04C59.47 47.6 62.43 52.11 67.82 52.11C72.67 52.11 76.8 50.93 77.88 47.03H85.7C83.75 56.4 77.74 58.78 67.82 58.78C57.9 58.78 50.58 50.27 50.58 39.64C50.58 29.02 57.68 20.18 68.42 20.18C79.15 20.18 87.23 26.06 87.23 39.43V42.19ZM59.04 36.01H79.1C78.66 29.45 72.86 26.85 68.42 26.85C63.97 26.85 59.47 29.45 59.04 36.01Z"
+						fill="currentColor"
+					/>
+					<path
+						d="M93.11 20.87H100.78V26.9C102.3 22.89 106.89 20.18 111.44 20.18H113.23V28.46H109.13C104.69 28.46 100.78 32.69 100.78 39.03V58.33H93.11Z"
+						fill="currentColor"
+					/>
+					<circle cx="122.52" cy="10.85" r="5.04" fill="currentColor" />
+					<rect x="118.73" y="20.83" width="7.81" height="37.57" fill="currentColor" />
+					<path
+						d="M131.14 20.89H139.45L149.64 50.54L159.6 20.89H167.89L153.92 58.24H145.13Z"
+						fill="currentColor"
+					/>
+				</svg>
+			</div>
 		</div>
 	</nav>
 
@@ -1459,20 +1453,21 @@
 
 	/* Bottom brand mark living in the shell gutter */
 	.brand-mark {
-		display: grid;
-		place-items: center;
+		display: flex;
+		align-items: center;
 		flex-shrink: 0;
-		padding: 2px;
+		width: 22px;
+		height: 30px;
+		overflow: hidden;
 		color: var(--color-fg);
+		transition: width var(--motion) ease;
 	}
 
-	.brand-mark svg {
-		width: 26px;
+	.brand-mark-svg {
+		display: block;
+		flex-shrink: 0;
+		width: auto;
 		height: 26px;
-	}
-
-	.brand-mark-wide {
-		display: none;
 	}
 
 	/* In-sidebar mode guide (visible on wide desktop sidebar, hidden on mobile & thin mode) */
@@ -1600,12 +1595,18 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 8px;
+		gap: 10px;
+		overflow: hidden;
+	}
+
+	.tool-btn svg {
+		flex-shrink: 0;
 	}
 
 	.btn-label,
 	.btn-shortcut {
 		display: none;
+		transition: opacity var(--motion) ease;
 	}
 
 	.btn-shortcut {
@@ -1772,7 +1773,8 @@
 			flex-direction: column;
 			justify-content: space-between;
 			align-items: stretch;
-			padding: 16px 12px;
+			padding: 16px 10px;
+			overflow: hidden;
 			transition: width var(--motion) ease;
 		}
 
@@ -1789,7 +1791,10 @@
 			gap: 4px;
 		}
 
+		/* Keep identical height & left icon inset in both wide (224px) and thin (68px) modes */
 		.tool-btn {
+			height: 36px;
+			padding: 0 15px;
 			justify-content: flex-start;
 		}
 
@@ -1800,11 +1805,20 @@
 
 		.size-group {
 			flex-direction: row;
-			justify-content: space-between;
+			gap: 2px;
 		}
 
 		.size-group .size-btn {
 			flex: 1;
+			min-width: 0;
+			height: 28px;
+			padding: 0;
+			text-align: center;
+		}
+
+		.zoom-btn {
+			height: 32px;
+			padding: 0 4px;
 			text-align: center;
 		}
 
@@ -1830,17 +1844,24 @@
 			display: none;
 		}
 
+		.rail-footer {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 10px;
+		}
+
 		.sidebar-toggle {
 			display: inline-flex;
 		}
 
-		.brand-mark svg.brand-mark-compact {
-			display: none;
+		.brand-mark {
+			width: 90px;
+			height: 32px;
+			padding-left: 13px;
+			box-sizing: border-box;
 		}
 
-		.brand-mark svg.brand-mark-wide {
-			display: block;
-			width: auto;
+		.brand-mark-svg {
 			height: 28px;
 		}
 
@@ -1855,19 +1876,17 @@
 			transform: translateY(-50%);
 		}
 
-		/* Thin desktop sidebar: icons-only rail + bottom floating instructions */
+		/* Thin desktop sidebar: icons stay pinned to exact same coordinates; labels clip & fade cleanly */
 		.workspace.sidebar-thin .tool-rail {
-			width: 60px;
-			padding: 14px 8px;
-		}
-
-		.workspace.sidebar-thin .tool-btn {
-			justify-content: center;
-			padding: 8px;
+			width: 68px;
 		}
 
 		.workspace.sidebar-thin .btn-label,
-		.workspace.sidebar-thin .btn-shortcut,
+		.workspace.sidebar-thin .btn-shortcut {
+			opacity: 0;
+			pointer-events: none;
+		}
+
 		.workspace.sidebar-thin .provider-select,
 		.workspace.sidebar-thin .mode-guide {
 			display: none;
@@ -1877,14 +1896,8 @@
 			display: block;
 		}
 
-		.workspace.sidebar-thin .size-group {
-			flex-direction: column;
-			gap: 2px;
-		}
-
 		.workspace.sidebar-thin .zoom-btn {
 			font-size: var(--text-xs);
-			padding: 5px 2px;
 		}
 
 		.workspace.sidebar-thin .utility-row {
@@ -1893,24 +1906,13 @@
 			gap: 4px;
 		}
 
-		.workspace.sidebar-thin .rail-footer {
-			flex-direction: column-reverse;
-			align-items: center;
-			gap: 10px;
-		}
-
-		.workspace.sidebar-thin .brand-mark svg.brand-mark-compact {
-			display: block;
-			width: 28px;
-			height: 28px;
-		}
-
-		.workspace.sidebar-thin .brand-mark svg.brand-mark-wide {
-			display: none;
+		/* Clips right in the gap between 'd' (21px) and 'e' (22.1px) without moving 'd' by 1px */
+		.workspace.sidebar-thin .brand-mark {
+			width: 34.5px;
 		}
 
 		.workspace.sidebar-thin .settings-panel {
-			left: 76px;
+			left: 84px;
 		}
 	}
 
