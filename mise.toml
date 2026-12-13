@@ -1,0 +1,53 @@
+[tools]
+node = "26"
+pnpm = "12"
+
+[tasks.hooks]
+description = "Configure git core.hooksPath to .githooks and ensure hooks are executable"
+run = """
+chmod +x .githooks/pre-commit
+git config core.hooksPath .githooks
+echo "Configured git core.hooksPath -> $(git config --get core.hooksPath)"
+"""
+
+[tasks.playwright]
+description = "Install Chromium browser binary for Vitest browser component tests"
+run = "pnpm exec playwright install chromium"
+
+[tasks.setup]
+description = "Bootstrap repo on a fresh laptop (install deps, git hooks, svelte-kit sync, Playwright Chromium)"
+run = [
+	"pnpm install --frozen-lockfile",
+	{ task = "hooks" },
+	"pnpm svelte-kit sync",
+	{ task = "playwright" }
+]
+
+[tasks.dev]
+description = "Start the Vite dev server"
+run = "pnpm dev"
+
+[tasks.check]
+description = "Run svelte-kit sync and svelte-check / TypeScript"
+run = "pnpm check"
+
+[tasks.lint]
+description = "Run Prettier (--check) and ESLint (no auto-write)"
+run = "pnpm lint"
+
+[tasks.format]
+description = "Format workspace files with Prettier (--write)"
+run = "pnpm format"
+
+[tasks.test]
+description = "Run all Vitest unit and headless Chromium browser tests"
+run = "pnpm test"
+
+[tasks.verify]
+description = "Run full agent verification gate (check + lint + test)"
+depends = ["check", "lint"]
+run = "pnpm test"
+
+[tasks.build]
+description = "Build static SPA bundle into build/"
+run = "pnpm build"

@@ -5,6 +5,7 @@
 **deriv** is a client-side SPA (`ssr = false`, `@sveltejs/adapter-static`) with an infinite math canvas, handwritten math OCR (in-browser ONNX Web Worker, local Ollama, and BYOK Gemini/OpenAI), and KaTeX rendering.
 
 - **Stack**: Svelte 5 (runes mode enforced), SvelteKit, TypeScript (`strict: true` + `recommendedTypeChecked` ESLint), Vite, Vitest (Node + Playwright browser projects), KaTeX, `@huggingface/transformers`.
+- **Toolchain & Tasks**: Managed via [`mise.toml`](./mise.toml) (`node@26`, `pnpm@12`). Use `mise run setup` on a fresh machine (installs deps, configures `.githooks`, syncs SvelteKit, installs Playwright Chromium), `mise run hooks` to re-wire git hooks, and `mise run verify` to run all verification gates.
 - **Package Manager**: `pnpm` (do not use `npm`, `yarn`, or `bun` to manage dependencies).
 - **Module Aliases**: Prefer `$lib/*` (or `#lib/*`) over deep relative paths across `src/lib/`.
 
@@ -31,7 +32,7 @@ Follow this loop on every task so changes stay safe and predictable without need
    - **Component / browser DOM tests**: `src/**/*.svelte.spec.ts` (runs in headless Chromium via `vitest-browser-svelte` + Playwright).
 
 4. **Verify & Commit (Required Definition of Done)**
-   Before finishing a task, run the verification gates, resolve any issues, and create an atomic git commit:
+   Before finishing a task, run the verification gates (`mise run verify`, or individually below), resolve any issues, and create an atomic git commit:
    - **Svelte Autofixer**: Run the `svelte-autofixer` MCP tool on every modified `.svelte` file until zero issues remain.
    - **Typecheck**: `pnpm check`
    - **Lint & Format**: `pnpm lint`. If Prettier reports formatting errors, run `pnpm format` and **re-read or `git diff` the formatted files** so your in-context file state matches the modified text on disk.
