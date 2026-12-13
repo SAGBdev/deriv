@@ -6,6 +6,7 @@ import Page from './+page.svelte';
 
 describe('+page.svelte', () => {
 	it('renders the Deriv toolbar, bottom brand mark, theme switcher, and settings', async () => {
+		await page.viewport(1280, 800);
 		await render(Page);
 
 		const brandMark = page.getByLabelText('Deriv logo');
@@ -33,6 +34,10 @@ describe('+page.svelte', () => {
 		await expect
 			.element(page.getByRole('combobox', { name: 'OCR provider' }))
 			.toHaveValue('onnx-worker');
+		const modelSelect = page.getByRole('combobox', { name: 'In-Browser ONNX model' });
+		await expect.element(modelSelect).toHaveValue('formulanet');
+		await modelSelect.selectOptions('nougat-latex');
+		await expect.element(modelSelect).toHaveValue('nougat-latex');
 
 		await page.getByRole('button', { name: 'Erase' }).click();
 		await expect.element(page.getByRole('button', { name: 'Erase' })).toHaveClass('active');

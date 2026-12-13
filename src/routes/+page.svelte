@@ -879,6 +879,19 @@
 					<option value="mock">{providers.mock.label}</option>
 				</select>
 
+				{#if activeProviderId === 'onnx-worker'}
+					<select
+						class="provider-select model-select"
+						aria-label="In-Browser ONNX model"
+						bind:value={onnxPresetId}
+						onchange={persistSettings}
+					>
+						{#each ONNX_MODEL_PRESETS as preset (preset.id)}
+							<option value={preset.id}>{preset.label}</option>
+						{/each}
+					</select>
+				{/if}
+
 				<div class="utility-row">
 					<button
 						type="button"
@@ -1442,12 +1455,12 @@
 		flex-shrink: 0;
 	}
 
-	.sidebar-toggle {
+	button.sidebar-toggle {
 		display: none;
 		color: var(--color-fg-subtle);
 	}
 
-	.sidebar-toggle:hover:not(:disabled) {
+	button.sidebar-toggle:hover:not(:disabled) {
 		color: var(--color-fg);
 	}
 
@@ -1774,7 +1787,8 @@
 			justify-content: space-between;
 			align-items: stretch;
 			padding: 16px 10px;
-			overflow: hidden;
+			overflow-x: hidden;
+			overflow-y: auto;
 			transition: width var(--motion) ease;
 		}
 
@@ -1850,7 +1864,7 @@
 			gap: 10px;
 		}
 
-		.sidebar-toggle {
+		button.sidebar-toggle {
 			display: inline-flex;
 		}
 
@@ -1894,6 +1908,17 @@
 
 		.workspace.sidebar-thin .hint {
 			display: block;
+		}
+
+		.workspace.sidebar-thin .size-group {
+			flex-direction: column;
+			gap: 4px;
+		}
+
+		.workspace.sidebar-thin .size-group .size-btn {
+			flex: none;
+			width: 100%;
+			height: 28px;
 		}
 
 		.workspace.sidebar-thin .zoom-btn {
