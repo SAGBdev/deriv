@@ -40,8 +40,7 @@
 		type ThemePreference
 	} from '#lib/theme.ts';
 
-	const STROKE_COLOR = '#111827';
-	const DARK_INK_COLOR = '#f1f5f9';
+	const STROKE_COLOR = '#171614';
 	const MIN_CAPTURE_SIZE = 8;
 	const ERASER_SCREEN_RADIUS = 12;
 	const MAX_UNDO_HISTORY = 50;
@@ -213,7 +212,7 @@
 		});
 	}
 
-	function drawDotGrid(ctx: CanvasRenderingContext2D, isDark: boolean) {
+	function drawDotGrid(ctx: CanvasRenderingContext2D, dotColor: string) {
 		const spacing = 28;
 		const scaledSpacing = spacing * camera.zoom;
 		if (scaledSpacing < 10) return;
@@ -226,7 +225,7 @@
 		const startY = Math.floor(topLeft.y / spacing) * spacing;
 		const endY = Math.ceil(bottomRight.y / spacing) * spacing;
 
-		ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(140, 126, 108, 0.28)';
+		ctx.fillStyle = dotColor;
 		const radius = 1.05 / camera.zoom;
 
 		for (let x = startX; x <= endX; x += spacing) {
@@ -244,14 +243,26 @@
 		if (!ctx) return;
 
 		const isDark = resolvedTheme === 'dark';
-		const inkOverride = isDark ? DARK_INK_COLOR : undefined;
+		const styles = getComputedStyle(canvasEl);
+		const bgColor =
+			styles.getPropertyValue('--color-bg').trim() || (isDark ? '#111110' : '#f4f3f1');
+		const fgColor =
+			styles.getPropertyValue('--color-fg').trim() || (isDark ? '#e8e6e2' : '#171614');
+		const dotColor =
+			styles.getPropertyValue('--color-canvas-dot').trim() ||
+			(isDark ? 'rgba(193, 190, 184, 0.2)' : 'rgba(69, 67, 63, 0.24)');
+		const selectionStroke =
+			styles.getPropertyValue('--color-info').trim() || (isDark ? '#6dcce0' : '#0b6884');
+		const selectionFill =
+			styles.getPropertyValue('--color-selection-fill').trim() || 'rgba(109, 204, 224, 0.12)';
+		const inkOverride = isDark ? fgColor : undefined;
 
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.fillStyle = isDark ? '#15171c' : '#faf7f2';
+		ctx.fillStyle = bgColor;
 		ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
 
 		applyCameraTransform(ctx, camera, dpr);
-		drawDotGrid(ctx, isDark);
+		drawDotGrid(ctx, dotColor);
 
 		for (const stroke of strokes) {
 			drawStroke(ctx, stroke, inkOverride);
@@ -262,8 +273,8 @@
 
 		if (selectionRect && selectionRect.width > 0 && selectionRect.height > 0) {
 			ctx.save();
-			ctx.fillStyle = isDark ? 'rgba(96, 165, 250, 0.14)' : 'rgba(37, 99, 235, 0.08)';
-			ctx.strokeStyle = isDark ? '#60a5fa' : '#2563eb';
+			ctx.fillStyle = selectionFill;
+			ctx.strokeStyle = selectionStroke;
 			ctx.lineWidth = 1.5 / camera.zoom;
 			ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
 			ctx.fillRect(selectionRect.x, selectionRect.y, selectionRect.width, selectionRect.height);
@@ -1103,24 +1114,6 @@
 	}
 
 	.workspace {
-		--shell-bg: #ffffff;
-		--canvas-bg: #faf7f2;
-		--surface: rgba(255, 253, 249, 0.94);
-		--surface-solid: #fffdf9;
-		--surface-muted: #f3eee6;
-		--border: #e4ddd2;
-		--border-strong: #d3c9ba;
-		--text: #1c1917;
-		--text-muted: #6b6258;
-		--active-bg: #1c1917;
-		--active-text: #faf7f2;
-		--hover-bg: #f1ede6;
-		--accent: #2563eb;
-		--accent-hover: #1d4ed8;
-		--shadow: 0 8px 28px rgba(28, 25, 23, 0.1);
-		--sheet-shadow: 0 1px 3px rgba(28, 25, 23, 0.05), 0 10px 30px rgba(28, 25, 23, 0.06);
-		--grain-opacity: 0.04;
-
 		position: relative;
 		width: 100vw;
 		height: 100dvh;
@@ -1129,28 +1122,8 @@
 		flex-direction: column;
 		overflow: hidden;
 		user-select: none;
-		color: var(--text);
-		background: var(--shell-bg);
-	}
-
-	.workspace[data-theme='dark'] {
-		--shell-bg: #0c0e12;
-		--canvas-bg: #15171c;
-		--surface: rgba(28, 31, 38, 0.94);
-		--surface-solid: #1c1f26;
-		--surface-muted: #262a34;
-		--border: #2a2f3b;
-		--border-strong: #414859;
-		--text: #f1f5f9;
-		--text-muted: #94a3b8;
-		--active-bg: #f1f5f9;
-		--active-text: #15171c;
-		--hover-bg: #1b1f27;
-		--accent: #3b82f6;
-		--accent-hover: #2563eb;
-		--shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
-		--sheet-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 14px 36px rgba(0, 0, 0, 0.45);
-		--grain-opacity: 0.055;
+		color: var(--color-fg);
+		background: var(--color-shell);
 	}
 
 	/* Base / mobile: recessed shell rail behind the elevated canvas sheet */
@@ -1190,7 +1163,7 @@
 	.rail-divider {
 		width: 1px;
 		height: 18px;
-		background: var(--border);
+		background: var(--color-border-subtle);
 	}
 
 	/* Elevated main canvas sheet sitting on top of the shell/gutter */
@@ -1202,9 +1175,9 @@
 		min-height: 0;
 		margin: 0 8px 8px;
 		border-radius: 20px;
-		border: 1px solid var(--border);
-		background: var(--canvas-bg);
-		box-shadow: var(--sheet-shadow);
+		border: 1px solid var(--color-border-subtle);
+		background: var(--color-bg);
+		box-shadow: var(--shadow-sheet);
 		overflow: hidden;
 	}
 
@@ -1238,12 +1211,12 @@
 	.brand-mark {
 		width: 32px;
 		height: 32px;
-		border-radius: 999px;
+		border-radius: var(--radius-pill);
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
-		color: var(--active-text);
-		background: var(--active-bg);
+		color: var(--color-accent-fg);
+		background: var(--color-accent);
 	}
 
 	.brand-mark svg {
@@ -1259,11 +1232,11 @@
 		z-index: 10;
 		max-width: calc(100vw - 120px);
 		font-size: 12px;
-		color: var(--text-muted);
-		background: var(--surface);
+		color: var(--color-fg-subtle);
+		background: color-mix(in oklab, var(--color-bg-subtle) 92%, transparent);
 		padding: 4px 10px;
-		border-radius: 8px;
-		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-border-subtle);
 		pointer-events: none;
 		text-align: center;
 		white-space: nowrap;
@@ -1275,26 +1248,30 @@
 		font-family: ui-monospace, SFMono-Regular, monospace;
 		font-size: 11px;
 		padding: 1px 4px;
-		border: 1px solid var(--border-strong);
-		border-radius: 4px;
-		background: var(--surface-muted);
-		color: var(--text);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-xs);
+		background: var(--color-bg-muted);
+		color: var(--color-fg);
 	}
 
 	button {
 		border: 1px solid transparent;
 		background: transparent;
-		color: var(--text);
+		color: var(--color-fg);
 		font-size: 12px;
 		font-weight: 500;
 		padding: 5px 9px;
-		border-radius: 7px;
+		border-radius: var(--radius-sm);
 		cursor: pointer;
 		white-space: nowrap;
+		transition:
+			background-color var(--motion) ease,
+			color var(--motion) ease,
+			opacity var(--motion) ease;
 	}
 
 	button:hover:not(:disabled) {
-		background: var(--hover-bg);
+		background: var(--color-accent-subtle);
 	}
 
 	button:disabled {
@@ -1303,8 +1280,8 @@
 	}
 
 	button.active {
-		background: var(--active-bg);
-		color: var(--active-text);
+		background: var(--color-accent);
+		color: var(--color-accent-fg);
 	}
 
 	button.size-btn {
@@ -1314,22 +1291,23 @@
 	}
 
 	button.primary {
-		background: var(--accent);
-		color: #ffffff;
+		background: var(--color-accent);
+		color: var(--color-accent-fg);
 		padding: 7px 14px;
 	}
 
 	button.primary:hover:not(:disabled) {
-		background: var(--accent-hover);
+		background: var(--color-accent);
+		opacity: 0.88;
 	}
 
 	.provider-select {
 		font-size: 12px;
-		color: var(--text);
-		background: var(--surface-muted);
-		border: 1px solid var(--border);
+		color: var(--color-fg);
+		background: var(--color-bg-muted);
+		border: 1px solid var(--color-border-subtle);
 		padding: 4px 6px;
-		border-radius: 7px;
+		border-radius: var(--radius-sm);
 		cursor: pointer;
 		max-width: 140px;
 	}
@@ -1350,11 +1328,11 @@
 		transform: translateX(-50%);
 		z-index: 30;
 		font-size: 12px;
-		color: var(--active-text);
-		background: var(--active-bg);
+		color: var(--color-accent-fg);
+		background: var(--color-accent);
 		padding: 6px 12px;
-		border-radius: 999px;
-		box-shadow: var(--shadow);
+		border-radius: var(--radius-pill);
+		box-shadow: var(--shadow-popover);
 	}
 
 	.settings-panel {
@@ -1365,10 +1343,10 @@
 		z-index: 25;
 		width: 320px;
 		max-width: calc(100vw - 24px);
-		background: var(--surface-solid);
-		border: 1px solid var(--border-strong);
-		border-radius: 12px;
-		box-shadow: var(--shadow);
+		background: var(--color-bg-subtle);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-lg);
+		box-shadow: var(--shadow-popover);
 		padding: 12px;
 		display: flex;
 		flex-direction: column;
@@ -1441,7 +1419,7 @@
 
 		.canvas-stage {
 			margin: 12px 12px 12px 0;
-			border-radius: 24px;
+			border-radius: var(--radius-sheet);
 		}
 
 		.settings-panel {
@@ -1456,10 +1434,10 @@
 		z-index: 26;
 		width: 380px;
 		max-width: calc(100vw - 32px);
-		background: var(--surface-solid);
-		border: 1px solid var(--border-strong);
-		border-radius: 12px;
-		box-shadow: var(--shadow);
+		background: var(--color-bg-subtle);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-lg);
+		box-shadow: var(--shadow-popover);
 		padding: 12px;
 		display: flex;
 		flex-direction: column;
@@ -1483,9 +1461,9 @@
 
 	.crop-preview {
 		position: relative;
-		border: 1px solid var(--border);
-		border-radius: 8px;
-		background: #ffffff;
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-md);
+		background: var(--stone-0);
 		padding: 6px;
 		display: flex;
 		justify-content: center;
@@ -1505,10 +1483,10 @@
 		right: 6px;
 		bottom: 4px;
 		font-size: 10px;
-		color: #4b5563;
-		background: rgba(255, 255, 255, 0.9);
+		color: var(--stone-700);
+		background: color-mix(in oklab, var(--stone-0) 90%, transparent);
 		padding: 1px 4px;
-		border-radius: 4px;
+		border-radius: var(--radius-xs);
 	}
 
 	.progress-wrap {
@@ -1520,45 +1498,45 @@
 	progress {
 		width: 100%;
 		height: 6px;
-		accent-color: var(--accent);
+		accent-color: var(--color-accent);
 	}
 
 	.note {
 		margin: 0;
 		font-size: 12px;
-		color: var(--text-muted);
-		background: var(--surface-muted);
+		color: var(--color-fg-muted);
+		background: var(--color-bg-muted);
 		padding: 6px 8px;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 	}
 
 	.status {
 		margin: 0;
 		font-size: 13px;
-		color: var(--text-muted);
+		color: var(--color-fg-muted);
 	}
 
 	.error {
 		margin: 0;
 		font-size: 12px;
-		color: #ef4444;
-		background: rgba(239, 68, 68, 0.1);
+		color: var(--color-danger);
+		background: var(--color-danger-subtle);
 		padding: 8px;
-		border-radius: 6px;
+		border-radius: var(--radius-sm);
 	}
 
 	.katex-box {
-		border: 1px solid var(--border);
-		border-radius: 8px;
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-md);
 		padding: 10px;
 		min-height: 48px;
 		overflow-x: auto;
-		background: var(--surface-muted);
+		background: var(--color-bg-muted);
 	}
 
 	.placeholder {
 		font-size: 12px;
-		color: var(--text-muted);
+		color: var(--color-fg-subtle);
 	}
 
 	.field {
@@ -1567,7 +1545,7 @@
 		gap: 4px;
 		font-size: 12px;
 		font-weight: 500;
-		color: var(--text-muted);
+		color: var(--color-fg-muted);
 	}
 
 	.field input,
@@ -1577,10 +1555,10 @@
 		box-sizing: border-box;
 		font-size: 12px;
 		padding: 6px 8px;
-		border: 1px solid var(--border-strong);
-		border-radius: 6px;
-		background: var(--surface-solid);
-		color: var(--text);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg-subtle);
+		color: var(--color-fg);
 	}
 
 	textarea {
@@ -1592,7 +1570,7 @@
 	code {
 		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 		font-size: 11px;
-		background: var(--border);
+		background: var(--color-bg-muted);
 		padding: 1px 4px;
 		border-radius: 3px;
 	}

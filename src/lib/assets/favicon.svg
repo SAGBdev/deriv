@@ -2,11 +2,11 @@
 	<title>Deriv</title>
 	<style>
 		path {
-			stroke: #131927;
+			stroke: #171614;
 		}
 		@media (prefers-color-scheme: dark) {
 			path {
-				stroke: #f1f5f9;
+				stroke: #e8e6e2;
 			}
 		}
 	</style>

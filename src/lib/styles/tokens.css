@@ -1,0 +1,135 @@
+/*
+ * Deriv Design System Tokens
+ *
+ * Color palette shared with the portfolio site (Warm Editorial Stone in light,
+ * Warm Obsidian in dark, locked to a single OKLCH neutral hue + semantic status
+ * hues). Geometry (radii, elevation) remains tailored to Deriv's canvas UI.
+ */
+:root {
+	color-scheme: light dark;
+
+	/* Shared neutral hue for Warm Editorial Stone (light) & Warm Obsidian (dark) */
+	--neutral-hue: 75;
+
+	/* Warm Editorial Stone (light) */
+	--stone-0: #ffffff;
+	--stone-50: oklch(0.967 0.003 var(--neutral-hue));
+	--stone-100: oklch(0.928 0.004 var(--neutral-hue));
+	--stone-border-subtle: oklch(0.2 0.003 var(--neutral-hue) / 0.14);
+	--stone-border: oklch(0.2 0.003 var(--neutral-hue) / 0.24);
+	--stone-border-strong: oklch(0.2 0.003 var(--neutral-hue) / 0.28);
+	--stone-600: oklch(0.513 0.005 var(--neutral-hue));
+	--stone-700: oklch(0.374 0.005 var(--neutral-hue));
+	--stone-900: oklch(0.2 0.003 var(--neutral-hue));
+
+	/* Warm Obsidian (dark — same hue & low chroma as light) */
+	--obsidian-975: oklch(0.145 0.002 var(--neutral-hue));
+	--obsidian-950: oklch(0.178 0.0025 var(--neutral-hue));
+	--obsidian-900: oklch(0.215 0.0025 var(--neutral-hue));
+	--obsidian-800: oklch(0.258 0.003 var(--neutral-hue));
+	--obsidian-border-subtle: oklch(0.962 0.003 var(--neutral-hue) / 0.14);
+	--obsidian-border: oklch(0.962 0.003 var(--neutral-hue) / 0.22);
+	--obsidian-border-strong: oklch(0.962 0.003 var(--neutral-hue) / 0.26);
+	--obsidian-400: oklch(0.682 0.005 var(--neutral-hue));
+	--obsidian-300: oklch(0.807 0.005 var(--neutral-hue));
+	--obsidian-100: oklch(0.929 0.004 var(--neutral-hue));
+	--obsidian-50: oklch(0.962 0.003 var(--neutral-hue));
+
+	/* Semantic status primitives */
+	--cyan-50: oklch(0.955 0.02 220);
+	--cyan-300: oklch(0.78 0.11 215);
+	--cyan-700: oklch(0.42 0.11 220);
+	--cyan-950: oklch(0.24 0.045 220);
+
+	--green-50: oklch(0.955 0.025 145);
+	--green-300: oklch(0.77 0.13 145);
+	--green-700: oklch(0.42 0.13 145);
+	--green-950: oklch(0.24 0.05 145);
+
+	--amber-50: oklch(0.96 0.03 80);
+	--amber-300: oklch(0.82 0.13 80);
+	--amber-700: oklch(0.45 0.12 72);
+	--amber-950: oklch(0.25 0.05 75);
+
+	--red-50: oklch(0.955 0.025 25);
+	--red-300: oklch(0.75 0.15 22);
+	--red-700: oklch(0.44 0.17 25);
+	--red-950: oklch(0.24 0.06 25);
+
+	/* Surfaces */
+	--color-bg: light-dark(var(--stone-50), var(--obsidian-950));
+	--color-bg-subtle: light-dark(var(--stone-0), var(--obsidian-900));
+	--color-bg-muted: light-dark(var(--stone-100), var(--obsidian-800));
+	--color-shell: light-dark(var(--stone-0), var(--obsidian-975));
+
+	/* Foreground */
+	--color-fg: light-dark(var(--stone-900), var(--obsidian-100));
+	--color-fg-muted: light-dark(var(--stone-700), var(--obsidian-300));
+	--color-fg-subtle: light-dark(var(--stone-600), var(--obsidian-400));
+
+	/* Borders */
+	--color-border-subtle: light-dark(var(--stone-border-subtle), var(--obsidian-border-subtle));
+	--color-border: light-dark(var(--stone-border), var(--obsidian-border));
+	--color-border-strong: light-dark(var(--stone-border-strong), var(--obsidian-border-strong));
+
+	/* Accent & focus (monochrome) */
+	--color-accent: light-dark(var(--stone-900), var(--obsidian-50));
+	--color-accent-fg: light-dark(var(--stone-50), var(--obsidian-950));
+	--color-accent-subtle: light-dark(var(--stone-100), var(--obsidian-800));
+	--color-focus: light-dark(var(--stone-900), var(--obsidian-50));
+
+	/* Status */
+	--color-info: light-dark(var(--cyan-700), var(--cyan-300));
+	--color-info-subtle: light-dark(var(--cyan-50), var(--cyan-950));
+	--color-success: light-dark(var(--green-700), var(--green-300));
+	--color-success-subtle: light-dark(var(--green-50), var(--green-950));
+	--color-warning: light-dark(var(--amber-700), var(--amber-300));
+	--color-warning-subtle: light-dark(var(--amber-50), var(--amber-950));
+	--color-danger: light-dark(var(--red-700), var(--red-300));
+	--color-danger-subtle: light-dark(var(--red-50), var(--red-950));
+
+	/* Canvas-specific derivations from the shared palette */
+	--color-canvas-dot: light-dark(
+		oklch(0.374 0.005 var(--neutral-hue) / 0.24),
+		oklch(0.807 0.005 var(--neutral-hue) / 0.2)
+	);
+	--color-selection-fill: color-mix(in oklab, var(--color-info) 12%, transparent);
+	--grain-opacity: light-dark(0.04, 0.055);
+
+	/* Elevation */
+	--shadow-popover: 0 8px 28px
+		light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.1), rgb(0 0 0 / 0.45));
+	--shadow-sheet:
+		0 1px 3px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.05), rgb(0 0 0 / 0.35)),
+		0 10px 30px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.06), rgb(0 0 0 / 0.45));
+
+	/* Deriv surface radii (soft rounded corners, distinct from portfolio) */
+	--radius-xs: 4px;
+	--radius-sm: 7px;
+	--radius-md: 8px;
+	--radius-lg: 12px;
+	--radius-sheet: 24px;
+	--radius-pill: 999px;
+
+	/* Motion */
+	--motion: 150ms;
+}
+
+[data-theme='light'] {
+	color-scheme: light;
+}
+
+[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+:focus-visible {
+	outline: 2px solid var(--color-focus);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--motion: 0s;
+	}
+}
