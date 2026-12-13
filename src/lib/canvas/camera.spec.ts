@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	computeBounds,
+	drawStroke,
 	normalizeRect,
 	pointNearStroke,
 	rectsIntersect,
@@ -94,5 +95,43 @@ describe('pointNearStroke', () => {
 		expect(pointNearStroke(50, 5, stroke, 10)).toBe(true);
 		expect(pointNearStroke(50, 25, stroke, 10)).toBe(false);
 		expect(pointNearStroke(130, 0, stroke, 10)).toBe(false);
+	});
+});
+
+describe('drawStroke', () => {
+	it('uses stroke.color by default and respects colorOverride when provided', () => {
+		const points = [
+			{ x: 0, y: 0, pressure: 0.5 },
+			{ x: 10, y: 10, pressure: 0.5 }
+		];
+		const stroke = {
+			id: 's-draw',
+			points,
+			bounds: computeBounds(points, 2),
+			color: '#111827',
+			baseWidth: 4
+		};
+
+		const mockCtx = {
+			save: vi.fn(),
+			restore: vi.fn(),
+			beginPath: vi.fn(),
+			moveTo: vi.fn(),
+			lineTo: vi.fn(),
+			stroke: vi.fn(),
+			arc: vi.fn(),
+			fill: vi.fn(),
+			lineCap: 'butt',
+			lineJoin: 'miter',
+			lineWidth: 1,
+			strokeStyle: '',
+			fillStyle: ''
+		} as unknown as CanvasRenderingContext2D;
+
+		drawStroke(mockCtx, stroke);
+		expect(mockCtx.strokeStyle).toBe('#111827');
+
+		drawStroke(mockCtx, stroke, '#f1f5f9');
+		expect(mockCtx.strokeStyle).toBe('#f1f5f9');
 	});
 });
