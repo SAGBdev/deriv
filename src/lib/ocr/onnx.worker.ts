@@ -71,7 +71,7 @@ function loadModel(modelId: string, requestId: number): Promise<LoadedModel> {
 								status: 'downloading',
 								file: info.file,
 								progress: Math.round(info.progress),
-								message: `Downloading ${info.file ?? 'model'} (${Math.round(info.progress)}%)…`
+								message: `Loading ${info.file ?? 'model'} (${Math.round(info.progress)}%)…`
 							});
 						} else if (info.status === 'ready') {
 							postProgress({

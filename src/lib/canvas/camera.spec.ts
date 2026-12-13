@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	computeBounds,
 	normalizeRect,
+	pointNearStroke,
 	rectsIntersect,
 	screenToWorld,
 	worldToScreen,
@@ -73,5 +74,25 @@ describe('rectsIntersect', () => {
 		expect(rectsIntersect(base, { x: 100, y: 0, width: 20, height: 20 })).toBe(true);
 		expect(rectsIntersect(base, { x: 101, y: 0, width: 20, height: 20 })).toBe(false);
 		expect(rectsIntersect(base, { x: 0, y: -21, width: 20, height: 20 })).toBe(false);
+	});
+});
+
+describe('pointNearStroke', () => {
+	it('hits points close to a stroke segment and misses distant points', () => {
+		const points = [
+			{ x: 0, y: 0, pressure: 0.5 },
+			{ x: 100, y: 0, pressure: 0.5 }
+		];
+		const stroke = {
+			id: 's1',
+			points,
+			bounds: computeBounds(points, 4),
+			color: '#111827',
+			baseWidth: 4
+		};
+
+		expect(pointNearStroke(50, 5, stroke, 10)).toBe(true);
+		expect(pointNearStroke(50, 25, stroke, 10)).toBe(false);
+		expect(pointNearStroke(130, 0, stroke, 10)).toBe(false);
 	});
 });

@@ -13,6 +13,13 @@ describe('+page.svelte', () => {
 			.element(page.getByRole('combobox', { name: 'OCR provider' }))
 			.toHaveValue('onnx-worker');
 
+		await page.getByRole('button', { name: 'Erase' }).click();
+		await expect.element(page.getByRole('button', { name: 'Erase' })).toHaveClass('active');
+		await expect.element(page.getByText(/Drag over strokes to erase/)).toBeInTheDocument();
+
+		await page.getByRole('button', { name: 'L', exact: true }).click();
+		await expect.element(page.getByRole('button', { name: 'Write' })).toHaveClass('active');
+
 		await page.getByRole('button', { name: 'Capture' }).click();
 		await expect.element(page.getByRole('button', { name: 'Capture' })).toHaveClass('active');
 		await expect

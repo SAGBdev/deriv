@@ -80,6 +80,63 @@ export function rectsIntersect(a: Rect, b: Rect): boolean {
 	);
 }
 
+function distToSegmentSquared(
+	px: number,
+	py: number,
+	ax: number,
+	ay: number,
+	bx: number,
+	by: number
+): number {
+	const dx = bx - ax;
+	const dy = by - ay;
+	const lenSq = dx * dx + dy * dy;
+	if (lenSq === 0) {
+		const ex = px - ax;
+		const ey = py - ay;
+		return ex * ex + ey * ey;
+	}
+	const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+	const projX = ax + t * dx;
+	const projY = ay + t * dy;
+	const ex = px - projX;
+	const ey = py - projY;
+	return ex * ex + ey * ey;
+}
+
+export function pointNearStroke(wx: number, wy: number, stroke: Stroke, radius: number): boolean {
+	const hitRadius = radius + stroke.baseWidth * 0.65;
+	const b = stroke.bounds;
+	if (
+		wx < b.x - hitRadius ||
+		wx > b.x + b.width + hitRadius ||
+		wy < b.y - hitRadius ||
+		wy > b.y + b.height + hitRadius
+	) {
+		return false;
+	}
+
+	const { points } = stroke;
+	if (points.length === 0) return false;
+
+	const hitRadiusSq = hitRadius * hitRadius;
+	if (points.length === 1) {
+		const dx = wx - points[0].x;
+		const dy = wy - points[0].y;
+		return dx * dx + dy * dy <= hitRadiusSq;
+	}
+
+	for (let i = 1; i < points.length; i++) {
+		const prev = points[i - 1];
+		const curr = points[i];
+		if (distToSegmentSquared(wx, wy, prev.x, prev.y, curr.x, curr.y) <= hitRadiusSq) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 function strokeWidthForPressure(baseWidth: number, pressure: number): number {
 	const clamped = Math.min(1, Math.max(0.05, pressure));
 	return baseWidth * (0.4 + 0.9 * clamped);

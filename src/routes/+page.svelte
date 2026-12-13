@@ -6,11 +6,13 @@
 		computeBounds,
 		drawStroke,
 		normalizeRect,
+		pointNearStroke,
 		screenToWorld,
 		worldToScreen,
 		zoomAtPoint
 	} from '#lib/canvas/camera.ts';
 	import { exportRegionToPng } from '#lib/canvas/export.ts';
+	import { loadCanvasState, saveCanvasState } from '#lib/canvas/storage.ts';
 	import type {
 		Camera,
 		CanvasMode,
@@ -25,8 +27,14 @@
 	import type { OcrProgress, OcrProvider } from '#lib/ocr/types.ts';
 
 	const STROKE_COLOR = '#111827';
-	const STROKE_BASE_WIDTH = 2.6;
 	const MIN_CAPTURE_SIZE = 8;
+	const ERASER_SCREEN_RADIUS = 12;
+	const MAX_UNDO_HISTORY = 50;
+	const PEN_SIZES = [
+		{ label: 'S', width: 2.5 },
+		{ label: 'M', width: 4 },
+		{ label: 'L', width: 6 }
+	] as const;
 
 	const providers: Record<'onnx-worker' | 'mock', OcrProvider> = {
 		'onnx-worker': createOnnxOcrProvider(),
@@ -35,9 +43,11 @@
 
 	let canvasEl: HTMLCanvasElement | null = null;
 	let mode = $state<CanvasMode>('write');
+	let penWidth = $state<number>(4);
 	let activeProviderId = $state<'onnx-worker' | 'mock'>('onnx-worker');
 	let camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
 	let strokeCount = $state(0);
+	let undoCount = $state(0);
 	let spacePressed = $state(false);
 	let isPanning = $state(false);
 
@@ -56,12 +66,16 @@
 
 	// Non-reactive mutable geometry state for high-frequency pointer drawing
 	let strokes: Stroke[] = [];
+	let undoStack: Stroke[][] = [];
 	let activeStroke: Stroke | null = null;
+	let isErasing = false;
+	let eraseSnapshotTaken = false;
 	let selectionStart: { x: number; y: number } | null = null;
 	let selectionRect: Rect | null = null;
 	let activePointerId: number | null = null;
 	let panLastScreen: { x: number; y: number } | null = null;
 	let ocrAbortController: AbortController | null = null;
+	let saveTimer: ReturnType<typeof setTimeout> | null = null;
 	let viewportWidth = 0;
 	let viewportHeight = 0;
 	let dpr = 1;
@@ -153,12 +167,60 @@
 		scheduleRender();
 	}
 
+	function pushUndoSnapshot() {
+		undoStack.push(strokes.slice());
+		if (undoStack.length > MAX_UNDO_HISTORY) {
+			undoStack.shift();
+		}
+		undoCount = undoStack.length;
+	}
+
+	function schedulePersist() {
+		if (saveTimer !== null) clearTimeout(saveTimer);
+		saveTimer = setTimeout(() => {
+			saveTimer = null;
+			void saveCanvasState(strokes, camera);
+		}, 350);
+	}
+
+	function eraseAt(wx: number, wy: number) {
+		const worldRadius = ERASER_SCREEN_RADIUS / camera.zoom;
+		const remaining = strokes.filter((s) => !pointNearStroke(wx, wy, s, worldRadius));
+		if (remaining.length === strokes.length) return;
+
+		if (!eraseSnapshotTaken) {
+			pushUndoSnapshot();
+			eraseSnapshotTaken = true;
+		}
+		strokes = remaining;
+		strokeCount = strokes.length;
+		scheduleRender();
+		schedulePersist();
+	}
+
 	function attachCanvas(node: HTMLCanvasElement) {
 		canvasEl = node;
 		resizeCanvas();
 		const observer = new ResizeObserver(() => resizeCanvas());
 		observer.observe(node);
+
+		let cancelled = false;
+		void loadCanvasState().then((saved) => {
+			if (cancelled || !saved) return;
+			if (strokes.length === 0 && saved.strokes.length > 0) {
+				strokes = saved.strokes;
+				strokeCount = strokes.length;
+				camera = saved.camera;
+				scheduleRender();
+			}
+		});
+
 		return () => {
+			cancelled = true;
+			if (saveTimer !== null) {
+				clearTimeout(saveTimer);
+				saveTimer = null;
+			}
 			observer.disconnect();
 			if (canvasEl === node) {
 				canvasEl = null;
@@ -279,11 +341,15 @@
 			activeStroke = {
 				id: crypto.randomUUID(),
 				points: [pt],
-				bounds: computeBounds([pt], STROKE_BASE_WIDTH),
+				bounds: computeBounds([pt], penWidth),
 				color: STROKE_COLOR,
-				baseWidth: STROKE_BASE_WIDTH
+				baseWidth: penWidth
 			};
 			scheduleRender();
+		} else if (mode === 'erase') {
+			isErasing = true;
+			eraseSnapshotTaken = false;
+			eraseAt(wx, wy);
 		} else {
 			selectionStart = { x: wx, y: wy };
 			selectionRect = { x: wx, y: wy, width: 0, height: 0 };
@@ -316,6 +382,11 @@
 			return;
 		}
 
+		if (isErasing) {
+			eraseAt(wx, wy);
+			return;
+		}
+
 		if (selectionStart) {
 			selectionRect = normalizeRect(selectionStart.x, selectionStart.y, wx, wy);
 			scheduleRender();
@@ -332,15 +403,24 @@
 		if (isPanning) {
 			isPanning = false;
 			panLastScreen = null;
+			schedulePersist();
+			return;
+		}
+
+		if (isErasing) {
+			isErasing = false;
+			eraseSnapshotTaken = false;
 			return;
 		}
 
 		if (activeStroke) {
+			pushUndoSnapshot();
 			activeStroke.bounds = computeBounds(activeStroke.points, activeStroke.baseWidth);
 			strokes.push(activeStroke);
 			activeStroke = null;
 			strokeCount = strokes.length;
 			scheduleRender();
+			schedulePersist();
 			return;
 		}
 
@@ -365,26 +445,34 @@
 		const zoomFactor = Math.exp(-e.deltaY * 0.0015);
 		camera = zoomAtPoint(camera, sx, sy, zoomFactor);
 		scheduleRender();
+		schedulePersist();
 	}
 
 	function undo() {
-		if (strokes.length === 0) return;
-		strokes.pop();
+		const previous = undoStack.pop();
+		if (!previous) return;
+		strokes = previous;
 		strokeCount = strokes.length;
+		undoCount = undoStack.length;
 		scheduleRender();
+		schedulePersist();
 	}
 
 	function clearCanvas() {
+		if (strokes.length === 0) return;
+		pushUndoSnapshot();
 		strokes = [];
 		activeStroke = null;
 		strokeCount = 0;
 		closePopover();
 		scheduleRender();
+		schedulePersist();
 	}
 
 	function resetView() {
 		camera = { x: 0, y: 0, zoom: 1 };
 		scheduleRender();
+		schedulePersist();
 	}
 
 	function closePopover() {
@@ -427,6 +515,8 @@
 			undo();
 		} else if (e.key.toLowerCase() === 'w') {
 			mode = 'write';
+		} else if (e.key.toLowerCase() === 'e') {
+			mode = 'erase';
 		} else if (e.key.toLowerCase() === 'c') {
 			mode = 'capture';
 		} else if (e.key === '0') {
@@ -464,6 +554,14 @@
 			</button>
 			<button
 				type="button"
+				class={{ active: mode === 'erase' }}
+				onclick={() => (mode = 'erase')}
+				title="Erase strokes (E)"
+			>
+				Erase
+			</button>
+			<button
+				type="button"
 				class={{ active: mode === 'capture' }}
 				onclick={() => (mode = 'capture')}
 				title="Capture region for OCR (C)"
@@ -474,7 +572,25 @@
 
 		<div class="divider"></div>
 
-		<button type="button" onclick={undo} disabled={strokeCount === 0} title="Undo (Ctrl+Z)">
+		<div class="btn-group" role="group" aria-label="Pen size">
+			{#each PEN_SIZES as size (size.label)}
+				<button
+					type="button"
+					class={['size-btn', { active: penWidth === size.width }]}
+					onclick={() => {
+						penWidth = size.width;
+						mode = 'write';
+					}}
+					title="Pen size {size.label}"
+				>
+					{size.label}
+				</button>
+			{/each}
+		</div>
+
+		<div class="divider"></div>
+
+		<button type="button" onclick={undo} disabled={undoCount === 0} title="Undo (Ctrl+Z)">
 			Undo
 		</button>
 		<button type="button" onclick={clearCanvas} disabled={strokeCount === 0} title="Clear canvas">
@@ -518,7 +634,9 @@
 	<footer class="hint">
 		{#if mode === 'write'}
 			Draw with pen or mouse · Hold <kbd>Space</kbd> + drag (or middle-click) to pan · Scroll to
-			zoom · Press <kbd>C</kbd> to capture
+			zoom · <kbd>E</kbd> erase · <kbd>C</kbd> capture
+		{:else if mode === 'erase'}
+			Drag over strokes to erase · <kbd>Ctrl+Z</kbd> to undo · Press <kbd>W</kbd> to write
 		{:else}
 			Drag a box around your derivation to capture · Press <kbd>W</kbd> to return to Write mode
 		{/if}
@@ -626,8 +744,11 @@
 		transform: translateX(-50%);
 		z-index: 10;
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
 		align-items: center;
 		gap: 6px;
+		max-width: calc(100vw - 24px);
 		padding: 6px 10px;
 		background: rgba(255, 255, 255, 0.94);
 		border: 1px solid #e5e7eb;
@@ -677,6 +798,11 @@
 	button.active {
 		background: #111827;
 		color: #ffffff;
+	}
+
+	button.size-btn {
+		padding: 4px 7px;
+		font-size: 12px;
 	}
 
 	button.primary {
