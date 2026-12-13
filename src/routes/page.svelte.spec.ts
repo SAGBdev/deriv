@@ -4,10 +4,10 @@ import { render } from 'vitest-browser-svelte';
 import Page from './+page.svelte';
 
 describe('+page.svelte', () => {
-	it('renders the Deriv toolbar, mode toggle, and provider selector', async () => {
+	it('renders the Deriv toolbar, bottom D mark, theme switcher, and settings', async () => {
 		await render(Page);
 
-		await expect.element(page.getByText('Deriv')).toBeInTheDocument();
+		await expect.element(page.getByLabelText('Deriv logo')).toHaveTextContent('D');
 		await expect.element(page.getByRole('button', { name: 'Write' })).toHaveClass('active');
 		await expect
 			.element(page.getByRole('combobox', { name: 'OCR provider' }))
@@ -15,19 +15,22 @@ describe('+page.svelte', () => {
 
 		await page.getByRole('button', { name: 'Erase' }).click();
 		await expect.element(page.getByRole('button', { name: 'Erase' })).toHaveClass('active');
-		await expect.element(page.getByText(/Drag over strokes to erase/)).toBeInTheDocument();
 
 		await page.getByRole('button', { name: 'L', exact: true }).click();
 		await expect.element(page.getByRole('button', { name: 'Write' })).toHaveClass('active');
 
 		await page.getByRole('button', { name: 'Capture' }).click();
 		await expect.element(page.getByRole('button', { name: 'Capture' })).toHaveClass('active');
-		await expect
-			.element(page.getByText(/Drag a box around your derivation to capture/))
-			.toBeInTheDocument();
+
+		// Cycle theme: System -> Light -> Dark
+		await page.getByRole('button', { name: 'Theme: System' }).click();
+		await expect.element(page.getByRole('button', { name: 'Theme: Light' })).toBeInTheDocument();
+		await page.getByRole('button', { name: 'Theme: Light' }).click();
+		await expect.element(page.getByRole('button', { name: 'Theme: Dark' })).toBeInTheDocument();
 
 		await page.getByRole('button', { name: 'OCR settings' }).click();
 		await expect.element(page.getByText('In-Browser ONNX Model')).toBeInTheDocument();
+		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		await page.getByRole('button', { name: 'Flush cached models' }).click();
 		await expect.element(page.getByRole('status')).toBeInTheDocument();

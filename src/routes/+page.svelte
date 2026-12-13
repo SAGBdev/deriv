@@ -32,8 +32,16 @@
 	} from '#lib/ocr/ollama.ts';
 	import { createOnnxOcrProvider, ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
 	import type { OcrProgress, OcrProvider, OcrProviderId } from '#lib/ocr/types.ts';
+	import {
+		loadThemePreference,
+		nextThemePreference,
+		resolveTheme,
+		saveThemePreference,
+		type ThemePreference
+	} from '#lib/theme.ts';
 
 	const STROKE_COLOR = '#111827';
+	const DARK_INK_COLOR = '#f1f5f9';
 	const MIN_CAPTURE_SIZE = 8;
 	const ERASER_SCREEN_RADIUS = 12;
 	const MAX_UNDO_HISTORY = 50;
@@ -69,6 +77,10 @@
 	let canvasEl: HTMLCanvasElement | null = null;
 	let mode = $state<CanvasMode>('write');
 	let penWidth = $state<number>(4);
+	let themePref = $state<ThemePreference>(loadThemePreference());
+	let systemPrefersDark = $state(
+		typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
+	);
 	let activeProviderId = $state<OcrProviderId>(initialSettings.providerId ?? 'onnx-worker');
 	let onnxPresetId = $state<string>(initialSettings.onnxPresetId ?? ONNX_MODEL_PRESETS[0].id);
 	let ollamaUrl = $state<string>(initialSettings.ollamaUrl ?? DEFAULT_OLLAMA_URL);
@@ -85,6 +97,22 @@
 	let undoCount = $state(0);
 	let spacePressed = $state(false);
 	let isPanning = $state(false);
+
+	// Capture popover state
+	let popoverOpen = $state(false);
+	let popoverPos = $state({ left: 24, top: 80 });
+	let capturedRegion = $state<ExportedRegion | null>(null);
+	let latex = $state('');
+	let ocrNote = $state<string | null>(null);
+	let ocrError = $state<string | null>(null);
+	let ocrProgress = $state<OcrProgress | null>(null);
+	let isRecognizing = $state(false);
+	let copied = $state(false);
+
+	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
+	const themeLabel = $derived(
+		themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'
+	);
 
 	const selectedOnnxPreset = $derived(
 		ONNX_MODEL_PRESETS.find((p) => p.id === onnxPresetId) ?? ONNX_MODEL_PRESETS[0]
@@ -105,6 +133,43 @@
 		})),
 		mock: createMockOcrProvider()
 	};
+
+	const activeProvider = $derived(providers[activeProviderId]);
+
+	// Non-reactive mutable geometry state for high-frequency pointer drawing
+	let strokes: Stroke[] = [];
+	let undoStack: Stroke[][] = [];
+	let activeStroke: Stroke | null = null;
+	let isErasing = false;
+	let eraseSnapshotTaken = false;
+	let selectionStart: { x: number; y: number } | null = null;
+	let selectionRect: Rect | null = null;
+	let activePointerId: number | null = null;
+	let panLastScreen: { x: number; y: number } | null = null;
+	let ocrAbortController: AbortController | null = null;
+	let saveTimer: ReturnType<typeof setTimeout> | null = null;
+	let viewportWidth = 0;
+	let viewportHeight = 0;
+	let dpr = 1;
+	let rafPending = false;
+
+	const renderedKatex = $derived.by(() => {
+		const trimmed = latex.trim();
+		if (!trimmed) return '';
+		return katex.renderToString(trimmed, {
+			displayMode: true,
+			throwOnError: false,
+			strict: 'ignore'
+		});
+	});
+
+	const zoomPercent = $derived(Math.round(camera.zoom * 100));
+
+	function cycleTheme() {
+		themePref = nextThemePreference(themePref);
+		saveThemePreference(themePref);
+		scheduleRender();
+	}
 
 	function persistSettings() {
 		if (typeof localStorage === 'undefined') return;
@@ -139,48 +204,6 @@
 		}, 2400);
 	}
 
-	// Capture popover state
-	let popoverOpen = $state(false);
-	let popoverPos = $state({ left: 24, top: 80 });
-	let capturedRegion = $state<ExportedRegion | null>(null);
-	let latex = $state('');
-	let ocrNote = $state<string | null>(null);
-	let ocrError = $state<string | null>(null);
-	let ocrProgress = $state<OcrProgress | null>(null);
-	let isRecognizing = $state(false);
-	let copied = $state(false);
-
-	const activeProvider = $derived(providers[activeProviderId]);
-
-	// Non-reactive mutable geometry state for high-frequency pointer drawing
-	let strokes: Stroke[] = [];
-	let undoStack: Stroke[][] = [];
-	let activeStroke: Stroke | null = null;
-	let isErasing = false;
-	let eraseSnapshotTaken = false;
-	let selectionStart: { x: number; y: number } | null = null;
-	let selectionRect: Rect | null = null;
-	let activePointerId: number | null = null;
-	let panLastScreen: { x: number; y: number } | null = null;
-	let ocrAbortController: AbortController | null = null;
-	let saveTimer: ReturnType<typeof setTimeout> | null = null;
-	let viewportWidth = 0;
-	let viewportHeight = 0;
-	let dpr = 1;
-	let rafPending = false;
-
-	const renderedKatex = $derived.by(() => {
-		const trimmed = latex.trim();
-		if (!trimmed) return '';
-		return katex.renderToString(trimmed, {
-			displayMode: true,
-			throwOnError: false,
-			strict: 'ignore'
-		});
-	});
-
-	const zoomPercent = $derived(Math.round(camera.zoom * 100));
-
 	function scheduleRender() {
 		if (rafPending) return;
 		rafPending = true;
@@ -190,8 +213,8 @@
 		});
 	}
 
-	function drawDotGrid(ctx: CanvasRenderingContext2D) {
-		const spacing = 32;
+	function drawDotGrid(ctx: CanvasRenderingContext2D, isDark: boolean) {
+		const spacing = 28;
 		const scaledSpacing = spacing * camera.zoom;
 		if (scaledSpacing < 10) return;
 
@@ -203,12 +226,14 @@
 		const startY = Math.floor(topLeft.y / spacing) * spacing;
 		const endY = Math.ceil(bottomRight.y / spacing) * spacing;
 
-		ctx.fillStyle = '#d1d5db';
-		const radius = Math.max(0.75 / camera.zoom, 0.9 / camera.zoom);
+		ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(140, 126, 108, 0.28)';
+		const radius = 1.05 / camera.zoom;
 
 		for (let x = startX; x <= endX; x += spacing) {
 			for (let y = startY; y <= endY; y += spacing) {
-				ctx.fillRect(x - radius / 2, y - radius / 2, radius, radius);
+				ctx.beginPath();
+				ctx.arc(x, y, radius, 0, Math.PI * 2);
+				ctx.fill();
 			}
 		}
 	}
@@ -218,24 +243,27 @@
 		const ctx = canvasEl.getContext('2d');
 		if (!ctx) return;
 
+		const isDark = resolvedTheme === 'dark';
+		const inkOverride = isDark ? DARK_INK_COLOR : undefined;
+
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.fillStyle = '#fafafa';
+		ctx.fillStyle = isDark ? '#15171c' : '#faf7f2';
 		ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
 
 		applyCameraTransform(ctx, camera, dpr);
-		drawDotGrid(ctx);
+		drawDotGrid(ctx, isDark);
 
 		for (const stroke of strokes) {
-			drawStroke(ctx, stroke);
+			drawStroke(ctx, stroke, inkOverride);
 		}
 		if (activeStroke) {
-			drawStroke(ctx, activeStroke);
+			drawStroke(ctx, activeStroke, inkOverride);
 		}
 
 		if (selectionRect && selectionRect.width > 0 && selectionRect.height > 0) {
 			ctx.save();
-			ctx.fillStyle = 'rgba(37, 99, 235, 0.08)';
-			ctx.strokeStyle = '#2563eb';
+			ctx.fillStyle = isDark ? 'rgba(96, 165, 250, 0.14)' : 'rgba(37, 99, 235, 0.08)';
+			ctx.strokeStyle = isDark ? '#60a5fa' : '#2563eb';
 			ctx.lineWidth = 1.5 / camera.zoom;
 			ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
 			ctx.fillRect(selectionRect.x, selectionRect.y, selectionRect.width, selectionRect.height);
@@ -292,6 +320,13 @@
 		const observer = new ResizeObserver(() => resizeCanvas());
 		observer.observe(node);
 
+		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+		const onThemeChange = (e: MediaQueryListEvent) => {
+			systemPrefersDark = e.matches;
+			scheduleRender();
+		};
+		mediaQuery.addEventListener('change', onThemeChange);
+
 		let cancelled = false;
 		void loadCanvasState().then((saved) => {
 			if (cancelled || !saved) return;
@@ -305,6 +340,7 @@
 
 		return () => {
 			cancelled = true;
+			mediaQuery.removeEventListener('change', onThemeChange);
 			if (saveTimer !== null) {
 				clearTimeout(saveTimer);
 				saveTimer = null;
@@ -332,6 +368,10 @@
 	}
 
 	function clampPopoverPosition(worldRect: Rect) {
+		const canvasRect = canvasEl?.getBoundingClientRect();
+		const offsetX = canvasRect?.left ?? 0;
+		const offsetY = canvasRect?.top ?? 0;
+
 		const bottomRight = worldToScreen(
 			worldRect.x + worldRect.width,
 			worldRect.y + worldRect.height,
@@ -342,20 +382,20 @@
 		const popoverHeight = 360;
 		const margin = 16;
 
-		let left = bottomRight.x + 12;
-		if (left + popoverWidth > viewportWidth - margin) {
-			left = Math.max(margin, topLeft.x - popoverWidth - 12);
+		let left = offsetX + bottomRight.x + 12;
+		if (left + popoverWidth > window.innerWidth - margin) {
+			left = Math.max(margin, offsetX + topLeft.x - popoverWidth - 12);
 		}
 		left = Math.min(
 			Math.max(margin, left),
-			Math.max(margin, viewportWidth - popoverWidth - margin)
+			Math.max(margin, window.innerWidth - popoverWidth - margin)
 		);
 
-		let top = topLeft.y;
-		if (top + popoverHeight > viewportHeight - margin) {
-			top = viewportHeight - popoverHeight - margin;
+		let top = offsetY + topLeft.y;
+		if (top + popoverHeight > window.innerHeight - margin) {
+			top = window.innerHeight - popoverHeight - margin;
 		}
-		top = Math.max(72, top);
+		top = Math.max(margin, top);
 
 		popoverPos = { left, top };
 	}
@@ -587,6 +627,7 @@
 	function handleKeyDown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
 			if (popoverOpen) closePopover();
+			if (settingsOpen) settingsOpen = false;
 			selectionStart = null;
 			selectionRect = null;
 			scheduleRender();
@@ -625,60 +666,56 @@
 	<title>Deriv — Math Scratchpad</title>
 </svelte:head>
 
-<div class="workspace">
-	<div class="top-dock">
-		<header class="toolbar">
-			<span class="brand">Deriv</span>
+<div class="workspace" data-theme={resolvedTheme}>
+	<nav class="tool-rail" aria-label="Deriv toolbar">
+		<div class="rail-group" role="group" aria-label="Canvas mode">
+			<button
+				type="button"
+				class={{ active: mode === 'write' }}
+				onclick={() => (mode = 'write')}
+				title="Write mode (W)"
+			>
+				Write
+			</button>
+			<button
+				type="button"
+				class={{ active: mode === 'erase' }}
+				onclick={() => (mode = 'erase')}
+				title="Erase strokes (E)"
+			>
+				Erase
+			</button>
+			<button
+				type="button"
+				class={{ active: mode === 'capture' }}
+				onclick={() => (mode = 'capture')}
+				title="Capture region for OCR (C)"
+			>
+				Capture
+			</button>
+		</div>
 
-			<div class="divider"></div>
+		<div class="rail-divider"></div>
 
-			<div class="btn-group" role="group" aria-label="Canvas mode">
+		<div class="rail-group size-group" role="group" aria-label="Pen size">
+			{#each PEN_SIZES as size (size.label)}
 				<button
 					type="button"
-					class={{ active: mode === 'write' }}
-					onclick={() => (mode = 'write')}
-					title="Write mode (W)"
+					class={['size-btn', { active: penWidth === size.width }]}
+					onclick={() => {
+						penWidth = size.width;
+						mode = 'write';
+					}}
+					title="Pen size {size.label}"
 				>
-					Write
+					{size.label}
 				</button>
-				<button
-					type="button"
-					class={{ active: mode === 'erase' }}
-					onclick={() => (mode = 'erase')}
-					title="Erase strokes (E)"
-				>
-					Erase
-				</button>
-				<button
-					type="button"
-					class={{ active: mode === 'capture' }}
-					onclick={() => (mode = 'capture')}
-					title="Capture region for OCR (C)"
-				>
-					Capture
-				</button>
-			</div>
+			{/each}
+		</div>
 
-			<div class="divider"></div>
+		<div class="rail-divider"></div>
 
-			<div class="btn-group" role="group" aria-label="Pen size">
-				{#each PEN_SIZES as size (size.label)}
-					<button
-						type="button"
-						class={['size-btn', { active: penWidth === size.width }]}
-						onclick={() => {
-							penWidth = size.width;
-							mode = 'write';
-						}}
-						title="Pen size {size.label}"
-					>
-						{size.label}
-					</button>
-				{/each}
-			</div>
-
-			<div class="divider"></div>
-
+		<div class="rail-group">
 			<button type="button" onclick={undo} disabled={undoCount === 0} title="Undo (Ctrl+Z)">
 				Undo
 			</button>
@@ -688,9 +725,11 @@
 			<button type="button" onclick={resetView} title="Reset view (0)">
 				{zoomPercent}%
 			</button>
+		</div>
 
-			<div class="divider"></div>
+		<div class="rail-divider"></div>
 
+		<div class="rail-group provider-group">
 			<select
 				class="provider-select"
 				aria-label="OCR provider"
@@ -706,157 +745,181 @@
 				<option value="mock">{providers.mock.label}</option>
 			</select>
 
-			<button
-				type="button"
-				class={['icon-btn', { active: settingsOpen }]}
-				onclick={() => (settingsOpen = !settingsOpen)}
-				aria-label="OCR settings"
-				title="OCR model & API settings"
-			>
-				⚙
-			</button>
-
-			<button
-				type="button"
-				class="icon-btn"
-				onclick={handleFlushCache}
-				aria-label="Flush cached models"
-				title="Clear cached in-browser ONNX models"
-			>
-				<svg
-					width="14"
-					height="14"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
+			<div class="utility-row">
+				<button
+					type="button"
+					class={['icon-btn', { active: settingsOpen }]}
+					onclick={() => (settingsOpen = !settingsOpen)}
+					aria-label="OCR settings"
+					title="OCR model & API settings"
 				>
-					<path d="M3 6h18" />
-					<path d="M8 6V4h8v2" />
-					<path d="M19 6l-1 14H6L5 6" />
-					<path d="M10 11v6" />
-					<path d="M14 11v6" />
-				</svg>
-			</button>
-		</header>
+					⚙
+				</button>
 
-		{#if cacheToast}
-			<div class="toast" role="status">{cacheToast}</div>
-		{/if}
-
-		{#if settingsOpen}
-			<aside class="settings-panel" aria-label="OCR settings panel">
-				<div class="popover-header">
-					<strong>OCR Settings</strong>
-					<button
-						type="button"
-						class="close-btn"
-						onclick={() => (settingsOpen = false)}
-						aria-label="Close settings"
+				<button
+					type="button"
+					class="icon-btn"
+					onclick={handleFlushCache}
+					aria-label="Flush cached models"
+					title="Clear cached in-browser ONNX models"
+				>
+					<svg
+						width="14"
+						height="14"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
 					>
-						×
-					</button>
-				</div>
+						<path d="M3 6h18" />
+						<path d="M8 6V4h8v2" />
+						<path d="M19 6l-1 14H6L5 6" />
+						<path d="M10 11v6" />
+						<path d="M14 11v6" />
+					</svg>
+				</button>
 
-				{#if activeProviderId === 'onnx-worker'}
-					<label class="field">
-						<span>In-Browser ONNX Model</span>
-						<select bind:value={onnxPresetId} onchange={persistSettings}>
-							{#each ONNX_MODEL_PRESETS as preset (preset.id)}
-								<option value={preset.id}>{preset.label}</option>
-							{/each}
-						</select>
-					</label>
-					<p class="note">
-						Models download once to your browser cache. Use the bin icon in the toolbar to flush
-						cached weights anytime.
-					</p>
-				{:else if activeProviderId === 'ollama'}
-					<label class="field">
-						<span>Ollama Base URL</span>
-						<input
-							type="url"
-							bind:value={ollamaUrl}
-							oninput={persistSettings}
-							placeholder="http://localhost:11434"
-						/>
-					</label>
-					<label class="field">
-						<span>Model Name</span>
-						<input
-							type="text"
-							bind:value={ollamaModel}
-							oninput={persistSettings}
-							placeholder="qwen2.5vl"
-						/>
-					</label>
-					<p class="note">
-						Start Ollama with <code>OLLAMA_ORIGINS="*"</code> so your browser can call localhost.
-					</p>
-				{:else if activeProviderId === 'byok'}
-					<label class="field">
-						<span>Provider</span>
-						<select
-							bind:value={byokVendor}
-							onchange={() => {
-								byokModel = DEFAULT_BYOK_MODELS[byokVendor];
-								persistSettings();
-							}}
-						>
-							<option value="gemini">Google Gemini</option>
-							<option value="openai">OpenAI</option>
-						</select>
-					</label>
-					<label class="field">
-						<span>API Key (stored locally in your browser)</span>
-						<input
-							type="password"
-							bind:value={byokApiKey}
-							oninput={persistSettings}
-							placeholder={byokVendor === 'gemini' ? 'AIza…' : 'sk-…'}
-							autocomplete="off"
-						/>
-					</label>
-					<label class="field">
-						<span>Model</span>
-						<input type="text" bind:value={byokModel} oninput={persistSettings} />
-					</label>
-				{:else}
-					<p class="note">Mock OCR returns a sample integral for UI testing without any model.</p>
-				{/if}
-			</aside>
-		{/if}
-	</div>
+				<button
+					type="button"
+					class="icon-btn"
+					onclick={cycleTheme}
+					aria-label="Theme: {themeLabel}"
+					title="Theme: {themeLabel} (click to switch)"
+				>
+					{#if themePref === 'light'}
+						☀
+					{:else if themePref === 'dark'}
+						☾
+					{:else}
+						◐
+					{/if}
+				</button>
+			</div>
+		</div>
+	</nav>
 
-	<canvas
-		{@attach attachCanvas}
-		class={[
-			'canvas',
-			{
-				'pan-cursor': spacePressed || isPanning,
-				'capture-cursor': mode === 'capture' && !spacePressed && !isPanning
-			}
-		]}
-		onpointerdown={handlePointerDown}
-		onpointermove={handlePointerMove}
-		onpointerup={finishPointer}
-		onpointercancel={finishPointer}
-		onwheel={handleWheel}
-	></canvas>
+	{#if cacheToast}
+		<div class="toast" role="status">{cacheToast}</div>
+	{/if}
 
-	<footer class="hint">
-		{#if mode === 'write'}
-			Draw with pen or mouse · Hold <kbd>Space</kbd> + drag (or middle-click) to pan · Scroll to
-			zoom · <kbd>E</kbd> erase · <kbd>C</kbd> capture
-		{:else if mode === 'erase'}
-			Drag over strokes to erase · <kbd>Ctrl+Z</kbd> to undo · Press <kbd>W</kbd> to write
-		{:else}
-			Drag a box around your derivation to capture · Press <kbd>W</kbd> to return to Write mode
-		{/if}
-	</footer>
+	{#if settingsOpen}
+		<aside class="settings-panel" aria-label="OCR settings panel">
+			<div class="popover-header">
+				<strong>OCR Settings</strong>
+				<button
+					type="button"
+					class="close-btn"
+					onclick={() => (settingsOpen = false)}
+					aria-label="Close settings"
+				>
+					×
+				</button>
+			</div>
+
+			{#if activeProviderId === 'onnx-worker'}
+				<label class="field">
+					<span>In-Browser ONNX Model</span>
+					<select bind:value={onnxPresetId} onchange={persistSettings}>
+						{#each ONNX_MODEL_PRESETS as preset (preset.id)}
+							<option value={preset.id}>{preset.label}</option>
+						{/each}
+					</select>
+				</label>
+				<p class="note">
+					Models download once to your browser cache. Use the bin icon to flush cached weights
+					anytime.
+				</p>
+			{:else if activeProviderId === 'ollama'}
+				<label class="field">
+					<span>Ollama Base URL</span>
+					<input
+						type="url"
+						bind:value={ollamaUrl}
+						oninput={persistSettings}
+						placeholder="http://localhost:11434"
+					/>
+				</label>
+				<label class="field">
+					<span>Model Name</span>
+					<input
+						type="text"
+						bind:value={ollamaModel}
+						oninput={persistSettings}
+						placeholder="qwen2.5vl"
+					/>
+				</label>
+				<p class="note">
+					Start Ollama with <code>OLLAMA_ORIGINS="*"</code> so your browser can call localhost.
+				</p>
+			{:else if activeProviderId === 'byok'}
+				<label class="field">
+					<span>Provider</span>
+					<select
+						bind:value={byokVendor}
+						onchange={() => {
+							byokModel = DEFAULT_BYOK_MODELS[byokVendor];
+							persistSettings();
+						}}
+					>
+						<option value="gemini">Google Gemini</option>
+						<option value="openai">OpenAI</option>
+					</select>
+				</label>
+				<label class="field">
+					<span>API Key (stored locally in your browser)</span>
+					<input
+						type="password"
+						bind:value={byokApiKey}
+						oninput={persistSettings}
+						placeholder={byokVendor === 'gemini' ? 'AIza…' : 'sk-…'}
+						autocomplete="off"
+					/>
+				</label>
+				<label class="field">
+					<span>Model</span>
+					<input type="text" bind:value={byokModel} oninput={persistSettings} />
+				</label>
+			{:else}
+				<p class="note">Mock OCR returns a sample integral for UI testing without any model.</p>
+			{/if}
+		</aside>
+	{/if}
+
+	<main class="canvas-stage">
+		<canvas
+			{@attach attachCanvas}
+			class={[
+				'canvas',
+				{
+					'pan-cursor': spacePressed || isPanning,
+					'capture-cursor': mode === 'capture' && !spacePressed && !isPanning
+				}
+			]}
+			onpointerdown={handlePointerDown}
+			onpointermove={handlePointerMove}
+			onpointerup={finishPointer}
+			onpointercancel={finishPointer}
+			onwheel={handleWheel}
+		></canvas>
+
+		<div class="paper-grain" aria-hidden="true"></div>
+
+		<footer class="hint">
+			{#if mode === 'write'}
+				Draw with pen or mouse · Hold <kbd>Space</kbd> + drag to pan · Scroll to zoom · <kbd>E</kbd>
+				erase · <kbd>C</kbd> capture
+			{:else if mode === 'erase'}
+				Drag over strokes to erase · <kbd>Ctrl+Z</kbd> to undo · Press <kbd>W</kbd> to write
+			{:else}
+				Drag a box around your derivation to capture · Press <kbd>W</kbd> to return to Write mode
+			{/if}
+		</footer>
+
+		<div class="brand-mark" aria-label="Deriv logo" title="Deriv">D</div>
+	</main>
 
 	{#if popoverOpen}
 		<aside
@@ -900,7 +963,7 @@
 					{/if}
 				</div>
 
-				<label class="latex-label">
+				<label class="field">
 					<span>LaTeX</span>
 					<textarea bind:value={latex} rows="3" spellcheck="false"></textarea>
 				</label>
@@ -926,15 +989,95 @@
 			system-ui,
 			-apple-system,
 			sans-serif;
-		color: #111827;
 	}
 
 	.workspace {
+		--surface: rgba(255, 253, 249, 0.94);
+		--surface-solid: #fffdf9;
+		--surface-muted: #f3eee6;
+		--border: #e4ddd2;
+		--border-strong: #d3c9ba;
+		--text: #1c1917;
+		--text-muted: #6b6258;
+		--active-bg: #1c1917;
+		--active-text: #faf7f2;
+		--hover-bg: #efe9df;
+		--accent: #2563eb;
+		--accent-hover: #1d4ed8;
+		--shadow: 0 8px 28px rgba(28, 25, 23, 0.1);
+		--grain-opacity: 0.04;
+
 		position: relative;
 		width: 100vw;
-		height: 100vh;
+		height: 100dvh;
+		display: flex;
+		flex-direction: column;
 		overflow: hidden;
 		user-select: none;
+		color: var(--text);
+		background: #faf7f2;
+	}
+
+	.workspace[data-theme='dark'] {
+		--surface: rgba(28, 31, 38, 0.94);
+		--surface-solid: #1c1f26;
+		--surface-muted: #262a34;
+		--border: #313643;
+		--border-strong: #414859;
+		--text: #f1f5f9;
+		--text-muted: #94a3b8;
+		--active-bg: #f1f5f9;
+		--active-text: #15171c;
+		--hover-bg: #2b303c;
+		--accent: #3b82f6;
+		--accent-hover: #2563eb;
+		--shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+		--grain-opacity: 0.055;
+
+		background: #15171c;
+	}
+
+	/* Mobile-first: static docked bar at top (not floaty) */
+	.tool-rail {
+		position: static;
+		z-index: 20;
+		width: 100%;
+		box-sizing: border-box;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		padding: 8px 10px;
+		background: var(--surface-solid);
+		border-bottom: 1px solid var(--border);
+		flex-shrink: 0;
+	}
+
+	.rail-group {
+		display: flex;
+		align-items: center;
+		gap: 3px;
+	}
+
+	.utility-row {
+		display: flex;
+		align-items: center;
+		gap: 3px;
+	}
+
+	.rail-divider {
+		width: 1px;
+		height: 18px;
+		background: var(--border);
+	}
+
+	.canvas-stage {
+		position: relative;
+		flex: 1;
+		min-height: 0;
+		width: 100%;
+		overflow: hidden;
 	}
 
 	.canvas {
@@ -953,101 +1096,117 @@
 		cursor: cell;
 	}
 
-	.top-dock {
+	/* Subtle warm-paper grain texture over the canvas */
+	.paper-grain {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		opacity: var(--grain-opacity);
+		background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+		background-size: 160px 160px;
+	}
+
+	/* Bottom D monogram placeholder */
+	.brand-mark {
 		position: fixed;
-		top: 12px;
+		bottom: 14px;
+		left: 16px;
+		z-index: 15;
+		width: 34px;
+		height: 34px;
+		border-radius: 10px;
+		display: grid;
+		place-items: center;
+		font-weight: 800;
+		font-size: 17px;
+		letter-spacing: -0.04em;
+		color: var(--active-text);
+		background: var(--active-bg);
+		box-shadow: var(--shadow);
+		pointer-events: auto;
+	}
+
+	.hint {
+		position: absolute;
+		bottom: 14px;
 		left: 50%;
 		transform: translateX(-50%);
-		z-index: 20;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 8px;
-		max-width: calc(100vw - 24px);
+		z-index: 10;
+		max-width: calc(100vw - 120px);
+		font-size: 12px;
+		color: var(--text-muted);
+		background: var(--surface);
+		padding: 4px 10px;
+		border-radius: 8px;
+		border: 1px solid var(--border);
 		pointer-events: none;
+		text-align: center;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
-	.toolbar {
-		pointer-events: auto;
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		align-items: center;
-		gap: 6px;
-		padding: 6px 10px;
-		background: rgba(255, 255, 255, 0.94);
-		border: 1px solid #e5e7eb;
-		border-radius: 10px;
-		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-		backdrop-filter: blur(8px);
-	}
-
-	.brand {
-		font-weight: 700;
-		font-size: 14px;
-		padding: 0 4px;
-		letter-spacing: -0.02em;
-	}
-
-	.divider {
-		width: 1px;
-		height: 18px;
-		background: #e5e7eb;
-	}
-
-	.btn-group {
-		display: flex;
-		gap: 2px;
+	kbd {
+		font-family: ui-monospace, SFMono-Regular, monospace;
+		font-size: 11px;
+		padding: 1px 4px;
+		border: 1px solid var(--border-strong);
+		border-radius: 4px;
+		background: var(--surface-muted);
+		color: var(--text);
 	}
 
 	button {
 		border: 1px solid transparent;
 		background: transparent;
-		color: #374151;
-		font-size: 13px;
+		color: var(--text);
+		font-size: 12px;
 		font-weight: 500;
-		padding: 5px 10px;
-		border-radius: 6px;
+		padding: 5px 9px;
+		border-radius: 7px;
 		cursor: pointer;
+		white-space: nowrap;
 	}
 
 	button:hover:not(:disabled) {
-		background: #f3f4f6;
+		background: var(--hover-bg);
 	}
 
 	button:disabled {
-		opacity: 0.4;
+		opacity: 0.38;
 		cursor: not-allowed;
 	}
 
 	button.active {
-		background: #111827;
-		color: #ffffff;
+		background: var(--active-bg);
+		color: var(--active-text);
 	}
 
 	button.size-btn {
 		padding: 4px 7px;
-		font-size: 12px;
+		font-size: 11px;
+		font-weight: 600;
 	}
 
 	button.primary {
-		background: #2563eb;
+		background: var(--accent);
 		color: #ffffff;
 		padding: 7px 14px;
 	}
 
 	button.primary:hover:not(:disabled) {
-		background: #1d4ed8;
+		background: var(--accent-hover);
 	}
 
 	.provider-select {
 		font-size: 12px;
-		color: #374151;
-		background: #f3f4f6;
-		border: 1px solid #e5e7eb;
-		padding: 4px 8px;
-		border-radius: 6px;
+		color: var(--text);
+		background: var(--surface-muted);
+		border: 1px solid var(--border);
+		padding: 4px 6px;
+		border-radius: 7px;
 		cursor: pointer;
+		max-width: 140px;
 	}
 
 	.icon-btn {
@@ -1060,23 +1219,31 @@
 	}
 
 	.toast {
-		pointer-events: auto;
+		position: fixed;
+		top: 14px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 30;
 		font-size: 12px;
-		color: #ffffff;
-		background: #111827;
+		color: var(--active-text);
+		background: var(--active-bg);
 		padding: 6px 12px;
 		border-radius: 999px;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+		box-shadow: var(--shadow);
 	}
 
 	.settings-panel {
-		pointer-events: auto;
-		width: 340px;
+		position: fixed;
+		top: 96px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 25;
+		width: 320px;
 		max-width: calc(100vw - 24px);
-		background: #ffffff;
-		border: 1px solid #d1d5db;
+		background: var(--surface-solid);
+		border: 1px solid var(--border-strong);
 		border-radius: 12px;
-		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+		box-shadow: var(--shadow);
 		padding: 12px;
 		display: flex;
 		flex-direction: column;
@@ -1084,80 +1251,72 @@
 		user-select: text;
 	}
 
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		font-size: 12px;
-		font-weight: 500;
-		color: #374151;
-	}
+	/* Desktop: float as a compact left sidebar */
+	@media (min-width: 768px) {
+		.tool-rail {
+			position: fixed;
+			left: 16px;
+			top: 50%;
+			transform: translateY(-50%);
+			width: 112px;
+			flex-direction: column;
+			flex-wrap: nowrap;
+			align-items: stretch;
+			gap: 8px;
+			padding: 10px 8px;
+			background: var(--surface);
+			border: 1px solid var(--border);
+			border-radius: 14px;
+			box-shadow: var(--shadow);
+			backdrop-filter: blur(10px);
+		}
 
-	.field input,
-	.field select {
-		width: 100%;
-		box-sizing: border-box;
-		font-size: 12px;
-		padding: 6px 8px;
-		border: 1px solid #d1d5db;
-		border-radius: 6px;
-		background: #ffffff;
-	}
+		.rail-group {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 3px;
+		}
 
-	code {
-		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-		font-size: 11px;
-		background: #e5e7eb;
-		padding: 1px 4px;
-		border-radius: 3px;
-	}
+		.size-group {
+			flex-direction: row;
+			justify-content: space-between;
+		}
 
-	.progress-wrap {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
+		.size-group .size-btn {
+			flex: 1;
+			text-align: center;
+		}
 
-	progress {
-		width: 100%;
-		height: 6px;
-		accent-color: #2563eb;
-	}
+		.utility-row {
+			justify-content: space-between;
+		}
 
-	.hint {
-		position: fixed;
-		bottom: 12px;
-		left: 50%;
-		transform: translateX(-50%);
-		z-index: 10;
-		font-size: 12px;
-		color: #6b7280;
-		background: rgba(255, 255, 255, 0.88);
-		padding: 4px 10px;
-		border-radius: 6px;
-		border: 1px solid #e5e7eb;
-		pointer-events: none;
-		white-space: nowrap;
-	}
+		.rail-divider {
+			width: 100%;
+			height: 1px;
+		}
 
-	kbd {
-		font-family: ui-monospace, SFMono-Regular, monospace;
-		font-size: 11px;
-		padding: 1px 4px;
-		border: 1px solid #d1d5db;
-		border-radius: 4px;
-		background: #f9fafb;
+		.provider-select {
+			width: 100%;
+			max-width: none;
+		}
+
+		.settings-panel {
+			top: 50%;
+			left: 144px;
+			transform: translateY(-50%);
+		}
 	}
 
 	.popover {
 		position: fixed;
-		z-index: 20;
+		z-index: 26;
 		width: 380px;
 		max-width: calc(100vw - 32px);
-		background: #ffffff;
-		border: 1px solid #d1d5db;
+		background: var(--surface-solid);
+		border: 1px solid var(--border-strong);
 		border-radius: 12px;
-		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+		box-shadow: var(--shadow);
 		padding: 12px;
 		display: flex;
 		flex-direction: column;
@@ -1180,7 +1339,7 @@
 
 	.crop-preview {
 		position: relative;
-		border: 1px solid #e5e7eb;
+		border: 1px solid var(--border);
 		border-radius: 8px;
 		background: #ffffff;
 		padding: 6px;
@@ -1202,17 +1361,29 @@
 		right: 6px;
 		bottom: 4px;
 		font-size: 10px;
-		color: #6b7280;
+		color: #4b5563;
 		background: rgba(255, 255, 255, 0.9);
 		padding: 1px 4px;
 		border-radius: 4px;
 	}
 
+	.progress-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	progress {
+		width: 100%;
+		height: 6px;
+		accent-color: var(--accent);
+	}
+
 	.note {
 		margin: 0;
 		font-size: 12px;
-		color: #4b5563;
-		background: #f3f4f6;
+		color: var(--text-muted);
+		background: var(--surface-muted);
 		padding: 6px 8px;
 		border-radius: 6px;
 	}
@@ -1220,50 +1391,66 @@
 	.status {
 		margin: 0;
 		font-size: 13px;
-		color: #4b5563;
+		color: var(--text-muted);
 	}
 
 	.error {
 		margin: 0;
 		font-size: 12px;
-		color: #b91c1c;
-		background: #fef2f2;
+		color: #ef4444;
+		background: rgba(239, 68, 68, 0.1);
 		padding: 8px;
 		border-radius: 6px;
 	}
 
 	.katex-box {
-		border: 1px solid #e5e7eb;
+		border: 1px solid var(--border);
 		border-radius: 8px;
 		padding: 10px;
 		min-height: 48px;
 		overflow-x: auto;
-		background: #fafafa;
+		background: var(--surface-muted);
 	}
 
 	.placeholder {
 		font-size: 12px;
-		color: #9ca3af;
+		color: var(--text-muted);
 	}
 
-	.latex-label {
+	.field {
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
 		font-size: 12px;
 		font-weight: 500;
-		color: #374151;
+		color: var(--text-muted);
 	}
 
+	.field input,
+	.field select,
 	textarea {
 		width: 100%;
 		box-sizing: border-box;
-		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 		font-size: 12px;
-		padding: 8px;
-		border: 1px solid #d1d5db;
+		padding: 6px 8px;
+		border: 1px solid var(--border-strong);
 		border-radius: 6px;
+		background: var(--surface-solid);
+		color: var(--text);
+	}
+
+	textarea {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		padding: 8px;
 		resize: vertical;
+	}
+
+	code {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 11px;
+		background: var(--border);
+		padding: 1px 4px;
+		border-radius: 3px;
 	}
 
 	.popover-actions {

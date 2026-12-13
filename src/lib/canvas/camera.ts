@@ -142,8 +142,13 @@ function strokeWidthForPressure(baseWidth: number, pressure: number): number {
 	return baseWidth * (0.4 + 0.9 * clamped);
 }
 
-export function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
-	const { points, color, baseWidth } = stroke;
+export function drawStroke(
+	ctx: CanvasRenderingContext2D,
+	stroke: Stroke,
+	colorOverride?: string
+): void {
+	const { points, baseWidth } = stroke;
+	const color = colorOverride ?? stroke.color;
 	if (points.length === 0) return;
 
 	ctx.save();
