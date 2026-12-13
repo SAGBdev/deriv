@@ -45,6 +45,7 @@
 	const ERASER_SCREEN_RADIUS = 12;
 	const MAX_UNDO_HISTORY = 50;
 	const SETTINGS_STORAGE_KEY = 'deriv:ocr-settings:v1';
+	const SIDEBAR_STORAGE_KEY = 'deriv:sidebar-thin:v1';
 	const PEN_SIZES = [
 		{ label: 'S', width: 2.5 },
 		{ label: 'M', width: 4 },
@@ -71,10 +72,20 @@
 		}
 	}
 
+	function loadSidebarThin(): boolean {
+		if (typeof localStorage === 'undefined') return false;
+		try {
+			return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+		} catch {
+			return false;
+		}
+	}
+
 	const initialSettings = loadStoredSettings();
 
 	let canvasEl: HTMLCanvasElement | null = null;
 	let mode = $state<CanvasMode>('write');
+	let sidebarThin = $state<boolean>(loadSidebarThin());
 	let penWidth = $state<number>(4);
 	let themePref = $state<ThemePreference>(loadThemePreference());
 	let systemPrefersDark = $state(
@@ -168,6 +179,16 @@
 		themePref = nextThemePreference(themePref);
 		saveThemePreference(themePref);
 		scheduleRender();
+	}
+
+	function toggleSidebar() {
+		sidebarThin = !sidebarThin;
+		if (typeof localStorage === 'undefined') return;
+		try {
+			localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarThin ? '1' : '0');
+		} catch {
+			// Ignore storage quota errors
+		}
 	}
 
 	function persistSettings() {
@@ -657,6 +678,8 @@
 			mode = 'capture';
 		} else if (e.key === '0') {
 			resetView();
+		} else if (e.key === '[') {
+			toggleSidebar();
 		}
 	}
 
@@ -673,33 +696,87 @@
 	<title>Deriv — Math Scratchpad</title>
 </svelte:head>
 
-<div class="workspace" data-theme={resolvedTheme}>
+<div class={['workspace', { 'sidebar-thin': sidebarThin }]} data-theme={resolvedTheme}>
 	<nav class="tool-rail" aria-label="Deriv toolbar">
 		<div class="rail-main">
 			<div class="rail-group" role="group" aria-label="Canvas mode">
 				<button
 					type="button"
-					class={{ active: mode === 'write' }}
+					class={['tool-btn', 'mode-write', { active: mode === 'write' }]}
 					onclick={() => (mode = 'write')}
+					aria-label="Write"
 					title="Write mode (W)"
 				>
-					Write
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path
+							d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
+						/>
+						<path d="m15 5 4 4" />
+					</svg>
+					<span class="btn-label">Write</span>
+					<kbd class="btn-shortcut">W</kbd>
 				</button>
 				<button
 					type="button"
-					class={{ active: mode === 'erase' }}
+					class={['tool-btn', 'mode-erase', { active: mode === 'erase' }]}
 					onclick={() => (mode = 'erase')}
+					aria-label="Erase"
 					title="Erase strokes (E)"
 				>
-					Erase
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path
+							d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"
+						/>
+						<path d="m5.082 11.09 8.828 8.828" />
+					</svg>
+					<span class="btn-label">Erase</span>
+					<kbd class="btn-shortcut">E</kbd>
 				</button>
 				<button
 					type="button"
-					class={{ active: mode === 'capture' }}
+					class={['tool-btn', 'mode-capture', { active: mode === 'capture' }]}
 					onclick={() => (mode = 'capture')}
+					aria-label="Capture"
 					title="Capture region for OCR (C)"
 				>
-					Capture
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M3 7V5a2 2 0 0 1 2-2h2" />
+						<path d="M17 3h2a2 2 0 0 1 2 2v2" />
+						<path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+						<path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+					</svg>
+					<span class="btn-label">Capture</span>
+					<kbd class="btn-shortcut">C</kbd>
 				</button>
 			</div>
 
@@ -724,18 +801,56 @@
 			<div class="rail-divider"></div>
 
 			<div class="rail-group">
-				<button type="button" onclick={undo} disabled={undoCount === 0} title="Undo (Ctrl+Z)">
-					Undo
+				<button
+					type="button"
+					class="tool-btn"
+					onclick={undo}
+					disabled={undoCount === 0}
+					aria-label="Undo"
+					title="Undo (Ctrl+Z)"
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M9 14 4 9l5-5" />
+						<path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
+					</svg>
+					<span class="btn-label">Undo</span>
 				</button>
 				<button
 					type="button"
+					class="tool-btn"
 					onclick={clearCanvas}
 					disabled={strokeCount === 0}
+					aria-label="Clear"
 					title="Clear canvas"
 				>
-					Clear
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<circle cx="12" cy="12" r="10" />
+						<path d="m15 9-6 6" />
+						<path d="m9 9 6 6" />
+					</svg>
+					<span class="btn-label">Clear</span>
 				</button>
-				<button type="button" onclick={resetView} title="Reset view (0)">
+				<button type="button" class="zoom-btn" onclick={resetView} title="Reset view (0)">
 					{zoomPercent}%
 				</button>
 			</div>
@@ -879,17 +994,86 @@
 					</button>
 				</div>
 			</div>
+
+			<div class="mode-guide" data-mode={mode} aria-live="polite">
+				{#if mode === 'write'}
+					<div class="guide-title">Write</div>
+					<ul class="guide-list">
+						<li>Draw with pen or mouse</li>
+						<li>Hold <kbd>Space</kbd> + drag to pan</li>
+						<li>Scroll to zoom · <kbd>0</kbd> reset</li>
+					</ul>
+				{:else if mode === 'erase'}
+					<div class="guide-title">Erase</div>
+					<ul class="guide-list">
+						<li>Drag over strokes to erase</li>
+						<li><kbd>Ctrl+Z</kbd> to undo</li>
+						<li>Press <kbd>W</kbd> to write again</li>
+					</ul>
+				{:else}
+					<div class="guide-title">Capture</div>
+					<ul class="guide-list">
+						<li>Drag a box around math for OCR</li>
+						<li>Press <kbd>Esc</kbd> to cancel</li>
+						<li>Press <kbd>W</kbd> to write again</li>
+					</ul>
+				{/if}
+			</div>
 		</div>
 
-		<div class="brand-mark" role="img" aria-label="Deriv logo" title="Deriv">
-			<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
-				<path
-					d="M18.4 16.42C25.45 5.07 42.6 5.32 44.02 19.27C45.83 37.09 34.7 56.28 22.2 55.67C14.58 55.3 12.44 48.56 12.89 42.93C13.57 34.64 21.15 26.93 30.48 27.91C40.93 29.01 48.25 38.19 51.47 46.72"
-					stroke="currentColor"
-					stroke-width="6.6"
-					stroke-linecap="butt"
-				/>
-			</svg>
+		<div class="rail-footer">
+			<div class="brand-mark" role="img" aria-label="Deriv logo" title="Deriv">
+				<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+					<path
+						d="M18.4 16.42C25.45 5.07 42.6 5.32 44.02 19.27C45.83 37.09 34.7 56.28 22.2 55.67C14.58 55.3 12.44 48.56 12.89 42.93C13.57 34.64 21.15 26.93 30.48 27.91C40.93 29.01 48.25 38.19 51.47 46.72"
+						stroke="currentColor"
+						stroke-width="6.6"
+						stroke-linecap="butt"
+					/>
+				</svg>
+			</div>
+
+			<button
+				type="button"
+				class="icon-btn sidebar-toggle"
+				onclick={toggleSidebar}
+				aria-label={sidebarThin ? 'Expand sidebar' : 'Collapse sidebar'}
+				title={sidebarThin ? 'Wide sidebar ([)' : 'Thin sidebar ([)'}
+			>
+				{#if sidebarThin}
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<rect width="18" height="18" x="3" y="3" rx="2" />
+						<path d="M9 3v18" />
+						<path d="m14 9 3 3-3 3" />
+					</svg>
+				{:else}
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<rect width="18" height="18" x="3" y="3" rx="2" />
+						<path d="M9 3v18" />
+						<path d="m16 15-3-3 3-3" />
+					</svg>
+				{/if}
+			</button>
 		</div>
 	</nav>
 
@@ -923,6 +1107,24 @@
 					</svg>
 				</button>
 			</div>
+
+			{#if sidebarThin}
+				<label class="field">
+					<span>OCR Provider</span>
+					<select
+						bind:value={activeProviderId}
+						onchange={() => {
+							persistSettings();
+							if (popoverOpen) closePopover();
+						}}
+					>
+						<option value="onnx-worker">{providers['onnx-worker'].label}</option>
+						<option value="ollama">{providers.ollama.label}</option>
+						<option value="byok">{providers.byok.label}</option>
+						<option value="mock">{providers.mock.label}</option>
+					</select>
+				</label>
+			{/if}
 
 			{#if activeProviderId === 'onnx-worker'}
 				<label class="field">
@@ -1012,7 +1214,7 @@
 
 		<div class="paper-grain" aria-hidden="true"></div>
 
-		<footer class="hint">
+		<footer class="hint" data-mode={mode}>
 			{#if mode === 'write'}
 				Draw with pen or mouse · Hold <kbd>Space</kbd> + drag to pan · Scroll to zoom · <kbd>E</kbd>
 				erase · <kbd>C</kbd> capture
@@ -1204,6 +1406,23 @@
 		background-size: 160px 160px;
 	}
 
+	.rail-footer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		flex-shrink: 0;
+	}
+
+	.sidebar-toggle {
+		display: none;
+		color: var(--color-fg-subtle);
+	}
+
+	.sidebar-toggle:hover:not(:disabled) {
+		color: var(--color-fg);
+	}
+
 	/* Bottom brand mark living in the shell gutter */
 	.brand-mark {
 		display: grid;
@@ -1218,6 +1437,60 @@
 		height: 26px;
 	}
 
+	/* In-sidebar mode guide (visible on wide desktop sidebar, hidden on mobile & thin mode) */
+	.mode-guide {
+		display: none;
+		flex-direction: column;
+		gap: 6px;
+		padding: 10px 12px;
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-border-subtle);
+		background: var(--color-bg-muted);
+		color: var(--color-fg-muted);
+		font-size: var(--text-xs);
+		line-height: 1.45;
+		transition:
+			background-color var(--motion) ease,
+			border-color var(--motion) ease,
+			color var(--motion) ease;
+	}
+
+	.mode-guide[data-mode='erase'] {
+		background: var(--color-warning-subtle);
+		border-color: color-mix(in oklab, var(--color-warning) 35%, transparent);
+	}
+
+	.mode-guide[data-mode='capture'] {
+		background: var(--color-info-subtle);
+		border-color: color-mix(in oklab, var(--color-info) 35%, transparent);
+	}
+
+	.guide-title {
+		font-size: var(--text-xs);
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: var(--color-fg);
+	}
+
+	.mode-guide[data-mode='erase'] .guide-title {
+		color: var(--color-warning);
+	}
+
+	.mode-guide[data-mode='capture'] .guide-title {
+		color: var(--color-info);
+	}
+
+	.guide-list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	/* Floating bottom hint pill (shown on mobile and thin desktop sidebar) */
 	.hint {
 		position: absolute;
 		bottom: 14px;
@@ -1227,7 +1500,7 @@
 		max-width: calc(100vw - 120px);
 		font-size: var(--text-sm);
 		line-height: var(--leading-tight);
-		color: var(--color-fg-subtle);
+		color: var(--color-fg-muted);
 		background: color-mix(in oklab, var(--color-bg-subtle) 92%, transparent);
 		padding: 6px 12px;
 		border-radius: var(--radius-md);
@@ -1237,6 +1510,22 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		transition:
+			background-color var(--motion) ease,
+			border-color var(--motion) ease,
+			color var(--motion) ease;
+	}
+
+	.hint[data-mode='erase'] {
+		background: color-mix(in oklab, var(--color-warning-subtle) 94%, transparent);
+		border-color: color-mix(in oklab, var(--color-warning) 40%, transparent);
+		color: var(--color-warning);
+	}
+
+	.hint[data-mode='capture'] {
+		background: color-mix(in oklab, var(--color-info-subtle) 94%, transparent);
+		border-color: color-mix(in oklab, var(--color-info) 40%, transparent);
+		color: var(--color-info);
 	}
 
 	kbd {
@@ -1264,8 +1553,34 @@
 		white-space: nowrap;
 		transition:
 			background-color var(--motion) ease,
+			border-color var(--motion) ease,
 			color var(--motion) ease,
 			opacity var(--motion) ease;
+	}
+
+	.tool-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+	}
+
+	.btn-label,
+	.btn-shortcut {
+		display: none;
+	}
+
+	.btn-shortcut {
+		margin-left: auto;
+		font-size: 11px;
+		opacity: 0.65;
+	}
+
+	.tool-btn.active .btn-shortcut {
+		background: transparent;
+		border-color: color-mix(in oklab, currentColor 32%, transparent);
+		color: currentColor;
+		opacity: 0.85;
 	}
 
 	button:hover:not(:disabled) {
@@ -1280,6 +1595,18 @@
 	button.active {
 		background: var(--color-accent);
 		color: var(--color-accent-fg);
+	}
+
+	button.mode-erase.active {
+		background: var(--color-warning-subtle);
+		border-color: color-mix(in oklab, var(--color-warning) 45%, transparent);
+		color: var(--color-warning);
+	}
+
+	button.mode-capture.active {
+		background: var(--color-info-subtle);
+		border-color: color-mix(in oklab, var(--color-info) 45%, transparent);
+		color: var(--color-info);
 	}
 
 	button.size-btn {
@@ -1361,25 +1688,35 @@
 		}
 
 		.tool-rail {
-			width: 136px;
+			width: 224px;
 			height: 100%;
 			flex-direction: column;
 			justify-content: space-between;
 			align-items: stretch;
-			padding: 18px 10px 16px 12px;
+			padding: 16px 12px;
+			transition: width var(--motion) ease;
 		}
 
 		.rail-main {
 			flex-direction: column;
 			flex-wrap: nowrap;
 			align-items: stretch;
-			gap: 8px;
+			gap: 10px;
 		}
 
 		.rail-group {
 			flex-direction: column;
 			align-items: stretch;
-			gap: 3px;
+			gap: 4px;
+		}
+
+		.tool-btn {
+			justify-content: flex-start;
+		}
+
+		.btn-label,
+		.btn-shortcut {
+			display: inline;
 		}
 
 		.size-group {
@@ -1406,13 +1743,21 @@
 			max-width: none;
 		}
 
-		.brand-mark {
-			align-self: center;
+		.mode-guide {
+			display: flex;
+		}
+
+		.hint {
+			display: none;
+		}
+
+		.sidebar-toggle {
+			display: inline-flex;
 		}
 
 		.brand-mark svg {
-			width: 30px;
-			height: 30px;
+			width: 28px;
+			height: 28px;
 		}
 
 		.canvas-stage {
@@ -1422,8 +1767,56 @@
 
 		.settings-panel {
 			top: 50%;
-			left: 152px;
+			left: 240px;
 			transform: translateY(-50%);
+		}
+
+		/* Thin desktop sidebar: icons-only rail + bottom floating instructions */
+		.workspace.sidebar-thin .tool-rail {
+			width: 60px;
+			padding: 14px 8px;
+		}
+
+		.workspace.sidebar-thin .tool-btn {
+			justify-content: center;
+			padding: 8px;
+		}
+
+		.workspace.sidebar-thin .btn-label,
+		.workspace.sidebar-thin .btn-shortcut,
+		.workspace.sidebar-thin .provider-select,
+		.workspace.sidebar-thin .mode-guide {
+			display: none;
+		}
+
+		.workspace.sidebar-thin .hint {
+			display: block;
+		}
+
+		.workspace.sidebar-thin .size-group {
+			flex-direction: column;
+			gap: 2px;
+		}
+
+		.workspace.sidebar-thin .zoom-btn {
+			font-size: var(--text-xs);
+			padding: 5px 2px;
+		}
+
+		.workspace.sidebar-thin .utility-row {
+			flex-direction: column;
+			align-items: center;
+			gap: 4px;
+		}
+
+		.workspace.sidebar-thin .rail-footer {
+			flex-direction: column-reverse;
+			align-items: center;
+			gap: 10px;
+		}
+
+		.workspace.sidebar-thin .settings-panel {
+			left: 76px;
 		}
 	}
 

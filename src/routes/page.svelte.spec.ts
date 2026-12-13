@@ -36,6 +36,18 @@ describe('+page.svelte', () => {
 
 		await page.getByRole('button', { name: 'Capture' }).click();
 		await expect.element(page.getByRole('button', { name: 'Capture' })).toHaveClass('active');
+		const modeGuideEl = document.querySelector('.mode-guide')!;
+		const hintEl = document.querySelector('.hint')!;
+		expect(modeGuideEl.getAttribute('data-mode')).toBe('capture');
+		expect(hintEl.getAttribute('data-mode')).toBe('capture');
+
+		// Toggle wide <-> thin sidebar and verify workspace class updates
+		const workspaceEl = document.querySelector('.workspace')!;
+		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(false);
+		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(true);
+		await page.getByRole('button', { name: 'Expand sidebar' }).click();
+		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(false);
 
 		// Cycle theme: System -> Light -> Dark
 		await page.getByRole('button', { name: 'Theme: System' }).click();
