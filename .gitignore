@@ -26,6 +26,7 @@ vite.config.ts.timestamp-*
 # Local overrides & test artifacts
 mise.local.toml
 .mise.local.toml
+.agents/skills/.gitignore
 /__screenshots__/
 /test-results/
 /playwright-report/

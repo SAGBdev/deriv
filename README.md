@@ -1,54 +1,33 @@
-# sv
+# deriv
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+Client-side infinite math canvas with handwritten derivation capture, multi-provider math OCR (in-browser ONNX Web Worker, local Ollama, and BYOK Gemini/OpenAI), and KaTeX rendering.
 
-## Creating a project
+## Quickstart (Fresh Machine / Laptop)
 
-If you're seeing this, you've probably already done this step. Congrats!
-
-```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
+With [`mise`](https://mise.jdx.dev/) installed:
 
 ```sh
-# recreate this project
-pnpm dlx sv@1.10.0 create --template minimal --types ts --add eslint prettier vitest="usages:unit,component" devtools="plugins:rolldown,vite,vitest" sveltekit-adapter="adapter:static" ai-tools="ide:other+agentsMd:yes" --install pnpm deriv
+mise trust
+mise install
+mise run setup
 ```
 
-## Adding features
+`mise run setup` installs dependencies (`pnpm install --frozen-lockfile`), wires `.githooks/` into `git config core.hooksPath`, runs `svelte-kit sync`, and installs the headless Chromium binary for Vitest browser component tests.
 
-Add features to your project with `sv add`:
+## Common Commands
 
-```sh
-npx sv add
-```
+| `mise` Task           | `pnpm` Equivalent                       | Purpose                                                 |
+| --------------------- | --------------------------------------- | ------------------------------------------------------- |
+| `mise run dev`        | `pnpm dev`                              | Start Vite dev server                                   |
+| `mise run verify`     | `pnpm check && pnpm lint && pnpm test`  | Run all static & test verification gates                |
+| `mise run check`      | `pnpm check`                            | Run `svelte-kit sync` + `svelte-check`                  |
+| `mise run lint`       | `pnpm lint`                             | Check formatting (`prettier --check`) and ESLint        |
+| `mise run format`     | `pnpm format`                           | Format files with Prettier (`prettier --write`)         |
+| `mise run test`       | `pnpm test`                             | Run Node unit specs + headless Chromium component specs |
+| `mise run build`      | `pnpm build`                            | Build static SPA bundle into `build/`                   |
+| `mise run hooks`      | `git config core.hooksPath .githooks`   | Re-wire `.githooks` (`pre-commit` & `commit-msg`)       |
+| `mise run playwright` | `pnpm exec playwright install chromium` | Install Playwright Chromium browser                     |
 
-For example, to add Tailwind CSS:
+## Agent & Contributor Workflow
 
-```sh
-npx sv add tailwindcss
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
-
-## Building
-
-To create a production version of your app:
-
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
+See [`AGENTS.md`](./AGENTS.md) for development conventions, Svelte 5 runes rules, SPA boundaries, and commit/hook guardrails.

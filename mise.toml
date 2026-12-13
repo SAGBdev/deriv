@@ -5,7 +5,7 @@ pnpm = "12"
 [tasks.hooks]
 description = "Configure git core.hooksPath to .githooks and ensure hooks are executable"
 run = """
-chmod +x .githooks/pre-commit
+chmod +x .githooks/pre-commit .githooks/commit-msg
 git config core.hooksPath .githooks
 echo "Configured git core.hooksPath -> $(git config --get core.hooksPath)"
 """

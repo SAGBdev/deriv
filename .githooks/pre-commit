@@ -1,6 +1,16 @@
 #!/usr/bin/env sh
 set -eu
 
+# Ensure mise shims are on PATH when git is invoked from GUI editors or IDE agents
+if ! command -v pnpm >/dev/null 2>&1; then
+	for dir in "$HOME/.local/share/mise/shims" "$HOME/.local/bin"; do
+		if [ -d "$dir" ]; then
+			PATH="$dir:$PATH"
+			export PATH
+		fi
+	done
+fi
+
 fail() {
 	step="$1"
 	hint="$2"
@@ -12,6 +22,10 @@ fail() {
 	printf '============================================================\n\n' >&2
 	exit 1
 }
+
+if ! command -v pnpm >/dev/null 2>&1; then
+	fail "pnpm not found on PATH" "ensure mise is activated or pnpm is installed ('mise install')"
+fi
 
 echo "[pre-commit] Checking unstaged modifications on staged files..."
 unstaged="$(git diff --name-only)"

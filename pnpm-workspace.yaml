@@ -3,3 +3,6 @@ allowBuilds:
   esbuild: true
   onnxruntime-node: false
   protobufjs: false
+permissions:
+  '@sveltejs/vite-devtools-svelte':
+    skills: true
