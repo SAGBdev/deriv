@@ -668,137 +668,146 @@
 
 <div class="workspace" data-theme={resolvedTheme}>
 	<nav class="tool-rail" aria-label="Deriv toolbar">
-		<div class="rail-group" role="group" aria-label="Canvas mode">
-			<button
-				type="button"
-				class={{ active: mode === 'write' }}
-				onclick={() => (mode = 'write')}
-				title="Write mode (W)"
-			>
-				Write
-			</button>
-			<button
-				type="button"
-				class={{ active: mode === 'erase' }}
-				onclick={() => (mode = 'erase')}
-				title="Erase strokes (E)"
-			>
-				Erase
-			</button>
-			<button
-				type="button"
-				class={{ active: mode === 'capture' }}
-				onclick={() => (mode = 'capture')}
-				title="Capture region for OCR (C)"
-			>
-				Capture
-			</button>
-		</div>
-
-		<div class="rail-divider"></div>
-
-		<div class="rail-group size-group" role="group" aria-label="Pen size">
-			{#each PEN_SIZES as size (size.label)}
+		<div class="rail-main">
+			<div class="rail-group" role="group" aria-label="Canvas mode">
 				<button
 					type="button"
-					class={['size-btn', { active: penWidth === size.width }]}
-					onclick={() => {
-						penWidth = size.width;
-						mode = 'write';
-					}}
-					title="Pen size {size.label}"
+					class={{ active: mode === 'write' }}
+					onclick={() => (mode = 'write')}
+					title="Write mode (W)"
 				>
-					{size.label}
+					Write
 				</button>
-			{/each}
-		</div>
-
-		<div class="rail-divider"></div>
-
-		<div class="rail-group">
-			<button type="button" onclick={undo} disabled={undoCount === 0} title="Undo (Ctrl+Z)">
-				Undo
-			</button>
-			<button type="button" onclick={clearCanvas} disabled={strokeCount === 0} title="Clear canvas">
-				Clear
-			</button>
-			<button type="button" onclick={resetView} title="Reset view (0)">
-				{zoomPercent}%
-			</button>
-		</div>
-
-		<div class="rail-divider"></div>
-
-		<div class="rail-group provider-group">
-			<select
-				class="provider-select"
-				aria-label="OCR provider"
-				bind:value={activeProviderId}
-				onchange={() => {
-					persistSettings();
-					if (popoverOpen) closePopover();
-				}}
-			>
-				<option value="onnx-worker">{providers['onnx-worker'].label}</option>
-				<option value="ollama">{providers.ollama.label}</option>
-				<option value="byok">{providers.byok.label}</option>
-				<option value="mock">{providers.mock.label}</option>
-			</select>
-
-			<div class="utility-row">
 				<button
 					type="button"
-					class={['icon-btn', { active: settingsOpen }]}
-					onclick={() => (settingsOpen = !settingsOpen)}
-					aria-label="OCR settings"
-					title="OCR model & API settings"
+					class={{ active: mode === 'erase' }}
+					onclick={() => (mode = 'erase')}
+					title="Erase strokes (E)"
 				>
-					⚙
+					Erase
 				</button>
-
 				<button
 					type="button"
-					class="icon-btn"
-					onclick={handleFlushCache}
-					aria-label="Flush cached models"
-					title="Clear cached in-browser ONNX models"
+					class={{ active: mode === 'capture' }}
+					onclick={() => (mode = 'capture')}
+					title="Capture region for OCR (C)"
 				>
-					<svg
-						width="14"
-						height="14"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
-					>
-						<path d="M3 6h18" />
-						<path d="M8 6V4h8v2" />
-						<path d="M19 6l-1 14H6L5 6" />
-						<path d="M10 11v6" />
-						<path d="M14 11v6" />
-					</svg>
-				</button>
-
-				<button
-					type="button"
-					class="icon-btn"
-					onclick={cycleTheme}
-					aria-label="Theme: {themeLabel}"
-					title="Theme: {themeLabel} (click to switch)"
-				>
-					{#if themePref === 'light'}
-						☀
-					{:else if themePref === 'dark'}
-						☾
-					{:else}
-						◐
-					{/if}
+					Capture
 				</button>
 			</div>
+
+			<div class="rail-divider"></div>
+
+			<div class="rail-group size-group" role="group" aria-label="Pen size">
+				{#each PEN_SIZES as size (size.label)}
+					<button
+						type="button"
+						class={['size-btn', { active: penWidth === size.width }]}
+						onclick={() => {
+							penWidth = size.width;
+							mode = 'write';
+						}}
+						title="Pen size {size.label}"
+					>
+						{size.label}
+					</button>
+				{/each}
+			</div>
+
+			<div class="rail-divider"></div>
+
+			<div class="rail-group">
+				<button type="button" onclick={undo} disabled={undoCount === 0} title="Undo (Ctrl+Z)">
+					Undo
+				</button>
+				<button
+					type="button"
+					onclick={clearCanvas}
+					disabled={strokeCount === 0}
+					title="Clear canvas"
+				>
+					Clear
+				</button>
+				<button type="button" onclick={resetView} title="Reset view (0)">
+					{zoomPercent}%
+				</button>
+			</div>
+
+			<div class="rail-divider"></div>
+
+			<div class="rail-group provider-group">
+				<select
+					class="provider-select"
+					aria-label="OCR provider"
+					bind:value={activeProviderId}
+					onchange={() => {
+						persistSettings();
+						if (popoverOpen) closePopover();
+					}}
+				>
+					<option value="onnx-worker">{providers['onnx-worker'].label}</option>
+					<option value="ollama">{providers.ollama.label}</option>
+					<option value="byok">{providers.byok.label}</option>
+					<option value="mock">{providers.mock.label}</option>
+				</select>
+
+				<div class="utility-row">
+					<button
+						type="button"
+						class={['icon-btn', { active: settingsOpen }]}
+						onclick={() => (settingsOpen = !settingsOpen)}
+						aria-label="OCR settings"
+						title="OCR model & API settings"
+					>
+						⚙
+					</button>
+
+					<button
+						type="button"
+						class="icon-btn"
+						onclick={handleFlushCache}
+						aria-label="Flush cached models"
+						title="Clear cached in-browser ONNX models"
+					>
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M3 6h18" />
+							<path d="M8 6V4h8v2" />
+							<path d="M19 6l-1 14H6L5 6" />
+							<path d="M10 11v6" />
+							<path d="M14 11v6" />
+						</svg>
+					</button>
+
+					<button
+						type="button"
+						class="icon-btn"
+						onclick={cycleTheme}
+						aria-label="Theme: {themeLabel}"
+						title="Theme: {themeLabel} (click to switch)"
+					>
+						{#if themePref === 'light'}
+							☀
+						{:else if themePref === 'dark'}
+							☾
+						{:else}
+							◐
+						{/if}
+					</button>
+				</div>
+			</div>
 		</div>
+
+		<div class="brand-mark" aria-label="Deriv logo" title="Deriv">D</div>
 	</nav>
 
 	{#if cacheToast}
@@ -917,8 +926,6 @@
 				Drag a box around your derivation to capture · Press <kbd>W</kbd> to return to Write mode
 			{/if}
 		</footer>
-
-		<div class="brand-mark" aria-label="Deriv logo" title="Deriv">D</div>
 	</main>
 
 	{#if popoverOpen}
@@ -992,6 +999,8 @@
 	}
 
 	.workspace {
+		--shell-bg: #ffffff;
+		--canvas-bg: #faf7f2;
 		--surface: rgba(255, 253, 249, 0.94);
 		--surface-solid: #fffdf9;
 		--surface-muted: #f3eee6;
@@ -1001,57 +1010,65 @@
 		--text-muted: #6b6258;
 		--active-bg: #1c1917;
 		--active-text: #faf7f2;
-		--hover-bg: #efe9df;
+		--hover-bg: #f1ede6;
 		--accent: #2563eb;
 		--accent-hover: #1d4ed8;
 		--shadow: 0 8px 28px rgba(28, 25, 23, 0.1);
+		--sheet-shadow: 0 1px 3px rgba(28, 25, 23, 0.05), 0 10px 30px rgba(28, 25, 23, 0.06);
 		--grain-opacity: 0.04;
 
 		position: relative;
 		width: 100vw;
 		height: 100dvh;
+		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
 		overflow: hidden;
 		user-select: none;
 		color: var(--text);
-		background: #faf7f2;
+		background: var(--shell-bg);
 	}
 
 	.workspace[data-theme='dark'] {
+		--shell-bg: #0c0e12;
+		--canvas-bg: #15171c;
 		--surface: rgba(28, 31, 38, 0.94);
 		--surface-solid: #1c1f26;
 		--surface-muted: #262a34;
-		--border: #313643;
+		--border: #2a2f3b;
 		--border-strong: #414859;
 		--text: #f1f5f9;
 		--text-muted: #94a3b8;
 		--active-bg: #f1f5f9;
 		--active-text: #15171c;
-		--hover-bg: #2b303c;
+		--hover-bg: #1b1f27;
 		--accent: #3b82f6;
 		--accent-hover: #2563eb;
 		--shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+		--sheet-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 14px 36px rgba(0, 0, 0, 0.45);
 		--grain-opacity: 0.055;
-
-		background: #15171c;
 	}
 
-	/* Mobile-first: static docked bar at top (not floaty) */
+	/* Base / mobile: recessed shell rail behind the elevated canvas sheet */
 	.tool-rail {
-		position: static;
-		z-index: 20;
+		position: relative;
+		z-index: 1;
 		width: 100%;
 		box-sizing: border-box;
 		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 8px 12px 6px;
+		background: transparent;
+		flex-shrink: 0;
+	}
+
+	.rail-main {
+		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: center;
 		gap: 6px;
-		padding: 8px 10px;
-		background: var(--surface-solid);
-		border-bottom: 1px solid var(--border);
-		flex-shrink: 0;
 	}
 
 	.rail-group {
@@ -1072,11 +1089,18 @@
 		background: var(--border);
 	}
 
+	/* Elevated main canvas sheet sitting on top of the shell/gutter */
 	.canvas-stage {
 		position: relative;
+		z-index: 10;
 		flex: 1;
+		min-width: 0;
 		min-height: 0;
-		width: 100%;
+		margin: 0 8px 8px;
+		border-radius: 20px;
+		border: 1px solid var(--border);
+		background: var(--canvas-bg);
+		box-shadow: var(--sheet-shadow);
 		overflow: hidden;
 	}
 
@@ -1106,24 +1130,19 @@
 		background-size: 160px 160px;
 	}
 
-	/* Bottom D monogram placeholder */
+	/* Bottom D monogram mark living in the shell gutter */
 	.brand-mark {
-		position: fixed;
-		bottom: 14px;
-		left: 16px;
-		z-index: 15;
-		width: 34px;
-		height: 34px;
-		border-radius: 10px;
+		width: 32px;
+		height: 32px;
+		border-radius: 999px;
 		display: grid;
 		place-items: center;
+		flex-shrink: 0;
 		font-weight: 800;
-		font-size: 17px;
+		font-size: 15px;
 		letter-spacing: -0.04em;
 		color: var(--active-text);
 		background: var(--active-bg);
-		box-shadow: var(--shadow);
-		pointer-events: auto;
 	}
 
 	.hint {
@@ -1251,24 +1270,26 @@
 		user-select: text;
 	}
 
-	/* Desktop: float as a compact left sidebar */
+	/* Desktop: recessed left gutter behind the elevated rounded canvas sheet */
 	@media (min-width: 768px) {
+		.workspace {
+			flex-direction: row;
+		}
+
 		.tool-rail {
-			position: fixed;
-			left: 16px;
-			top: 50%;
-			transform: translateY(-50%);
 			width: 112px;
+			height: 100%;
+			flex-direction: column;
+			justify-content: space-between;
+			align-items: stretch;
+			padding: 18px 10px 16px 12px;
+		}
+
+		.rail-main {
 			flex-direction: column;
 			flex-wrap: nowrap;
 			align-items: stretch;
 			gap: 8px;
-			padding: 10px 8px;
-			background: var(--surface);
-			border: 1px solid var(--border);
-			border-radius: 14px;
-			box-shadow: var(--shadow);
-			backdrop-filter: blur(10px);
 		}
 
 		.rail-group {
@@ -1301,9 +1322,21 @@
 			max-width: none;
 		}
 
+		.brand-mark {
+			width: 36px;
+			height: 36px;
+			font-size: 16px;
+			align-self: center;
+		}
+
+		.canvas-stage {
+			margin: 12px 12px 12px 0;
+			border-radius: 24px;
+		}
+
 		.settings-panel {
 			top: 50%;
-			left: 144px;
+			left: 128px;
 			transform: translateY(-50%);
 		}
 	}

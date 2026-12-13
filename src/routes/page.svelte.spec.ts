@@ -9,6 +9,14 @@ describe('+page.svelte', () => {
 
 		await expect.element(page.getByLabelText('Deriv logo')).toHaveTextContent('D');
 		await expect.element(page.getByRole('button', { name: 'Write' })).toHaveClass('active');
+
+		// Verify recessed shell vs. elevated foreground canvas sheet layering
+		const toolbarEl = page.getByRole('navigation', { name: 'Deriv toolbar' }).element();
+		const stageEl = document.querySelector('.canvas-stage')!;
+		expect(toolbarEl.contains(page.getByLabelText('Deriv logo').element())).toBe(true);
+		expect(Number(getComputedStyle(stageEl).zIndex)).toBeGreaterThan(
+			Number(getComputedStyle(toolbarEl).zIndex)
+		);
 		await expect
 			.element(page.getByRole('combobox', { name: 'OCR provider' }))
 			.toHaveValue('onnx-worker');
