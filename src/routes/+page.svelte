@@ -21,35 +21,123 @@
 		Rect,
 		Stroke
 	} from '#lib/canvas/types.ts';
+	import { createByokOcrProvider, DEFAULT_BYOK_MODELS, type ByokVendor } from '#lib/ocr/byok.ts';
+	import { clearModelCaches } from '#lib/ocr/cache.ts';
 	import { formatForLlm } from '#lib/ocr/latex.ts';
 	import { createMockOcrProvider } from '#lib/ocr/mock.ts';
-	import { createOnnxOcrProvider } from '#lib/ocr/onnx.ts';
-	import type { OcrProgress, OcrProvider } from '#lib/ocr/types.ts';
+	import {
+		createOllamaOcrProvider,
+		DEFAULT_OLLAMA_MODEL,
+		DEFAULT_OLLAMA_URL
+	} from '#lib/ocr/ollama.ts';
+	import { createOnnxOcrProvider, ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
+	import type { OcrProgress, OcrProvider, OcrProviderId } from '#lib/ocr/types.ts';
 
 	const STROKE_COLOR = '#111827';
 	const MIN_CAPTURE_SIZE = 8;
 	const ERASER_SCREEN_RADIUS = 12;
 	const MAX_UNDO_HISTORY = 50;
+	const SETTINGS_STORAGE_KEY = 'deriv:ocr-settings:v1';
 	const PEN_SIZES = [
 		{ label: 'S', width: 2.5 },
 		{ label: 'M', width: 4 },
 		{ label: 'L', width: 6 }
 	] as const;
 
-	const providers: Record<'onnx-worker' | 'mock', OcrProvider> = {
-		'onnx-worker': createOnnxOcrProvider(),
-		mock: createMockOcrProvider()
-	};
+	interface StoredOcrSettings {
+		providerId: OcrProviderId;
+		onnxPresetId: string;
+		ollamaUrl: string;
+		ollamaModel: string;
+		byokVendor: ByokVendor;
+		byokApiKey: string;
+		byokModel: string;
+	}
+
+	function loadStoredSettings(): Partial<StoredOcrSettings> {
+		if (typeof localStorage === 'undefined') return {};
+		try {
+			const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+			return raw ? (JSON.parse(raw) as Partial<StoredOcrSettings>) : {};
+		} catch {
+			return {};
+		}
+	}
+
+	const initialSettings = loadStoredSettings();
 
 	let canvasEl: HTMLCanvasElement | null = null;
 	let mode = $state<CanvasMode>('write');
 	let penWidth = $state<number>(4);
-	let activeProviderId = $state<'onnx-worker' | 'mock'>('onnx-worker');
+	let activeProviderId = $state<OcrProviderId>(initialSettings.providerId ?? 'onnx-worker');
+	let onnxPresetId = $state<string>(initialSettings.onnxPresetId ?? ONNX_MODEL_PRESETS[0].id);
+	let ollamaUrl = $state<string>(initialSettings.ollamaUrl ?? DEFAULT_OLLAMA_URL);
+	let ollamaModel = $state<string>(initialSettings.ollamaModel ?? DEFAULT_OLLAMA_MODEL);
+	let byokVendor = $state<ByokVendor>(initialSettings.byokVendor ?? 'gemini');
+	let byokApiKey = $state<string>(initialSettings.byokApiKey ?? '');
+	let byokModel = $state<string>(
+		initialSettings.byokModel ?? DEFAULT_BYOK_MODELS[initialSettings.byokVendor ?? 'gemini']
+	);
+	let settingsOpen = $state(false);
+	let cacheToast = $state<string | null>(null);
 	let camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
 	let strokeCount = $state(0);
 	let undoCount = $state(0);
 	let spacePressed = $state(false);
 	let isPanning = $state(false);
+
+	const selectedOnnxPreset = $derived(
+		ONNX_MODEL_PRESETS.find((p) => p.id === onnxPresetId) ?? ONNX_MODEL_PRESETS[0]
+	);
+
+	const providers: Record<OcrProviderId, OcrProvider> = {
+		'onnx-worker': createOnnxOcrProvider({
+			getPreset: () => selectedOnnxPreset
+		}),
+		ollama: createOllamaOcrProvider(() => ({
+			baseUrl: ollamaUrl,
+			model: ollamaModel
+		})),
+		byok: createByokOcrProvider(() => ({
+			vendor: byokVendor,
+			apiKey: byokApiKey,
+			model: byokModel
+		})),
+		mock: createMockOcrProvider()
+	};
+
+	function persistSettings() {
+		if (typeof localStorage === 'undefined') return;
+		const payload: StoredOcrSettings = {
+			providerId: activeProviderId,
+			onnxPresetId,
+			ollamaUrl,
+			ollamaModel,
+			byokVendor,
+			byokApiKey,
+			byokModel
+		};
+		try {
+			localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+		} catch {
+			// Ignore storage quota errors
+		}
+	}
+
+	async function handleFlushCache() {
+		providers['onnx-worker'].dispose?.();
+		const result = await clearModelCaches();
+		if (!result.supported) {
+			cacheToast = 'Cache API unavailable on this origin';
+		} else if (result.deletedCaches.length === 0) {
+			cacheToast = 'Model cache is already empty';
+		} else {
+			cacheToast = `Flushed ${result.deletedCaches.length} model cache${result.deletedCaches.length > 1 ? 's' : ''}`;
+		}
+		setTimeout(() => {
+			cacheToast = null;
+		}, 2400);
+	}
 
 	// Capture popover state
 	let popoverOpen = $state(false);
@@ -538,82 +626,210 @@
 </svelte:head>
 
 <div class="workspace">
-	<header class="toolbar">
-		<span class="brand">Deriv</span>
+	<div class="top-dock">
+		<header class="toolbar">
+			<span class="brand">Deriv</span>
 
-		<div class="divider"></div>
+			<div class="divider"></div>
 
-		<div class="btn-group" role="group" aria-label="Canvas mode">
-			<button
-				type="button"
-				class={{ active: mode === 'write' }}
-				onclick={() => (mode = 'write')}
-				title="Write mode (W)"
-			>
-				Write
-			</button>
-			<button
-				type="button"
-				class={{ active: mode === 'erase' }}
-				onclick={() => (mode = 'erase')}
-				title="Erase strokes (E)"
-			>
-				Erase
-			</button>
-			<button
-				type="button"
-				class={{ active: mode === 'capture' }}
-				onclick={() => (mode = 'capture')}
-				title="Capture region for OCR (C)"
-			>
-				Capture
-			</button>
-		</div>
-
-		<div class="divider"></div>
-
-		<div class="btn-group" role="group" aria-label="Pen size">
-			{#each PEN_SIZES as size (size.label)}
+			<div class="btn-group" role="group" aria-label="Canvas mode">
 				<button
 					type="button"
-					class={['size-btn', { active: penWidth === size.width }]}
-					onclick={() => {
-						penWidth = size.width;
-						mode = 'write';
-					}}
-					title="Pen size {size.label}"
+					class={{ active: mode === 'write' }}
+					onclick={() => (mode = 'write')}
+					title="Write mode (W)"
 				>
-					{size.label}
+					Write
 				</button>
-			{/each}
-		</div>
+				<button
+					type="button"
+					class={{ active: mode === 'erase' }}
+					onclick={() => (mode = 'erase')}
+					title="Erase strokes (E)"
+				>
+					Erase
+				</button>
+				<button
+					type="button"
+					class={{ active: mode === 'capture' }}
+					onclick={() => (mode = 'capture')}
+					title="Capture region for OCR (C)"
+				>
+					Capture
+				</button>
+			</div>
 
-		<div class="divider"></div>
+			<div class="divider"></div>
 
-		<button type="button" onclick={undo} disabled={undoCount === 0} title="Undo (Ctrl+Z)">
-			Undo
-		</button>
-		<button type="button" onclick={clearCanvas} disabled={strokeCount === 0} title="Clear canvas">
-			Clear
-		</button>
-		<button type="button" onclick={resetView} title="Reset view (0)">
-			{zoomPercent}%
-		</button>
+			<div class="btn-group" role="group" aria-label="Pen size">
+				{#each PEN_SIZES as size (size.label)}
+					<button
+						type="button"
+						class={['size-btn', { active: penWidth === size.width }]}
+						onclick={() => {
+							penWidth = size.width;
+							mode = 'write';
+						}}
+						title="Pen size {size.label}"
+					>
+						{size.label}
+					</button>
+				{/each}
+			</div>
 
-		<div class="divider"></div>
+			<div class="divider"></div>
 
-		<select
-			class="provider-select"
-			aria-label="OCR provider"
-			bind:value={activeProviderId}
-			onchange={() => {
-				if (popoverOpen) closePopover();
-			}}
-		>
-			<option value="onnx-worker">{providers['onnx-worker'].label}</option>
-			<option value="mock">{providers.mock.label}</option>
-		</select>
-	</header>
+			<button type="button" onclick={undo} disabled={undoCount === 0} title="Undo (Ctrl+Z)">
+				Undo
+			</button>
+			<button type="button" onclick={clearCanvas} disabled={strokeCount === 0} title="Clear canvas">
+				Clear
+			</button>
+			<button type="button" onclick={resetView} title="Reset view (0)">
+				{zoomPercent}%
+			</button>
+
+			<div class="divider"></div>
+
+			<select
+				class="provider-select"
+				aria-label="OCR provider"
+				bind:value={activeProviderId}
+				onchange={() => {
+					persistSettings();
+					if (popoverOpen) closePopover();
+				}}
+			>
+				<option value="onnx-worker">{providers['onnx-worker'].label}</option>
+				<option value="ollama">{providers.ollama.label}</option>
+				<option value="byok">{providers.byok.label}</option>
+				<option value="mock">{providers.mock.label}</option>
+			</select>
+
+			<button
+				type="button"
+				class={['icon-btn', { active: settingsOpen }]}
+				onclick={() => (settingsOpen = !settingsOpen)}
+				aria-label="OCR settings"
+				title="OCR model & API settings"
+			>
+				⚙
+			</button>
+
+			<button
+				type="button"
+				class="icon-btn"
+				onclick={handleFlushCache}
+				aria-label="Flush cached models"
+				title="Clear cached in-browser ONNX models"
+			>
+				<svg
+					width="14"
+					height="14"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M3 6h18" />
+					<path d="M8 6V4h8v2" />
+					<path d="M19 6l-1 14H6L5 6" />
+					<path d="M10 11v6" />
+					<path d="M14 11v6" />
+				</svg>
+			</button>
+		</header>
+
+		{#if cacheToast}
+			<div class="toast" role="status">{cacheToast}</div>
+		{/if}
+
+		{#if settingsOpen}
+			<aside class="settings-panel" aria-label="OCR settings panel">
+				<div class="popover-header">
+					<strong>OCR Settings</strong>
+					<button
+						type="button"
+						class="close-btn"
+						onclick={() => (settingsOpen = false)}
+						aria-label="Close settings"
+					>
+						×
+					</button>
+				</div>
+
+				{#if activeProviderId === 'onnx-worker'}
+					<label class="field">
+						<span>In-Browser ONNX Model</span>
+						<select bind:value={onnxPresetId} onchange={persistSettings}>
+							{#each ONNX_MODEL_PRESETS as preset (preset.id)}
+								<option value={preset.id}>{preset.label}</option>
+							{/each}
+						</select>
+					</label>
+					<p class="note">
+						Models download once to your browser cache. Use the bin icon in the toolbar to flush
+						cached weights anytime.
+					</p>
+				{:else if activeProviderId === 'ollama'}
+					<label class="field">
+						<span>Ollama Base URL</span>
+						<input
+							type="url"
+							bind:value={ollamaUrl}
+							oninput={persistSettings}
+							placeholder="http://localhost:11434"
+						/>
+					</label>
+					<label class="field">
+						<span>Model Name</span>
+						<input
+							type="text"
+							bind:value={ollamaModel}
+							oninput={persistSettings}
+							placeholder="qwen2.5vl"
+						/>
+					</label>
+					<p class="note">
+						Start Ollama with <code>OLLAMA_ORIGINS="*"</code> so your browser can call localhost.
+					</p>
+				{:else if activeProviderId === 'byok'}
+					<label class="field">
+						<span>Provider</span>
+						<select
+							bind:value={byokVendor}
+							onchange={() => {
+								byokModel = DEFAULT_BYOK_MODELS[byokVendor];
+								persistSettings();
+							}}
+						>
+							<option value="gemini">Google Gemini</option>
+							<option value="openai">OpenAI</option>
+						</select>
+					</label>
+					<label class="field">
+						<span>API Key (stored locally in your browser)</span>
+						<input
+							type="password"
+							bind:value={byokApiKey}
+							oninput={persistSettings}
+							placeholder={byokVendor === 'gemini' ? 'AIza…' : 'sk-…'}
+							autocomplete="off"
+						/>
+					</label>
+					<label class="field">
+						<span>Model</span>
+						<input type="text" bind:value={byokModel} oninput={persistSettings} />
+					</label>
+				{:else}
+					<p class="note">Mock OCR returns a sample integral for UI testing without any model.</p>
+				{/if}
+			</aside>
+		{/if}
+	</div>
 
 	<canvas
 		{@attach attachCanvas}
@@ -737,18 +953,27 @@
 		cursor: cell;
 	}
 
-	.toolbar {
+	.top-dock {
 		position: fixed;
 		top: 12px;
 		left: 50%;
 		transform: translateX(-50%);
-		z-index: 10;
+		z-index: 20;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		max-width: calc(100vw - 24px);
+		pointer-events: none;
+	}
+
+	.toolbar {
+		pointer-events: auto;
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
 		align-items: center;
 		gap: 6px;
-		max-width: calc(100vw - 24px);
 		padding: 6px 10px;
 		background: rgba(255, 255, 255, 0.94);
 		border: 1px solid #e5e7eb;
@@ -823,6 +1048,68 @@
 		padding: 4px 8px;
 		border-radius: 6px;
 		cursor: pointer;
+	}
+
+	.icon-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 5px 7px;
+		font-size: 14px;
+		line-height: 1;
+	}
+
+	.toast {
+		pointer-events: auto;
+		font-size: 12px;
+		color: #ffffff;
+		background: #111827;
+		padding: 6px 12px;
+		border-radius: 999px;
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+	}
+
+	.settings-panel {
+		pointer-events: auto;
+		width: 340px;
+		max-width: calc(100vw - 24px);
+		background: #ffffff;
+		border: 1px solid #d1d5db;
+		border-radius: 12px;
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+		padding: 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		user-select: text;
+	}
+
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		font-size: 12px;
+		font-weight: 500;
+		color: #374151;
+	}
+
+	.field input,
+	.field select {
+		width: 100%;
+		box-sizing: border-box;
+		font-size: 12px;
+		padding: 6px 8px;
+		border: 1px solid #d1d5db;
+		border-radius: 6px;
+		background: #ffffff;
+	}
+
+	code {
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 11px;
+		background: #e5e7eb;
+		padding: 1px 4px;
+		border-radius: 3px;
 	}
 
 	.progress-wrap {

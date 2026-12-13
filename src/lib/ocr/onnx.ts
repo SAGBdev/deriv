@@ -1,8 +1,49 @@
 import { cleanLatexOutput } from './latex';
-import type { OnnxWorkerRequest, OnnxWorkerResponse } from './onnx.worker';
+import type {
+	OnnxDtype,
+	OnnxRunnerMode,
+	OnnxWorkerRequest,
+	OnnxWorkerResponse
+} from './onnx.worker';
 import type { OcrInput, OcrProgress, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
-export const DEFAULT_ONNX_MODEL_ID = 'alephpi/FormulaNet';
+export interface OnnxModelPreset {
+	id: string;
+	modelId: string;
+	label: string;
+	runner: OnnxRunnerMode;
+	dtype: OnnxDtype;
+	sizeHint: string;
+}
+
+export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
+	{
+		id: 'formulanet',
+		modelId: 'alephpi/FormulaNet',
+		label: 'FormulaNet (~80 MB · Fast)',
+		runner: 'formulanet',
+		dtype: 'fp32',
+		sizeHint: '~80 MB'
+	},
+	{
+		id: 'texify',
+		modelId: 'Xenova/texify',
+		label: 'Texify q8 (~240 MB · Multi-line)',
+		runner: 'pipeline',
+		dtype: 'q8',
+		sizeHint: '~240 MB'
+	},
+	{
+		id: 'nougat-latex',
+		modelId: 'onnx-community/nougat-latex-base-ONNX',
+		label: 'Nougat-LaTeX q8 (~250 MB · Apache-2.0)',
+		runner: 'pipeline',
+		dtype: 'q8',
+		sizeHint: '~250 MB'
+	}
+] as const;
+
+export const DEFAULT_ONNX_MODEL_ID = ONNX_MODEL_PRESETS[0].modelId;
 
 export interface WorkerLike {
 	postMessage(message: OnnxWorkerRequest): void;
@@ -21,7 +62,10 @@ export interface WorkerLike {
 
 export interface OnnxOcrOptions {
 	modelId?: string;
+	runner?: OnnxRunnerMode;
+	dtype?: OnnxDtype;
 	label?: string;
+	getPreset?: () => Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype'>;
 	workerFactory?: () => WorkerLike;
 }
 
@@ -37,8 +81,12 @@ function normalizeOptions(signalOrOptions?: AbortSignal | OcrRecognizeOptions): 
 }
 
 export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider {
-	const modelId = options.modelId ?? DEFAULT_ONNX_MODEL_ID;
-	const label = options.label ?? 'FormulaNet (In-Browser)';
+	const fallbackPreset: Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype'> = {
+		modelId: options.modelId ?? DEFAULT_ONNX_MODEL_ID,
+		runner: options.runner ?? 'formulanet',
+		dtype: options.dtype ?? 'fp32'
+	};
+	const label = options.label ?? 'In-Browser ONNX';
 	const createWorker =
 		options.workerFactory ??
 		(() => new Worker(new URL('./onnx.worker.ts', import.meta.url), { type: 'module' }));
@@ -65,6 +113,7 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 				return Promise.reject(new DOMException('OCR aborted', 'AbortError'));
 			}
 
+			const preset = options.getPreset ? options.getPreset() : fallbackPreset;
 			const activeWorker = getWorker();
 			const requestId = nextRequestId++;
 			const start = performance.now();
@@ -102,12 +151,13 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 						return;
 					}
 
+					const durationMs = Math.round(performance.now() - start);
 					resolve({
 						latex: cleanLatexOutput(msg.rawText),
 						rawText: msg.rawText,
 						providerId: 'onnx-worker',
-						durationMs: Math.round(performance.now() - start),
-						note: `${modelId} · ${msg.device.toUpperCase()} · ${Math.round(performance.now() - start)}ms`
+						durationMs,
+						note: `${preset.modelId} · ${msg.device.toUpperCase()} · ${durationMs}ms`
 					});
 				};
 
@@ -118,7 +168,9 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 				activeWorker.postMessage({
 					type: 'recognize',
 					id: requestId,
-					modelId,
+					modelId: preset.modelId,
+					runner: preset.runner,
+					dtype: preset.dtype,
 					blob: input.blob
 				});
 			});

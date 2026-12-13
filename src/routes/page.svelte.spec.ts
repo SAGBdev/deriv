@@ -25,5 +25,11 @@ describe('+page.svelte', () => {
 		await expect
 			.element(page.getByText(/Drag a box around your derivation to capture/))
 			.toBeInTheDocument();
+
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await expect.element(page.getByText('In-Browser ONNX Model')).toBeInTheDocument();
+
+		await page.getByRole('button', { name: 'Flush cached models' }).click();
+		await expect.element(page.getByRole('status')).toBeInTheDocument();
 	});
 });
