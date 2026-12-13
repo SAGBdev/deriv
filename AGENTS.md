@@ -24,6 +24,7 @@ Follow this loop on every task so changes stay safe and predictable without need
    - **Svelte 5 Runes Only**: Runes mode is forced compiler-wide (`$state`, `$derived`, `$effect`, `$props`, `$bindable`). Never use legacy Svelte 4 reactivity (`export let`, `$:`, `createEventDispatcher`, `<slot>`).
    - **SPA & Browser Boundaries**: Because this app builds as a static SPA (`ssr = false`), do not introduce server-only SvelteKit endpoints (`+server.ts`, `+page.server.ts`, `src/lib/server/`) unless explicitly asked to change the deployment model. Keep heavy compute (like ONNX inference) off the main UI thread (e.g., in Web Workers).
    - **Strict TypeScript**: Respect `strict: true` and type-checked ESLint rules. Avoid `any`, unsafe `as` casts, floating promises, and unhandled rejections. Validate external/untrusted payloads (API responses, `localStorage`, IndexedDB, worker messages) at boundaries.
+   - **UI Icons (Lucide Inline SVGs)**: Standardize all UI icons on [Lucide](https://lucide.dev/) by copying the official SVG markup inline (`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="2"`, `stroke-linecap="round"`, `stroke-linejoin="round"`, `aria-hidden="true"`). Do not install an icon library or use Unicode symbols/emojis for UI icons.
    - **Secrets & Privacy**: BYOK API keys and user canvas data live strictly on the client. Never hardcode credentials, log API keys, or send user data to unintended endpoints.
 
 3. **Test Changes**
