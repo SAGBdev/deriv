@@ -771,8 +771,8 @@
 						title="OCR model & API settings"
 					>
 						<svg
-							width="14"
-							height="14"
+							width="16"
+							height="16"
 							viewBox="0 0 24 24"
 							fill="none"
 							stroke="currentColor"
@@ -796,8 +796,8 @@
 						title="Clear cached in-browser ONNX models"
 					>
 						<svg
-							width="14"
-							height="14"
+							width="16"
+							height="16"
 							viewBox="0 0 24 24"
 							fill="none"
 							stroke="currentColor"
@@ -823,8 +823,8 @@
 					>
 						{#if themePref === 'light'}
 							<svg
-								width="14"
-								height="14"
+								width="16"
+								height="16"
 								viewBox="0 0 24 24"
 								fill="none"
 								stroke="currentColor"
@@ -845,8 +845,8 @@
 							</svg>
 						{:else if themePref === 'dark'}
 							<svg
-								width="14"
-								height="14"
+								width="16"
+								height="16"
 								viewBox="0 0 24 24"
 								fill="none"
 								stroke="currentColor"
@@ -861,8 +861,8 @@
 							</svg>
 						{:else}
 							<svg
-								width="14"
-								height="14"
+								width="16"
+								height="16"
 								viewBox="0 0 24 24"
 								fill="none"
 								stroke="currentColor"
@@ -912,8 +912,8 @@
 					aria-label="Close settings"
 				>
 					<svg
-						width="14"
-						height="14"
+						width="16"
+						height="16"
 						viewBox="0 0 24 24"
 						fill="none"
 						stroke="currentColor"
@@ -1039,8 +1039,8 @@
 				<strong>Captured Formula</strong>
 				<button type="button" class="close-btn" onclick={closePopover} aria-label="Close">
 					<svg
-						width="14"
-						height="14"
+						width="16"
+						height="16"
 						viewBox="0 0 24 24"
 						fill="none"
 						stroke="currentColor"
@@ -1107,10 +1107,6 @@
 		width: 100%;
 		height: 100%;
 		overflow: hidden;
-		font-family:
-			system-ui,
-			-apple-system,
-			sans-serif;
 	}
 
 	.workspace {
@@ -1209,19 +1205,16 @@
 
 	/* Bottom brand mark living in the shell gutter */
 	.brand-mark {
-		width: 32px;
-		height: 32px;
-		border-radius: var(--radius-pill);
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
-		color: var(--color-accent-fg);
-		background: var(--color-accent);
+		padding: 2px;
+		color: var(--color-fg);
 	}
 
 	.brand-mark svg {
-		width: 20px;
-		height: 20px;
+		width: 26px;
+		height: 26px;
 	}
 
 	.hint {
@@ -1231,10 +1224,11 @@
 		transform: translateX(-50%);
 		z-index: 10;
 		max-width: calc(100vw - 120px);
-		font-size: 12px;
+		font-size: var(--text-sm);
+		line-height: var(--leading-tight);
 		color: var(--color-fg-subtle);
 		background: color-mix(in oklab, var(--color-bg-subtle) 92%, transparent);
-		padding: 4px 10px;
+		padding: 6px 12px;
 		border-radius: var(--radius-md);
 		border: 1px solid var(--color-border-subtle);
 		pointer-events: none;
@@ -1245,9 +1239,9 @@
 	}
 
 	kbd {
-		font-family: ui-monospace, SFMono-Regular, monospace;
-		font-size: 11px;
-		padding: 1px 4px;
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		padding: 1px 5px;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-xs);
 		background: var(--color-bg-muted);
@@ -1258,9 +1252,12 @@
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--color-fg);
-		font-size: 12px;
+		font-size: var(--text-sm);
 		font-weight: 500;
-		padding: 5px 9px;
+		line-height: var(--leading-tight);
+		letter-spacing: -0.006em;
+		font-variant-numeric: tabular-nums;
+		padding: 7px 10px;
 		border-radius: var(--radius-sm);
 		cursor: pointer;
 		white-space: nowrap;
@@ -1285,15 +1282,16 @@
 	}
 
 	button.size-btn {
-		padding: 4px 7px;
-		font-size: 11px;
+		padding: 5px 8px;
+		font-size: var(--text-xs);
 		font-weight: 600;
 	}
 
 	button.primary {
 		background: var(--color-accent);
 		color: var(--color-accent-fg);
-		padding: 7px 14px;
+		font-size: var(--text-base);
+		padding: 8px 16px;
 	}
 
 	button.primary:hover:not(:disabled) {
@@ -1302,22 +1300,22 @@
 	}
 
 	.provider-select {
-		font-size: 12px;
+		font-size: var(--text-sm);
+		line-height: var(--leading-tight);
 		color: var(--color-fg);
 		background: var(--color-bg-muted);
 		border: 1px solid var(--color-border-subtle);
-		padding: 4px 6px;
+		padding: 6px 8px;
 		border-radius: var(--radius-sm);
 		cursor: pointer;
-		max-width: 140px;
+		max-width: 160px;
 	}
 
 	.icon-btn {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		padding: 5px 7px;
-		font-size: 14px;
+		padding: 7px 8px;
 		line-height: 1;
 	}
 
@@ -1327,10 +1325,11 @@
 		left: 50%;
 		transform: translateX(-50%);
 		z-index: 30;
-		font-size: 12px;
+		font-size: var(--text-sm);
+		font-weight: 500;
 		color: var(--color-accent-fg);
 		background: var(--color-accent);
-		padding: 6px 12px;
+		padding: 7px 14px;
 		border-radius: var(--radius-pill);
 		box-shadow: var(--shadow-popover);
 	}
@@ -1341,16 +1340,16 @@
 		left: 50%;
 		transform: translateX(-50%);
 		z-index: 25;
-		width: 320px;
+		width: 340px;
 		max-width: calc(100vw - 24px);
 		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-popover);
-		padding: 12px;
+		padding: 14px;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 12px;
 		user-select: text;
 	}
 
@@ -1361,7 +1360,7 @@
 		}
 
 		.tool-rail {
-			width: 112px;
+			width: 136px;
 			height: 100%;
 			flex-direction: column;
 			justify-content: space-between;
@@ -1407,14 +1406,12 @@
 		}
 
 		.brand-mark {
-			width: 36px;
-			height: 36px;
 			align-self: center;
 		}
 
 		.brand-mark svg {
-			width: 22px;
-			height: 22px;
+			width: 30px;
+			height: 30px;
 		}
 
 		.canvas-stage {
@@ -1424,7 +1421,7 @@
 
 		.settings-panel {
 			top: 50%;
-			left: 128px;
+			left: 152px;
 			transform: translateY(-50%);
 		}
 	}
@@ -1432,16 +1429,16 @@
 	.popover {
 		position: fixed;
 		z-index: 26;
-		width: 380px;
+		width: 400px;
 		max-width: calc(100vw - 32px);
 		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-popover);
-		padding: 12px;
+		padding: 14px;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 12px;
 		user-select: text;
 	}
 
@@ -1449,14 +1446,15 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		font-size: 13px;
+		font-size: var(--text-lg);
+		letter-spacing: -0.015em;
 	}
 
 	.close-btn {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		padding: 4px;
+		padding: 5px;
 	}
 
 	.crop-preview {
@@ -1482,10 +1480,10 @@
 		position: absolute;
 		right: 6px;
 		bottom: 4px;
-		font-size: 10px;
+		font-size: var(--text-xs);
 		color: var(--stone-700);
 		background: color-mix(in oklab, var(--stone-0) 90%, transparent);
-		padding: 1px 4px;
+		padding: 1px 5px;
 		border-radius: var(--radius-xs);
 	}
 
@@ -1503,47 +1501,47 @@
 
 	.note {
 		margin: 0;
-		font-size: 12px;
+		font-size: var(--text-sm);
 		color: var(--color-fg-muted);
 		background: var(--color-bg-muted);
-		padding: 6px 8px;
+		padding: 8px 10px;
 		border-radius: var(--radius-sm);
 	}
 
 	.status {
 		margin: 0;
-		font-size: 13px;
+		font-size: var(--text-base);
 		color: var(--color-fg-muted);
 	}
 
 	.error {
 		margin: 0;
-		font-size: 12px;
+		font-size: var(--text-sm);
 		color: var(--color-danger);
 		background: var(--color-danger-subtle);
-		padding: 8px;
+		padding: 8px 10px;
 		border-radius: var(--radius-sm);
 	}
 
 	.katex-box {
 		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-md);
-		padding: 10px;
-		min-height: 48px;
+		padding: 12px;
+		min-height: 52px;
 		overflow-x: auto;
 		background: var(--color-bg-muted);
 	}
 
 	.placeholder {
-		font-size: 12px;
+		font-size: var(--text-sm);
 		color: var(--color-fg-subtle);
 	}
 
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		font-size: 12px;
+		gap: 5px;
+		font-size: var(--text-sm);
 		font-weight: 500;
 		color: var(--color-fg-muted);
 	}
@@ -1553,8 +1551,8 @@
 	textarea {
 		width: 100%;
 		box-sizing: border-box;
-		font-size: 12px;
-		padding: 6px 8px;
+		font-size: var(--text-sm);
+		padding: 7px 10px;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
 		background: var(--color-bg-subtle);
@@ -1562,16 +1560,16 @@
 	}
 
 	textarea {
-		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-		padding: 8px;
+		font-family: var(--font-mono);
+		padding: 9px 10px;
 		resize: vertical;
 	}
 
 	code {
-		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-		font-size: 11px;
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
 		background: var(--color-bg-muted);
-		padding: 1px 4px;
+		padding: 1px 5px;
 		border-radius: 3px;
 	}
 
