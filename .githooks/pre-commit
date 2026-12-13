@@ -1,0 +1,36 @@
+#!/usr/bin/env sh
+set -eu
+
+fail() {
+	step="$1"
+	hint="$2"
+	printf '\n============================================================\n' >&2
+	printf 'PRE-COMMIT FAILED: %s\n' "$step" >&2
+	printf 'No files were auto-modified. Fix the reported issues (%s),\n' "$hint" >&2
+	printf 'inspect the resulting diff so your context stays up to date,\n' >&2
+	printf 'stage the updated files, and commit again.\n' >&2
+	printf '============================================================\n\n' >&2
+	exit 1
+}
+
+echo "[pre-commit] Checking unstaged modifications on staged files..."
+unstaged="$(git diff --name-only)"
+staged="$(git diff --cached --name-only)"
+if [ -n "$unstaged" ] && [ -n "$staged" ]; then
+	partially_staged="$(printf '%s\n%s\n' "$unstaged" "$staged" | sort | uniq -d)"
+	if [ -n "$partially_staged" ]; then
+		printf 'Partially staged files detected (working tree differs from staged index):\n%s\n' "$partially_staged" >&2
+		fail "partially staged files" "stage all changes in those files with git add"
+	fi
+fi
+
+echo "[pre-commit] Checking Prettier formatting (check-only, no auto-write)..."
+pnpm prettier --check . || fail "Prettier formatting check" "run 'pnpm format', review modified lines, and re-stage"
+
+echo "[pre-commit] Running ESLint..."
+pnpm eslint . || fail "ESLint" "fix lint errors without disabling rules"
+
+echo "[pre-commit] Running svelte-check / TypeScript..."
+pnpm check || fail "svelte-check" "fix type or Svelte compiler diagnostics"
+
+echo "[pre-commit] All checks passed."
