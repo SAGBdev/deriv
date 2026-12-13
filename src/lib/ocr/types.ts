@@ -8,6 +8,13 @@ export interface OcrInput {
 	height: number;
 }
 
+export interface OcrProgress {
+	status: 'loading' | 'downloading' | 'ready' | 'recognizing';
+	file?: string;
+	progress?: number;
+	message: string;
+}
+
 export interface OcrResult {
 	latex: string;
 	rawText: string;
@@ -16,8 +23,17 @@ export interface OcrResult {
 	note?: string;
 }
 
+export interface OcrRecognizeOptions {
+	signal?: AbortSignal;
+	onProgress?: (progress: OcrProgress) => void;
+}
+
 export interface OcrProvider {
 	readonly id: OcrProviderId;
 	readonly label: string;
-	recognize(input: OcrInput, signal?: AbortSignal): Promise<OcrResult>;
+	recognize(
+		input: OcrInput,
+		signalOrOptions?: AbortSignal | OcrRecognizeOptions
+	): Promise<OcrResult>;
+	dispose?: () => void;
 }

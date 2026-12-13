@@ -1,5 +1,5 @@
 import { cleanLatexOutput } from './latex';
-import type { OcrInput, OcrProvider, OcrResult } from './types';
+import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
 export interface MockOcrOptions {
 	delayMs?: number;
@@ -42,7 +42,12 @@ export function createMockOcrProvider(options: MockOcrOptions = {}): OcrProvider
 	return {
 		id: 'mock',
 		label: 'Mock OCR',
-		async recognize(input: OcrInput, signal?: AbortSignal): Promise<OcrResult> {
+		async recognize(
+			input: OcrInput,
+			signalOrOptions?: AbortSignal | OcrRecognizeOptions
+		): Promise<OcrResult> {
+			const signal =
+				signalOrOptions instanceof AbortSignal ? signalOrOptions : signalOrOptions?.signal;
 			const start = performance.now();
 			await wait(delayMs, signal);
 

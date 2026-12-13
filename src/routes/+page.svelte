@@ -21,16 +21,21 @@
 	} from '#lib/canvas/types.ts';
 	import { formatForLlm } from '#lib/ocr/latex.ts';
 	import { createMockOcrProvider } from '#lib/ocr/mock.ts';
-	import type { OcrProvider } from '#lib/ocr/types.ts';
+	import { createOnnxOcrProvider } from '#lib/ocr/onnx.ts';
+	import type { OcrProgress, OcrProvider } from '#lib/ocr/types.ts';
 
 	const STROKE_COLOR = '#111827';
 	const STROKE_BASE_WIDTH = 2.6;
 	const MIN_CAPTURE_SIZE = 8;
 
-	const provider: OcrProvider = createMockOcrProvider();
+	const providers: Record<'onnx-worker' | 'mock', OcrProvider> = {
+		'onnx-worker': createOnnxOcrProvider(),
+		mock: createMockOcrProvider()
+	};
 
 	let canvasEl: HTMLCanvasElement | null = null;
 	let mode = $state<CanvasMode>('write');
+	let activeProviderId = $state<'onnx-worker' | 'mock'>('onnx-worker');
 	let camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
 	let strokeCount = $state(0);
 	let spacePressed = $state(false);
@@ -43,8 +48,11 @@
 	let latex = $state('');
 	let ocrNote = $state<string | null>(null);
 	let ocrError = $state<string | null>(null);
+	let ocrProgress = $state<OcrProgress | null>(null);
 	let isRecognizing = $state(false);
 	let copied = $state(false);
+
+	const activeProvider = $derived(providers[activeProviderId]);
 
 	// Non-reactive mutable geometry state for high-frequency pointer drawing
 	let strokes: Stroke[] = [];
@@ -212,6 +220,7 @@
 		isRecognizing = true;
 		ocrError = null;
 		ocrNote = null;
+		ocrProgress = null;
 		copied = false;
 
 		try {
@@ -224,7 +233,14 @@
 
 			capturedRegion = region;
 
-			const result = await provider.recognize(region, controller.signal);
+			const result = await activeProvider.recognize(region, {
+				signal: controller.signal,
+				onProgress: (progress) => {
+					if (!controller.signal.aborted) {
+						ocrProgress = progress;
+					}
+				}
+			});
 			if (controller.signal.aborted) return;
 
 			latex = result.latex;
@@ -235,6 +251,7 @@
 		} finally {
 			if (!controller.signal.aborted) {
 				isRecognizing = false;
+				ocrProgress = null;
 			}
 		}
 	}
@@ -388,7 +405,7 @@
 	function isTypingTarget(target: EventTarget | null): boolean {
 		if (!(target instanceof HTMLElement)) return false;
 		const tag = target.tagName;
-		return tag === 'TEXTAREA' || tag === 'INPUT' || target.isContentEditable;
+		return tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || target.isContentEditable;
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
@@ -469,7 +486,17 @@
 
 		<div class="divider"></div>
 
-		<span class="provider-badge" title="Active OCR provider">{provider.label}</span>
+		<select
+			class="provider-select"
+			aria-label="OCR provider"
+			bind:value={activeProviderId}
+			onchange={() => {
+				if (popoverOpen) closePopover();
+			}}
+		>
+			<option value="onnx-worker">{providers['onnx-worker'].label}</option>
+			<option value="mock">{providers.mock.label}</option>
+		</select>
 	</header>
 
 	<canvas
@@ -517,7 +544,12 @@
 			{/if}
 
 			{#if isRecognizing}
-				<p class="status">Running {provider.label}…</p>
+				<div class="progress-wrap">
+					<p class="status">{ocrProgress?.message ?? `Running ${activeProvider.label}…`}</p>
+					{#if typeof ocrProgress?.progress === 'number'}
+						<progress value={ocrProgress.progress} max="100"></progress>
+					{/if}
+				</div>
 			{:else if ocrError}
 				<p class="error">{ocrError}</p>
 			{:else}
@@ -657,12 +689,26 @@
 		background: #1d4ed8;
 	}
 
-	.provider-badge {
+	.provider-select {
 		font-size: 12px;
-		color: #6b7280;
+		color: #374151;
 		background: #f3f4f6;
-		padding: 3px 8px;
-		border-radius: 999px;
+		border: 1px solid #e5e7eb;
+		padding: 4px 8px;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+
+	.progress-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	progress {
+		width: 100%;
+		height: 6px;
+		accent-color: #2563eb;
 	}
 
 	.hint {

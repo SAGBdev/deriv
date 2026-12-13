@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createOnnxOcrProvider, DEFAULT_ONNX_MODEL_ID, type WorkerLike } from './onnx';
+import type { OnnxWorkerRequest, OnnxWorkerResponse } from './onnx.worker';
+import type { OcrProgress } from './types';
+
+class FakeWorker implements WorkerLike {
+	private messageListeners = new Set<(event: MessageEvent<OnnxWorkerResponse>) => void>();
+	private errorListeners = new Set<(event: ErrorEvent) => void>();
+	public posted: OnnxWorkerRequest[] = [];
+	public terminated = false;
+
+	postMessage(message: OnnxWorkerRequest): void {
+		this.posted.push(message);
+	}
+
+	addEventListener(
+		type: 'message',
+		listener: (event: MessageEvent<OnnxWorkerResponse>) => void
+	): void;
+	addEventListener(type: 'error', listener: (event: ErrorEvent) => void): void;
+	addEventListener(type: 'message' | 'error', listener: never): void {
+		if (type === 'message') {
+			this.messageListeners.add(listener);
+		} else {
+			this.errorListeners.add(listener);
+		}
+	}
+
+	removeEventListener(
+		type: 'message',
+		listener: (event: MessageEvent<OnnxWorkerResponse>) => void
+	): void;
+	removeEventListener(type: 'error', listener: (event: ErrorEvent) => void): void;
+	removeEventListener(type: 'message' | 'error', listener: never): void {
+		if (type === 'message') {
+			this.messageListeners.delete(listener);
+		} else {
+			this.errorListeners.delete(listener);
+		}
+	}
+
+	emitMessage(data: OnnxWorkerResponse): void {
+		const event = { data } as MessageEvent<OnnxWorkerResponse>;
+		for (const listener of this.messageListeners) {
+			listener(event);
+		}
+	}
+
+	terminate(): void {
+		this.terminated = true;
+	}
+}
+
+const dummyInput = {
+	blob: new Blob(['png'], { type: 'image/png' }),
+	base64: 'cG5n',
+	dataUrl: 'data:image/png;base64,cG5n',
+	width: 100,
+	height: 40
+};
+
+describe('createOnnxOcrProvider', () => {
+	it('streams progress and cleans returned LaTeX', async () => {
+		const fakeWorker = new FakeWorker();
+		const provider = createOnnxOcrProvider({ workerFactory: () => fakeWorker });
+		const progressEvents: OcrProgress[] = [];
+
+		const promise = provider.recognize(dummyInput, {
+			onProgress: (p) => progressEvents.push(p)
+		});
+
+		expect(fakeWorker.posted).toHaveLength(1);
+		const req = fakeWorker.posted[0];
+		expect(req.modelId).toBe(DEFAULT_ONNX_MODEL_ID);
+
+		fakeWorker.emitMessage({
+			type: 'progress',
+			id: req.id,
+			progress: { status: 'downloading', progress: 42, message: 'Downloading (42%)…' }
+		});
+		fakeWorker.emitMessage({
+			type: 'result',
+			id: req.id,
+			rawText: '$$\\frac{1}{2}$$',
+			device: 'wasm'
+		});
+
+		const result = await promise;
+		expect(progressEvents).toHaveLength(1);
+		expect(progressEvents[0].progress).toBe(42);
+		expect(result.latex).toBe('\\frac{1}{2}');
+		expect(result.providerId).toBe('onnx-worker');
+		expect(result.note).toContain('WASM');
+
+		provider.dispose?.();
+		expect(fakeWorker.terminated).toBe(true);
+	});
+
+	it('propagates worker errors and supports AbortSignal', async () => {
+		const fakeWorker = new FakeWorker();
+		const provider = createOnnxOcrProvider({ workerFactory: () => fakeWorker });
+
+		const aborted = new AbortController();
+		aborted.abort();
+		await expect(provider.recognize(dummyInput, aborted.signal)).rejects.toMatchObject({
+			name: 'AbortError'
+		});
+
+		const onProgress = vi.fn();
+		const errPromise = provider.recognize(dummyInput, { onProgress });
+		const req = fakeWorker.posted[0];
+		fakeWorker.emitMessage({ type: 'error', id: req.id, message: 'Model failed to load' });
+
+		await expect(errPromise).rejects.toThrow('Model failed to load');
+	});
+});
