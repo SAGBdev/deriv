@@ -1,2 +1,814 @@
-<h1>Welcome to SvelteKit</h1>
-<p>Visit <a href="https://svelte.dev/docs/kit">svelte.dev/docs/kit</a> to read the documentation</p>
+<script lang="ts">
+	import katex from 'katex';
+	import 'katex/dist/katex.min.css';
+	import {
+		applyCameraTransform,
+		computeBounds,
+		drawStroke,
+		normalizeRect,
+		screenToWorld,
+		worldToScreen,
+		zoomAtPoint
+	} from '#lib/canvas/camera.ts';
+	import { exportRegionToPng } from '#lib/canvas/export.ts';
+	import type {
+		Camera,
+		CanvasMode,
+		ExportedRegion,
+		Point,
+		Rect,
+		Stroke
+	} from '#lib/canvas/types.ts';
+	import { formatForLlm } from '#lib/ocr/latex.ts';
+	import { createMockOcrProvider } from '#lib/ocr/mock.ts';
+	import type { OcrProvider } from '#lib/ocr/types.ts';
+
+	const STROKE_COLOR = '#111827';
+	const STROKE_BASE_WIDTH = 2.6;
+	const MIN_CAPTURE_SIZE = 8;
+
+	const provider: OcrProvider = createMockOcrProvider();
+
+	let canvasEl: HTMLCanvasElement | null = null;
+	let mode = $state<CanvasMode>('write');
+	let camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
+	let strokeCount = $state(0);
+	let spacePressed = $state(false);
+	let isPanning = $state(false);
+
+	// Capture popover state
+	let popoverOpen = $state(false);
+	let popoverPos = $state({ left: 24, top: 80 });
+	let capturedRegion = $state<ExportedRegion | null>(null);
+	let latex = $state('');
+	let ocrNote = $state<string | null>(null);
+	let ocrError = $state<string | null>(null);
+	let isRecognizing = $state(false);
+	let copied = $state(false);
+
+	// Non-reactive mutable geometry state for high-frequency pointer drawing
+	let strokes: Stroke[] = [];
+	let activeStroke: Stroke | null = null;
+	let selectionStart: { x: number; y: number } | null = null;
+	let selectionRect: Rect | null = null;
+	let activePointerId: number | null = null;
+	let panLastScreen: { x: number; y: number } | null = null;
+	let ocrAbortController: AbortController | null = null;
+	let viewportWidth = 0;
+	let viewportHeight = 0;
+	let dpr = 1;
+	let rafPending = false;
+
+	const renderedKatex = $derived.by(() => {
+		const trimmed = latex.trim();
+		if (!trimmed) return '';
+		return katex.renderToString(trimmed, {
+			displayMode: true,
+			throwOnError: false,
+			strict: 'ignore'
+		});
+	});
+
+	const zoomPercent = $derived(Math.round(camera.zoom * 100));
+
+	function scheduleRender() {
+		if (rafPending) return;
+		rafPending = true;
+		requestAnimationFrame(() => {
+			rafPending = false;
+			render();
+		});
+	}
+
+	function drawDotGrid(ctx: CanvasRenderingContext2D) {
+		const spacing = 32;
+		const scaledSpacing = spacing * camera.zoom;
+		if (scaledSpacing < 10) return;
+
+		const topLeft = screenToWorld(0, 0, camera);
+		const bottomRight = screenToWorld(viewportWidth, viewportHeight, camera);
+
+		const startX = Math.floor(topLeft.x / spacing) * spacing;
+		const endX = Math.ceil(bottomRight.x / spacing) * spacing;
+		const startY = Math.floor(topLeft.y / spacing) * spacing;
+		const endY = Math.ceil(bottomRight.y / spacing) * spacing;
+
+		ctx.fillStyle = '#d1d5db';
+		const radius = Math.max(0.75 / camera.zoom, 0.9 / camera.zoom);
+
+		for (let x = startX; x <= endX; x += spacing) {
+			for (let y = startY; y <= endY; y += spacing) {
+				ctx.fillRect(x - radius / 2, y - radius / 2, radius, radius);
+			}
+		}
+	}
+
+	function render() {
+		if (!canvasEl) return;
+		const ctx = canvasEl.getContext('2d');
+		if (!ctx) return;
+
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.fillStyle = '#fafafa';
+		ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
+
+		applyCameraTransform(ctx, camera, dpr);
+		drawDotGrid(ctx);
+
+		for (const stroke of strokes) {
+			drawStroke(ctx, stroke);
+		}
+		if (activeStroke) {
+			drawStroke(ctx, activeStroke);
+		}
+
+		if (selectionRect && selectionRect.width > 0 && selectionRect.height > 0) {
+			ctx.save();
+			ctx.fillStyle = 'rgba(37, 99, 235, 0.08)';
+			ctx.strokeStyle = '#2563eb';
+			ctx.lineWidth = 1.5 / camera.zoom;
+			ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
+			ctx.fillRect(selectionRect.x, selectionRect.y, selectionRect.width, selectionRect.height);
+			ctx.strokeRect(selectionRect.x, selectionRect.y, selectionRect.width, selectionRect.height);
+			ctx.restore();
+		}
+	}
+
+	function resizeCanvas() {
+		if (!canvasEl) return;
+		const rect = canvasEl.getBoundingClientRect();
+		viewportWidth = rect.width;
+		viewportHeight = rect.height;
+		dpr = window.devicePixelRatio || 1;
+		canvasEl.width = Math.max(1, Math.floor(rect.width * dpr));
+		canvasEl.height = Math.max(1, Math.floor(rect.height * dpr));
+		scheduleRender();
+	}
+
+	function attachCanvas(node: HTMLCanvasElement) {
+		canvasEl = node;
+		resizeCanvas();
+		const observer = new ResizeObserver(() => resizeCanvas());
+		observer.observe(node);
+		return () => {
+			observer.disconnect();
+			if (canvasEl === node) {
+				canvasEl = null;
+			}
+		};
+	}
+
+	function getCanvasPoint(e: PointerEvent): { sx: number; sy: number; wx: number; wy: number } {
+		const rect = canvasEl!.getBoundingClientRect();
+		const sx = e.clientX - rect.left;
+		const sy = e.clientY - rect.top;
+		const world = screenToWorld(sx, sy, camera);
+		return { sx, sy, wx: world.x, wy: world.y };
+	}
+
+	function getPressure(e: PointerEvent): number {
+		if (e.pointerType === 'pen' && e.pressure > 0) {
+			return e.pressure;
+		}
+		return 0.5;
+	}
+
+	function clampPopoverPosition(worldRect: Rect) {
+		const bottomRight = worldToScreen(
+			worldRect.x + worldRect.width,
+			worldRect.y + worldRect.height,
+			camera
+		);
+		const topLeft = worldToScreen(worldRect.x, worldRect.y, camera);
+		const popoverWidth = 380;
+		const popoverHeight = 360;
+		const margin = 16;
+
+		let left = bottomRight.x + 12;
+		if (left + popoverWidth > viewportWidth - margin) {
+			left = Math.max(margin, topLeft.x - popoverWidth - 12);
+		}
+		left = Math.min(
+			Math.max(margin, left),
+			Math.max(margin, viewportWidth - popoverWidth - margin)
+		);
+
+		let top = topLeft.y;
+		if (top + popoverHeight > viewportHeight - margin) {
+			top = viewportHeight - popoverHeight - margin;
+		}
+		top = Math.max(72, top);
+
+		popoverPos = { left, top };
+	}
+
+	async function runCapture(worldRect: Rect) {
+		ocrAbortController?.abort();
+		const controller = new AbortController();
+		ocrAbortController = controller;
+
+		clampPopoverPosition(worldRect);
+		popoverOpen = true;
+		isRecognizing = true;
+		ocrError = null;
+		ocrNote = null;
+		copied = false;
+
+		try {
+			const region = await exportRegionToPng(strokes, worldRect, {
+				padding: 16,
+				scale: 2,
+				background: '#ffffff'
+			});
+			if (controller.signal.aborted) return;
+
+			capturedRegion = region;
+
+			const result = await provider.recognize(region, controller.signal);
+			if (controller.signal.aborted) return;
+
+			latex = result.latex;
+			ocrNote = result.note ?? null;
+		} catch (err) {
+			if (err instanceof DOMException && err.name === 'AbortError') return;
+			ocrError = err instanceof Error ? err.message : 'OCR failed.';
+		} finally {
+			if (!controller.signal.aborted) {
+				isRecognizing = false;
+			}
+		}
+	}
+
+	function handlePointerDown(e: PointerEvent) {
+		if (!canvasEl) return;
+		if (activePointerId !== null) return;
+
+		const shouldPan = e.button === 1 || spacePressed;
+		if (!shouldPan && e.button !== 0) return;
+
+		activePointerId = e.pointerId;
+		canvasEl.setPointerCapture(e.pointerId);
+
+		const { sx, sy, wx, wy } = getCanvasPoint(e);
+
+		if (shouldPan) {
+			isPanning = true;
+			panLastScreen = { x: sx, y: sy };
+			return;
+		}
+
+		if (mode === 'write') {
+			const pt: Point = { x: wx, y: wy, pressure: getPressure(e) };
+			activeStroke = {
+				id: crypto.randomUUID(),
+				points: [pt],
+				bounds: computeBounds([pt], STROKE_BASE_WIDTH),
+				color: STROKE_COLOR,
+				baseWidth: STROKE_BASE_WIDTH
+			};
+			scheduleRender();
+		} else {
+			selectionStart = { x: wx, y: wy };
+			selectionRect = { x: wx, y: wy, width: 0, height: 0 };
+			scheduleRender();
+		}
+	}
+
+	function handlePointerMove(e: PointerEvent) {
+		if (activePointerId !== e.pointerId || !canvasEl) return;
+
+		const { sx, sy, wx, wy } = getCanvasPoint(e);
+
+		if (isPanning && panLastScreen) {
+			const dx = sx - panLastScreen.x;
+			const dy = sy - panLastScreen.y;
+			camera = {
+				...camera,
+				x: camera.x - dx / camera.zoom,
+				y: camera.y - dy / camera.zoom
+			};
+			panLastScreen = { x: sx, y: sy };
+			scheduleRender();
+			return;
+		}
+
+		if (activeStroke) {
+			const pt: Point = { x: wx, y: wy, pressure: getPressure(e) };
+			activeStroke.points.push(pt);
+			scheduleRender();
+			return;
+		}
+
+		if (selectionStart) {
+			selectionRect = normalizeRect(selectionStart.x, selectionStart.y, wx, wy);
+			scheduleRender();
+		}
+	}
+
+	function finishPointer(e: PointerEvent) {
+		if (activePointerId !== e.pointerId) return;
+		if (canvasEl?.hasPointerCapture(e.pointerId)) {
+			canvasEl.releasePointerCapture(e.pointerId);
+		}
+		activePointerId = null;
+
+		if (isPanning) {
+			isPanning = false;
+			panLastScreen = null;
+			return;
+		}
+
+		if (activeStroke) {
+			activeStroke.bounds = computeBounds(activeStroke.points, activeStroke.baseWidth);
+			strokes.push(activeStroke);
+			activeStroke = null;
+			strokeCount = strokes.length;
+			scheduleRender();
+			return;
+		}
+
+		if (selectionStart && selectionRect) {
+			const finalRect = selectionRect;
+			selectionStart = null;
+			selectionRect = null;
+			scheduleRender();
+
+			if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
+				void runCapture(finalRect);
+			}
+		}
+	}
+
+	function handleWheel(e: WheelEvent) {
+		if (!canvasEl) return;
+		e.preventDefault();
+		const rect = canvasEl.getBoundingClientRect();
+		const sx = e.clientX - rect.left;
+		const sy = e.clientY - rect.top;
+		const zoomFactor = Math.exp(-e.deltaY * 0.0015);
+		camera = zoomAtPoint(camera, sx, sy, zoomFactor);
+		scheduleRender();
+	}
+
+	function undo() {
+		if (strokes.length === 0) return;
+		strokes.pop();
+		strokeCount = strokes.length;
+		scheduleRender();
+	}
+
+	function clearCanvas() {
+		strokes = [];
+		activeStroke = null;
+		strokeCount = 0;
+		closePopover();
+		scheduleRender();
+	}
+
+	function resetView() {
+		camera = { x: 0, y: 0, zoom: 1 };
+		scheduleRender();
+	}
+
+	function closePopover() {
+		ocrAbortController?.abort();
+		popoverOpen = false;
+		isRecognizing = false;
+	}
+
+	async function copyForLlm() {
+		if (!latex.trim()) return;
+		await navigator.clipboard.writeText(formatForLlm(latex));
+		copied = true;
+		setTimeout(() => {
+			copied = false;
+		}, 1500);
+	}
+
+	function isTypingTarget(target: EventTarget | null): boolean {
+		if (!(target instanceof HTMLElement)) return false;
+		const tag = target.tagName;
+		return tag === 'TEXTAREA' || tag === 'INPUT' || target.isContentEditable;
+	}
+
+	function handleKeyDown(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			if (popoverOpen) closePopover();
+			selectionStart = null;
+			selectionRect = null;
+			scheduleRender();
+			return;
+		}
+
+		if (isTypingTarget(e.target)) return;
+
+		if (e.code === 'Space') {
+			e.preventDefault();
+			spacePressed = true;
+		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+			e.preventDefault();
+			undo();
+		} else if (e.key.toLowerCase() === 'w') {
+			mode = 'write';
+		} else if (e.key.toLowerCase() === 'c') {
+			mode = 'capture';
+		} else if (e.key === '0') {
+			resetView();
+		}
+	}
+
+	function handleKeyUp(e: KeyboardEvent) {
+		if (e.code === 'Space') {
+			spacePressed = false;
+		}
+	}
+</script>
+
+<svelte:window onkeydown={handleKeyDown} onkeyup={handleKeyUp} />
+
+<svelte:head>
+	<title>Deriv — Math Scratchpad</title>
+</svelte:head>
+
+<div class="workspace">
+	<header class="toolbar">
+		<span class="brand">Deriv</span>
+
+		<div class="divider"></div>
+
+		<div class="btn-group" role="group" aria-label="Canvas mode">
+			<button
+				type="button"
+				class={{ active: mode === 'write' }}
+				onclick={() => (mode = 'write')}
+				title="Write mode (W)"
+			>
+				Write
+			</button>
+			<button
+				type="button"
+				class={{ active: mode === 'capture' }}
+				onclick={() => (mode = 'capture')}
+				title="Capture region for OCR (C)"
+			>
+				Capture
+			</button>
+		</div>
+
+		<div class="divider"></div>
+
+		<button type="button" onclick={undo} disabled={strokeCount === 0} title="Undo (Ctrl+Z)">
+			Undo
+		</button>
+		<button type="button" onclick={clearCanvas} disabled={strokeCount === 0} title="Clear canvas">
+			Clear
+		</button>
+		<button type="button" onclick={resetView} title="Reset view (0)">
+			{zoomPercent}%
+		</button>
+
+		<div class="divider"></div>
+
+		<span class="provider-badge" title="Active OCR provider">{provider.label}</span>
+	</header>
+
+	<canvas
+		{@attach attachCanvas}
+		class={[
+			'canvas',
+			{
+				'pan-cursor': spacePressed || isPanning,
+				'capture-cursor': mode === 'capture' && !spacePressed && !isPanning
+			}
+		]}
+		onpointerdown={handlePointerDown}
+		onpointermove={handlePointerMove}
+		onpointerup={finishPointer}
+		onpointercancel={finishPointer}
+		onwheel={handleWheel}
+	></canvas>
+
+	<footer class="hint">
+		{#if mode === 'write'}
+			Draw with pen or mouse · Hold <kbd>Space</kbd> + drag (or middle-click) to pan · Scroll to
+			zoom · Press <kbd>C</kbd> to capture
+		{:else}
+			Drag a box around your derivation to capture · Press <kbd>W</kbd> to return to Write mode
+		{/if}
+	</footer>
+
+	{#if popoverOpen}
+		<aside
+			class="popover"
+			style:left="{popoverPos.left}px"
+			style:top="{popoverPos.top}px"
+			aria-label="Captured LaTeX result"
+		>
+			<div class="popover-header">
+				<strong>Captured Formula</strong>
+				<button type="button" class="close-btn" onclick={closePopover} aria-label="Close">×</button>
+			</div>
+
+			{#if capturedRegion}
+				<div class="crop-preview">
+					<img src={capturedRegion.dataUrl} alt="Cropped canvas region" />
+					<span class="crop-meta">{capturedRegion.width}×{capturedRegion.height}px</span>
+				</div>
+			{/if}
+
+			{#if isRecognizing}
+				<p class="status">Running {provider.label}…</p>
+			{:else if ocrError}
+				<p class="error">{ocrError}</p>
+			{:else}
+				{#if ocrNote}
+					<p class="note">{ocrNote}</p>
+				{/if}
+
+				<div class="katex-box">
+					{#if renderedKatex}
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+						{@html renderedKatex}
+					{:else}
+						<span class="placeholder">Type LaTeX below to preview…</span>
+					{/if}
+				</div>
+
+				<label class="latex-label">
+					<span>LaTeX</span>
+					<textarea bind:value={latex} rows="3" spellcheck="false"></textarea>
+				</label>
+
+				<div class="popover-actions">
+					<button type="button" class="primary" onclick={copyForLlm} disabled={!latex.trim()}>
+						{copied ? 'Copied!' : 'Copy for LLM'}
+					</button>
+				</div>
+			{/if}
+		</aside>
+	{/if}
+</div>
+
+<style>
+	:global(html, body) {
+		margin: 0;
+		padding: 0;
+		width: 100%;
+		height: 100%;
+		overflow: hidden;
+		font-family:
+			system-ui,
+			-apple-system,
+			sans-serif;
+		color: #111827;
+	}
+
+	.workspace {
+		position: relative;
+		width: 100vw;
+		height: 100vh;
+		overflow: hidden;
+		user-select: none;
+	}
+
+	.canvas {
+		display: block;
+		width: 100%;
+		height: 100%;
+		touch-action: none;
+		cursor: crosshair;
+	}
+
+	.canvas.pan-cursor {
+		cursor: grab;
+	}
+
+	.canvas.capture-cursor {
+		cursor: cell;
+	}
+
+	.toolbar {
+		position: fixed;
+		top: 12px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 10;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 10px;
+		background: rgba(255, 255, 255, 0.94);
+		border: 1px solid #e5e7eb;
+		border-radius: 10px;
+		box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+		backdrop-filter: blur(8px);
+	}
+
+	.brand {
+		font-weight: 700;
+		font-size: 14px;
+		padding: 0 4px;
+		letter-spacing: -0.02em;
+	}
+
+	.divider {
+		width: 1px;
+		height: 18px;
+		background: #e5e7eb;
+	}
+
+	.btn-group {
+		display: flex;
+		gap: 2px;
+	}
+
+	button {
+		border: 1px solid transparent;
+		background: transparent;
+		color: #374151;
+		font-size: 13px;
+		font-weight: 500;
+		padding: 5px 10px;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+
+	button:hover:not(:disabled) {
+		background: #f3f4f6;
+	}
+
+	button:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+
+	button.active {
+		background: #111827;
+		color: #ffffff;
+	}
+
+	button.primary {
+		background: #2563eb;
+		color: #ffffff;
+		padding: 7px 14px;
+	}
+
+	button.primary:hover:not(:disabled) {
+		background: #1d4ed8;
+	}
+
+	.provider-badge {
+		font-size: 12px;
+		color: #6b7280;
+		background: #f3f4f6;
+		padding: 3px 8px;
+		border-radius: 999px;
+	}
+
+	.hint {
+		position: fixed;
+		bottom: 12px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 10;
+		font-size: 12px;
+		color: #6b7280;
+		background: rgba(255, 255, 255, 0.88);
+		padding: 4px 10px;
+		border-radius: 6px;
+		border: 1px solid #e5e7eb;
+		pointer-events: none;
+		white-space: nowrap;
+	}
+
+	kbd {
+		font-family: ui-monospace, SFMono-Regular, monospace;
+		font-size: 11px;
+		padding: 1px 4px;
+		border: 1px solid #d1d5db;
+		border-radius: 4px;
+		background: #f9fafb;
+	}
+
+	.popover {
+		position: fixed;
+		z-index: 20;
+		width: 380px;
+		max-width: calc(100vw - 32px);
+		background: #ffffff;
+		border: 1px solid #d1d5db;
+		border-radius: 12px;
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+		padding: 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		user-select: text;
+	}
+
+	.popover-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		font-size: 13px;
+	}
+
+	.close-btn {
+		font-size: 18px;
+		line-height: 1;
+		padding: 2px 6px;
+	}
+
+	.crop-preview {
+		position: relative;
+		border: 1px solid #e5e7eb;
+		border-radius: 8px;
+		background: #ffffff;
+		padding: 6px;
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		max-height: 110px;
+		overflow: hidden;
+	}
+
+	.crop-preview img {
+		max-width: 100%;
+		max-height: 96px;
+		object-fit: contain;
+	}
+
+	.crop-meta {
+		position: absolute;
+		right: 6px;
+		bottom: 4px;
+		font-size: 10px;
+		color: #6b7280;
+		background: rgba(255, 255, 255, 0.9);
+		padding: 1px 4px;
+		border-radius: 4px;
+	}
+
+	.note {
+		margin: 0;
+		font-size: 12px;
+		color: #4b5563;
+		background: #f3f4f6;
+		padding: 6px 8px;
+		border-radius: 6px;
+	}
+
+	.status {
+		margin: 0;
+		font-size: 13px;
+		color: #4b5563;
+	}
+
+	.error {
+		margin: 0;
+		font-size: 12px;
+		color: #b91c1c;
+		background: #fef2f2;
+		padding: 8px;
+		border-radius: 6px;
+	}
+
+	.katex-box {
+		border: 1px solid #e5e7eb;
+		border-radius: 8px;
+		padding: 10px;
+		min-height: 48px;
+		overflow-x: auto;
+		background: #fafafa;
+	}
+
+	.placeholder {
+		font-size: 12px;
+		color: #9ca3af;
+	}
+
+	.latex-label {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		font-size: 12px;
+		font-weight: 500;
+		color: #374151;
+	}
+
+	textarea {
+		width: 100%;
+		box-sizing: border-box;
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: 12px;
+		padding: 8px;
+		border: 1px solid #d1d5db;
+		border-radius: 6px;
+		resize: vertical;
+	}
+
+	.popover-actions {
+		display: flex;
+		justify-content: flex-end;
+	}
+</style>

@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import {
+	computeBounds,
+	normalizeRect,
+	rectsIntersect,
+	screenToWorld,
+	worldToScreen,
+	zoomAtPoint
+} from './camera';
+
+describe('camera transforms', () => {
+	it('round-trips screenToWorld and worldToScreen across pan and zoom', () => {
+		const camera = { x: -120, y: 45, zoom: 2.5 };
+		const world = screenToWorld(300, 180, camera);
+		const screen = worldToScreen(world.x, world.y, camera);
+
+		expect(screen.x).toBeCloseTo(300, 6);
+		expect(screen.y).toBeCloseTo(180, 6);
+	});
+
+	it('keeps the world point under the cursor fixed when zooming', () => {
+		const camera = { x: 50, y: -30, zoom: 1.2 };
+		const sx = 420;
+		const sy = 260;
+
+		const worldBefore = screenToWorld(sx, sy, camera);
+		const zoomed = zoomAtPoint(camera, sx, sy, 1.8);
+		const worldAfter = screenToWorld(sx, sy, zoomed);
+
+		expect(zoomed.zoom).toBeCloseTo(2.16, 6);
+		expect(worldAfter.x).toBeCloseTo(worldBefore.x, 6);
+		expect(worldAfter.y).toBeCloseTo(worldBefore.y, 6);
+	});
+
+	it('clamps zoom to min and max bounds', () => {
+		const camera = { x: 0, y: 0, zoom: 1 };
+		expect(zoomAtPoint(camera, 0, 0, 100, 0.1, 8).zoom).toBe(8);
+		expect(zoomAtPoint(camera, 0, 0, 0.001, 0.1, 8).zoom).toBe(0.1);
+	});
+});
+
+describe('normalizeRect', () => {
+	it('normalizes drags in all four directions', () => {
+		expect(normalizeRect(10, 20, 50, 80)).toEqual({ x: 10, y: 20, width: 40, height: 60 });
+		expect(normalizeRect(50, 80, 10, 20)).toEqual({ x: 10, y: 20, width: 40, height: 60 });
+		expect(normalizeRect(50, 20, 10, 80)).toEqual({ x: 10, y: 20, width: 40, height: 60 });
+		expect(normalizeRect(10, 80, 50, 20)).toEqual({ x: 10, y: 20, width: 40, height: 60 });
+	});
+});
+
+describe('computeBounds', () => {
+	it('returns empty rect for no points', () => {
+		expect(computeBounds([])).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+	});
+
+	it('computes AABB with optional padding', () => {
+		const bounds = computeBounds(
+			[
+				{ x: 10, y: -5, pressure: 0.5 },
+				{ x: 30, y: 15, pressure: 0.8 },
+				{ x: 20, y: 5, pressure: 0.3 }
+			],
+			2
+		);
+		expect(bounds).toEqual({ x: 8, y: -7, width: 24, height: 24 });
+	});
+});
+
+describe('rectsIntersect', () => {
+	it('detects overlapping, edge-touching, and disjoint rects', () => {
+		const base = { x: 0, y: 0, width: 100, height: 100 };
+		expect(rectsIntersect(base, { x: 50, y: 50, width: 100, height: 100 })).toBe(true);
+		expect(rectsIntersect(base, { x: 100, y: 0, width: 20, height: 20 })).toBe(true);
+		expect(rectsIntersect(base, { x: 101, y: 0, width: 20, height: 20 })).toBe(false);
+		expect(rectsIntersect(base, { x: 0, y: -21, width: 20, height: 20 })).toBe(false);
+	});
+});
