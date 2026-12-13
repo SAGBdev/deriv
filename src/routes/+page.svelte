@@ -12,6 +12,7 @@
 		zoomAtPoint
 	} from '#lib/canvas/camera.ts';
 	import { exportRegionToPng } from '#lib/canvas/export.ts';
+	import { StrokeSmoother } from '#lib/canvas/smoother.ts';
 	import { loadCanvasState, saveCanvasState } from '#lib/canvas/storage.ts';
 	import type {
 		Camera,
@@ -43,6 +44,7 @@
 	const STROKE_COLOR = '#171614';
 	const MIN_CAPTURE_SIZE = 8;
 	const ERASER_SCREEN_RADIUS = 12;
+	const MIN_STROKE_SCREEN_SPACING = 1.5;
 	const MAX_UNDO_HISTORY = 50;
 	const SETTINGS_STORAGE_KEY = 'deriv:ocr-settings:v1';
 	const SIDEBAR_STORAGE_KEY = 'deriv:sidebar-thin:v1';
@@ -156,6 +158,7 @@
 	let strokes: Stroke[] = [];
 	let undoStack: Stroke[][] = [];
 	let activeStroke: Stroke | null = null;
+	let strokeSmoother: StrokeSmoother | null = null;
 	let isErasing = false;
 	let eraseSnapshotTaken = false;
 	let selectionStart: { x: number; y: number } | null = null;
@@ -500,10 +503,12 @@
 
 		if (mode === 'write') {
 			const pt: Point = { x: wx, y: wy, pressure: getPressure(e) };
+			strokeSmoother = new StrokeSmoother();
+			const initialPoints = strokeSmoother.start(pt, e.timeStamp);
 			activeStroke = {
 				id: crypto.randomUUID(),
-				points: [pt],
-				bounds: computeBounds([pt], penWidth),
+				points: initialPoints,
+				bounds: computeBounds(initialPoints, penWidth),
 				color: STROKE_COLOR,
 				baseWidth: penWidth
 			};
@@ -537,10 +542,28 @@
 			return;
 		}
 
-		if (activeStroke) {
-			const pt: Point = { x: wx, y: wy, pressure: getPressure(e) };
-			activeStroke.points.push(pt);
-			scheduleRender();
+		if (activeStroke && strokeSmoother) {
+			const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+			const samples = coalesced.length > 0 ? coalesced : [e];
+			const minSpacing = MIN_STROKE_SCREEN_SPACING / camera.zoom;
+			let added = false;
+
+			for (const sample of samples) {
+				const pos = sample === e ? { wx, wy } : getCanvasPoint(sample);
+				const modeled = strokeSmoother.update(
+					{ x: pos.wx, y: pos.wy, pressure: getPressure(sample) },
+					sample.timeStamp,
+					minSpacing
+				);
+				if (modeled.length > 0) {
+					activeStroke.points.push(...modeled);
+					added = true;
+				}
+			}
+
+			if (added) {
+				scheduleRender();
+			}
 			return;
 		}
 
@@ -576,6 +599,13 @@
 		}
 
 		if (activeStroke) {
+			if (strokeSmoother) {
+				const tail = strokeSmoother.finish(MIN_STROKE_SCREEN_SPACING / camera.zoom);
+				if (tail.length > 0) {
+					activeStroke.points.push(...tail);
+				}
+				strokeSmoother = null;
+			}
 			pushUndoSnapshot();
 			activeStroke.bounds = computeBounds(activeStroke.points, activeStroke.baseWidth);
 			strokes.push(activeStroke);
@@ -625,6 +655,7 @@
 		pushUndoSnapshot();
 		strokes = [];
 		activeStroke = null;
+		strokeSmoother = null;
 		strokeCount = 0;
 		closePopover();
 		scheduleRender();

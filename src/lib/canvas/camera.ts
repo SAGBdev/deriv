@@ -167,17 +167,66 @@ export function drawStroke(
 		return;
 	}
 
-	for (let i = 1; i < points.length; i++) {
-		const prev = points[i - 1];
-		const curr = points[i];
-		const avgPressure = (prev.pressure + curr.pressure) / 2;
-
+	if (points.length === 2) {
+		const avgPressure = (points[0].pressure + points[1].pressure) / 2;
 		ctx.beginPath();
 		ctx.lineWidth = strokeWidthForPressure(baseWidth, avgPressure);
-		ctx.moveTo(prev.x, prev.y);
-		ctx.lineTo(curr.x, curr.y);
+		ctx.moveTo(points[0].x, points[0].y);
+		ctx.lineTo(points[1].x, points[1].y);
 		ctx.stroke();
+		ctx.restore();
+		return;
 	}
+
+	const firstPressure = points[0].pressure;
+	let uniformPressure = true;
+	for (let i = 1; i < points.length; i++) {
+		if (Math.abs(points[i].pressure - firstPressure) > 0.005) {
+			uniformPressure = false;
+			break;
+		}
+	}
+
+	if (uniformPressure) {
+		ctx.beginPath();
+		ctx.lineWidth = strokeWidthForPressure(baseWidth, firstPressure);
+		ctx.moveTo(points[0].x, points[0].y);
+		for (let i = 1; i < points.length - 1; i++) {
+			const curr = points[i];
+			const next = points[i + 1];
+			ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) / 2, (curr.y + next.y) / 2);
+		}
+		const last = points[points.length - 1];
+		ctx.lineTo(last.x, last.y);
+		ctx.stroke();
+		ctx.restore();
+		return;
+	}
+
+	let prevMidX = points[0].x;
+	let prevMidY = points[0].y;
+	for (let i = 1; i < points.length - 1; i++) {
+		const curr = points[i];
+		const next = points[i + 1];
+		const midX = (curr.x + next.x) / 2;
+		const midY = (curr.y + next.y) / 2;
+
+		ctx.beginPath();
+		ctx.lineWidth = strokeWidthForPressure(baseWidth, curr.pressure);
+		ctx.moveTo(prevMidX, prevMidY);
+		ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+		ctx.stroke();
+
+		prevMidX = midX;
+		prevMidY = midY;
+	}
+
+	const last = points[points.length - 1];
+	ctx.beginPath();
+	ctx.lineWidth = strokeWidthForPressure(baseWidth, last.pressure);
+	ctx.moveTo(prevMidX, prevMidY);
+	ctx.lineTo(last.x, last.y);
+	ctx.stroke();
 
 	ctx.restore();
 }

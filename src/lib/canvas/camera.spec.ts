@@ -134,4 +134,84 @@ describe('drawStroke', () => {
 		drawStroke(mockCtx, stroke, '#f1f5f9');
 		expect(mockCtx.strokeStyle).toBe('#f1f5f9');
 	});
+
+	it('renders multi-point strokes as batched quadratic curves when pressure is uniform', () => {
+		const points = [
+			{ x: 0, y: 0, pressure: 0.5 },
+			{ x: 10, y: 20, pressure: 0.5 },
+			{ x: 30, y: 10, pressure: 0.5 },
+			{ x: 40, y: 30, pressure: 0.5 }
+		];
+		const stroke = {
+			id: 's-curve-uniform',
+			points,
+			bounds: computeBounds(points, 2),
+			color: '#111827',
+			baseWidth: 4
+		};
+
+		const quadraticCurveTo = vi.fn();
+		const strokeFn = vi.fn();
+		const mockCtx = {
+			save: vi.fn(),
+			restore: vi.fn(),
+			beginPath: vi.fn(),
+			moveTo: vi.fn(),
+			lineTo: vi.fn(),
+			quadraticCurveTo,
+			stroke: strokeFn,
+			arc: vi.fn(),
+			fill: vi.fn(),
+			lineCap: 'butt',
+			lineJoin: 'miter',
+			lineWidth: 1,
+			strokeStyle: '',
+			fillStyle: ''
+		} as unknown as CanvasRenderingContext2D;
+
+		drawStroke(mockCtx, stroke);
+		expect(quadraticCurveTo).toHaveBeenCalledTimes(2);
+		expect(quadraticCurveTo).toHaveBeenNthCalledWith(1, 10, 20, 20, 15);
+		expect(quadraticCurveTo).toHaveBeenNthCalledWith(2, 30, 10, 35, 20);
+		expect(strokeFn).toHaveBeenCalledTimes(1);
+	});
+
+	it('renders variable-pressure multi-point strokes with per-segment quadratic curves', () => {
+		const points = [
+			{ x: 0, y: 0, pressure: 0.2 },
+			{ x: 10, y: 20, pressure: 0.6 },
+			{ x: 30, y: 10, pressure: 0.9 }
+		];
+		const stroke = {
+			id: 's-curve-pressure',
+			points,
+			bounds: computeBounds(points, 2),
+			color: '#111827',
+			baseWidth: 4
+		};
+
+		const quadraticCurveTo = vi.fn();
+		const strokeFn = vi.fn();
+		const mockCtx = {
+			save: vi.fn(),
+			restore: vi.fn(),
+			beginPath: vi.fn(),
+			moveTo: vi.fn(),
+			lineTo: vi.fn(),
+			quadraticCurveTo,
+			stroke: strokeFn,
+			arc: vi.fn(),
+			fill: vi.fn(),
+			lineCap: 'butt',
+			lineJoin: 'miter',
+			lineWidth: 1,
+			strokeStyle: '',
+			fillStyle: ''
+		} as unknown as CanvasRenderingContext2D;
+
+		drawStroke(mockCtx, stroke);
+		expect(quadraticCurveTo).toHaveBeenCalledTimes(1);
+		expect(quadraticCurveTo).toHaveBeenCalledWith(10, 20, 20, 15);
+		expect(strokeFn).toHaveBeenCalledTimes(2);
+	});
 });
