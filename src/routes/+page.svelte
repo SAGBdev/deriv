@@ -2471,6 +2471,7 @@
 	.popover {
 		position: fixed;
 		z-index: 26;
+		box-sizing: border-box;
 		width: 380px;
 		max-width: calc(100vw - 32px);
 		background: var(--color-bg-subtle);
@@ -2505,7 +2506,6 @@
 		transform: translate(-50%, -50%);
 		max-width: calc(100vw - 48px);
 		max-height: calc(100dvh - 64px);
-		font-size: 1.1em;
 	}
 
 	.popover.zoomed .popover-body {
@@ -2514,18 +2514,18 @@
 	}
 
 	.popover.zoomed .katex-box {
-		font-size: 1.1em;
+		font-size: 1.25em;
 	}
 
 	.popover.zoomed .latex-input,
 	.popover.zoomed .popover-model {
-		font-size: calc(var(--text-xs) * 1.1);
+		font-size: calc(var(--text-xs) * 1.2);
 	}
 
 	.popover.zoomed .status,
 	.popover.zoomed .error,
 	.popover.zoomed .placeholder {
-		font-size: calc(var(--text-sm) * 1.1);
+		font-size: calc(var(--text-sm) * 1.2);
 	}
 
 	.modal-actions {
