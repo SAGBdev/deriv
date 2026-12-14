@@ -23,6 +23,11 @@ describe('cleanLatexOutput', () => {
 			'\\nabla \\cdot E = \\frac{\\rho}{\\varepsilon_0}'
 		);
 	});
+
+	it('normalizes unicode math symbols and greek letters to LaTeX commands', () => {
+		expect(cleanLatexOutput('αx² − β ≤ ∞')).toBe('\\alpha x^2 - \\beta \\leq \\infty');
+		expect(cleanLatexOutput('∫₀¹ x × y')).toBe('\\int_0^1 x \\times y');
+	});
 });
 
 describe('formatForLlm', () => {

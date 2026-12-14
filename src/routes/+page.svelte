@@ -1542,6 +1542,7 @@
 		}
 
 		if (e.key === 'Escape') {
+			e.preventDefault();
 			if (settingsOpen) {
 				settingsOpen = false;
 				return;
@@ -1557,13 +1558,21 @@
 				hiddenCaptureIds = openGroups.map((g) => g.id);
 				closePopover();
 			} else if (hiddenCaptureIds.length > 0) {
-				const restoreSet = new Set(hiddenCaptureIds);
+				const restoreSet: Record<string, true> = {};
+				for (const id of hiddenCaptureIds) {
+					restoreSet[id] = true;
+				}
 				for (const group of captureGroups) {
-					if (restoreSet.has(group.id)) {
+					if (restoreSet[group.id]) {
 						group.open = true;
 					}
 				}
 				hiddenCaptureIds = [];
+				scheduleRender();
+			} else if (captureGroups.length > 0) {
+				for (const group of captureGroups) {
+					group.open = true;
+				}
 				scheduleRender();
 			} else if (selectedCaptureIds.length > 0) {
 				selectedCaptureIds = [];

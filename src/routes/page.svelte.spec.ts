@@ -367,5 +367,15 @@ describe('+page.svelte', () => {
 			})
 		);
 		await expect.poll(() => document.querySelectorAll('.popover').length).not.toBe(popoversBefore);
+
+		// Escape toggles all popovers closed and back open
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+		);
+		await expect.poll(() => document.querySelectorAll('.popover').length).toBe(0);
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+		);
+		await expect.poll(() => document.querySelectorAll('.popover').length).toBeGreaterThan(0);
 	});
 });
