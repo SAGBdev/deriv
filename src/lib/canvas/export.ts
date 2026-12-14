@@ -65,3 +65,52 @@ export async function exportRegionToPng(
 		height
 	};
 }
+
+export interface LoadedScreenshot {
+	canvas: HTMLCanvasElement;
+	region: ExportedRegion;
+}
+
+export async function loadImageBlobAsRegion(sourceBlob: Blob): Promise<LoadedScreenshot> {
+	const objectUrl = URL.createObjectURL(sourceBlob);
+	try {
+		const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+			const img = new Image();
+			img.onload = () => resolve(img);
+			img.onerror = () => reject(new Error('Failed to decode screenshot image.'));
+			img.src = objectUrl;
+		});
+
+		const width = Math.max(1, image.naturalWidth || image.width);
+		const height = Math.max(1, image.naturalHeight || image.height);
+
+		const canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+
+		const ctx = canvas.getContext('2d');
+		if (!ctx) {
+			throw new Error('Could not acquire 2D canvas context for screenshot import.');
+		}
+
+		ctx.drawImage(image, 0, 0, width, height);
+
+		const dataUrl = canvas.toDataURL('image/png');
+		const commaIndex = dataUrl.indexOf(',');
+		const base64 = commaIndex >= 0 ? dataUrl.slice(commaIndex + 1) : dataUrl;
+		const blob = await canvasToBlob(canvas);
+
+		return {
+			canvas,
+			region: {
+				blob,
+				base64,
+				dataUrl,
+				width,
+				height
+			}
+		};
+	} finally {
+		URL.revokeObjectURL(objectUrl);
+	}
+}

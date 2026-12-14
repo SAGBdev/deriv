@@ -81,4 +81,55 @@ describe('+page.svelte', () => {
 		await expect.element(page.getByRole('status')).toBeInTheDocument();
 		await page.getByRole('button', { name: 'Close settings' }).click();
 	});
+
+	it('creates a screenshot capture group at viewport center on image paste', async () => {
+		await page.viewport(1280, 800);
+		await render(Page);
+
+		// Select mock OCR provider for deterministic offline recognition
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		// Create a tiny PNG file in memory
+		const offscreen = document.createElement('canvas');
+		offscreen.width = 120;
+		offscreen.height = 60;
+		const ctx = offscreen.getContext('2d')!;
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, 120, 60);
+		const pngBlob = await new Promise<Blob>((resolve) =>
+			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
+		);
+		const file = new File([pngBlob], 'equation.png', { type: 'image/png' });
+
+		const dataTransfer = new DataTransfer();
+		dataTransfer.items.add(file);
+		const pasteEvent = new ClipboardEvent('paste', {
+			clipboardData: dataTransfer,
+			bubbles: true,
+			cancelable: true
+		});
+		window.dispatchEvent(pasteEvent);
+
+		// Wait for capture tab and popover to appear
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
+
+		const popover = page.getByRole('textbox');
+		await expect.element(popover).toBeVisible();
+		expect((popover.element() as HTMLTextAreaElement).value).toContain('\\int');
+
+		// Capture tab should be horizontally centered around the canvas stage center
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const tabRect = document.querySelector('.capture-tab')!.getBoundingClientRect();
+		const tabCenterX = tabRect.left + tabRect.width / 2;
+		const stageCenterX = stageRect.left + stageRect.width / 2;
+		expect(Math.abs(tabCenterX - stageCenterX)).toBeLessThan(20);
+
+		// Clear button should be enabled and remove the screenshot capture group
+		const clearBtn = page.getByRole('button', { name: 'Clear' });
+		await expect.element(clearBtn).toBeEnabled();
+		await clearBtn.click();
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(0);
+	});
 });

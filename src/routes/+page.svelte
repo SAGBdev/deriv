@@ -13,7 +13,7 @@
 		worldToScreen,
 		zoomAtPoint
 	} from '#lib/canvas/camera.ts';
-	import { exportRegionToPng } from '#lib/canvas/export.ts';
+	import { exportRegionToPng, loadImageBlobAsRegion } from '#lib/canvas/export.ts';
 	import { StrokeSmoother } from '#lib/canvas/smoother.ts';
 	import { loadCanvasState, saveCanvasState } from '#lib/canvas/storage.ts';
 	import type { Camera, CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
@@ -27,7 +27,7 @@
 		DEFAULT_OLLAMA_URL
 	} from '#lib/ocr/ollama.ts';
 	import { createOnnxOcrProvider, ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
-	import type { OcrProgress, OcrProvider, OcrProviderId } from '#lib/ocr/types.ts';
+	import type { OcrInput, OcrProgress, OcrProvider, OcrProviderId } from '#lib/ocr/types.ts';
 	import {
 		loadThemePreference,
 		nextThemePreference,
@@ -118,6 +118,8 @@
 		open: boolean;
 		zoomed: boolean;
 		copied: boolean;
+		screenshotCanvas?: HTMLCanvasElement;
+		screenshotRegion?: OcrInput;
 	}
 
 	interface PopoverLayout {
@@ -134,6 +136,7 @@
 	// Capture groups state
 	let captureGroups = $state<CaptureGroup[]>([]);
 	let transitioningCaptureId = $state<string | null>(null);
+	let isDragOver = $state(false);
 
 	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
 	const themeLabel = $derived(
@@ -350,6 +353,20 @@
 
 			if (drawRect.width > 0 && drawRect.height > 0) {
 				const r = Math.min(captureRadiusWorld, drawRect.width / 2, drawRect.height / 2);
+				if (group.screenshotCanvas) {
+					ctx.save();
+					ctx.beginPath();
+					ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
+					ctx.clip();
+					ctx.drawImage(
+						group.screenshotCanvas,
+						drawRect.x,
+						drawRect.y,
+						drawRect.width,
+						drawRect.height
+					);
+					ctx.restore();
+				}
 				ctx.save();
 				ctx.strokeStyle = selectionStroke;
 				ctx.lineWidth = (group.open ? 1.8 : 1.35) / camera.zoom;
@@ -539,11 +556,13 @@
 		captureAbortControllers[group.id] = controller;
 
 		try {
-			const region = await exportRegionToPng(strokes, group.rect, {
-				padding: 0,
-				scale: 2,
-				background: '#ffffff'
-			});
+			const region =
+				group.screenshotRegion ??
+				(await exportRegionToPng(strokes, group.rect, {
+					padding: 0,
+					scale: 2,
+					background: '#ffffff'
+				}));
 			if (controller.signal.aborted) return;
 
 			const result = await activeProvider.recognize(region, {
@@ -643,6 +662,117 @@
 		delete shrinkAnims[id];
 		captureGroups = captureGroups.filter((g) => g.id !== id);
 		scheduleRender();
+	}
+
+	async function addScreenshotCaptureGroup(sourceBlob: Blob) {
+		const loaded = await loadImageBlobAsRegion(sourceBlob);
+		const stageWidth = canvasEl?.clientWidth || window.innerWidth;
+		const stageHeight = canvasEl?.clientHeight || window.innerHeight;
+		const maxWorldW = (stageWidth * 0.65) / camera.zoom;
+		const maxWorldH = (stageHeight * 0.55) / camera.zoom;
+		const scale = Math.min(1, maxWorldW / loaded.region.width, maxWorldH / loaded.region.height);
+		const worldW = Math.max(MIN_CAPTURE_SIZE, loaded.region.width * scale);
+		const worldH = Math.max(MIN_CAPTURE_SIZE, loaded.region.height * scale);
+		const centerWorld = screenToWorld(stageWidth / 2, stageHeight / 2, camera);
+		const rect: Rect = {
+			x: centerWorld.x - worldW / 2,
+			y: centerWorld.y - worldH / 2,
+			width: worldW,
+			height: worldH
+		};
+
+		const group: CaptureGroup = {
+			id: crypto.randomUUID(),
+			rect,
+			modelLabel: activeModelSummary,
+			latex: '',
+			ocrNote: null,
+			ocrError: null,
+			ocrProgress: null,
+			isRecognizing: true,
+			open: false,
+			zoomed: false,
+			copied: false,
+			screenshotCanvas: loaded.canvas,
+			screenshotRegion: loaded.region
+		};
+		captureGroups.push(group);
+		const reactiveGroup = captureGroups[captureGroups.length - 1];
+		scheduleRender();
+		void runCaptureGroup(reactiveGroup);
+	}
+
+	function extractImageFile(dataTransfer: DataTransfer | null): File | null {
+		if (!dataTransfer) return null;
+		if (dataTransfer.items) {
+			for (const item of dataTransfer.items) {
+				if (item.kind === 'file' && item.type.startsWith('image/')) {
+					const file = item.getAsFile();
+					if (file) return file;
+				}
+			}
+		}
+		if (dataTransfer.files) {
+			for (const file of dataTransfer.files) {
+				if (file.type.startsWith('image/')) {
+					return file;
+				}
+			}
+		}
+		return null;
+	}
+
+	function handlePaste(e: ClipboardEvent) {
+		if (isTypingTarget(e.target)) return;
+		const file = extractImageFile(e.clipboardData);
+		if (!file) return;
+		e.preventDefault();
+		void addScreenshotCaptureGroup(file);
+	}
+
+	function handleDragOver(e: DragEvent) {
+		if (!e.dataTransfer) return;
+		const hasImage =
+			Array.from(e.dataTransfer.items ?? []).some(
+				(item) => item.kind === 'file' && item.type.startsWith('image/')
+			) || Array.from(e.dataTransfer.files ?? []).some((file) => file.type.startsWith('image/'));
+		if (!hasImage) return;
+		e.preventDefault();
+		e.dataTransfer.dropEffect = 'copy';
+		isDragOver = true;
+	}
+
+	function handleDragLeave(e: DragEvent) {
+		const currentTarget = e.currentTarget;
+		if (
+			currentTarget instanceof HTMLElement &&
+			e.relatedTarget instanceof Node &&
+			currentTarget.contains(e.relatedTarget)
+		) {
+			return;
+		}
+		isDragOver = false;
+	}
+
+	function handleDrop(e: DragEvent) {
+		isDragOver = false;
+		const file = extractImageFile(e.dataTransfer);
+		if (!file) return;
+		e.preventDefault();
+		void addScreenshotCaptureGroup(file);
+	}
+
+	function openScreenshotPicker() {
+		const input = document.createElement('input');
+		input.type = 'file';
+		input.accept = 'image/*';
+		input.onchange = () => {
+			const file = input.files?.[0];
+			if (file && file.type.startsWith('image/')) {
+				void addScreenshotCaptureGroup(file);
+			}
+		};
+		input.click();
 	}
 
 	function handlePointerDown(e: PointerEvent) {
@@ -962,7 +1092,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleKeyDown} onkeyup={handleKeyUp} />
+<svelte:window onkeydown={handleKeyDown} onkeyup={handleKeyUp} onpaste={handlePaste} />
 
 <svelte:head>
 	<title>Deriv — Math Scratchpad</title>
@@ -1050,6 +1180,32 @@
 					<span class="btn-label">Capture</span>
 					<kbd class="btn-shortcut">C</kbd>
 				</button>
+				<button
+					type="button"
+					class="tool-btn"
+					onclick={openScreenshotPicker}
+					aria-label="Import screenshot"
+					title="Import screenshot (or Ctrl+V to paste)"
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M16 5h6" />
+						<path d="M19 2v6" />
+						<path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" />
+						<path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+						<circle cx="9" cy="9" r="2" />
+					</svg>
+					<span class="btn-label">Import</span>
+				</button>
 			</div>
 
 			<div class="rail-divider"></div>
@@ -1101,7 +1257,7 @@
 					type="button"
 					class="tool-btn"
 					onclick={clearCanvas}
-					disabled={strokeCount === 0}
+					disabled={strokeCount === 0 && captureGroups.length === 0}
 					aria-label="Clear"
 					title="Clear canvas"
 				>
@@ -1477,7 +1633,12 @@
 		</aside>
 	{/if}
 
-	<main class="canvas-stage">
+	<main
+		class={['canvas-stage', { 'drag-over': isDragOver }]}
+		ondragover={handleDragOver}
+		ondragleave={handleDragLeave}
+		ondrop={handleDrop}
+	>
 		<canvas
 			{@attach attachCanvas}
 			class={[
@@ -1973,6 +2134,13 @@
 		background: var(--color-bg);
 		box-shadow: var(--shadow-sheet);
 		overflow: hidden;
+	}
+
+	.canvas-stage.drag-over {
+		border-color: var(--color-info);
+		box-shadow:
+			var(--shadow-sheet),
+			inset 0 0 0 2px color-mix(in oklch, var(--color-info) 45%, transparent);
 	}
 
 	.canvas {
