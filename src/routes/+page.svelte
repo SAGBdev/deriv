@@ -164,6 +164,8 @@
 	let eraseSnapshotTaken = false;
 	let selectionStart: { x: number; y: number } | null = null;
 	let selectionRect: Rect | null = null;
+	let capturedRect: Rect | null = null;
+	let shrinkAnim: { from: Rect; to: Rect; start: number; duration: number } | null = null;
 	let activePointerId: number | null = null;
 	let panLastScreen: { x: number; y: number } | null = null;
 	let ocrAbortController: AbortController | null = null;
@@ -296,6 +298,40 @@
 		}
 		if (activeStroke) {
 			drawStroke(ctx, activeStroke, inkOverride);
+		}
+
+		let activeCapturedRect = capturedRect;
+		if (shrinkAnim) {
+			const elapsed = performance.now() - shrinkAnim.start;
+			const rawT = Math.min(1, elapsed / shrinkAnim.duration);
+			const t = 1 - Math.pow(1 - rawT, 3);
+			const { from, to } = shrinkAnim;
+			activeCapturedRect = {
+				x: from.x + (to.x - from.x) * t,
+				y: from.y + (to.y - from.y) * t,
+				width: from.width + (to.width - from.width) * t,
+				height: from.height + (to.height - from.height) * t
+			};
+			if (rawT >= 1) {
+				shrinkAnim = null;
+				activeCapturedRect = capturedRect;
+			} else {
+				scheduleRender();
+			}
+		}
+
+		if (activeCapturedRect && activeCapturedRect.width > 0 && activeCapturedRect.height > 0) {
+			ctx.save();
+			ctx.strokeStyle = selectionStroke;
+			ctx.lineWidth = 1.5 / camera.zoom;
+			ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
+			ctx.strokeRect(
+				activeCapturedRect.x,
+				activeCapturedRect.y,
+				activeCapturedRect.width,
+				activeCapturedRect.height
+			);
+			ctx.restore();
 		}
 
 		if (selectionRect && selectionRect.width > 0 && selectionRect.height > 0) {
@@ -519,6 +555,8 @@
 			eraseSnapshotTaken = false;
 			eraseAt(wx, wy);
 		} else {
+			capturedRect = null;
+			shrinkAnim = null;
 			selectionStart = { x: wx, y: wy };
 			selectionRect = { x: wx, y: wy, width: 0, height: 0 };
 			scheduleRender();
@@ -626,6 +664,14 @@
 			if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
 				const tightRect = shrinkRectToStrokes(strokes, finalRect);
 				if (tightRect) {
+					capturedRect = tightRect;
+					const prefersReducedMotion =
+						typeof window !== 'undefined' &&
+						window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+					shrinkAnim = prefersReducedMotion
+						? null
+						: { from: finalRect, to: tightRect, start: performance.now(), duration: 180 };
+					scheduleRender();
 					void runCapture(tightRect);
 				}
 			}
@@ -676,6 +722,11 @@
 		ocrAbortController?.abort();
 		popoverOpen = false;
 		isRecognizing = false;
+		if (capturedRect || shrinkAnim) {
+			capturedRect = null;
+			shrinkAnim = null;
+			scheduleRender();
+		}
 	}
 
 	async function copyForLlm() {
