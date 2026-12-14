@@ -148,4 +148,50 @@ describe('+page.svelte', () => {
 		await clearBtn.click();
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(0);
 	});
+
+	it('copies and pastes a selected capture group via Ctrl+C and Ctrl+V', async () => {
+		await page.viewport(1280, 800);
+		await render(Page);
+
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		const offscreen = document.createElement('canvas');
+		offscreen.width = 100;
+		offscreen.height = 50;
+		const pngBlob = await new Promise<Blob>((resolve) =>
+			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
+		);
+		const file = new File([pngBlob], 'eq.png', { type: 'image/png' });
+		const dataTransfer = new DataTransfer();
+		dataTransfer.items.add(file);
+		window.dispatchEvent(
+			new ClipboardEvent('paste', {
+				clipboardData: dataTransfer,
+				bubbles: true,
+				cancelable: true
+			})
+		);
+
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
+		const firstTab = document.querySelector('.capture-tab')!;
+		expect(firstTab.classList.contains('selected')).toBe(true);
+
+		// Wait for OCR to populate latex before copying
+		await expect
+			.poll(() => (page.getByRole('textbox').element() as HTMLTextAreaElement).value)
+			.toContain('\\int');
+
+		// Copy selected capture group and paste duplicate
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true })
+		);
+		window.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true }));
+
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
+		const tabs = document.querySelectorAll('.capture-tab');
+		expect(tabs[0].classList.contains('selected')).toBe(false);
+		expect(tabs[1].classList.contains('selected')).toBe(true);
+	});
 });

@@ -9,6 +9,7 @@
 		normalizeRect,
 		placeTiledRect,
 		pointNearStroke,
+		rectsIntersect,
 		screenToWorld,
 		shrinkRectToStrokes,
 		worldToScreen,
@@ -136,8 +137,20 @@
 
 	// Capture groups state
 	let captureGroups = $state<CaptureGroup[]>([]);
+	let selectedCaptureId = $state<string | null>(null);
 	let transitioningCaptureId = $state<string | null>(null);
 	let isDragOver = $state(false);
+
+	interface CopiedCapture {
+		rect: Rect;
+		modelLabel: string;
+		latex: string;
+		ocrNote: string | null;
+		screenshotCanvas?: HTMLCanvasElement;
+		screenshotRegion?: OcrInput;
+		strokes: Stroke[];
+	}
+	let copiedCapture = $state<CopiedCapture | null>(null);
 
 	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
 	const themeLabel = $derived(
@@ -353,6 +366,7 @@
 			}
 
 			if (drawRect.width > 0 && drawRect.height > 0) {
+				const isSelected = group.id === selectedCaptureId;
 				const r = Math.min(captureRadiusWorld, drawRect.width / 2, drawRect.height / 2);
 				if (group.screenshotCanvas) {
 					ctx.save();
@@ -367,14 +381,45 @@
 						drawRect.height
 					);
 					ctx.restore();
+				} else if (isSelected) {
+					ctx.save();
+					ctx.fillStyle = selectionFill;
+					ctx.beginPath();
+					ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
+					ctx.fill();
+					ctx.restore();
 				}
 				ctx.save();
 				ctx.strokeStyle = selectionStroke;
-				ctx.lineWidth = (group.open ? 1.8 : 1.35) / camera.zoom;
-				ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
+				ctx.lineWidth = (isSelected ? 2.4 : group.open ? 1.8 : 1.35) / camera.zoom;
+				ctx.setLineDash(isSelected ? [] : [6 / camera.zoom, 4 / camera.zoom]);
 				ctx.beginPath();
 				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
 				ctx.stroke();
+				if (isSelected) {
+					const handleSize = 6 / camera.zoom;
+					const half = handleSize / 2;
+					ctx.fillStyle = selectionStroke;
+					ctx.fillRect(drawRect.x - half, drawRect.y - half, handleSize, handleSize);
+					ctx.fillRect(
+						drawRect.x + drawRect.width - half,
+						drawRect.y - half,
+						handleSize,
+						handleSize
+					);
+					ctx.fillRect(
+						drawRect.x - half,
+						drawRect.y + drawRect.height - half,
+						handleSize,
+						handleSize
+					);
+					ctx.fillRect(
+						drawRect.x + drawRect.width - half,
+						drawRect.y + drawRect.height - half,
+						handleSize,
+						handleSize
+					);
+				}
 				ctx.restore();
 			}
 		}
@@ -661,7 +706,102 @@
 		captureAbortControllers[id]?.abort();
 		delete captureAbortControllers[id];
 		delete shrinkAnims[id];
+		if (selectedCaptureId === id) {
+			selectedCaptureId = null;
+		}
 		captureGroups = captureGroups.filter((g) => g.id !== id);
+		scheduleRender();
+	}
+
+	function copyCaptureGroup(group: CaptureGroup) {
+		const capturedStrokes = group.screenshotCanvas
+			? []
+			: strokes
+					.filter((s) => rectsIntersect(s.bounds, group.rect))
+					.map((s) => ({
+						id: s.id,
+						color: s.color,
+						baseWidth: s.baseWidth,
+						bounds: { ...s.bounds },
+						points: s.points.map((p) => ({ ...p }))
+					}));
+
+		copiedCapture = {
+			rect: { ...group.rect },
+			modelLabel: group.modelLabel,
+			latex: group.latex,
+			ocrNote: group.ocrNote,
+			screenshotCanvas: group.screenshotCanvas,
+			screenshotRegion: group.screenshotRegion,
+			strokes: capturedStrokes
+		};
+	}
+
+	function pasteCopiedCapture() {
+		if (!copiedCapture) return;
+		const stageWidth = canvasEl?.clientWidth || window.innerWidth;
+		const stageHeight = canvasEl?.clientHeight || window.innerHeight;
+		const anchor = screenToWorld(stageWidth / 2, stageHeight / 2, camera);
+		const viewportOrigin = screenToWorld(0, 0, camera);
+		const viewportBounds: Rect = {
+			x: viewportOrigin.x,
+			y: viewportOrigin.y,
+			width: stageWidth / camera.zoom,
+			height: stageHeight / camera.zoom
+		};
+		const rect = placeTiledRect(
+			anchor,
+			copiedCapture.rect.width,
+			copiedCapture.rect.height,
+			captureGroups.map((g) => g.rect),
+			viewportBounds,
+			24 / camera.zoom
+		);
+
+		if (copiedCapture.strokes.length > 0) {
+			const dx = rect.x - copiedCapture.rect.x;
+			const dy = rect.y - copiedCapture.rect.y;
+			pushUndoSnapshot();
+			for (const s of copiedCapture.strokes) {
+				const movedPoints = s.points.map((p) => ({
+					x: p.x + dx,
+					y: p.y + dy,
+					pressure: p.pressure
+				}));
+				strokes.push({
+					id: crypto.randomUUID(),
+					color: s.color,
+					baseWidth: s.baseWidth,
+					bounds: {
+						x: s.bounds.x + dx,
+						y: s.bounds.y + dy,
+						width: s.bounds.width,
+						height: s.bounds.height
+					},
+					points: movedPoints
+				});
+			}
+			strokeCount = strokes.length;
+			schedulePersist();
+		}
+
+		const group: CaptureGroup = {
+			id: crypto.randomUUID(),
+			rect,
+			modelLabel: copiedCapture.modelLabel,
+			latex: copiedCapture.latex,
+			ocrNote: copiedCapture.ocrNote,
+			ocrError: null,
+			ocrProgress: null,
+			isRecognizing: false,
+			open: false,
+			zoomed: false,
+			copied: false,
+			screenshotCanvas: copiedCapture.screenshotCanvas,
+			screenshotRegion: copiedCapture.screenshotRegion
+		};
+		captureGroups.push(group);
+		selectedCaptureId = group.id;
 		scheduleRender();
 	}
 
@@ -710,6 +850,7 @@
 			screenshotRegion: loaded.region
 		};
 		captureGroups.push(group);
+		selectedCaptureId = group.id;
 		const reactiveGroup = captureGroups[captureGroups.length - 1];
 		scheduleRender();
 		void runCaptureGroup(reactiveGroup);
@@ -738,9 +879,15 @@
 	function handlePaste(e: ClipboardEvent) {
 		if (isTypingTarget(e.target)) return;
 		const file = extractImageFile(e.clipboardData);
-		if (!file) return;
-		e.preventDefault();
-		void addScreenshotCaptureGroup(file);
+		if (file) {
+			e.preventDefault();
+			void addScreenshotCaptureGroup(file);
+			return;
+		}
+		if (copiedCapture) {
+			e.preventDefault();
+			pasteCopiedCapture();
+		}
 	}
 
 	function handleDragOver(e: DragEvent) {
@@ -954,6 +1101,7 @@
 						copied: false
 					};
 					captureGroups.push(group);
+					selectedCaptureId = group.id;
 					const reactiveGroup = captureGroups[captureGroups.length - 1];
 					const prefersReducedMotion =
 						typeof window !== 'undefined' &&
@@ -969,6 +1117,18 @@
 					scheduleRender();
 					void runCaptureGroup(reactiveGroup);
 				}
+			} else {
+				const hit = [...captureGroups]
+					.reverse()
+					.find(
+						(g) =>
+							finalRect.x >= g.rect.x &&
+							finalRect.x <= g.rect.x + g.rect.width &&
+							finalRect.y >= g.rect.y &&
+							finalRect.y <= g.rect.y + g.rect.height
+					);
+				selectedCaptureId = hit ? hit.id : null;
+				scheduleRender();
 			}
 		}
 	}
@@ -1012,6 +1172,7 @@
 			delete shrinkAnims[id];
 		}
 		captureGroups = [];
+		selectedCaptureId = null;
 		hiddenCaptureIds = [];
 		scheduleRender();
 		schedulePersist();
@@ -1077,6 +1238,9 @@
 				}
 				hiddenCaptureIds = [];
 				scheduleRender();
+			} else if (selectedCaptureId !== null) {
+				selectedCaptureId = null;
+				scheduleRender();
 			}
 			return;
 		}
@@ -1089,6 +1253,13 @@
 		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
 			e.preventDefault();
 			undo();
+		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+			if (window.getSelection()?.toString()) return;
+			if (!selectedCaptureId) return;
+			const group = captureGroups.find((g) => g.id === selectedCaptureId);
+			if (!group) return;
+			e.preventDefault();
+			copyCaptureGroup(group);
 		} else if (e.key.toLowerCase() === 'w') {
 			mode = 'write';
 		} else if (e.key.toLowerCase() === 'e') {
@@ -1896,12 +2067,23 @@
 					camera
 				)}
 				<div
-					class={['capture-tab', { open: group.open, error: Boolean(group.ocrError) }]}
+					class={[
+						'capture-tab',
+						{
+							open: group.open,
+							selected: group.id === selectedCaptureId,
+							error: Boolean(group.ocrError)
+						}
+					]}
 					style:left="{stageLeft + anchor.x}px"
 					style:top="{stageTop + anchor.y - 10}px"
 					role="group"
 					aria-label="Capture actions"
-					onpointerdown={(e) => e.stopPropagation()}
+					onpointerdown={(e) => {
+						e.stopPropagation();
+						selectedCaptureId = group.id;
+						scheduleRender();
+					}}
 				>
 					<button
 						type="button"
@@ -2778,6 +2960,13 @@
 		border-radius: var(--radius-md);
 		box-shadow: var(--shadow-sm);
 		overflow: hidden;
+	}
+
+	.capture-tab.selected {
+		border-color: var(--color-info);
+		box-shadow:
+			0 0 0 2px color-mix(in oklch, var(--color-info) 28%, transparent),
+			var(--shadow-sm);
 	}
 
 	.capture-tab.error {
