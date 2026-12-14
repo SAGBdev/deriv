@@ -1435,7 +1435,7 @@
 						class={['capture-tab', { open: group.open, error: Boolean(group.ocrError) }]}
 						style:left="{anchor.x}px"
 						style:top="{anchor.y}px"
-						role="toolbar"
+						role="group"
 						aria-label="Capture actions"
 						onpointerdown={(e) => e.stopPropagation()}
 					>
