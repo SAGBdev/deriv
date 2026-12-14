@@ -31,13 +31,6 @@ describe('+page.svelte', () => {
 		);
 		expect(Number(getComputedStyle(grainEl).opacity)).toBeLessThan(0.1);
 		expect(getComputedStyle(canvasEl).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
-		await expect
-			.element(page.getByRole('combobox', { name: 'OCR provider' }))
-			.toHaveValue('onnx-worker');
-		const modelSelect = page.getByRole('combobox', { name: 'In-Browser ONNX model' });
-		await expect.element(modelSelect).toHaveValue('formulanet');
-		await modelSelect.selectOptions('nougat-latex');
-		await expect.element(modelSelect).toHaveValue('nougat-latex');
 
 		await page.getByRole('button', { name: 'Erase' }).click();
 		await expect.element(page.getByRole('button', { name: 'Erase' })).toHaveClass('active');
@@ -77,10 +70,15 @@ describe('+page.svelte', () => {
 		expect(document.documentElement.dataset.theme).toBe('dark');
 
 		await page.getByRole('button', { name: 'OCR settings' }).click();
-		await expect.element(page.getByText('In-Browser ONNX Model')).toBeInTheDocument();
-		await page.getByRole('button', { name: 'Close settings' }).click();
-
+		await expect
+			.element(page.getByRole('combobox', { name: 'OCR provider' }))
+			.toHaveValue('onnx-worker');
+		const modelSelect = page.getByRole('combobox', { name: 'In-Browser ONNX model' });
+		await expect.element(modelSelect).toHaveValue('formulanet');
+		await modelSelect.selectOptions('nougat-latex');
+		await expect.element(modelSelect).toHaveValue('nougat-latex');
 		await page.getByRole('button', { name: 'Flush cached models' }).click();
 		await expect.element(page.getByRole('status')).toBeInTheDocument();
+		await page.getByRole('button', { name: 'Close settings' }).click();
 	});
 });

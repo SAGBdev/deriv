@@ -163,6 +163,14 @@
 	};
 
 	const activeProvider = $derived(providers[activeProviderId]);
+	const activeModelSummary = $derived.by(() => {
+		if (activeProviderId === 'onnx-worker') return selectedOnnxPreset.label;
+		if (activeProviderId === 'ollama') return ollamaModel.trim() || 'Ollama';
+		if (activeProviderId === 'byok') {
+			return byokModel.trim() || (byokVendor === 'gemini' ? 'Gemini' : 'OpenAI');
+		}
+		return 'Mock OCR';
+	});
 
 	// Non-reactive mutable geometry state for high-frequency pointer drawing
 	let strokes: Stroke[] = [];
@@ -1039,86 +1047,39 @@
 			<div class="rail-divider"></div>
 
 			<div class="rail-group provider-group">
-				<select
-					class="provider-select"
-					aria-label="OCR provider"
-					bind:value={activeProviderId}
-					onchange={() => {
-						persistSettings();
-						closePopover();
-					}}
+				<button
+					type="button"
+					class={['tool-btn', 'model-trigger', { active: settingsOpen }]}
+					onclick={() => (settingsOpen = !settingsOpen)}
+					aria-label="OCR settings"
+					aria-expanded={settingsOpen}
+					title="OCR model: {activeModelSummary}"
 				>
-					<option value="onnx-worker">{providers['onnx-worker'].label}</option>
-					<option value="ollama">{providers.ollama.label}</option>
-					<option value="byok">{providers.byok.label}</option>
-					<option value="mock">{providers.mock.label}</option>
-				</select>
-
-				{#if activeProviderId === 'onnx-worker'}
-					<select
-						class="provider-select model-select"
-						aria-label="In-Browser ONNX model"
-						bind:value={onnxPresetId}
-						onchange={persistSettings}
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
 					>
-						{#each ONNX_MODEL_PRESETS as preset (preset.id)}
-							<option value={preset.id}>{preset.label}</option>
-						{/each}
-					</select>
-				{/if}
+						<path d="M21 4h-7" />
+						<path d="M10 4H3" />
+						<path d="M21 12h-9" />
+						<path d="M8 12H3" />
+						<path d="M21 20h-5" />
+						<path d="M12 20H3" />
+						<path d="M14 2v4" />
+						<path d="M8 10v4" />
+						<path d="M16 18v4" />
+					</svg>
+					<span class="btn-label model-trigger-label">{activeModelSummary}</span>
+				</button>
 
 				<div class="utility-row">
-					<button
-						type="button"
-						class={['icon-btn', { active: settingsOpen }]}
-						onclick={() => (settingsOpen = !settingsOpen)}
-						aria-label="OCR settings"
-						title="OCR model & API settings"
-					>
-						<svg
-							width="16"
-							height="16"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path
-								d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
-							/>
-							<circle cx="12" cy="12" r="3" />
-						</svg>
-					</button>
-
-					<button
-						type="button"
-						class="icon-btn"
-						onclick={handleFlushCache}
-						aria-label="Flush cached models"
-						title="Clear cached in-browser ONNX models"
-					>
-						<svg
-							width="16"
-							height="16"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M10 11v6" />
-							<path d="M14 11v6" />
-							<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-							<path d="M3 6h18" />
-							<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-						</svg>
-					</button>
-
 					<button
 						type="button"
 						class="icon-btn"
@@ -1319,37 +1280,64 @@
 				</button>
 			</div>
 
-			{#if sidebarThin}
-				<label class="field">
-					<span>OCR Provider</span>
-					<select
-						bind:value={activeProviderId}
-						onchange={() => {
-							persistSettings();
-							closePopover();
-						}}
-					>
-						<option value="onnx-worker">{providers['onnx-worker'].label}</option>
-						<option value="ollama">{providers.ollama.label}</option>
-						<option value="byok">{providers.byok.label}</option>
-						<option value="mock">{providers.mock.label}</option>
-					</select>
-				</label>
-			{/if}
+			<label class="field">
+				<span>OCR Provider</span>
+				<select
+					aria-label="OCR provider"
+					bind:value={activeProviderId}
+					onchange={() => {
+						persistSettings();
+						closePopover();
+					}}
+				>
+					<option value="onnx-worker">{providers['onnx-worker'].label}</option>
+					<option value="ollama">{providers.ollama.label}</option>
+					<option value="byok">{providers.byok.label}</option>
+					<option value="mock">{providers.mock.label}</option>
+				</select>
+			</label>
 
 			{#if activeProviderId === 'onnx-worker'}
 				<label class="field">
 					<span>In-Browser ONNX Model</span>
-					<select bind:value={onnxPresetId} onchange={persistSettings}>
+					<select
+						aria-label="In-Browser ONNX model"
+						bind:value={onnxPresetId}
+						onchange={persistSettings}
+					>
 						{#each ONNX_MODEL_PRESETS as preset (preset.id)}
 							<option value={preset.id}>{preset.label}</option>
 						{/each}
 					</select>
 				</label>
-				<p class="note">
-					Models download once to your browser cache. Use the bin icon to flush cached weights
-					anytime.
-				</p>
+				<div class="cache-row">
+					<p class="note">Models download once to your browser cache.</p>
+					<button
+						type="button"
+						class="flush-cache-btn"
+						onclick={handleFlushCache}
+						aria-label="Flush cached models"
+					>
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M10 11v6" />
+							<path d="M14 11v6" />
+							<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+							<path d="M3 6h18" />
+							<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+						</svg>
+						<span>Flush cache</span>
+					</button>
+				</div>
 			{:else if activeProviderId === 'ollama'}
 				<label class="field">
 					<span>Ollama Base URL</span>
@@ -2003,21 +1991,41 @@
 		font-weight: 600;
 	}
 
-	.provider-select {
-		font-size: var(--text-sm);
-		line-height: var(--leading-tight);
-		color: var(--color-fg);
-		background: var(--color-bg-muted);
-		border: 1px solid var(--color-border-subtle);
-		padding: 6px 8px;
-		border-radius: var(--radius-sm);
-		cursor: pointer;
-		max-width: 160px;
-		transition: border-color var(--motion) ease;
+	.model-trigger-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
-	.provider-select:hover {
-		border-color: var(--color-border-strong);
+	.cache-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.cache-row .note {
+		flex: 1;
+	}
+
+	.flush-cache-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 10px;
+		font-size: var(--text-xs);
+		color: var(--color-fg-muted);
+		background: var(--color-bg-muted);
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-sm);
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+
+	.flush-cache-btn:hover {
+		color: var(--color-danger);
+		background: var(--color-danger-subtle);
+		border-color: color-mix(in oklab, var(--color-danger) 35%, transparent);
 	}
 
 	.icon-btn {
@@ -2133,11 +2141,6 @@
 			height: 1px;
 		}
 
-		.provider-select {
-			width: 100%;
-			max-width: none;
-		}
-
 		.mode-guide {
 			display: flex;
 			width: 204px;
@@ -2198,10 +2201,6 @@
 		.workspace.sidebar-thin .btn-shortcut {
 			opacity: 0;
 			pointer-events: none;
-		}
-
-		.workspace.sidebar-thin .provider-select {
-			display: none;
 		}
 
 		.workspace.sidebar-thin .mode-guide {
