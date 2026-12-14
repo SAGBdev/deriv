@@ -352,5 +352,20 @@ describe('+page.svelte', () => {
 			new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })
 		);
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
+
+		// Double-clicking a capture box in Select mode toggles its popover
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true })
+		);
+		const popoversBefore = document.querySelectorAll('.popover').length;
+		const targetTab = document.querySelectorAll('.capture-tab')[0].getBoundingClientRect();
+		canvasEl.dispatchEvent(
+			new MouseEvent('dblclick', {
+				clientX: targetTab.left + targetTab.width / 2,
+				clientY: targetTab.top - 25,
+				bubbles: true
+			})
+		);
+		await expect.poll(() => document.querySelectorAll('.popover').length).not.toBe(popoversBefore);
 	});
 });

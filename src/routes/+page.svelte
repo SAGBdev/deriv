@@ -561,7 +561,7 @@
 		};
 	}
 
-	function getCanvasPoint(e: PointerEvent): { sx: number; sy: number; wx: number; wy: number } {
+	function getCanvasPoint(e: MouseEvent): { sx: number; sy: number; wx: number; wy: number } {
 		const rect = canvasEl!.getBoundingClientRect();
 		const sx = e.clientX - rect.left;
 		const sy = e.clientY - rect.top;
@@ -1152,6 +1152,29 @@
 		activePointerId = null;
 		finishGroupDragState(draggingGroup);
 		draggingGroup = null;
+	}
+
+	function handleCanvasDblClick(e: MouseEvent) {
+		if (!canvasEl) return;
+		if (effectiveMode !== 'select' && effectiveMode !== 'capture' && !e.ctrlKey && !e.metaKey) {
+			return;
+		}
+		const { wx, wy } = getCanvasPoint(e);
+		const hit = findCaptureGroupAt(wx, wy);
+		if (hit) {
+			toggleCapturePopover(hit.id);
+		}
+	}
+
+	function handlePopoverDblClick(e: MouseEvent, group: CaptureGroup) {
+		if (group.zoomed) return;
+		if (
+			e.target instanceof Element &&
+			e.target.closest('button, a, input, textarea, select, label')
+		) {
+			return;
+		}
+		toggleCapturePopover(group.id);
 	}
 
 	function handlePointerDown(e: PointerEvent) {
@@ -2276,6 +2299,7 @@
 			onpointermove={handlePointerMove}
 			onpointerup={finishPointer}
 			onpointercancel={finishPointer}
+			ondblclick={handleCanvasDblClick}
 			onwheel={handleWheel}
 		></canvas>
 
@@ -2357,6 +2381,7 @@
 				style:height={!group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
 				style:min-height={group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
 				aria-label="Captured LaTeX result"
+				ondblclick={(e) => handlePopoverDblClick(e, group)}
 			>
 				{#if group.zoomed}
 					<div class="modal-actions" role="group" aria-label="Capture actions">
