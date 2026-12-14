@@ -196,9 +196,9 @@ describe('+page.svelte', () => {
 		expect(tabs[0].classList.contains('selected')).toBe(false);
 		expect(tabs[1].classList.contains('selected')).toBe(true);
 
-		// Press V to activate Select mode and verify Select button is active
+		// Press S to activate Select mode and verify Select button is active
 		window.dispatchEvent(
-			new KeyboardEvent('keydown', { key: 'v', bubbles: true, cancelable: true })
+			new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true })
 		);
 		await expect.element(page.getByRole('button', { name: 'Select' })).toHaveClass('active');
 

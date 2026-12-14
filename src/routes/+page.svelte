@@ -1509,7 +1509,7 @@
 			if (selectedCaptureIds.length === 0) return;
 			e.preventDefault();
 			copySelectedCaptureGroups();
-		} else if (e.key.toLowerCase() === 'v') {
+		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
 			mode = 'select';
 		} else if (e.key.toLowerCase() === 'w') {
 			mode = 'write';
@@ -1560,7 +1560,7 @@
 					class={['tool-btn', 'mode-select', { active: effectiveMode === 'select' }]}
 					onclick={() => (mode = 'select')}
 					aria-label="Select"
-					title="Select mode (V) or hold Ctrl"
+					title="Select mode (S) or hold Ctrl"
 				>
 					<svg
 						width="16"
@@ -1576,7 +1576,7 @@
 						<path d="M4 4l7.07 17 2.51-7.39L21 11.07z" />
 					</svg>
 					<span class="btn-label">Select</span>
-					<kbd class="btn-shortcut">Ctrl or V</kbd>
+					<kbd class="btn-shortcut">Ctrl or S</kbd>
 				</button>
 				<button
 					type="button"
@@ -2150,7 +2150,7 @@
 				paste · <kbd>Esc</kbd> deselect
 			{:else if effectiveMode === 'write'}
 				Draw with pen or mouse · Hold <kbd>Ctrl</kbd> to select · <kbd>Space</kbd> pan ·
-				<kbd>V</kbd> select · <kbd>E</kbd> erase · <kbd>C</kbd> capture
+				<kbd>S</kbd> select · <kbd>E</kbd> erase · <kbd>C</kbd> capture
 			{:else if effectiveMode === 'erase'}
 				Drag over strokes to erase · <kbd>Ctrl+Z</kbd> to undo · Press <kbd>W</kbd> to write
 			{:else}
