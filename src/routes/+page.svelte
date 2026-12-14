@@ -426,30 +426,6 @@
 				ctx.beginPath();
 				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
 				ctx.stroke();
-				if (isSelected) {
-					const handleSize = 6 / camera.zoom;
-					const half = handleSize / 2;
-					ctx.fillStyle = selectionStroke;
-					ctx.fillRect(drawRect.x - half, drawRect.y - half, handleSize, handleSize);
-					ctx.fillRect(
-						drawRect.x + drawRect.width - half,
-						drawRect.y - half,
-						handleSize,
-						handleSize
-					);
-					ctx.fillRect(
-						drawRect.x - half,
-						drawRect.y + drawRect.height - half,
-						handleSize,
-						handleSize
-					);
-					ctx.fillRect(
-						drawRect.x + drawRect.width - half,
-						drawRect.y + drawRect.height - half,
-						handleSize,
-						handleSize
-					);
-				}
 				ctx.restore();
 			}
 		}
