@@ -2719,6 +2719,8 @@
 
 	.latex-input {
 		width: 100%;
+		flex: 1;
+		min-height: 56px;
 		box-sizing: border-box;
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
@@ -2728,7 +2730,7 @@
 		border-radius: var(--radius-sm);
 		background: var(--color-bg-muted);
 		color: var(--color-fg);
-		resize: vertical;
+		resize: none;
 		transition:
 			border-color var(--motion) ease,
 			background-color var(--motion) ease;
