@@ -6,6 +6,7 @@
 		applyCameraTransform,
 		computeBounds,
 		drawStroke,
+		fitCameraToRects,
 		normalizeRect,
 		placeTiledRect,
 		pointNearStroke,
@@ -1493,6 +1494,18 @@
 		schedulePersist();
 	}
 
+	function fitAllContent() {
+		if (!canvasEl) return;
+		const rects: Rect[] = [...strokes.map((s) => s.bounds), ...captureGroups.map((g) => g.rect)];
+		if (rects.length === 0) {
+			resetView();
+			return;
+		}
+		camera = fitCameraToRects(rects, canvasEl.clientWidth, canvasEl.clientHeight);
+		scheduleRender();
+		schedulePersist();
+	}
+
 	function closePopover(id?: string) {
 		let changed = false;
 		for (const group of captureGroups) {
@@ -1594,6 +1607,9 @@
 		} else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedCaptureIds.length > 0) {
 			e.preventDefault();
 			deleteSelectedCaptureGroups();
+		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') {
+			e.preventDefault();
+			fitAllContent();
 		} else if (e.key === '0') {
 			resetView();
 		} else if (e.key === '[') {
@@ -1881,6 +1897,35 @@
 			<div class="rail-divider"></div>
 
 			<div class="rail-group">
+				<button
+					type="button"
+					class="tool-btn"
+					onclick={fitAllContent}
+					disabled={strokeCount === 0 && captureGroups.length === 0}
+					aria-label="Center on content"
+					title="Center on everything (F)"
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<line x1="2" x2="5" y1="12" y2="12" />
+						<line x1="19" x2="22" y1="12" y2="12" />
+						<line x1="12" x2="12" y1="2" y2="5" />
+						<line x1="12" x2="12" y1="19" y2="22" />
+						<circle cx="12" cy="12" r="7" />
+						<circle cx="12" cy="12" r="3" />
+					</svg>
+					<span class="btn-label">Center</span>
+					<kbd class="btn-shortcut">F</kbd>
+				</button>
 				<button type="button" class="zoom-btn" onclick={resetView} title="Reset view (0)">
 					{zoomPercent}%
 				</button>
@@ -2249,7 +2294,7 @@
 				<ul class="guide-list">
 					<li>Draw with pen or mouse</li>
 					<li>Hold <kbd>Space</kbd> + drag to pan</li>
-					<li>Scroll to zoom · <kbd>0</kbd> reset</li>
+					<li>Scroll to zoom · <kbd>F</kbd> center · <kbd>0</kbd> reset</li>
 				</ul>
 			{:else if effectiveMode === 'erase'}
 				<div class="guide-title">Erase</div>

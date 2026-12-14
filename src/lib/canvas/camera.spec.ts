@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	computeBounds,
 	drawStroke,
+	fitCameraToRects,
 	normalizeRect,
 	placeTiledRect,
 	pointNearStroke,
@@ -347,5 +348,29 @@ describe('placeTiledRect', () => {
 		const second = { x: 400, y: 370, width: 200, height: 100 };
 		const third = placeTiledRect({ x: 500, y: 300 }, 200, 100, [first, second], viewport, 20);
 		expect(third).toEqual({ x: 620, y: 250, width: 200, height: 100 });
+	});
+});
+
+describe('fitCameraToRects', () => {
+	it('resets to origin when no rects are present', () => {
+		expect(fitCameraToRects([], 1000, 800)).toEqual({ x: 0, y: 0, zoom: 1 });
+	});
+
+	it('centers and fits multiple rects inside the viewport', () => {
+		const cam = fitCameraToRects(
+			[
+				{ x: 1000, y: 500, width: 200, height: 100 },
+				{ x: 2000, y: 1500, width: 200, height: 100 }
+			],
+			1000,
+			800,
+			50
+		);
+		// Content bounds: x=[1000..2200] (w=1200, cx=1600), y=[500..1600] (h=1100, cy=1050)
+		// Usable: 900x700 -> zoom = min(900/1200, 700/1100) = 700/1100
+		expect(cam.zoom).toBeCloseTo(700 / 1100, 6);
+		const centerScreen = worldToScreen(1600, 1050, cam);
+		expect(centerScreen.x).toBeCloseTo(500, 5);
+		expect(centerScreen.y).toBeCloseTo(400, 5);
 	});
 });
