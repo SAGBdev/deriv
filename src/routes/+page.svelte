@@ -37,6 +37,7 @@
 
 	const STROKE_COLOR = '#171614';
 	const MIN_CAPTURE_SIZE = 8;
+	const CAPTURE_PADDING = 16;
 	const ERASER_SCREEN_RADIUS = 12;
 	const MIN_STROKE_SCREEN_SPACING = 1.5;
 	const MAX_UNDO_HISTORY = 50;
@@ -525,7 +526,7 @@
 
 		try {
 			const region = await exportRegionToPng(strokes, group.rect, {
-				padding: 16,
+				padding: 0,
 				scale: 2,
 				background: '#ffffff'
 			});
@@ -718,9 +719,15 @@
 			if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
 				const tightRect = shrinkRectToStrokes(strokes, finalRect);
 				if (tightRect) {
+					const paddedRect: Rect = {
+						x: tightRect.x - CAPTURE_PADDING,
+						y: tightRect.y - CAPTURE_PADDING,
+						width: tightRect.width + CAPTURE_PADDING * 2,
+						height: tightRect.height + CAPTURE_PADDING * 2
+					};
 					const group: CaptureGroup = {
 						id: crypto.randomUUID(),
-						rect: tightRect,
+						rect: paddedRect,
 						latex: '',
 						ocrNote: null,
 						ocrError: null,
@@ -737,7 +744,7 @@
 					if (!prefersReducedMotion) {
 						shrinkAnims[group.id] = {
 							from: finalRect,
-							to: tightRect,
+							to: paddedRect,
 							start: performance.now(),
 							duration: 180
 						};
