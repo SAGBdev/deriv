@@ -1498,8 +1498,8 @@
 				{@const anchor = worldToScreen(group.rect.x + group.rect.width, group.rect.y, camera)}
 				<div
 					class={['capture-tab', { open: group.open, error: Boolean(group.ocrError) }]}
-					style:left="{stageLeft + anchor.x - 6}px"
-					style:top="{stageTop + anchor.y + 6}px"
+					style:left="{stageLeft + anchor.x - 10}px"
+					style:top="{stageTop + anchor.y + 10}px"
 					role="group"
 					aria-label="Capture actions"
 					onpointerdown={(e) => e.stopPropagation()}
@@ -2305,13 +2305,13 @@
 	}
 
 	.popover.inline .popover-body {
-		padding: 40px 12px 10px;
-		gap: 8px;
+		padding: 50px 14px 12px;
+		gap: 12px;
 	}
 
 	.popover.inline .katex-box {
-		min-height: 48px;
-		padding: 8px 10px;
+		min-height: 52px;
+		padding: 10px 12px;
 	}
 
 	.capture-tabs {
@@ -2344,7 +2344,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 30px;
+		width: 32px;
 		height: 28px;
 		padding: 0;
 		border: none;
