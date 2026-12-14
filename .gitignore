@@ -30,3 +30,6 @@ mise.local.toml
 /__screenshots__/
 /test-results/
 /playwright-report/
+
+# Local ONNX models for dev
+/static/models/

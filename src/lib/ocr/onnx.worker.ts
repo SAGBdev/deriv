@@ -42,7 +42,8 @@ export type OnnxWorkerResponse =
 			message: string;
 	  };
 
-env.allowLocalModels = false;
+env.allowLocalModels = import.meta.env.DEV;
+env.localModelPath = '/models/';
 
 type LoadedRunner =
 	| {
