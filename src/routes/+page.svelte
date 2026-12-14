@@ -1713,29 +1713,6 @@
 					</svg>
 					<span class="btn-label">Import</span>
 				</button>
-			</div>
-
-			<div class="rail-divider"></div>
-
-			<div class="rail-group size-group" role="group" aria-label="Pen size">
-				{#each PEN_SIZES as size (size.label)}
-					<button
-						type="button"
-						class={['size-btn', { active: penWidth === size.width }]}
-						onclick={() => {
-							penWidth = size.width;
-							mode = 'write';
-						}}
-						title="Pen size {size.label}"
-					>
-						{size.label}
-					</button>
-				{/each}
-			</div>
-
-			<div class="rail-divider"></div>
-
-			<div class="rail-group">
 				<button
 					type="button"
 					class="tool-btn"
@@ -1812,6 +1789,29 @@
 					<span class="btn-label">Clear</span>
 					<kbd class="btn-shortcut">X</kbd>
 				</button>
+			</div>
+
+			<div class="rail-divider"></div>
+
+			<div class="rail-group size-group" role="group" aria-label="Pen size">
+				{#each PEN_SIZES as size (size.label)}
+					<button
+						type="button"
+						class={['size-btn', { active: penWidth === size.width }]}
+						onclick={() => {
+							penWidth = size.width;
+							mode = 'write';
+						}}
+						title="Pen size {size.label}"
+					>
+						{size.label}
+					</button>
+				{/each}
+			</div>
+
+			<div class="rail-divider"></div>
+
+			<div class="rail-group">
 				<button type="button" class="zoom-btn" onclick={resetView} title="Reset view (0)">
 					{zoomPercent}%
 				</button>
