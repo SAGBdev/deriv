@@ -272,5 +272,62 @@ describe('+page.svelte', () => {
 			new KeyboardEvent('keyup', { key: 'Control', ctrlKey: false, bubbles: true })
 		);
 		expect(popoverEl.classList.contains('select-passthrough')).toBe(false);
+
+		// Ctrl+click adds the second capture box to the selection without deselecting the first
+		const secondTabRect = tabs[1].getBoundingClientRect();
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointerdown', {
+				clientX: secondTabRect.left + secondTabRect.width / 2,
+				clientY: secondTabRect.top - 25,
+				button: 0,
+				pointerId: 3,
+				ctrlKey: true,
+				bubbles: true
+			})
+		);
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointerup', {
+				clientX: secondTabRect.left + secondTabRect.width / 2,
+				clientY: secondTabRect.top - 25,
+				button: 0,
+				pointerId: 3,
+				ctrlKey: true,
+				bubbles: true
+			})
+		);
+		expect(tabs[0].classList.contains('selected')).toBe(true);
+		expect(tabs[1].classList.contains('selected')).toBe(true);
+
+		// Dragging the Move handle moves both selected capture groups together
+		const tab1Before = tabs[1].getBoundingClientRect();
+		const dragStart = tabs[0].getBoundingClientRect();
+		moveHandle.dispatchEvent(
+			new PointerEvent('pointerdown', {
+				clientX: dragStart.left + 10,
+				clientY: dragStart.top + 10,
+				button: 0,
+				pointerId: 4,
+				bubbles: true
+			})
+		);
+		moveHandle.dispatchEvent(
+			new PointerEvent('pointermove', {
+				clientX: dragStart.left + 50,
+				clientY: dragStart.top + 10,
+				button: 0,
+				pointerId: 4,
+				bubbles: true
+			})
+		);
+		moveHandle.dispatchEvent(
+			new PointerEvent('pointerup', {
+				clientX: dragStart.left + 50,
+				clientY: dragStart.top + 10,
+				button: 0,
+				pointerId: 4,
+				bubbles: true
+			})
+		);
+		expect(tabs[1].getBoundingClientRect().left).toBeGreaterThan(tab1Before.left + 30);
 	});
 });

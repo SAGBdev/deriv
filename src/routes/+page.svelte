@@ -139,13 +139,18 @@
 
 	// Capture groups state
 	let captureGroups = $state<CaptureGroup[]>([]);
-	let selectedCaptureId = $state<string | null>(null);
+	let selectedCaptureIds = $state<string[]>([]);
+	const selectedCaptureSet = $derived(new Set(selectedCaptureIds));
 	let hoveredCaptureId = $state<string | null>(null);
-	interface GroupDragState {
+	interface DragGroupItem {
 		id: string;
-		startWorld: { x: number; y: number };
 		origRect: Rect;
+	}
+	interface GroupDragState {
+		startWorld: { x: number; y: number };
+		items: DragGroupItem[];
 		origStrokes: { stroke: Stroke; origPoints: Point[]; origBounds: Rect }[];
+		toggleOnClickId: string | null;
 		undoTaken: boolean;
 		moved: boolean;
 	}
@@ -153,16 +158,20 @@
 	let transitioningCaptureId = $state<string | null>(null);
 	let isDragOver = $state(false);
 
-	interface CopiedCapture {
+	interface CopiedCaptureItem {
 		rect: Rect;
 		modelLabel: string;
 		latex: string;
 		ocrNote: string | null;
 		screenshotCanvas?: HTMLCanvasElement;
 		screenshotRegion?: OcrInput;
+	}
+	interface CopiedCaptureBundle {
+		bounds: Rect;
+		items: CopiedCaptureItem[];
 		strokes: Stroke[];
 	}
-	let copiedCapture = $state<CopiedCapture | null>(null);
+	let copiedCaptures = $state<CopiedCaptureBundle | null>(null);
 
 	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
 	const themeLabel = $derived(
@@ -378,7 +387,7 @@
 			}
 
 			if (drawRect.width > 0 && drawRect.height > 0) {
-				const isSelected = group.id === selectedCaptureId;
+				const isSelected = selectedCaptureSet.has(group.id);
 				const isHovered = group.id === hoveredCaptureId && !isSelected;
 				const r = Math.min(captureRadiusWorld, drawRect.width / 2, drawRect.height / 2);
 				if (group.screenshotCanvas) {
@@ -719,39 +728,65 @@
 		captureAbortControllers[id]?.abort();
 		delete captureAbortControllers[id];
 		delete shrinkAnims[id];
-		if (selectedCaptureId === id) {
-			selectedCaptureId = null;
-		}
+		selectedCaptureIds = selectedCaptureIds.filter((selectedId) => selectedId !== id);
 		captureGroups = captureGroups.filter((g) => g.id !== id);
 		scheduleRender();
 	}
 
-	function copyCaptureGroup(group: CaptureGroup) {
-		const capturedStrokes = group.screenshotCanvas
-			? []
-			: strokes
-					.filter((s) => rectsIntersect(s.bounds, group.rect))
-					.map((s) => ({
-						id: s.id,
-						color: s.color,
-						baseWidth: s.baseWidth,
-						bounds: { ...s.bounds },
-						points: s.points.map((p) => ({ ...p }))
-					}));
+	function collectStrokesForGroups(groups: readonly CaptureGroup[]): Stroke[] {
+		const seen: Record<string, true> = {};
+		const result: Stroke[] = [];
+		for (const g of groups) {
+			if (g.screenshotCanvas) continue;
+			for (const s of strokes) {
+				if (!seen[s.id] && rectsIntersect(s.bounds, g.rect)) {
+					seen[s.id] = true;
+					result.push(s);
+				}
+			}
+		}
+		return result;
+	}
 
-		copiedCapture = {
-			rect: { ...group.rect },
-			modelLabel: group.modelLabel,
-			latex: group.latex,
-			ocrNote: group.ocrNote,
-			screenshotCanvas: group.screenshotCanvas,
-			screenshotRegion: group.screenshotRegion,
+	function copySelectedCaptureGroups() {
+		const selected = captureGroups.filter((g) => selectedCaptureSet.has(g.id));
+		if (selected.length === 0) return;
+
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
+		for (const g of selected) {
+			minX = Math.min(minX, g.rect.x);
+			minY = Math.min(minY, g.rect.y);
+			maxX = Math.max(maxX, g.rect.x + g.rect.width);
+			maxY = Math.max(maxY, g.rect.y + g.rect.height);
+		}
+
+		const capturedStrokes = collectStrokesForGroups(selected).map((s) => ({
+			id: s.id,
+			color: s.color,
+			baseWidth: s.baseWidth,
+			bounds: { ...s.bounds },
+			points: s.points.map((p) => ({ ...p }))
+		}));
+
+		copiedCaptures = {
+			bounds: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+			items: selected.map((g) => ({
+				rect: { ...g.rect },
+				modelLabel: g.modelLabel,
+				latex: g.latex,
+				ocrNote: g.ocrNote,
+				screenshotCanvas: g.screenshotCanvas,
+				screenshotRegion: g.screenshotRegion
+			})),
 			strokes: capturedStrokes
 		};
 	}
 
-	function pasteCopiedCapture() {
-		if (!copiedCapture) return;
+	function pasteCopiedCaptures() {
+		if (!copiedCaptures || copiedCaptures.items.length === 0) return;
 		const stageWidth = canvasEl?.clientWidth || window.innerWidth;
 		const stageHeight = canvasEl?.clientHeight || window.innerHeight;
 		const anchor = screenToWorld(stageWidth / 2, stageHeight / 2, camera);
@@ -762,20 +797,21 @@
 			width: stageWidth / camera.zoom,
 			height: stageHeight / camera.zoom
 		};
-		const rect = placeTiledRect(
+		const targetBundleRect = placeTiledRect(
 			anchor,
-			copiedCapture.rect.width,
-			copiedCapture.rect.height,
+			copiedCaptures.bounds.width,
+			copiedCaptures.bounds.height,
 			captureGroups.map((g) => g.rect),
 			viewportBounds,
 			24 / camera.zoom
 		);
 
-		if (copiedCapture.strokes.length > 0) {
-			const dx = rect.x - copiedCapture.rect.x;
-			const dy = rect.y - copiedCapture.rect.y;
+		const dx = targetBundleRect.x - copiedCaptures.bounds.x;
+		const dy = targetBundleRect.y - copiedCaptures.bounds.y;
+
+		if (copiedCaptures.strokes.length > 0) {
 			pushUndoSnapshot();
-			for (const s of copiedCapture.strokes) {
+			for (const s of copiedCaptures.strokes) {
 				const movedPoints = s.points.map((p) => ({
 					x: p.x + dx,
 					y: p.y + dy,
@@ -798,23 +834,32 @@
 			schedulePersist();
 		}
 
-		const group: CaptureGroup = {
-			id: crypto.randomUUID(),
-			rect,
-			modelLabel: copiedCapture.modelLabel,
-			latex: copiedCapture.latex,
-			ocrNote: copiedCapture.ocrNote,
-			ocrError: null,
-			ocrProgress: null,
-			isRecognizing: false,
-			open: false,
-			zoomed: false,
-			copied: false,
-			screenshotCanvas: copiedCapture.screenshotCanvas,
-			screenshotRegion: copiedCapture.screenshotRegion
-		};
-		captureGroups.push(group);
-		selectedCaptureId = group.id;
+		const newIds: string[] = [];
+		for (const item of copiedCaptures.items) {
+			const id = crypto.randomUUID();
+			newIds.push(id);
+			captureGroups.push({
+				id,
+				rect: {
+					x: item.rect.x + dx,
+					y: item.rect.y + dy,
+					width: item.rect.width,
+					height: item.rect.height
+				},
+				modelLabel: item.modelLabel,
+				latex: item.latex,
+				ocrNote: item.ocrNote,
+				ocrError: null,
+				ocrProgress: null,
+				isRecognizing: false,
+				open: false,
+				zoomed: false,
+				copied: false,
+				screenshotCanvas: item.screenshotCanvas,
+				screenshotRegion: item.screenshotRegion
+			});
+		}
+		selectedCaptureIds = newIds;
 		scheduleRender();
 	}
 
@@ -863,7 +908,7 @@
 			screenshotRegion: loaded.region
 		};
 		captureGroups.push(group);
-		selectedCaptureId = group.id;
+		selectedCaptureIds = [group.id];
 		const reactiveGroup = captureGroups[captureGroups.length - 1];
 		scheduleRender();
 		void runCaptureGroup(reactiveGroup);
@@ -897,9 +942,9 @@
 			void addScreenshotCaptureGroup(file);
 			return;
 		}
-		if (copiedCapture) {
+		if (copiedCaptures) {
 			e.preventDefault();
-			pasteCopiedCapture();
+			pasteCopiedCaptures();
 		}
 	}
 
@@ -968,42 +1013,41 @@
 	}
 
 	function createGroupDragState(
-		group: CaptureGroup,
-		startWorld: { x: number; y: number }
+		groups: readonly CaptureGroup[],
+		startWorld: { x: number; y: number },
+		toggleOnClickId: string | null = null
 	): GroupDragState {
-		const origStrokes = group.screenshotCanvas
-			? []
-			: strokes
-					.filter((s) => rectsIntersect(s.bounds, group.rect))
-					.map((s) => ({
-						stroke: s,
-						origPoints: s.points.map((p) => ({ ...p })),
-						origBounds: { ...s.bounds }
-					}));
+		const origStrokes = collectStrokesForGroups(groups).map((s) => ({
+			stroke: s,
+			origPoints: s.points.map((p) => ({ ...p })),
+			origBounds: { ...s.bounds }
+		}));
 		return {
-			id: group.id,
 			startWorld,
-			origRect: { ...group.rect },
+			items: groups.map((g) => ({ id: g.id, origRect: { ...g.rect } })),
 			origStrokes,
+			toggleOnClickId,
 			undoTaken: false,
 			moved: false
 		};
 	}
 
 	function applyGroupDrag(state: GroupDragState, wx: number, wy: number) {
-		const group = captureGroups.find((g) => g.id === state.id);
-		if (!group) return;
 		const dx = wx - state.startWorld.x;
 		const dy = wy - state.startWorld.y;
-		if (!state.moved && Math.hypot(dx, dy) > 1 / camera.zoom) {
+		if (!state.moved && Math.hypot(dx, dy) > 2 / camera.zoom) {
 			state.moved = true;
 		}
-		group.rect = {
-			x: state.origRect.x + dx,
-			y: state.origRect.y + dy,
-			width: state.origRect.width,
-			height: state.origRect.height
-		};
+		for (const item of state.items) {
+			const group = captureGroups.find((g) => g.id === item.id);
+			if (!group) continue;
+			group.rect = {
+				x: item.origRect.x + dx,
+				y: item.origRect.y + dy,
+				width: item.origRect.width,
+				height: item.origRect.height
+			};
+		}
 		if (state.origStrokes.length > 0 && state.moved) {
 			if (!state.undoTaken) {
 				pushUndoSnapshot();
@@ -1026,16 +1070,29 @@
 		scheduleRender();
 	}
 
+	function finishGroupDragState(state: GroupDragState) {
+		if (!state.moved && state.toggleOnClickId) {
+			const removeId = state.toggleOnClickId;
+			selectedCaptureIds = selectedCaptureIds.filter((id) => id !== removeId);
+			scheduleRender();
+		} else if (state.origStrokes.length > 0 && state.moved) {
+			schedulePersist();
+		}
+	}
+
 	function startHandleDrag(e: PointerEvent, group: CaptureGroup) {
 		if (e.button !== 0) return;
 		e.stopPropagation();
-		selectedCaptureId = group.id;
+		if (!selectedCaptureSet.has(group.id)) {
+			selectedCaptureIds = [group.id];
+		}
 		const target = e.currentTarget;
 		if (target instanceof HTMLElement) {
 			target.setPointerCapture(e.pointerId);
 		}
 		activePointerId = e.pointerId;
-		draggingGroup = createGroupDragState(group, {
+		const groupsToMove = captureGroups.filter((g) => selectedCaptureSet.has(g.id));
+		draggingGroup = createGroupDragState(groupsToMove, {
 			x: e.clientX / camera.zoom,
 			y: e.clientY / camera.zoom
 		});
@@ -1050,9 +1107,7 @@
 	function finishHandleDrag(e: PointerEvent) {
 		if (!draggingGroup || activePointerId !== e.pointerId) return;
 		activePointerId = null;
-		if (draggingGroup.origStrokes.length > 0 && draggingGroup.moved) {
-			schedulePersist();
-		}
+		finishGroupDragState(draggingGroup);
 		draggingGroup = null;
 	}
 
@@ -1076,9 +1131,23 @@
 
 		if (mode === 'select' || e.ctrlKey || e.metaKey) {
 			const hit = findCaptureGroupAt(wx, wy);
-			selectedCaptureId = hit ? hit.id : null;
+			const isMultiModifier = e.ctrlKey || e.metaKey || e.shiftKey;
 			if (hit) {
-				draggingGroup = createGroupDragState(hit, { x: wx, y: wy });
+				let toggleOnClickId: string | null = null;
+				if (isMultiModifier) {
+					if (selectedCaptureSet.has(hit.id)) {
+						toggleOnClickId = hit.id;
+					} else {
+						selectedCaptureIds = [...selectedCaptureIds, hit.id];
+					}
+				} else if (!selectedCaptureSet.has(hit.id)) {
+					selectedCaptureIds = [hit.id];
+				}
+				const activeSet = new Set(selectedCaptureIds);
+				const groupsToMove = captureGroups.filter((g) => activeSet.has(g.id));
+				draggingGroup = createGroupDragState(groupsToMove, { x: wx, y: wy }, toggleOnClickId);
+			} else if (!isMultiModifier) {
+				selectedCaptureIds = [];
 			}
 			scheduleRender();
 		} else if (mode === 'write') {
@@ -1188,9 +1257,7 @@
 		activePointerId = null;
 
 		if (draggingGroup) {
-			if (draggingGroup.origStrokes.length > 0 && draggingGroup.moved) {
-				schedulePersist();
-			}
+			finishGroupDragState(draggingGroup);
 			draggingGroup = null;
 			return;
 		}
@@ -1255,7 +1322,7 @@
 						copied: false
 					};
 					captureGroups.push(group);
-					selectedCaptureId = group.id;
+					selectedCaptureIds = [group.id];
 					const reactiveGroup = captureGroups[captureGroups.length - 1];
 					const prefersReducedMotion =
 						typeof window !== 'undefined' &&
@@ -1281,7 +1348,7 @@
 							finalRect.y >= g.rect.y &&
 							finalRect.y <= g.rect.y + g.rect.height
 					);
-				selectedCaptureId = hit ? hit.id : null;
+				selectedCaptureIds = hit ? [hit.id] : [];
 				scheduleRender();
 			}
 		}
@@ -1326,7 +1393,7 @@
 			delete shrinkAnims[id];
 		}
 		captureGroups = [];
-		selectedCaptureId = null;
+		selectedCaptureIds = [];
 		hiddenCaptureIds = [];
 		scheduleRender();
 		schedulePersist();
@@ -1394,8 +1461,8 @@
 				}
 				hiddenCaptureIds = [];
 				scheduleRender();
-			} else if (selectedCaptureId !== null) {
-				selectedCaptureId = null;
+			} else if (selectedCaptureIds.length > 0) {
+				selectedCaptureIds = [];
 				scheduleRender();
 			}
 			return;
@@ -1411,11 +1478,9 @@
 			undo();
 		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
 			if (window.getSelection()?.toString()) return;
-			if (!selectedCaptureId) return;
-			const group = captureGroups.find((g) => g.id === selectedCaptureId);
-			if (!group) return;
+			if (selectedCaptureIds.length === 0) return;
 			e.preventDefault();
-			copyCaptureGroup(group);
+			copySelectedCaptureGroups();
 		} else if (e.key.toLowerCase() === 'v') {
 			mode = 'select';
 		} else if (e.key.toLowerCase() === 'w') {
@@ -2283,7 +2348,7 @@
 						'capture-tab',
 						{
 							open: group.open,
-							selected: group.id === selectedCaptureId,
+							selected: selectedCaptureSet.has(group.id),
 							error: Boolean(group.ocrError)
 						}
 					]}
@@ -2293,7 +2358,9 @@
 					aria-label="Capture actions"
 					onpointerdown={(e) => {
 						e.stopPropagation();
-						selectedCaptureId = group.id;
+						if (!selectedCaptureSet.has(group.id)) {
+							selectedCaptureIds = [group.id];
+						}
 						scheduleRender();
 					}}
 				>
