@@ -2503,29 +2503,14 @@
 		z-index: 39;
 		top: 50%;
 		left: 50%;
-		transform: translate(-50%, -50%);
-		max-width: calc(100vw - 48px);
-		max-height: calc(100dvh - 64px);
+		transform: translate(-50%, -50%) scale(1.1);
+		max-width: calc(90vw - 48px);
+		max-height: calc(90dvh - 64px);
 	}
 
 	.popover.zoomed .popover-body {
 		padding: 50px 14px 12px;
 		gap: 12px;
-	}
-
-	.popover.zoomed .katex-box {
-		font-size: 1.25em;
-	}
-
-	.popover.zoomed .latex-input,
-	.popover.zoomed .popover-model {
-		font-size: calc(var(--text-xs) * 1.2);
-	}
-
-	.popover.zoomed .status,
-	.popover.zoomed .error,
-	.popover.zoomed .placeholder {
-		font-size: calc(var(--text-sm) * 1.2);
 	}
 
 	.modal-actions {
