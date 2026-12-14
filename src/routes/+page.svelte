@@ -184,6 +184,7 @@
 	let eraseSnapshotTaken = false;
 	let selectionStart: { x: number; y: number } | null = null;
 	let selectionRect: Rect | null = null;
+	let hiddenCaptureIds: string[] = [];
 	const shrinkAnims: Record<
 		string,
 		{ from: Rect; to: Rect; start: number; duration: number } | undefined
@@ -576,6 +577,7 @@
 	function toggleCapturePopover(id: string) {
 		const group = captureGroups.find((g) => g.id === id);
 		if (!group) return;
+		hiddenCaptureIds = [];
 		group.open = !group.open;
 		if (!group.open) group.zoomed = false;
 		scheduleRender();
@@ -853,6 +855,7 @@
 			delete shrinkAnims[id];
 		}
 		captureGroups = [];
+		hiddenCaptureIds = [];
 		scheduleRender();
 		schedulePersist();
 	}
@@ -894,11 +897,30 @@
 
 	function handleKeyDown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
-			closePopover();
-			if (settingsOpen) settingsOpen = false;
-			selectionStart = null;
-			selectionRect = null;
-			scheduleRender();
+			if (settingsOpen) {
+				settingsOpen = false;
+				return;
+			}
+			if (selectionStart || selectionRect) {
+				selectionStart = null;
+				selectionRect = null;
+				scheduleRender();
+				return;
+			}
+			const openGroups = captureGroups.filter((g) => g.open || g.zoomed);
+			if (openGroups.length > 0) {
+				hiddenCaptureIds = openGroups.map((g) => g.id);
+				closePopover();
+			} else if (hiddenCaptureIds.length > 0) {
+				const restoreSet = new Set(hiddenCaptureIds);
+				for (const group of captureGroups) {
+					if (restoreSet.has(group.id)) {
+						group.open = true;
+					}
+				}
+				hiddenCaptureIds = [];
+				scheduleRender();
+			}
 			return;
 		}
 
