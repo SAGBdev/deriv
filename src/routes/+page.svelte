@@ -2508,11 +2508,6 @@
 		max-height: calc(90dvh - 64px);
 	}
 
-	.popover.zoomed .popover-body {
-		padding: 50px 14px 12px;
-		gap: 12px;
-	}
-
 	.modal-actions {
 		position: absolute;
 		top: 10px;
@@ -2528,21 +2523,16 @@
 	.popover-body {
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 12px;
 		padding: 14px;
 		overflow-y: auto;
 		flex: 1;
 		min-height: 0;
 	}
 
-	.popover.inline .popover-body {
-		padding: 50px 14px 12px;
-		gap: 12px;
-	}
-
-	.popover.inline .katex-box {
-		min-height: 52px;
-		padding: 10px 12px;
+	.popover.inline .popover-body,
+	.popover.zoomed .popover-body {
+		padding: 50px 14px 14px;
 	}
 
 	.capture-tabs {
@@ -2687,8 +2677,8 @@
 		align-items: center;
 		justify-content: center;
 		border-radius: var(--radius-md);
-		padding: 14px 12px;
-		min-height: 64px;
+		padding: 12px;
+		min-height: 56px;
 		overflow-x: auto;
 		background: var(--color-bg);
 	}
