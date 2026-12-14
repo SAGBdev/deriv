@@ -260,5 +260,17 @@ describe('+page.svelte', () => {
 		const afterRect = tabs[0].getBoundingClientRect();
 		expect(afterRect.left).toBeGreaterThan(beforeRect.left + 60);
 		expect(afterRect.top).toBeGreaterThan(beforeRect.top + 20);
+
+		// Holding Ctrl makes open popovers pass pointer events through to the canvas
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true })
+		);
+		const popoverEl = document.querySelector('.popover')!;
+		expect(popoverEl.classList.contains('select-passthrough')).toBe(true);
+		expect(getComputedStyle(popoverEl).pointerEvents).toBe('none');
+		window.dispatchEvent(
+			new KeyboardEvent('keyup', { key: 'Control', ctrlKey: false, bubbles: true })
+		);
+		expect(popoverEl.classList.contains('select-passthrough')).toBe(false);
 	});
 });

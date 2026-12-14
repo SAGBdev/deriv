@@ -2074,7 +2074,14 @@
 				></div>
 			{/if}
 			<aside
-				class={['popover', { inline: !group.zoomed && layout.inline, zoomed: group.zoomed }]}
+				class={[
+					'popover',
+					{
+						inline: !group.zoomed && layout.inline,
+						zoomed: group.zoomed,
+						'select-passthrough': !group.zoomed && effectiveMode === 'select'
+					}
+				]}
 				style:view-transition-name={group.id === transitioningCaptureId
 					? 'capture-popover-zoom'
 					: undefined}
@@ -3134,6 +3141,10 @@
 	.popover.inline {
 		box-sizing: border-box;
 		max-width: none;
+	}
+
+	.popover.select-passthrough {
+		pointer-events: none;
 	}
 
 	.modal-backdrop {
