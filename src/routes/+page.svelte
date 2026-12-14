@@ -503,12 +503,13 @@
 			screenH >= INLINE_POPOVER_MIN_HEIGHT &&
 			fitsInViewport
 		) {
+			const inset = 4;
 			return {
 				inline: true,
-				left: screenX,
-				top: screenY,
-				width: screenW,
-				height: screenH
+				left: screenX + inset,
+				top: screenY + inset,
+				width: screenW - inset * 2,
+				height: screenH - inset * 2
 			};
 		}
 
