@@ -80,6 +80,121 @@ export function rectsIntersect(a: Rect, b: Rect): boolean {
 	);
 }
 
+function clipSegmentToRect(
+	x0: number,
+	y0: number,
+	x1: number,
+	y1: number,
+	minX: number,
+	minY: number,
+	maxX: number,
+	maxY: number
+): [number, number] | null {
+	const dx = x1 - x0;
+	const dy = y1 - y0;
+	let t0 = 0;
+	let t1 = 1;
+
+	const edges: [number, number][] = [
+		[-dx, x0 - minX],
+		[dx, maxX - x0],
+		[-dy, y0 - minY],
+		[dy, maxY - y0]
+	];
+
+	for (const [p, q] of edges) {
+		if (p === 0) {
+			if (q < 0) return null;
+		} else {
+			const r = q / p;
+			if (p < 0) {
+				if (r > t1) return null;
+				if (r > t0) t0 = r;
+			} else {
+				if (r < t0) return null;
+				if (r < t1) t1 = r;
+			}
+		}
+	}
+
+	return [t0, t1];
+}
+
+export function shrinkRectToStrokes(strokes: readonly Stroke[], rect: Rect): Rect | null {
+	if (rect.width <= 0 || rect.height <= 0) return null;
+
+	const rectRight = rect.x + rect.width;
+	const rectBottom = rect.y + rect.height;
+
+	let minX = Infinity;
+	let minY = Infinity;
+	let maxX = -Infinity;
+	let maxY = -Infinity;
+
+	const includeBox = (bx0: number, by0: number, bx1: number, by1: number) => {
+		const cx0 = Math.max(rect.x, bx0);
+		const cy0 = Math.max(rect.y, by0);
+		const cx1 = Math.min(rectRight, bx1);
+		const cy1 = Math.min(rectBottom, by1);
+		if (cx0 <= cx1 && cy0 <= cy1) {
+			if (cx0 < minX) minX = cx0;
+			if (cy0 < minY) minY = cy0;
+			if (cx1 > maxX) maxX = cx1;
+			if (cy1 > maxY) maxY = cy1;
+		}
+	};
+
+	for (const stroke of strokes) {
+		if (stroke.points.length === 0 || !rectsIntersect(stroke.bounds, rect)) continue;
+
+		const r = stroke.baseWidth * 0.65;
+		const expMinX = rect.x - r;
+		const expMinY = rect.y - r;
+		const expMaxX = rectRight + r;
+		const expMaxY = rectBottom + r;
+
+		const { points } = stroke;
+		if (points.length === 1) {
+			const pt = points[0];
+			if (pt.x >= expMinX && pt.x <= expMaxX && pt.y >= expMinY && pt.y <= expMaxY) {
+				includeBox(pt.x - r, pt.y - r, pt.x + r, pt.y + r);
+			}
+			continue;
+		}
+
+		for (let i = 1; i < points.length; i++) {
+			const a = points[i - 1];
+			const b = points[i];
+			const clipped = clipSegmentToRect(a.x, a.y, b.x, b.y, expMinX, expMinY, expMaxX, expMaxY);
+			if (!clipped) continue;
+
+			const [t0, t1] = clipped;
+			const dx = b.x - a.x;
+			const dy = b.y - a.y;
+			const x0 = a.x + t0 * dx;
+			const y0 = a.y + t0 * dy;
+			const x1 = a.x + t1 * dx;
+			const y1 = a.y + t1 * dy;
+
+			includeBox(
+				Math.min(x0, x1) - r,
+				Math.min(y0, y1) - r,
+				Math.max(x0, x1) + r,
+				Math.max(y0, y1) + r
+			);
+		}
+	}
+
+	if (maxX < minX || maxY < minY) return null;
+
+	return {
+		x: minX,
+		y: minY,
+		width: maxX - minX,
+		height: maxY - minY
+	};
+}
+
 function distToSegmentSquared(
 	px: number,
 	py: number,

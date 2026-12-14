@@ -6,6 +6,7 @@ import {
 	pointNearStroke,
 	rectsIntersect,
 	screenToWorld,
+	shrinkRectToStrokes,
 	worldToScreen,
 	zoomAtPoint
 } from './camera';
@@ -213,5 +214,115 @@ describe('drawStroke', () => {
 		expect(quadraticCurveTo).toHaveBeenCalledTimes(1);
 		expect(quadraticCurveTo).toHaveBeenCalledWith(10, 20, 20, 15);
 		expect(strokeFn).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('shrinkRectToStrokes', () => {
+	const makeStroke = (id: string, pts: Array<[number, number]>, baseWidth = 4) => {
+		const points = pts.map(([x, y]) => ({ x, y, pressure: 0.5 }));
+		return {
+			id,
+			points,
+			bounds: computeBounds(points, baseWidth),
+			color: '#171614',
+			baseWidth
+		};
+	};
+
+	it('returns null when there are no strokes or selection is empty', () => {
+		const stroke = makeStroke('s1', [
+			[10, 10],
+			[20, 20]
+		]);
+		expect(shrinkRectToStrokes([], { x: 0, y: 0, width: 100, height: 100 })).toBeNull();
+		expect(shrinkRectToStrokes([stroke], { x: 50, y: 50, width: 100, height: 100 })).toBeNull();
+		expect(shrinkRectToStrokes([stroke], { x: 0, y: 0, width: 0, height: 100 })).toBeNull();
+	});
+
+	it('shrinks a loose selection tightly around enclosed strokes including stroke radius', () => {
+		const s1 = makeStroke(
+			's1',
+			[
+				[50, 60],
+				[90, 80]
+			],
+			4
+		);
+		const s2 = makeStroke(
+			's2',
+			[
+				[100, 70],
+				[120, 110]
+			],
+			4
+		);
+		const outside = makeStroke('s3', [
+			[300, 300],
+			[350, 350]
+		]);
+
+		const r = 4 * 0.65;
+		const tight = shrinkRectToStrokes([s1, s2, outside], {
+			x: 0,
+			y: 0,
+			width: 250,
+			height: 250
+		});
+
+		expect(tight).not.toBeNull();
+		expect(tight!.x).toBeCloseTo(50 - r, 6);
+		expect(tight!.y).toBeCloseTo(60 - r, 6);
+		expect(tight!.width).toBeCloseTo(120 + r - (50 - r), 6);
+		expect(tight!.height).toBeCloseTo(110 + r - (60 - r), 6);
+	});
+
+	it('handles single-point strokes (dots) inside the selection', () => {
+		const dot = makeStroke('dot', [[40, 50]], 4);
+		const r = 4 * 0.65;
+		const tight = shrinkRectToStrokes([dot], { x: 0, y: 0, width: 100, height: 100 });
+
+		expect(tight).not.toBeNull();
+		expect(tight!.x).toBeCloseTo(40 - r, 6);
+		expect(tight!.y).toBeCloseTo(50 - r, 6);
+		expect(tight!.width).toBeCloseTo(r * 2, 6);
+		expect(tight!.height).toBeCloseTo(r * 2, 6);
+	});
+
+	it('clamps partially overlapping strokes to the drawn rectangle', () => {
+		const partial = makeStroke(
+			'partial',
+			[
+				[50, 50],
+				[200, 50]
+			],
+			4
+		);
+		const r = 4 * 0.65;
+		const tight = shrinkRectToStrokes([partial], { x: 0, y: 0, width: 100, height: 100 });
+
+		expect(tight).not.toBeNull();
+		expect(tight!.x).toBeCloseTo(50 - r, 6);
+		expect(tight!.y).toBeCloseTo(50 - r, 6);
+		expect(tight!.x + tight!.width).toBeCloseTo(100, 6);
+		expect(tight!.height).toBeCloseTo(r * 2, 6);
+	});
+
+	it('detects a segment crossing the selection when both endpoints are outside', () => {
+		const crossing = makeStroke(
+			'crossing',
+			[
+				[0, 50],
+				[200, 50]
+			],
+			4
+		);
+		const r = 4 * 0.65;
+		const tight = shrinkRectToStrokes([crossing], { x: 40, y: 20, width: 80, height: 60 });
+
+		expect(tight).not.toBeNull();
+		expect(tight!.x).toBeCloseTo(40, 6);
+		expect(tight!.width).toBeCloseTo(80, 6);
+		expect(tight!.y).toBeCloseTo(50 - r, 6);
+		expect(tight!.height).toBeCloseTo(r * 2, 6);
 	});
 });

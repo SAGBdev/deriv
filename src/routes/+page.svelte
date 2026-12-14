@@ -8,6 +8,7 @@
 		normalizeRect,
 		pointNearStroke,
 		screenToWorld,
+		shrinkRectToStrokes,
 		worldToScreen,
 		zoomAtPoint
 	} from '#lib/canvas/camera.ts';
@@ -623,7 +624,10 @@
 			scheduleRender();
 
 			if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
-				void runCapture(finalRect);
+				const tightRect = shrinkRectToStrokes(strokes, finalRect);
+				if (tightRect) {
+					void runCapture(tightRect);
+				}
 			}
 		}
 	}
