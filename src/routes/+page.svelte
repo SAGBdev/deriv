@@ -114,14 +114,27 @@
 		isRecognizing: boolean;
 	}
 
+	interface PopoverLayout {
+		inline: boolean;
+		left: number;
+		top: number;
+		width: number | null;
+		height: number | null;
+	}
+
+	const INLINE_POPOVER_MIN_WIDTH = 260;
+	const INLINE_POPOVER_MIN_HEIGHT = 150;
+
 	// Capture groups & popover state
 	let captureGroups = $state<CaptureGroup[]>([]);
 	let activeCaptureId = $state<string | null>(null);
 	let copied = $state(false);
 
 	const activeCapture = $derived(captureGroups.find((g) => g.id === activeCaptureId) ?? null);
-	const popoverPos = $derived.by(() =>
-		activeCapture ? computePopoverPosition(activeCapture.rect, camera) : { left: 24, top: 80 }
+	const popoverLayout = $derived.by<PopoverLayout>(() =>
+		activeCapture
+			? computePopoverLayout(activeCapture.rect, camera)
+			: { inline: false, left: 24, top: 80, width: null, height: null }
 	);
 
 	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
@@ -447,10 +460,7 @@
 		return 0.5;
 	}
 
-	function computePopoverPosition(
-		worldRect: Rect,
-		currentCamera: Camera
-	): { left: number; top: number } {
+	function computePopoverLayout(worldRect: Rect, currentCamera: Camera): PopoverLayout {
 		const canvasRect = canvasEl?.getBoundingClientRect();
 		const offsetX = canvasRect?.left ?? 0;
 		const offsetY = canvasRect?.top ?? 0;
@@ -461,9 +471,35 @@
 			currentCamera
 		);
 		const topLeft = worldToScreen(worldRect.x, worldRect.y, currentCamera);
+		const margin = 16;
+
+		const screenX = offsetX + topLeft.x;
+		const screenY = offsetY + topLeft.y;
+		const screenW = bottomRight.x - topLeft.x;
+		const screenH = bottomRight.y - topLeft.y;
+
+		const fitsInViewport =
+			screenX >= margin &&
+			screenY >= margin &&
+			screenX + screenW <= window.innerWidth - margin &&
+			screenY + screenH <= window.innerHeight - margin;
+
+		if (
+			screenW >= INLINE_POPOVER_MIN_WIDTH &&
+			screenH >= INLINE_POPOVER_MIN_HEIGHT &&
+			fitsInViewport
+		) {
+			return {
+				inline: true,
+				left: screenX,
+				top: screenY,
+				width: screenW,
+				height: screenH
+			};
+		}
+
 		const popoverWidth = 400;
 		const popoverHeight = 320;
-		const margin = 16;
 
 		let left = offsetX + bottomRight.x + 14;
 		if (left + popoverWidth > window.innerWidth - margin) {
@@ -480,7 +516,7 @@
 		}
 		top = Math.max(margin, top);
 
-		return { left, top };
+		return { inline: false, left, top, width: null, height: null };
 	}
 
 	async function runCaptureGroup(group: CaptureGroup) {
@@ -1477,9 +1513,11 @@
 
 	{#if activeCapture}
 		<aside
-			class="popover"
-			style:left="{popoverPos.left}px"
-			style:top="{popoverPos.top}px"
+			class={['popover', { inline: popoverLayout.inline }]}
+			style:left="{popoverLayout.left}px"
+			style:top="{popoverLayout.top}px"
+			style:width={popoverLayout.width !== null ? `${popoverLayout.width}px` : undefined}
+			style:height={popoverLayout.height !== null ? `${popoverLayout.height}px` : undefined}
 			aria-label="Captured LaTeX result"
 		>
 			<div class="popover-header">
@@ -2207,6 +2245,19 @@
 		flex-direction: column;
 		gap: 12px;
 		user-select: text;
+	}
+
+	.popover.inline {
+		box-sizing: border-box;
+		max-width: none;
+		padding: 10px 12px;
+		gap: 8px;
+		overflow-y: auto;
+	}
+
+	.popover.inline .katex-box {
+		min-height: 44px;
+		padding: 6px;
 	}
 
 	.capture-blobs {
