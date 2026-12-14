@@ -351,7 +351,7 @@
 				ctx.lineWidth = (group.open ? 1.8 : 1.35) / camera.zoom;
 				ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
 				ctx.beginPath();
-				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, [r, 0, r, r]);
+				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
 				ctx.stroke();
 				ctx.restore();
 			}
@@ -482,7 +482,6 @@
 		);
 		const topLeft = worldToScreen(worldRect.x, worldRect.y, currentCamera);
 		const margin = 16;
-		const topMargin = 44;
 
 		const screenX = offsetX + topLeft.x;
 		const screenY = offsetY + topLeft.y;
@@ -491,7 +490,7 @@
 
 		const fitsInViewport =
 			screenX >= margin &&
-			screenY >= topMargin &&
+			screenY >= margin &&
 			screenX + screenW <= window.innerWidth - margin &&
 			screenY + screenH <= window.innerHeight - margin;
 
@@ -525,7 +524,7 @@
 		if (top + popoverHeight > window.innerHeight - margin) {
 			top = window.innerHeight - popoverHeight - margin;
 		}
-		top = Math.max(topMargin, top);
+		top = Math.max(margin, top);
 
 		return { inline: false, left, top, width: null, height: null };
 	}
@@ -1433,8 +1432,8 @@
 					{@const anchor = worldToScreen(group.rect.x + group.rect.width, group.rect.y, camera)}
 					<div
 						class={['capture-tab', { open: group.open, error: Boolean(group.ocrError) }]}
-						style:left="{anchor.x}px"
-						style:top="{anchor.y}px"
+						style:left="{anchor.x - 6}px"
+						style:top="{anchor.y + 6}px"
 						role="group"
 						aria-label="Capture actions"
 						onpointerdown={(e) => e.stopPropagation()}
@@ -2272,7 +2271,6 @@
 	.popover.inline {
 		box-sizing: border-box;
 		max-width: none;
-		border-top-right-radius: 0;
 	}
 
 	.popover-body {
@@ -2286,7 +2284,7 @@
 	}
 
 	.popover.inline .popover-body {
-		padding: 10px 12px;
+		padding: 38px 12px 10px;
 		gap: 8px;
 	}
 
@@ -2306,13 +2304,13 @@
 	.capture-tab {
 		position: absolute;
 		pointer-events: auto;
-		transform: translate(-100%, -100%);
+		transform: translate(-100%, 0);
 		display: inline-flex;
 		align-items: stretch;
 		background: var(--color-bg-subtle);
-		border: 1.5px dashed var(--color-accent);
-		border-bottom: none;
-		border-radius: var(--radius-md) var(--radius-md) 0 0;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		box-shadow: var(--shadow-sm);
 		overflow: hidden;
 	}
 
