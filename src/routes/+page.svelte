@@ -1480,7 +1480,7 @@
 						<path d="M4 4l7.07 17 2.51-7.39L21 11.07z" />
 					</svg>
 					<span class="btn-label">Select</span>
-					<kbd class="btn-shortcut">V</kbd>
+					<kbd class="btn-shortcut">Ctrl or V</kbd>
 				</button>
 				<button
 					type="button"
