@@ -1426,166 +1426,6 @@
 
 		<div class="paper-grain" aria-hidden="true"></div>
 
-		{#if captureGroups.length > 0}
-			<div class="capture-tabs">
-				{#each captureGroups as group (group.id)}
-					{@const anchor = worldToScreen(group.rect.x + group.rect.width, group.rect.y, camera)}
-					<div
-						class={['capture-tab', { open: group.open, error: Boolean(group.ocrError) }]}
-						style:left="{anchor.x - 6}px"
-						style:top="{anchor.y + 6}px"
-						role="group"
-						aria-label="Capture actions"
-						onpointerdown={(e) => e.stopPropagation()}
-					>
-						<button
-							type="button"
-							class="tab-btn"
-							onclick={() => rerunCaptureGroup(group)}
-							disabled={group.isRecognizing}
-							aria-label="Re-run OCR"
-							title="Re-run OCR"
-						>
-							<svg
-								class={{ 'blob-spin': group.isRecognizing }}
-								width="14"
-								height="14"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-								<path d="M21 3v5h-5" />
-							</svg>
-						</button>
-						<button
-							type="button"
-							class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
-							onclick={() => copyForLlm(group)}
-							disabled={group.isRecognizing || !group.latex.trim()}
-							aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
-							title={group.copied ? 'Copied!' : 'Copy for LLM'}
-						>
-							{#if group.copied}
-								<svg
-									width="14"
-									height="14"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<path d="M20 6 9 17l-5-5" />
-								</svg>
-							{:else}
-								<svg
-									width="14"
-									height="14"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-									<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-								</svg>
-							{/if}
-						</button>
-						<button
-							type="button"
-							class="tab-btn delete-capture-btn"
-							onclick={() => deleteCaptureGroup(group.id)}
-							aria-label="Delete capture"
-							title="Delete capture"
-						>
-							<svg
-								width="14"
-								height="14"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<path d="M3 6h18" />
-								<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-								<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-							</svg>
-						</button>
-						<button
-							type="button"
-							class={['tab-btn', 'toggle-capture-btn', { open: group.open }]}
-							onclick={() => toggleCapturePopover(group.id)}
-							aria-label={group.open ? 'Close captured formula' : 'Open captured formula'}
-							aria-expanded={group.open}
-							title={group.open ? 'Collapse' : 'Open captured formula'}
-						>
-							{#if group.open}
-								<svg
-									width="14"
-									height="14"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<path d="M18 6 6 18" />
-									<path d="m6 6 12 12" />
-								</svg>
-							{:else if group.ocrError}
-								<svg
-									width="14"
-									height="14"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<circle cx="12" cy="12" r="10" />
-									<line x1="12" x2="12" y1="8" y2="12" />
-									<line x1="12" x2="12.01" y1="16" y2="16" />
-								</svg>
-							{:else}
-								<svg
-									width="14"
-									height="14"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									aria-hidden="true"
-								>
-									<path
-										d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"
-									/>
-								</svg>
-							{/if}
-						</button>
-					</div>
-				{/each}
-			</div>
-		{/if}
-
 		<footer class="hint" data-mode={mode}>
 			{#if mode === 'write'}
 				Draw with pen or mouse · Hold <kbd>Space</kbd> + drag to pan · Scroll to zoom · <kbd>E</kbd>
@@ -1643,6 +1483,169 @@
 			</aside>
 		{/if}
 	{/each}
+
+	{#if captureGroups.length > 0}
+		{@const stageRect = canvasEl?.getBoundingClientRect()}
+		{@const stageLeft = stageRect?.left ?? 0}
+		{@const stageTop = stageRect?.top ?? 0}
+		<div class="capture-tabs">
+			{#each captureGroups as group (group.id)}
+				{@const anchor = worldToScreen(group.rect.x + group.rect.width, group.rect.y, camera)}
+				<div
+					class={['capture-tab', { open: group.open, error: Boolean(group.ocrError) }]}
+					style:left="{stageLeft + anchor.x - 6}px"
+					style:top="{stageTop + anchor.y + 6}px"
+					role="group"
+					aria-label="Capture actions"
+					onpointerdown={(e) => e.stopPropagation()}
+				>
+					<button
+						type="button"
+						class="tab-btn"
+						onclick={() => rerunCaptureGroup(group)}
+						disabled={group.isRecognizing}
+						aria-label="Re-run OCR"
+						title="Re-run OCR"
+					>
+						<svg
+							class={{ 'blob-spin': group.isRecognizing }}
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+							<path d="M21 3v5h-5" />
+						</svg>
+					</button>
+					<button
+						type="button"
+						class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
+						onclick={() => copyForLlm(group)}
+						disabled={group.isRecognizing || !group.latex.trim()}
+						aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
+						title={group.copied ? 'Copied!' : 'Copy for LLM'}
+					>
+						{#if group.copied}
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M20 6 9 17l-5-5" />
+							</svg>
+						{:else}
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+								<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+							</svg>
+						{/if}
+					</button>
+					<button
+						type="button"
+						class="tab-btn delete-capture-btn"
+						onclick={() => deleteCaptureGroup(group.id)}
+						aria-label="Delete capture"
+						title="Delete capture"
+					>
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M3 6h18" />
+							<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+							<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+						</svg>
+					</button>
+					<button
+						type="button"
+						class={['tab-btn', 'toggle-capture-btn', { open: group.open }]}
+						onclick={() => toggleCapturePopover(group.id)}
+						aria-label={group.open ? 'Close captured formula' : 'Open captured formula'}
+						aria-expanded={group.open}
+						title={group.open ? 'Collapse' : 'Open captured formula'}
+					>
+						{#if group.open}
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M18 6 6 18" />
+								<path d="m6 6 12 12" />
+							</svg>
+						{:else if group.ocrError}
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<circle cx="12" cy="12" r="10" />
+								<line x1="12" x2="12" y1="8" y2="12" />
+								<line x1="12" x2="12.01" y1="16" y2="16" />
+							</svg>
+						{:else}
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path
+									d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"
+								/>
+							</svg>
+						{/if}
+					</button>
+				</div>
+			{/each}
+		</div>
+	{/if}
 </div>
 
 <style>
@@ -2294,7 +2297,7 @@
 	}
 
 	.capture-tabs {
-		position: absolute;
+		position: fixed;
 		inset: 0;
 		pointer-events: none;
 		z-index: 27;
