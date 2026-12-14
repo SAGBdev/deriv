@@ -294,6 +294,8 @@
 			styles.caretColor || (isDark ? 'rgba(193, 190, 184, 0.2)' : 'rgba(69, 67, 63, 0.24)');
 		const selectionStroke = styles.accentColor || (isDark ? '#6dcce0' : '#0b6884');
 		const selectionFill = styles.textDecorationColor || 'rgba(109, 204, 224, 0.12)';
+		const captureRadiusPx = parseFloat(styles.getPropertyValue('--radius-lg')) || 12;
+		const captureRadiusWorld = captureRadiusPx / camera.zoom;
 		const inkOverride = isDark ? fgColor : undefined;
 
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -333,11 +335,14 @@
 			}
 
 			if (drawRect.width > 0 && drawRect.height > 0) {
+				const r = Math.min(captureRadiusWorld, drawRect.width / 2, drawRect.height / 2);
 				ctx.save();
 				ctx.strokeStyle = selectionStroke;
 				ctx.lineWidth = (group.open ? 1.8 : 1.35) / camera.zoom;
 				ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
-				ctx.strokeRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height);
+				ctx.beginPath();
+				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
+				ctx.stroke();
 				ctx.restore();
 			}
 		}
@@ -346,13 +351,16 @@
 		}
 
 		if (selectionRect && selectionRect.width > 0 && selectionRect.height > 0) {
+			const r = Math.min(captureRadiusWorld, selectionRect.width / 2, selectionRect.height / 2);
 			ctx.save();
 			ctx.fillStyle = selectionFill;
 			ctx.strokeStyle = selectionStroke;
 			ctx.lineWidth = 1.5 / camera.zoom;
 			ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
-			ctx.fillRect(selectionRect.x, selectionRect.y, selectionRect.width, selectionRect.height);
-			ctx.strokeRect(selectionRect.x, selectionRect.y, selectionRect.width, selectionRect.height);
+			ctx.beginPath();
+			ctx.roundRect(selectionRect.x, selectionRect.y, selectionRect.width, selectionRect.height, r);
+			ctx.fill();
+			ctx.stroke();
 			ctx.restore();
 		}
 	}
