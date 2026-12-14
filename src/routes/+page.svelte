@@ -2326,41 +2326,71 @@
 				Drag a box around your derivation to capture · Press <kbd>W</kbd> to return to Write mode
 			{/if}
 		</footer>
-	</main>
 
-	{#each captureGroups as group (group.id)}
-		{#if group.open}
-			{@const layout = computePopoverLayout(group.rect, camera)}
-			{@const katexHtml = renderKatex(group.latex)}
-			{#if group.zoomed}
-				<div
-					class="modal-backdrop"
-					role="presentation"
-					onclick={() => toggleCaptureZoom(group.id)}
-				></div>
+		{#each captureGroups as group (group.id)}
+			{#if group.open && !group.zoomed}
+				{@render capturePopover(group)}
 			{/if}
-			<aside
-				class={[
-					'popover',
-					{
-						inline: !group.zoomed && layout.inline,
-						zoomed: group.zoomed,
-						'select-passthrough': !group.zoomed && effectiveMode === 'select'
-					}
-				]}
-				style:view-transition-name={group.id === transitioningCaptureId
-					? 'capture-popover-zoom'
-					: undefined}
-				style:left={group.zoomed ? undefined : `${layout.left}px`}
-				style:top={group.zoomed ? undefined : `${layout.top}px`}
-				style:width={layout.width !== null ? `${layout.width}px` : undefined}
-				style:height={!group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
-				style:min-height={group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
-				aria-label="Captured LaTeX result"
-				ondblclick={(e) => handlePopoverDblClick(e, group)}
-			>
-				{#if group.zoomed}
-					<div class="modal-actions" role="group" aria-label="Capture actions">
+		{/each}
+
+		{#if captureGroups.length > 0}
+			<div class="capture-tabs">
+				{#each captureGroups as group (group.id)}
+					{@const anchor = worldToScreen(
+						group.rect.x + group.rect.width / 2,
+						group.rect.y + group.rect.height,
+						camera
+					)}
+					<div
+						class={[
+							'capture-tab',
+							{
+								open: group.open,
+								selected: selectedCaptureSet.has(group.id),
+								error: Boolean(group.ocrError)
+							}
+						]}
+						style:left="{anchor.x}px"
+						style:top="{anchor.y - 10}px"
+						role="group"
+						aria-label="Capture actions"
+						onpointerdown={(e) => {
+							e.stopPropagation();
+							if (!selectedCaptureSet.has(group.id)) {
+								selectedCaptureIds = [group.id];
+							}
+							scheduleRender();
+						}}
+					>
+						<button
+							type="button"
+							class="tab-btn tab-drag-handle"
+							onpointerdown={(e) => startHandleDrag(e, group)}
+							onpointermove={moveHandleDrag}
+							onpointerup={finishHandleDrag}
+							onpointercancel={finishHandleDrag}
+							aria-label="Move capture"
+							title="Drag to move"
+						>
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<circle cx="9" cy="6" r="1" />
+								<circle cx="9" cy="12" r="1" />
+								<circle cx="9" cy="18" r="1" />
+								<circle cx="15" cy="6" r="1" />
+								<circle cx="15" cy="12" r="1" />
+								<circle cx="15" cy="18" r="1" />
+							</svg>
+						</button>
 						<button
 							type="button"
 							class="tab-btn"
@@ -2428,8 +2458,8 @@
 							type="button"
 							class="tab-btn"
 							onclick={() => toggleCaptureZoom(group.id)}
-							aria-label="Exit zoomed view"
-							title="Exit zoomed view"
+							aria-label={group.zoomed ? 'Exit zoomed view' : 'Zoom formula to modal'}
+							title={group.zoomed ? 'Exit zoomed view' : 'Zoom to modal'}
 						>
 							<svg
 								width="14"
@@ -2442,9 +2472,9 @@
 								stroke-linejoin="round"
 								aria-hidden="true"
 							>
-								<path d="M4 14h6v6" />
-								<path d="M20 10h-6V4" />
-								<path d="m14 10 7-7" />
+								<path d="M15 3h6v6" />
+								<path d="M9 21H3v-6" />
+								<path d="m21 3-7 7" />
 								<path d="m3 21 7-7" />
 							</svg>
 						</button>
@@ -2473,128 +2503,95 @@
 						</button>
 						<button
 							type="button"
-							class="tab-btn"
-							onclick={() => closePopover(group.id)}
-							aria-label="Close"
-							title="Close"
+							class={['tab-btn', 'toggle-capture-btn', { open: group.open }]}
+							onclick={() => toggleCapturePopover(group.id)}
+							aria-label={group.open ? 'Close captured formula' : 'Open captured formula'}
+							aria-expanded={group.open}
+							title={group.open ? 'Collapse' : 'Open captured formula'}
 						>
-							<svg
-								width="14"
-								height="14"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<path d="M18 6 6 18" />
-								<path d="m6 6 12 12" />
-							</svg>
+							{#if group.open}
+								<svg
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M18 6 6 18" />
+									<path d="m6 6 12 12" />
+								</svg>
+							{:else if group.ocrError}
+								<svg
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<circle cx="12" cy="12" r="10" />
+									<line x1="12" x2="12" y1="8" y2="12" />
+									<line x1="12" x2="12.01" y1="16" y2="16" />
+								</svg>
+							{:else}
+								<svg
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path
+										d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"
+									/>
+								</svg>
+							{/if}
 						</button>
 					</div>
-				{/if}
-				<div class="popover-body">
-					{#if group.isRecognizing}
-						<div class="progress-wrap">
-							<p class="status">
-								{group.ocrProgress?.message ?? `Running ${activeProvider.label}…`}
-							</p>
-							{#if typeof group.ocrProgress?.progress === 'number'}
-								<progress value={group.ocrProgress.progress} max="100"></progress>
-							{/if}
-						</div>
-					{:else if group.ocrError}
-						<p class="error">{group.ocrError}</p>
-					{:else}
-						<div class="katex-box">
-							{#if katexHtml}
-								<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-								{@html katexHtml}
-							{:else}
-								<span class="placeholder">Type LaTeX below to preview…</span>
-							{/if}
-						</div>
-
-						<textarea
-							class="latex-input"
-							aria-label="LaTeX source"
-							placeholder="Edit LaTeX…"
-							bind:value={group.latex}
-							rows="2"
-							spellcheck="false"></textarea>
-					{/if}
-
-					<span class="popover-model" title={group.ocrNote ?? group.modelLabel}>
-						{group.ocrNote ?? group.modelLabel}
-					</span>
-				</div>
-			</aside>
+				{/each}
+			</div>
 		{/if}
-	{/each}
+	</main>
 
-	{#if captureGroups.length > 0}
+	{#snippet capturePopover(group: CaptureGroup)}
+		{@const layout = computePopoverLayout(group.rect, camera)}
+		{@const katexHtml = renderKatex(group.latex)}
 		{@const stageRect = canvasEl?.getBoundingClientRect()}
 		{@const stageLeft = stageRect?.left ?? 0}
 		{@const stageTop = stageRect?.top ?? 0}
-		<div class="capture-tabs">
-			{#each captureGroups as group (group.id)}
-				{@const anchor = worldToScreen(
-					group.rect.x + group.rect.width / 2,
-					group.rect.y + group.rect.height,
-					camera
-				)}
-				<div
-					class={[
-						'capture-tab',
-						{
-							open: group.open,
-							selected: selectedCaptureSet.has(group.id),
-							error: Boolean(group.ocrError)
-						}
-					]}
-					style:left="{stageLeft + anchor.x}px"
-					style:top="{stageTop + anchor.y - 10}px"
-					role="group"
-					aria-label="Capture actions"
-					onpointerdown={(e) => {
-						e.stopPropagation();
-						if (!selectedCaptureSet.has(group.id)) {
-							selectedCaptureIds = [group.id];
-						}
-						scheduleRender();
-					}}
-				>
-					<button
-						type="button"
-						class="tab-btn tab-drag-handle"
-						onpointerdown={(e) => startHandleDrag(e, group)}
-						onpointermove={moveHandleDrag}
-						onpointerup={finishHandleDrag}
-						onpointercancel={finishHandleDrag}
-						aria-label="Move capture"
-						title="Drag to move"
-					>
-						<svg
-							width="14"
-							height="14"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<circle cx="9" cy="6" r="1" />
-							<circle cx="9" cy="12" r="1" />
-							<circle cx="9" cy="18" r="1" />
-							<circle cx="15" cy="6" r="1" />
-							<circle cx="15" cy="12" r="1" />
-							<circle cx="15" cy="18" r="1" />
-						</svg>
-					</button>
+		<aside
+			class={[
+				'popover',
+				{
+					inline: !group.zoomed && layout.inline,
+					zoomed: group.zoomed,
+					'select-passthrough': !group.zoomed && effectiveMode === 'select'
+				}
+			]}
+			style:view-transition-name={group.id === transitioningCaptureId
+				? 'capture-popover-zoom'
+				: undefined}
+			style:left={group.zoomed ? undefined : `${layout.left - stageLeft}px`}
+			style:top={group.zoomed ? undefined : `${layout.top - stageTop}px`}
+			style:width={layout.width !== null ? `${layout.width}px` : undefined}
+			style:height={!group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
+			style:min-height={group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
+			aria-label="Captured LaTeX result"
+			ondblclick={(e) => handlePopoverDblClick(e, group)}
+		>
+			{#if group.zoomed}
+				<div class="modal-actions" role="group" aria-label="Capture actions">
 					<button
 						type="button"
 						class="tab-btn"
@@ -2662,8 +2659,8 @@
 						type="button"
 						class="tab-btn"
 						onclick={() => toggleCaptureZoom(group.id)}
-						aria-label={group.zoomed ? 'Exit zoomed view' : 'Zoom formula to modal'}
-						title={group.zoomed ? 'Exit zoomed view' : 'Zoom to modal'}
+						aria-label="Exit zoomed view"
+						title="Exit zoomed view"
 					>
 						<svg
 							width="14"
@@ -2676,9 +2673,9 @@
 							stroke-linejoin="round"
 							aria-hidden="true"
 						>
-							<path d="M15 3h6v6" />
-							<path d="M9 21H3v-6" />
-							<path d="m21 3-7 7" />
+							<path d="M4 14h6v6" />
+							<path d="M20 10h-6V4" />
+							<path d="m14 10 7-7" />
 							<path d="m3 21 7-7" />
 						</svg>
 					</button>
@@ -2707,65 +2704,76 @@
 					</button>
 					<button
 						type="button"
-						class={['tab-btn', 'toggle-capture-btn', { open: group.open }]}
-						onclick={() => toggleCapturePopover(group.id)}
-						aria-label={group.open ? 'Close captured formula' : 'Open captured formula'}
-						aria-expanded={group.open}
-						title={group.open ? 'Collapse' : 'Open captured formula'}
+						class="tab-btn"
+						onclick={() => closePopover(group.id)}
+						aria-label="Close"
+						title="Close"
 					>
-						{#if group.open}
-							<svg
-								width="14"
-								height="14"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<path d="M18 6 6 18" />
-								<path d="m6 6 12 12" />
-							</svg>
-						{:else if group.ocrError}
-							<svg
-								width="14"
-								height="14"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<circle cx="12" cy="12" r="10" />
-								<line x1="12" x2="12" y1="8" y2="12" />
-								<line x1="12" x2="12.01" y1="16" y2="16" />
-							</svg>
-						{:else}
-							<svg
-								width="14"
-								height="14"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<path
-									d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"
-								/>
-							</svg>
-						{/if}
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M18 6 6 18" />
+							<path d="m6 6 12 12" />
+						</svg>
 					</button>
 				</div>
-			{/each}
-		</div>
-	{/if}
+			{/if}
+			<div class="popover-body">
+				{#if group.isRecognizing}
+					<div class="progress-wrap">
+						<p class="status">
+							{group.ocrProgress?.message ?? `Running ${activeProvider.label}…`}
+						</p>
+						{#if typeof group.ocrProgress?.progress === 'number'}
+							<progress value={group.ocrProgress.progress} max="100"></progress>
+						{/if}
+					</div>
+				{:else if group.ocrError}
+					<p class="error">{group.ocrError}</p>
+				{:else}
+					<div class="katex-box">
+						{#if katexHtml}
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							{@html katexHtml}
+						{:else}
+							<span class="placeholder">Type LaTeX below to preview…</span>
+						{/if}
+					</div>
+
+					<textarea
+						class="latex-input"
+						aria-label="LaTeX source"
+						placeholder="Edit LaTeX…"
+						bind:value={group.latex}
+						rows="2"
+						spellcheck="false"></textarea>
+				{/if}
+
+				<span class="popover-model" title={group.ocrNote ?? group.modelLabel}>
+					{group.ocrNote ?? group.modelLabel}
+				</span>
+			</div>
+		</aside>
+	{/snippet}
+
+	{#each captureGroups as group (group.id)}
+		{#if group.open && group.zoomed}
+			<div
+				class="modal-backdrop"
+				role="presentation"
+				onclick={() => toggleCaptureZoom(group.id)}
+			></div>
+			{@render capturePopover(group)}
+		{/if}
+	{/each}
 
 	{#if clearConfirmOpen}
 		<dialog
@@ -3398,7 +3406,7 @@
 	}
 
 	.popover {
-		position: fixed;
+		position: absolute;
 		z-index: 26;
 		box-sizing: border-box;
 		width: 380px;
@@ -3433,6 +3441,7 @@
 	}
 
 	.popover.zoomed {
+		position: fixed;
 		z-index: 39;
 		top: 50%;
 		left: 50%;
@@ -3470,7 +3479,7 @@
 	}
 
 	.capture-tabs {
-		position: fixed;
+		position: absolute;
 		inset: 0;
 		pointer-events: none;
 		z-index: 27;
