@@ -133,6 +133,7 @@
 
 	// Capture groups state
 	let captureGroups = $state<CaptureGroup[]>([]);
+	let transitioningCaptureId = $state<string | null>(null);
 
 	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
 	const themeLabel = $derived(
@@ -608,8 +609,16 @@
 			typeof document !== 'undefined' &&
 			typeof document.startViewTransition === 'function'
 		) {
-			document.startViewTransition(() => {
+			flushSync(() => {
+				transitioningCaptureId = id;
+			});
+			const transition = document.startViewTransition(() => {
 				flushSync(apply);
+			});
+			void transition.finished.finally(() => {
+				if (transitioningCaptureId === id) {
+					transitioningCaptureId = null;
+				}
 			});
 		} else {
 			apply();
@@ -1511,7 +1520,9 @@
 			{/if}
 			<aside
 				class={['popover', { inline: !group.zoomed && layout.inline, zoomed: group.zoomed }]}
-				style:view-transition-name="capture-popover-{group.id}"
+				style:view-transition-name={group.id === transitioningCaptureId
+					? 'capture-popover-zoom'
+					: undefined}
 				style:left={group.zoomed ? undefined : `${layout.left}px`}
 				style:top={group.zoomed ? undefined : `${layout.top}px`}
 				style:width={layout.width !== null ? `${layout.width}px` : undefined}
@@ -2627,7 +2638,8 @@
 		}
 	}
 
-	:global(::view-transition-group(*)) {
+	:global(::view-transition-group(capture-popover-zoom)) {
+		z-index: 100;
 		animation-duration: 220ms;
 		animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 	}
