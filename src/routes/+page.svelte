@@ -15,14 +15,7 @@
 	import { exportRegionToPng } from '#lib/canvas/export.ts';
 	import { StrokeSmoother } from '#lib/canvas/smoother.ts';
 	import { loadCanvasState, saveCanvasState } from '#lib/canvas/storage.ts';
-	import type {
-		Camera,
-		CanvasMode,
-		ExportedRegion,
-		Point,
-		Rect,
-		Stroke
-	} from '#lib/canvas/types.ts';
+	import type { Camera, CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 	import { createByokOcrProvider, DEFAULT_BYOK_MODELS, type ByokVendor } from '#lib/ocr/byok.ts';
 	import { clearModelCaches } from '#lib/ocr/cache.ts';
 	import { formatForLlm } from '#lib/ocr/latex.ts';
@@ -114,7 +107,6 @@
 	// Capture popover state
 	let popoverOpen = $state(false);
 	let popoverPos = $state({ left: 24, top: 80 });
-	let capturedRegion = $state<ExportedRegion | null>(null);
 	let latex = $state('');
 	let ocrNote = $state<string | null>(null);
 	let ocrError = $state<string | null>(null);
@@ -494,8 +486,6 @@
 				background: '#ffffff'
 			});
 			if (controller.signal.aborted) return;
-
-			capturedRegion = region;
 
 			const result = await activeProvider.recognize(region, {
 				signal: controller.signal,
@@ -1375,13 +1365,6 @@
 				</button>
 			</div>
 
-			{#if capturedRegion}
-				<div class="crop-preview">
-					<img src={capturedRegion.dataUrl} alt="Cropped canvas region" />
-					<span class="crop-meta">{capturedRegion.width}×{capturedRegion.height}px</span>
-				</div>
-			{/if}
-
 			{#if isRecognizing}
 				<div class="progress-wrap">
 					<p class="status">{ocrProgress?.message ?? `Running ${activeProvider.label}…`}</p>
@@ -2075,36 +2058,6 @@
 		align-items: center;
 		justify-content: center;
 		padding: 5px;
-	}
-
-	.crop-preview {
-		position: relative;
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-md);
-		background: var(--stone-0);
-		padding: 6px;
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		max-height: 110px;
-		overflow: hidden;
-	}
-
-	.crop-preview img {
-		max-width: 100%;
-		max-height: 96px;
-		object-fit: contain;
-	}
-
-	.crop-meta {
-		position: absolute;
-		right: 6px;
-		bottom: 4px;
-		font-size: var(--text-xs);
-		color: var(--stone-700);
-		background: color-mix(in oklab, var(--stone-0) 90%, transparent);
-		padding: 1px 5px;
-		border-radius: var(--radius-xs);
 	}
 
 	.progress-wrap {
