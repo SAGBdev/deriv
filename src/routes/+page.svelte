@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flushSync } from 'svelte';
 	import katex from 'katex';
 	import 'katex/dist/katex.min.css';
 	import {
@@ -583,15 +584,34 @@
 	function toggleCaptureZoom(id: string) {
 		const group = captureGroups.find((g) => g.id === id);
 		if (!group) return;
-		const nextZoomed = !group.zoomed;
-		for (const g of captureGroups) {
-			g.zoomed = false;
+
+		const apply = () => {
+			const nextZoomed = !group.zoomed;
+			for (const g of captureGroups) {
+				g.zoomed = false;
+			}
+			group.zoomed = nextZoomed;
+			if (nextZoomed) {
+				group.open = true;
+			}
+			scheduleRender();
+		};
+
+		const prefersReducedMotion =
+			typeof window !== 'undefined' &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		if (
+			!prefersReducedMotion &&
+			typeof document !== 'undefined' &&
+			typeof document.startViewTransition === 'function'
+		) {
+			document.startViewTransition(() => {
+				flushSync(apply);
+			});
+		} else {
+			apply();
 		}
-		group.zoomed = nextZoomed;
-		if (nextZoomed) {
-			group.open = true;
-		}
-		scheduleRender();
 	}
 
 	function rerunCaptureGroup(group: CaptureGroup) {
@@ -1469,6 +1489,7 @@
 			{/if}
 			<aside
 				class={['popover', { inline: !group.zoomed && layout.inline, zoomed: group.zoomed }]}
+				style:view-transition-name="capture-popover-{group.id}"
 				style:left={group.zoomed ? undefined : `${layout.left}px`}
 				style:top={group.zoomed ? undefined : `${layout.top}px`}
 				style:width={!group.zoomed && layout.width !== null ? `${layout.width}px` : undefined}
@@ -2586,6 +2607,11 @@
 		to {
 			transform: rotate(360deg);
 		}
+	}
+
+	:global(::view-transition-group(*)) {
+		animation-duration: 220ms;
+		animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 	}
 
 	@media (prefers-reduced-motion: reduce) {
