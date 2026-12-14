@@ -7,6 +7,7 @@
 		computeBounds,
 		drawStroke,
 		normalizeRect,
+		placeTiledRect,
 		pointNearStroke,
 		screenToWorld,
 		shrinkRectToStrokes,
@@ -664,7 +665,10 @@
 		scheduleRender();
 	}
 
-	async function addScreenshotCaptureGroup(sourceBlob: Blob) {
+	async function addScreenshotCaptureGroup(
+		sourceBlob: Blob,
+		anchorWorld?: { x: number; y: number }
+	) {
 		const loaded = await loadImageBlobAsRegion(sourceBlob);
 		const stageWidth = canvasEl?.clientWidth || window.innerWidth;
 		const stageHeight = canvasEl?.clientHeight || window.innerHeight;
@@ -673,13 +677,22 @@
 		const scale = Math.min(1, maxWorldW / loaded.region.width, maxWorldH / loaded.region.height);
 		const worldW = Math.max(MIN_CAPTURE_SIZE, loaded.region.width * scale);
 		const worldH = Math.max(MIN_CAPTURE_SIZE, loaded.region.height * scale);
-		const centerWorld = screenToWorld(stageWidth / 2, stageHeight / 2, camera);
-		const rect: Rect = {
-			x: centerWorld.x - worldW / 2,
-			y: centerWorld.y - worldH / 2,
-			width: worldW,
-			height: worldH
+		const anchor = anchorWorld ?? screenToWorld(stageWidth / 2, stageHeight / 2, camera);
+		const viewportOrigin = screenToWorld(0, 0, camera);
+		const viewportBounds: Rect = {
+			x: viewportOrigin.x,
+			y: viewportOrigin.y,
+			width: stageWidth / camera.zoom,
+			height: stageHeight / camera.zoom
 		};
+		const rect = placeTiledRect(
+			anchor,
+			worldW,
+			worldH,
+			captureGroups.map((g) => g.rect),
+			viewportBounds,
+			24 / camera.zoom
+		);
 
 		const group: CaptureGroup = {
 			id: crypto.randomUUID(),
@@ -759,7 +772,11 @@
 		const file = extractImageFile(e.dataTransfer);
 		if (!file) return;
 		e.preventDefault();
-		void addScreenshotCaptureGroup(file);
+		const canvasRect = canvasEl?.getBoundingClientRect();
+		const dropWorld = canvasRect
+			? screenToWorld(e.clientX - canvasRect.left, e.clientY - canvasRect.top, camera)
+			: undefined;
+		void addScreenshotCaptureGroup(file, dropWorld);
 	}
 
 	function openScreenshotPicker() {

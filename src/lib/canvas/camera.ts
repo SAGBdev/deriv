@@ -345,3 +345,72 @@ export function drawStroke(
 
 	ctx.restore();
 }
+
+function rectsOverlapWithGap(a: Rect, b: Rect, gap: number): boolean {
+	return (
+		a.x < b.x + b.width + gap &&
+		a.x + a.width + gap > b.x &&
+		a.y < b.y + b.height + gap &&
+		a.y + a.height + gap > b.y
+	);
+}
+
+/**
+ * Places a rectangle centered at `anchorCenter`, shifting down (and wrapping
+ * into columns within `viewportBounds`) when it would overlap `existingRects`.
+ */
+export function placeTiledRect(
+	anchorCenter: { x: number; y: number },
+	width: number,
+	height: number,
+	existingRects: readonly Rect[],
+	viewportBounds: Rect,
+	gap = 24
+): Rect {
+	const startX = anchorCenter.x - width / 2;
+	const startY = anchorCenter.y - height / 2;
+	let candidate: Rect = { x: startX, y: startY, width, height };
+
+	if (existingRects.length === 0) {
+		return candidate;
+	}
+
+	const maxY = viewportBounds.y + viewportBounds.height - gap;
+	const maxX = viewportBounds.x + viewportBounds.width - gap;
+	const colTopY = Math.max(viewportBounds.y + gap, Math.min(startY, maxY - height));
+
+	for (let step = 0; step < 48; step++) {
+		const collider = existingRects.find((r) => rectsOverlapWithGap(candidate, r, gap));
+		if (!collider) {
+			return candidate;
+		}
+
+		const nextY = collider.y + collider.height + gap;
+		if (nextY + height <= maxY) {
+			candidate = { x: candidate.x, y: nextY, width, height };
+			continue;
+		}
+
+		const nextX = collider.x + collider.width + gap;
+		if (nextX + width <= maxX) {
+			candidate = { x: nextX, y: colTopY, width, height };
+			continue;
+		}
+
+		// Viewport is full: fall back to a diagonal cascade from the anchor
+		const cascadeOffset = (step + 1) * gap;
+		return {
+			x: startX + cascadeOffset,
+			y: startY + cascadeOffset,
+			width,
+			height
+		};
+	}
+
+	return {
+		x: startX + gap,
+		y: startY + gap,
+		width,
+		height
+	};
+}

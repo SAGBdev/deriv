@@ -3,6 +3,7 @@ import {
 	computeBounds,
 	drawStroke,
 	normalizeRect,
+	placeTiledRect,
 	pointNearStroke,
 	rectsIntersect,
 	screenToWorld,
@@ -324,5 +325,27 @@ describe('shrinkRectToStrokes', () => {
 		expect(tight!.width).toBeCloseTo(80, 6);
 		expect(tight!.y).toBeCloseTo(50 - r, 6);
 		expect(tight!.height).toBeCloseTo(r * 2, 6);
+	});
+});
+
+describe('placeTiledRect', () => {
+	const viewport = { x: 0, y: 0, width: 1000, height: 600 };
+
+	it('places the first rect centered at anchorCenter', () => {
+		const rect = placeTiledRect({ x: 500, y: 300 }, 200, 100, [], viewport, 20);
+		expect(rect).toEqual({ x: 400, y: 250, width: 200, height: 100 });
+	});
+
+	it('stacks below an existing overlapping rect with gap', () => {
+		const first = { x: 400, y: 250, width: 200, height: 100 };
+		const second = placeTiledRect({ x: 500, y: 300 }, 200, 100, [first], viewport, 20);
+		expect(second).toEqual({ x: 400, y: 370, width: 200, height: 100 });
+	});
+
+	it('wraps to a new column to the right when vertical space runs out', () => {
+		const first = { x: 400, y: 250, width: 200, height: 100 };
+		const second = { x: 400, y: 370, width: 200, height: 100 };
+		const third = placeTiledRect({ x: 500, y: 300 }, 200, 100, [first, second], viewport, 20);
+		expect(third).toEqual({ x: 620, y: 250, width: 200, height: 100 });
 	});
 });

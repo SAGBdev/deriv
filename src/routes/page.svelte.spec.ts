@@ -126,7 +126,23 @@ describe('+page.svelte', () => {
 		const stageCenterX = stageRect.left + stageRect.width / 2;
 		expect(Math.abs(tabCenterX - stageCenterX)).toBeLessThan(20);
 
-		// Clear button should be enabled and remove the screenshot capture group
+		// Pasting a second screenshot should tile below the first without stacking
+		const secondDataTransfer = new DataTransfer();
+		secondDataTransfer.items.add(file);
+		window.dispatchEvent(
+			new ClipboardEvent('paste', {
+				clipboardData: secondDataTransfer,
+				bubbles: true,
+				cancelable: true
+			})
+		);
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
+		const tabs = document.querySelectorAll('.capture-tab');
+		const firstTabRect = tabs[0].getBoundingClientRect();
+		const secondTabRect = tabs[1].getBoundingClientRect();
+		expect(secondTabRect.top).toBeGreaterThan(firstTabRect.top);
+
+		// Clear button should be enabled and remove the screenshot capture groups
 		const clearBtn = page.getByRole('button', { name: 'Clear' });
 		await expect.element(clearBtn).toBeEnabled();
 		await clearBtn.click();
