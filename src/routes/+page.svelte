@@ -112,6 +112,8 @@
 		ocrError: string | null;
 		ocrProgress: OcrProgress | null;
 		isRecognizing: boolean;
+		open: boolean;
+		copied: boolean;
 	}
 
 	interface PopoverLayout {
@@ -125,17 +127,8 @@
 	const INLINE_POPOVER_MIN_WIDTH = 260;
 	const INLINE_POPOVER_MIN_HEIGHT = 150;
 
-	// Capture groups & popover state
+	// Capture groups state
 	let captureGroups = $state<CaptureGroup[]>([]);
-	let activeCaptureId = $state<string | null>(null);
-	let copied = $state(false);
-
-	const activeCapture = $derived(captureGroups.find((g) => g.id === activeCaptureId) ?? null);
-	const popoverLayout = $derived.by<PopoverLayout>(() =>
-		activeCapture
-			? computePopoverLayout(activeCapture.rect, camera)
-			: { inline: false, left: 24, top: 80, width: null, height: null }
-	);
 
 	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
 	const themeLabel = $derived(
@@ -192,15 +185,15 @@
 	let dpr = 1;
 	let rafPending = false;
 
-	const renderedKatex = $derived.by(() => {
-		const trimmed = activeCapture?.latex.trim() ?? '';
+	function renderKatex(source: string): string {
+		const trimmed = source.trim();
 		if (!trimmed) return '';
 		return katex.renderToString(trimmed, {
 			displayMode: true,
 			throwOnError: false,
 			strict: 'ignore'
 		});
-	});
+	}
 
 	const zoomPercent = $derived(Math.round(camera.zoom * 100));
 
@@ -340,10 +333,9 @@
 			}
 
 			if (drawRect.width > 0 && drawRect.height > 0) {
-				const isActive = group.id === activeCaptureId;
 				ctx.save();
 				ctx.strokeStyle = selectionStroke;
-				ctx.lineWidth = (isActive ? 1.8 : 1.35) / camera.zoom;
+				ctx.lineWidth = (group.open ? 1.8 : 1.35) / camera.zoom;
 				ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
 				ctx.strokeRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height);
 				ctx.restore();
@@ -554,8 +546,7 @@
 				group.isRecognizing = false;
 				group.ocrProgress = null;
 				if (captureGroups.some((g) => g.id === group.id)) {
-					activeCaptureId = group.id;
-					copied = false;
+					group.open = true;
 					scheduleRender();
 				}
 			}
@@ -563,15 +554,9 @@
 	}
 
 	function toggleCapturePopover(id: string) {
-		if (activeCaptureId === id) {
-			activeCaptureId = null;
-			scheduleRender();
-			return;
-		}
 		const group = captureGroups.find((g) => g.id === id);
 		if (!group) return;
-		activeCaptureId = id;
-		copied = false;
+		group.open = !group.open;
 		scheduleRender();
 	}
 
@@ -580,9 +565,6 @@
 		delete captureAbortControllers[id];
 		delete shrinkAnims[id];
 		captureGroups = captureGroups.filter((g) => g.id !== id);
-		if (activeCaptureId === id) {
-			activeCaptureId = null;
-		}
 		scheduleRender();
 	}
 
@@ -735,7 +717,9 @@
 						ocrNote: null,
 						ocrError: null,
 						ocrProgress: null,
-						isRecognizing: true
+						isRecognizing: true,
+						open: false,
+						copied: false
 					};
 					captureGroups.push(group);
 					const reactiveGroup = captureGroups[captureGroups.length - 1];
@@ -796,7 +780,6 @@
 			delete shrinkAnims[id];
 		}
 		captureGroups = [];
-		activeCaptureId = null;
 		scheduleRender();
 		schedulePersist();
 	}
@@ -807,19 +790,25 @@
 		schedulePersist();
 	}
 
-	function closePopover() {
-		if (activeCaptureId !== null) {
-			activeCaptureId = null;
+	function closePopover(id?: string) {
+		let changed = false;
+		for (const group of captureGroups) {
+			if (group.open && (id === undefined || group.id === id)) {
+				group.open = false;
+				changed = true;
+			}
+		}
+		if (changed) {
 			scheduleRender();
 		}
 	}
 
-	async function copyForLlm() {
-		if (!activeCapture || !activeCapture.latex.trim()) return;
-		await navigator.clipboard.writeText(formatForLlm(activeCapture.latex));
-		copied = true;
+	async function copyForLlm(group: CaptureGroup) {
+		if (!group.latex.trim()) return;
+		await navigator.clipboard.writeText(formatForLlm(group.latex));
+		group.copied = true;
 		setTimeout(() => {
-			copied = false;
+			group.copied = false;
 		}, 1500);
 	}
 
@@ -831,7 +820,7 @@
 
 	function handleKeyDown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
-			if (activeCaptureId !== null) closePopover();
+			closePopover();
 			if (settingsOpen) settingsOpen = false;
 			selectionStart = null;
 			selectionRect = null;
@@ -1041,7 +1030,7 @@
 					bind:value={activeProviderId}
 					onchange={() => {
 						persistSettings();
-						if (activeCaptureId !== null) closePopover();
+						closePopover();
 					}}
 				>
 					<option value="onnx-worker">{providers['onnx-worker'].label}</option>
@@ -1322,7 +1311,7 @@
 						bind:value={activeProviderId}
 						onchange={() => {
 							persistSettings();
-							if (activeCaptureId !== null) closePopover();
+							closePopover();
 						}}
 					>
 						<option value="onnx-worker">{providers['onnx-worker'].label}</option>
@@ -1430,7 +1419,7 @@
 						class={[
 							'capture-blob',
 							{
-								active: activeCaptureId === group.id,
+								active: group.open,
 								recognizing: group.isRecognizing,
 								error: Boolean(group.ocrError)
 							}
@@ -1444,7 +1433,7 @@
 							: group.ocrError
 								? 'Captured formula error — click to inspect'
 								: 'Open captured formula'}
-						aria-expanded={activeCaptureId === group.id}
+						aria-expanded={group.open}
 					>
 						{#if group.isRecognizing}
 							<svg
@@ -1511,103 +1500,112 @@
 		</footer>
 	</main>
 
-	{#if activeCapture}
-		<aside
-			class={['popover', { inline: popoverLayout.inline }]}
-			style:left="{popoverLayout.left}px"
-			style:top="{popoverLayout.top}px"
-			style:width={popoverLayout.width !== null ? `${popoverLayout.width}px` : undefined}
-			style:height={popoverLayout.height !== null ? `${popoverLayout.height}px` : undefined}
-			aria-label="Captured LaTeX result"
-		>
-			<div class="popover-header">
-				<strong>Captured Formula</strong>
-				<div class="popover-header-actions">
-					<button
-						type="button"
-						class="close-btn delete-capture-btn"
-						onclick={() => deleteCaptureGroup(activeCapture.id)}
-						aria-label="Delete capture"
-						title="Delete capture"
-					>
-						<svg
-							width="15"
-							height="15"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
+	{#each captureGroups as group (group.id)}
+		{#if group.open}
+			{@const layout = computePopoverLayout(group.rect, camera)}
+			{@const katexHtml = renderKatex(group.latex)}
+			<aside
+				class={['popover', { inline: layout.inline }]}
+				style:left="{layout.left}px"
+				style:top="{layout.top}px"
+				style:width={layout.width !== null ? `${layout.width}px` : undefined}
+				style:height={layout.height !== null ? `${layout.height}px` : undefined}
+				aria-label="Captured LaTeX result"
+			>
+				<div class="popover-header">
+					<strong>Captured Formula</strong>
+					<div class="popover-header-actions">
+						<button
+							type="button"
+							class="close-btn delete-capture-btn"
+							onclick={() => deleteCaptureGroup(group.id)}
+							aria-label="Delete capture"
+							title="Delete capture"
 						>
-							<path d="M3 6h18" />
-							<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-							<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-						</svg>
-					</button>
-					<button type="button" class="close-btn" onclick={closePopover} aria-label="Close">
-						<svg
-							width="16"
-							height="16"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
+							<svg
+								width="15"
+								height="15"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M3 6h18" />
+								<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+								<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+							</svg>
+						</button>
+						<button
+							type="button"
+							class="close-btn"
+							onclick={() => closePopover(group.id)}
+							aria-label="Close"
 						>
-							<path d="M18 6 6 18" />
-							<path d="m6 6 12 12" />
-						</svg>
-					</button>
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M18 6 6 18" />
+								<path d="m6 6 12 12" />
+							</svg>
+						</button>
+					</div>
 				</div>
-			</div>
 
-			{#if activeCapture.isRecognizing}
-				<div class="progress-wrap">
-					<p class="status">
-						{activeCapture.ocrProgress?.message ?? `Running ${activeProvider.label}…`}
-					</p>
-					{#if typeof activeCapture.ocrProgress?.progress === 'number'}
-						<progress value={activeCapture.ocrProgress.progress} max="100"></progress>
+				{#if group.isRecognizing}
+					<div class="progress-wrap">
+						<p class="status">
+							{group.ocrProgress?.message ?? `Running ${activeProvider.label}…`}
+						</p>
+						{#if typeof group.ocrProgress?.progress === 'number'}
+							<progress value={group.ocrProgress.progress} max="100"></progress>
+						{/if}
+					</div>
+				{:else if group.ocrError}
+					<p class="error">{group.ocrError}</p>
+				{:else}
+					{#if group.ocrNote}
+						<p class="note">{group.ocrNote}</p>
 					{/if}
-				</div>
-			{:else if activeCapture.ocrError}
-				<p class="error">{activeCapture.ocrError}</p>
-			{:else}
-				{#if activeCapture.ocrNote}
-					<p class="note">{activeCapture.ocrNote}</p>
+
+					<div class="katex-box">
+						{#if katexHtml}
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							{@html katexHtml}
+						{:else}
+							<span class="placeholder">Type LaTeX below to preview…</span>
+						{/if}
+					</div>
+
+					<label class="field">
+						<span>LaTeX</span>
+						<textarea bind:value={group.latex} rows="3" spellcheck="false"></textarea>
+					</label>
+
+					<div class="popover-actions">
+						<button
+							type="button"
+							class={['primary', { copied: group.copied }]}
+							onclick={() => copyForLlm(group)}
+							disabled={!group.latex.trim()}
+						>
+							{group.copied ? 'Copied!' : 'Copy for LLM'}
+						</button>
+					</div>
 				{/if}
-
-				<div class="katex-box">
-					{#if renderedKatex}
-						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-						{@html renderedKatex}
-					{:else}
-						<span class="placeholder">Type LaTeX below to preview…</span>
-					{/if}
-				</div>
-
-				<label class="field">
-					<span>LaTeX</span>
-					<textarea bind:value={activeCapture.latex} rows="3" spellcheck="false"></textarea>
-				</label>
-
-				<div class="popover-actions">
-					<button
-						type="button"
-						class={['primary', { copied }]}
-						onclick={copyForLlm}
-						disabled={!activeCapture.latex.trim()}
-					>
-						{copied ? 'Copied!' : 'Copy for LLM'}
-					</button>
-				</div>
-			{/if}
-		</aside>
-	{/if}
+			</aside>
+		{/if}
+	{/each}
 </div>
 
 <style>
