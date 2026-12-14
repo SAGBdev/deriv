@@ -3449,13 +3449,23 @@
 	.confirm-danger-btn {
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
 		gap: 6px;
 		height: 34px;
 		padding: 0 12px;
 		border-radius: var(--radius-md);
 		font-size: var(--text-sm);
 		font-weight: 500;
+		line-height: 1;
 		cursor: pointer;
+	}
+
+	.confirm-cancel-btn:focus-visible,
+	.confirm-danger-btn:focus-visible {
+		outline: none;
+		box-shadow:
+			0 0 0 2px var(--color-bg-subtle),
+			0 0 0 4px var(--color-focus);
 	}
 
 	.confirm-cancel-btn {
