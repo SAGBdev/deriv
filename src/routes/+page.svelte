@@ -101,6 +101,7 @@
 		initialSettings.byokModel ?? DEFAULT_BYOK_MODELS[initialSettings.byokVendor ?? 'gemini']
 	);
 	let settingsOpen = $state(false);
+	let clearConfirmOpen = $state(false);
 	let cacheToast = $state<string | null>(null);
 	let camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
 	let strokeCount = $state(0);
@@ -1376,6 +1377,29 @@
 		schedulePersist();
 	}
 
+	function requestClearCanvas() {
+		if (strokes.length === 0 && captureGroups.length === 0) return;
+		clearConfirmOpen = true;
+	}
+
+	function confirmClearCanvas() {
+		clearConfirmOpen = false;
+		clearCanvas();
+	}
+
+	function attachClearDialog(dialog: HTMLDialogElement) {
+		if (!dialog.open) {
+			dialog.showModal();
+		}
+		const confirmBtn = dialog.querySelector<HTMLButtonElement>('[data-confirm-clear]');
+		confirmBtn?.focus();
+		return () => {
+			if (dialog.open) {
+				dialog.close();
+			}
+		};
+	}
+
 	function clearCanvas() {
 		if (strokes.length === 0 && captureGroups.length === 0) return;
 		if (strokes.length > 0) {
@@ -1437,6 +1461,10 @@
 	function handleKeyDown(e: KeyboardEvent) {
 		ctrlPressed = e.ctrlKey || e.metaKey;
 
+		if (clearConfirmOpen) {
+			return;
+		}
+
 		if (e.key === 'Escape') {
 			if (settingsOpen) {
 				settingsOpen = false;
@@ -1489,6 +1517,9 @@
 			mode = 'erase';
 		} else if (e.key.toLowerCase() === 'c') {
 			mode = 'capture';
+		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'x') {
+			e.preventDefault();
+			requestClearCanvas();
 		} else if (e.key === '0') {
 			resetView();
 		} else if (e.key === '[') {
@@ -1701,10 +1732,10 @@
 				<button
 					type="button"
 					class="tool-btn"
-					onclick={clearCanvas}
+					onclick={requestClearCanvas}
 					disabled={strokeCount === 0 && captureGroups.length === 0}
 					aria-label="Clear"
-					title="Clear canvas"
+					title="Clear canvas (X)"
 				>
 					<svg
 						width="16"
@@ -1722,6 +1753,7 @@
 						<path d="m9 9 6 6" />
 					</svg>
 					<span class="btn-label">Clear</span>
+					<kbd class="btn-shortcut">X</kbd>
 				</button>
 				<button type="button" class="zoom-btn" onclick={resetView} title="Reset view (0)">
 					{zoomPercent}%
@@ -2564,6 +2596,48 @@
 			{/each}
 		</div>
 	{/if}
+
+	{#if clearConfirmOpen}
+		<dialog
+			class="confirm-dialog"
+			aria-labelledby="clear-dialog-title"
+			aria-describedby="clear-dialog-desc"
+			{@attach attachClearDialog}
+			oncancel={(e) => {
+				e.preventDefault();
+				clearConfirmOpen = false;
+			}}
+			onclick={(e) => {
+				if (e.target === e.currentTarget) {
+					clearConfirmOpen = false;
+				}
+			}}
+		>
+			<div class="confirm-dialog-body">
+				<h2 id="clear-dialog-title">Clear canvas?</h2>
+				<p id="clear-dialog-desc">
+					This removes all drawn strokes and capture groups from the current scratchpad.
+				</p>
+				<div class="confirm-dialog-actions">
+					<button
+						type="button"
+						class="confirm-cancel-btn"
+						onclick={() => (clearConfirmOpen = false)}
+					>
+						Cancel <kbd>Esc</kbd>
+					</button>
+					<button
+						type="button"
+						class="confirm-danger-btn"
+						data-confirm-clear
+						onclick={confirmClearCanvas}
+					>
+						Clear canvas <kbd>Enter</kbd>
+					</button>
+				</div>
+			</div>
+		</dialog>
+	{/if}
 </div>
 
 <style>
@@ -3322,6 +3396,92 @@
 
 	.tab-drag-handle:active {
 		cursor: grabbing;
+	}
+
+	.confirm-dialog {
+		margin: auto;
+		padding: 0;
+		width: min(380px, calc(100vw - 32px));
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-lg);
+		background: var(--color-bg-subtle);
+		color: var(--color-fg);
+		box-shadow: var(--shadow-popover);
+	}
+
+	.confirm-dialog::backdrop {
+		background: light-dark(
+			color-mix(in oklab, var(--stone-900) 28%, transparent),
+			color-mix(in oklab, var(--obsidian-975) 64%, transparent)
+		);
+	}
+
+	.confirm-dialog-body {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 18px;
+	}
+
+	.confirm-dialog-body h2 {
+		margin: 0;
+		font-size: var(--text-base);
+		font-weight: 600;
+		line-height: 1.3;
+	}
+
+	.confirm-dialog-body p {
+		margin: 0;
+		font-size: var(--text-sm);
+		color: var(--color-fg-muted);
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+
+	.confirm-dialog-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+		margin-top: 6px;
+	}
+
+	.confirm-cancel-btn,
+	.confirm-danger-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 34px;
+		padding: 0 12px;
+		border-radius: var(--radius-md);
+		font-size: var(--text-sm);
+		font-weight: 500;
+		cursor: pointer;
+	}
+
+	.confirm-cancel-btn {
+		border: 1px solid var(--color-border);
+		background: var(--color-bg-muted);
+		color: var(--color-fg);
+	}
+
+	.confirm-cancel-btn:hover {
+		background: var(--color-bg);
+	}
+
+	.confirm-danger-btn {
+		border: 1px solid transparent;
+		background: var(--color-danger);
+		color: var(--color-accent-fg);
+	}
+
+	.confirm-danger-btn:hover {
+		filter: brightness(1.06);
+	}
+
+	.confirm-dialog-actions kbd {
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		opacity: 0.78;
 	}
 
 	.toggle-capture-btn {

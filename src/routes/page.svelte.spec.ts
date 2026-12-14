@@ -142,10 +142,12 @@ describe('+page.svelte', () => {
 		const secondTabRect = tabs[1].getBoundingClientRect();
 		expect(secondTabRect.top).toBeGreaterThan(firstTabRect.top);
 
-		// Clear button should be enabled and remove the screenshot capture groups
+		// Clear button opens confirmation dialog and clears when confirmed
 		const clearBtn = page.getByRole('button', { name: 'Clear' });
 		await expect.element(clearBtn).toBeEnabled();
 		await clearBtn.click();
+		await expect.element(page.getByRole('dialog')).toBeVisible();
+		await page.getByRole('button', { name: /Clear canvas/i }).click();
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(0);
 	});
 
@@ -329,5 +331,14 @@ describe('+page.svelte', () => {
 			})
 		);
 		expect(tabs[1].getBoundingClientRect().left).toBeGreaterThan(tab1Before.left + 30);
+
+		// Pressing X opens the clear confirm dialog with the Clear canvas button focused
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true })
+		);
+		await expect.element(page.getByRole('dialog')).toBeVisible();
+		expect(document.activeElement?.hasAttribute('data-confirm-clear')).toBe(true);
+		await page.getByRole('button', { name: /Cancel/i }).click();
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
 	});
 });
