@@ -115,6 +115,7 @@
 		ocrProgress: OcrProgress | null;
 		isRecognizing: boolean;
 		open: boolean;
+		zoomed: boolean;
 		copied: boolean;
 	}
 
@@ -575,6 +576,21 @@
 		const group = captureGroups.find((g) => g.id === id);
 		if (!group) return;
 		group.open = !group.open;
+		if (!group.open) group.zoomed = false;
+		scheduleRender();
+	}
+
+	function toggleCaptureZoom(id: string) {
+		const group = captureGroups.find((g) => g.id === id);
+		if (!group) return;
+		const nextZoomed = !group.zoomed;
+		for (const g of captureGroups) {
+			g.zoomed = false;
+		}
+		group.zoomed = nextZoomed;
+		if (nextZoomed) {
+			group.open = true;
+		}
 		scheduleRender();
 	}
 
@@ -755,6 +771,7 @@
 						ocrProgress: null,
 						isRecognizing: true,
 						open: false,
+						zoomed: false,
 						copied: false
 					};
 					captureGroups.push(group);
@@ -829,8 +846,9 @@
 	function closePopover(id?: string) {
 		let changed = false;
 		for (const group of captureGroups) {
-			if (group.open && (id === undefined || group.id === id)) {
+			if ((group.open || group.zoomed) && (id === undefined || group.id === id)) {
 				group.open = false;
+				group.zoomed = false;
 				changed = true;
 			}
 		}
@@ -1442,14 +1460,157 @@
 		{#if group.open}
 			{@const layout = computePopoverLayout(group.rect, camera)}
 			{@const katexHtml = renderKatex(group.latex)}
+			{#if group.zoomed}
+				<div
+					class="modal-backdrop"
+					role="presentation"
+					onclick={() => toggleCaptureZoom(group.id)}
+				></div>
+			{/if}
 			<aside
-				class={['popover', { inline: layout.inline }]}
-				style:left="{layout.left}px"
-				style:top="{layout.top}px"
-				style:width={layout.width !== null ? `${layout.width}px` : undefined}
-				style:height={layout.height !== null ? `${layout.height}px` : undefined}
+				class={['popover', { inline: !group.zoomed && layout.inline, zoomed: group.zoomed }]}
+				style:left={group.zoomed ? undefined : `${layout.left}px`}
+				style:top={group.zoomed ? undefined : `${layout.top}px`}
+				style:width={!group.zoomed && layout.width !== null ? `${layout.width}px` : undefined}
+				style:height={!group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
 				aria-label="Captured LaTeX result"
 			>
+				{#if group.zoomed}
+					<div class="modal-actions" role="group" aria-label="Capture actions">
+						<button
+							type="button"
+							class="tab-btn"
+							onclick={() => rerunCaptureGroup(group)}
+							disabled={group.isRecognizing}
+							aria-label="Re-run OCR"
+							title="Re-run OCR"
+						>
+							<svg
+								class={{ 'blob-spin': group.isRecognizing }}
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+								<path d="M21 3v5h-5" />
+							</svg>
+						</button>
+						<button
+							type="button"
+							class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
+							onclick={() => copyForLlm(group)}
+							disabled={group.isRecognizing || !group.latex.trim()}
+							aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
+							title={group.copied ? 'Copied!' : 'Copy for LLM'}
+						>
+							{#if group.copied}
+								<svg
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M20 6 9 17l-5-5" />
+								</svg>
+							{:else}
+								<svg
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+									<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+								</svg>
+							{/if}
+						</button>
+						<button
+							type="button"
+							class="tab-btn"
+							onclick={() => toggleCaptureZoom(group.id)}
+							aria-label="Exit zoomed view"
+							title="Exit zoomed view"
+						>
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M4 14h6v6" />
+								<path d="M20 10h-6V4" />
+								<path d="m14 10 7-7" />
+								<path d="m3 21 7-7" />
+							</svg>
+						</button>
+						<button
+							type="button"
+							class="tab-btn delete-capture-btn"
+							onclick={() => deleteCaptureGroup(group.id)}
+							aria-label="Delete capture"
+							title="Delete capture"
+						>
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M3 6h18" />
+								<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+								<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+							</svg>
+						</button>
+						<button
+							type="button"
+							class="tab-btn"
+							onclick={() => closePopover(group.id)}
+							aria-label="Close"
+							title="Close"
+						>
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M18 6 6 18" />
+								<path d="m6 6 12 12" />
+							</svg>
+						</button>
+					</div>
+				{/if}
 				<div class="popover-body">
 					{#if group.isRecognizing}
 						<div class="progress-wrap">
@@ -1566,6 +1727,30 @@
 								<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
 							</svg>
 						{/if}
+					</button>
+					<button
+						type="button"
+						class="tab-btn"
+						onclick={() => toggleCaptureZoom(group.id)}
+						aria-label={group.zoomed ? 'Exit zoomed view' : 'Zoom formula to modal'}
+						title={group.zoomed ? 'Exit zoomed view' : 'Zoom to modal'}
+					>
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M15 3h6v6" />
+							<path d="M9 21H3v-6" />
+							<path d="m21 3-7 7" />
+							<path d="m3 21 7-7" />
+						</svg>
 					</button>
 					<button
 						type="button"
@@ -2279,6 +2464,43 @@
 	.popover.inline {
 		box-sizing: border-box;
 		max-width: none;
+	}
+
+	.modal-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 38;
+		background: color-mix(in oklab, var(--color-fg) 22%, transparent);
+	}
+
+	.popover.zoomed {
+		z-index: 39;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		width: min(640px, calc(100vw - 48px));
+		max-height: calc(100dvh - 64px);
+	}
+
+	.modal-actions {
+		display: inline-flex;
+		align-self: flex-end;
+		margin: 10px 14px 0;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		overflow: hidden;
+		background: var(--color-bg-subtle);
+	}
+
+	.popover.zoomed .katex-box {
+		min-height: 120px;
+		padding: 24px 18px;
+		font-size: 1.25rem;
+	}
+
+	.popover.zoomed .latex-input {
+		min-height: 96px;
+		font-size: var(--text-sm);
 	}
 
 	.popover-body {
