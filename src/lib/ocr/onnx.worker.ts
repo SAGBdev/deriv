@@ -20,6 +20,7 @@ export interface OnnxWorkerRequest {
 	modelId: string;
 	runner: OnnxRunnerMode;
 	dtype: OnnxDtype;
+	subfolder?: string;
 	blob: Blob;
 }
 
@@ -91,9 +92,10 @@ function loadRunner(
 	modelId: string,
 	runner: OnnxRunnerMode,
 	dtype: OnnxDtype,
+	subfolder: string | undefined,
 	requestId: number
 ): Promise<LoadedRunner> {
-	const key = `${runner}:${modelId}:${dtype}`;
+	const key = `${runner}:${modelId}:${dtype}:${subfolder ?? 'onnx'}`;
 	if (cachedRunnerPromise && cachedKey === key) {
 		return cachedRunnerPromise;
 	}
@@ -113,10 +115,13 @@ function loadRunner(
 		const progress_callback = createProgressCallback(requestId);
 
 		try {
+			const subfolderOpt = subfolder !== undefined ? { subfolder } : {};
+
 			if (runner === 'formulanet') {
 				const [model, tokenizer] = await Promise.all([
 					VisionEncoderDecoderModel.from_pretrained(modelId, {
 						dtype,
+						...subfolderOpt,
 						progress_callback
 					}),
 					PreTrainedTokenizer.from_pretrained(modelId)
@@ -127,6 +132,7 @@ function loadRunner(
 			const pipe = await pipeline('image-to-text', modelId, {
 				device: 'wasm',
 				dtype,
+				...subfolderOpt,
 				progress_callback
 			});
 			return { kind: 'pipeline' as const, pipe, device: 'wasm' as const };
@@ -142,7 +148,7 @@ function loadRunner(
 
 async function handleRecognize(data: OnnxWorkerRequest): Promise<void> {
 	try {
-		const loaded = await loadRunner(data.modelId, data.runner, data.dtype, data.id);
+		const loaded = await loadRunner(data.modelId, data.runner, data.dtype, data.subfolder, data.id);
 
 		const recognizingMsg: OnnxWorkerResponse = {
 			type: 'progress',

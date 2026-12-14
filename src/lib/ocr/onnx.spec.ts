@@ -72,6 +72,7 @@ describe('createOnnxOcrProvider', () => {
 		expect(fakeWorker.posted).toHaveLength(1);
 		const req = fakeWorker.posted[0];
 		expect(req.modelId).toBe(DEFAULT_ONNX_MODEL_ID);
+		expect(req.subfolder).toBe('');
 
 		fakeWorker.emitMessage({
 			type: 'progress',

@@ -13,10 +13,20 @@ export interface OnnxModelPreset {
 	label: string;
 	runner: OnnxRunnerMode;
 	dtype: OnnxDtype;
+	subfolder?: string;
 	sizeHint: string;
 }
 
 export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
+	{
+		id: 'pix2text-mfr-1.5',
+		modelId: 'strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage',
+		label: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
+		runner: 'pipeline',
+		dtype: 'fp32',
+		subfolder: '',
+		sizeHint: '~73 MB'
+	},
 	{
 		id: 'formulanet',
 		modelId: 'alephpi/FormulaNet',
@@ -64,8 +74,9 @@ export interface OnnxOcrOptions {
 	modelId?: string;
 	runner?: OnnxRunnerMode;
 	dtype?: OnnxDtype;
+	subfolder?: string;
 	label?: string;
-	getPreset?: () => Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype'>;
+	getPreset?: () => Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype' | 'subfolder'>;
 	workerFactory?: () => WorkerLike;
 }
 
@@ -81,10 +92,11 @@ function normalizeOptions(signalOrOptions?: AbortSignal | OcrRecognizeOptions): 
 }
 
 export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider {
-	const fallbackPreset: Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype'> = {
+	const fallbackPreset: Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype' | 'subfolder'> = {
 		modelId: options.modelId ?? DEFAULT_ONNX_MODEL_ID,
-		runner: options.runner ?? 'formulanet',
-		dtype: options.dtype ?? 'fp32'
+		runner: options.runner ?? ONNX_MODEL_PRESETS[0].runner,
+		dtype: options.dtype ?? ONNX_MODEL_PRESETS[0].dtype,
+		subfolder: options.subfolder ?? ONNX_MODEL_PRESETS[0].subfolder
 	};
 	const label = options.label ?? 'In-Browser ONNX';
 	const createWorker =
@@ -171,6 +183,7 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 					modelId: preset.modelId,
 					runner: preset.runner,
 					dtype: preset.dtype,
+					subfolder: preset.subfolder,
 					blob: input.blob
 				});
 			});
