@@ -1618,10 +1618,6 @@
 				{:else if group.ocrError}
 					<p class="error">{group.ocrError}</p>
 				{:else}
-					{#if group.ocrNote}
-						<p class="note">{group.ocrNote}</p>
-					{/if}
-
 					<div class="katex-box">
 						{#if katexHtml}
 							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -1637,7 +1633,7 @@
 					</label>
 				{/if}
 
-				<span class="popover-model">{group.modelLabel}</span>
+				<span class="popover-model">{group.ocrNote ?? group.modelLabel}</span>
 			</aside>
 		{/if}
 	{/each}
@@ -2479,6 +2475,7 @@
 	.popover-model {
 		font-size: var(--text-xs);
 		color: var(--color-fg-subtle);
-		align-self: flex-end;
+		text-align: right;
+		word-break: break-word;
 	}
 </style>
