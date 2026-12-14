@@ -104,15 +104,23 @@
 	let spacePressed = $state(false);
 	let isPanning = $state(false);
 
-	// Capture popover state
-	let popoverOpen = $state(false);
+	interface CaptureGroup {
+		id: string;
+		rect: Rect;
+		latex: string;
+		ocrNote: string | null;
+		ocrError: string | null;
+		ocrProgress: OcrProgress | null;
+		isRecognizing: boolean;
+	}
+
+	// Capture groups & popover state
+	let captureGroups = $state<CaptureGroup[]>([]);
+	let activeCaptureId = $state<string | null>(null);
 	let popoverPos = $state({ left: 24, top: 80 });
-	let latex = $state('');
-	let ocrNote = $state<string | null>(null);
-	let ocrError = $state<string | null>(null);
-	let ocrProgress = $state<OcrProgress | null>(null);
-	let isRecognizing = $state(false);
 	let copied = $state(false);
+
+	const activeCapture = $derived(captureGroups.find((g) => g.id === activeCaptureId) ?? null);
 
 	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
 	const themeLabel = $derived(
@@ -156,11 +164,13 @@
 	let eraseSnapshotTaken = false;
 	let selectionStart: { x: number; y: number } | null = null;
 	let selectionRect: Rect | null = null;
-	let capturedRect: Rect | null = null;
-	let shrinkAnim: { from: Rect; to: Rect; start: number; duration: number } | null = null;
+	const shrinkAnims: Record<
+		string,
+		{ from: Rect; to: Rect; start: number; duration: number } | undefined
+	> = {};
+	const captureAbortControllers: Record<string, AbortController | undefined> = {};
 	let activePointerId: number | null = null;
 	let panLastScreen: { x: number; y: number } | null = null;
-	let ocrAbortController: AbortController | null = null;
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
 	let viewportWidth = 0;
 	let viewportHeight = 0;
@@ -168,7 +178,7 @@
 	let rafPending = false;
 
 	const renderedKatex = $derived.by(() => {
-		const trimmed = latex.trim();
+		const trimmed = activeCapture?.latex.trim() ?? '';
 		if (!trimmed) return '';
 		return katex.renderToString(trimmed, {
 			displayMode: true,
@@ -292,38 +302,40 @@
 			drawStroke(ctx, activeStroke, inkOverride);
 		}
 
-		let activeCapturedRect = capturedRect;
-		if (shrinkAnim) {
-			const elapsed = performance.now() - shrinkAnim.start;
-			const rawT = Math.min(1, elapsed / shrinkAnim.duration);
-			const t = 1 - Math.pow(1 - rawT, 3);
-			const { from, to } = shrinkAnim;
-			activeCapturedRect = {
-				x: from.x + (to.x - from.x) * t,
-				y: from.y + (to.y - from.y) * t,
-				width: from.width + (to.width - from.width) * t,
-				height: from.height + (to.height - from.height) * t
-			};
-			if (rawT >= 1) {
-				shrinkAnim = null;
-				activeCapturedRect = capturedRect;
-			} else {
-				scheduleRender();
+		let needsAnotherFrame = false;
+		const now = performance.now();
+		for (const group of captureGroups) {
+			let drawRect = group.rect;
+			const anim = shrinkAnims[group.id];
+			if (anim) {
+				const rawT = Math.min(1, (now - anim.start) / anim.duration);
+				const t = 1 - Math.pow(1 - rawT, 3);
+				drawRect = {
+					x: anim.from.x + (anim.to.x - anim.from.x) * t,
+					y: anim.from.y + (anim.to.y - anim.from.y) * t,
+					width: anim.from.width + (anim.to.width - anim.from.width) * t,
+					height: anim.from.height + (anim.to.height - anim.from.height) * t
+				};
+				if (rawT >= 1) {
+					delete shrinkAnims[group.id];
+					drawRect = group.rect;
+				} else {
+					needsAnotherFrame = true;
+				}
+			}
+
+			if (drawRect.width > 0 && drawRect.height > 0) {
+				const isActive = group.id === activeCaptureId;
+				ctx.save();
+				ctx.strokeStyle = selectionStroke;
+				ctx.lineWidth = (isActive ? 1.8 : 1.35) / camera.zoom;
+				ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
+				ctx.strokeRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height);
+				ctx.restore();
 			}
 		}
-
-		if (activeCapturedRect && activeCapturedRect.width > 0 && activeCapturedRect.height > 0) {
-			ctx.save();
-			ctx.strokeStyle = selectionStroke;
-			ctx.lineWidth = 1.5 / camera.zoom;
-			ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
-			ctx.strokeRect(
-				activeCapturedRect.x,
-				activeCapturedRect.y,
-				activeCapturedRect.width,
-				activeCapturedRect.height
-			);
-			ctx.restore();
+		if (needsAnotherFrame) {
+			scheduleRender();
 		}
 
 		if (selectionRect && selectionRect.width > 0 && selectionRect.height > 0) {
@@ -466,21 +478,12 @@
 		popoverPos = { left, top };
 	}
 
-	async function runCapture(worldRect: Rect) {
-		ocrAbortController?.abort();
+	async function runCaptureGroup(group: CaptureGroup) {
 		const controller = new AbortController();
-		ocrAbortController = controller;
-
-		clampPopoverPosition(worldRect);
-		popoverOpen = true;
-		isRecognizing = true;
-		ocrError = null;
-		ocrNote = null;
-		ocrProgress = null;
-		copied = false;
+		captureAbortControllers[group.id] = controller;
 
 		try {
-			const region = await exportRegionToPng(strokes, worldRect, {
+			const region = await exportRegionToPng(strokes, group.rect, {
 				padding: 16,
 				scale: 2,
 				background: '#ffffff'
@@ -491,23 +494,51 @@
 				signal: controller.signal,
 				onProgress: (progress) => {
 					if (!controller.signal.aborted) {
-						ocrProgress = progress;
+						group.ocrProgress = progress;
 					}
 				}
 			});
 			if (controller.signal.aborted) return;
 
-			latex = result.latex;
-			ocrNote = result.note ?? null;
+			group.latex = result.latex;
+			group.ocrNote = result.note ?? null;
 		} catch (err) {
 			if (err instanceof DOMException && err.name === 'AbortError') return;
-			ocrError = err instanceof Error ? err.message : 'OCR failed.';
+			group.ocrError = err instanceof Error ? err.message : 'OCR failed.';
 		} finally {
+			if (captureAbortControllers[group.id] === controller) {
+				delete captureAbortControllers[group.id];
+			}
 			if (!controller.signal.aborted) {
-				isRecognizing = false;
-				ocrProgress = null;
+				group.isRecognizing = false;
+				group.ocrProgress = null;
 			}
 		}
+	}
+
+	function toggleCapturePopover(id: string) {
+		if (activeCaptureId === id) {
+			activeCaptureId = null;
+			scheduleRender();
+			return;
+		}
+		const group = captureGroups.find((g) => g.id === id);
+		if (!group) return;
+		activeCaptureId = id;
+		copied = false;
+		clampPopoverPosition(group.rect);
+		scheduleRender();
+	}
+
+	function deleteCaptureGroup(id: string) {
+		captureAbortControllers[id]?.abort();
+		delete captureAbortControllers[id];
+		delete shrinkAnims[id];
+		captureGroups = captureGroups.filter((g) => g.id !== id);
+		if (activeCaptureId === id) {
+			activeCaptureId = null;
+		}
+		scheduleRender();
 	}
 
 	function handlePointerDown(e: PointerEvent) {
@@ -545,8 +576,6 @@
 			eraseSnapshotTaken = false;
 			eraseAt(wx, wy);
 		} else {
-			capturedRect = null;
-			shrinkAnim = null;
 			selectionStart = { x: wx, y: wy };
 			selectionRect = { x: wx, y: wy, width: 0, height: 0 };
 			scheduleRender();
@@ -654,15 +683,30 @@
 			if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
 				const tightRect = shrinkRectToStrokes(strokes, finalRect);
 				if (tightRect) {
-					capturedRect = tightRect;
+					const group: CaptureGroup = {
+						id: crypto.randomUUID(),
+						rect: tightRect,
+						latex: '',
+						ocrNote: null,
+						ocrError: null,
+						ocrProgress: null,
+						isRecognizing: true
+					};
+					captureGroups.push(group);
+					const reactiveGroup = captureGroups[captureGroups.length - 1];
 					const prefersReducedMotion =
 						typeof window !== 'undefined' &&
 						window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-					shrinkAnim = prefersReducedMotion
-						? null
-						: { from: finalRect, to: tightRect, start: performance.now(), duration: 180 };
+					if (!prefersReducedMotion) {
+						shrinkAnims[group.id] = {
+							from: finalRect,
+							to: tightRect,
+							start: performance.now(),
+							duration: 180
+						};
+					}
 					scheduleRender();
-					void runCapture(tightRect);
+					void runCaptureGroup(reactiveGroup);
 				}
 			}
 		}
@@ -691,13 +735,23 @@
 	}
 
 	function clearCanvas() {
-		if (strokes.length === 0) return;
-		pushUndoSnapshot();
+		if (strokes.length === 0 && captureGroups.length === 0) return;
+		if (strokes.length > 0) {
+			pushUndoSnapshot();
+		}
 		strokes = [];
 		activeStroke = null;
 		strokeSmoother = null;
 		strokeCount = 0;
-		closePopover();
+		for (const id of Object.keys(captureAbortControllers)) {
+			captureAbortControllers[id]?.abort();
+			delete captureAbortControllers[id];
+		}
+		for (const id of Object.keys(shrinkAnims)) {
+			delete shrinkAnims[id];
+		}
+		captureGroups = [];
+		activeCaptureId = null;
 		scheduleRender();
 		schedulePersist();
 	}
@@ -709,19 +763,15 @@
 	}
 
 	function closePopover() {
-		ocrAbortController?.abort();
-		popoverOpen = false;
-		isRecognizing = false;
-		if (capturedRect || shrinkAnim) {
-			capturedRect = null;
-			shrinkAnim = null;
+		if (activeCaptureId !== null) {
+			activeCaptureId = null;
 			scheduleRender();
 		}
 	}
 
 	async function copyForLlm() {
-		if (!latex.trim()) return;
-		await navigator.clipboard.writeText(formatForLlm(latex));
+		if (!activeCapture || !activeCapture.latex.trim()) return;
+		await navigator.clipboard.writeText(formatForLlm(activeCapture.latex));
 		copied = true;
 		setTimeout(() => {
 			copied = false;
@@ -736,7 +786,7 @@
 
 	function handleKeyDown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
-			if (popoverOpen) closePopover();
+			if (activeCaptureId !== null) closePopover();
 			if (settingsOpen) settingsOpen = false;
 			selectionStart = null;
 			selectionRect = null;
@@ -946,7 +996,7 @@
 					bind:value={activeProviderId}
 					onchange={() => {
 						persistSettings();
-						if (popoverOpen) closePopover();
+						if (activeCaptureId !== null) closePopover();
 					}}
 				>
 					<option value="onnx-worker">{providers['onnx-worker'].label}</option>
@@ -1227,7 +1277,7 @@
 						bind:value={activeProviderId}
 						onchange={() => {
 							persistSettings();
-							if (popoverOpen) closePopover();
+							if (activeCaptureId !== null) closePopover();
 						}}
 					>
 						<option value="onnx-worker">{providers['onnx-worker'].label}</option>
@@ -1326,6 +1376,84 @@
 
 		<div class="paper-grain" aria-hidden="true"></div>
 
+		{#if captureGroups.length > 0}
+			<div class="capture-blobs">
+				{#each captureGroups as group (group.id)}
+					{@const anchor = worldToScreen(group.rect.x + group.rect.width, group.rect.y, camera)}
+					<button
+						type="button"
+						class={[
+							'capture-blob',
+							{
+								active: activeCaptureId === group.id,
+								recognizing: group.isRecognizing,
+								error: Boolean(group.ocrError)
+							}
+						]}
+						style:left="{anchor.x}px"
+						style:top="{anchor.y}px"
+						onpointerdown={(e) => e.stopPropagation()}
+						onclick={() => toggleCapturePopover(group.id)}
+						aria-label={group.isRecognizing
+							? 'Recognizing captured formula'
+							: group.ocrError
+								? 'Captured formula error — click to inspect'
+								: 'Open captured formula'}
+						aria-expanded={activeCaptureId === group.id}
+					>
+						{#if group.isRecognizing}
+							<svg
+								class="blob-spin"
+								width="13"
+								height="13"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2.2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M21 12a9 9 0 1 1-6.219-8.56" />
+							</svg>
+						{:else if group.ocrError}
+							<svg
+								width="13"
+								height="13"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2.2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<circle cx="12" cy="12" r="10" />
+								<line x1="12" x2="12" y1="8" y2="12" />
+								<line x1="12" x2="12.01" y1="16" y2="16" />
+							</svg>
+						{:else}
+							<svg
+								width="13"
+								height="13"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2.2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path
+									d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"
+								/>
+							</svg>
+						{/if}
+					</button>
+				{/each}
+			</div>
+		{/if}
+
 		<footer class="hint" data-mode={mode}>
 			{#if mode === 'write'}
 				Draw with pen or mouse · Hold <kbd>Space</kbd> + drag to pan · Scroll to zoom · <kbd>E</kbd>
@@ -1338,7 +1466,7 @@
 		</footer>
 	</main>
 
-	{#if popoverOpen}
+	{#if activeCapture}
 		<aside
 			class="popover"
 			style:left="{popoverPos.left}px"
@@ -1347,36 +1475,63 @@
 		>
 			<div class="popover-header">
 				<strong>Captured Formula</strong>
-				<button type="button" class="close-btn" onclick={closePopover} aria-label="Close">
-					<svg
-						width="16"
-						height="16"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						aria-hidden="true"
+				<div class="popover-header-actions">
+					<button
+						type="button"
+						class="close-btn delete-capture-btn"
+						onclick={() => deleteCaptureGroup(activeCapture.id)}
+						aria-label="Delete capture"
+						title="Delete capture"
 					>
-						<path d="M18 6 6 18" />
-						<path d="m6 6 12 12" />
-					</svg>
-				</button>
+						<svg
+							width="15"
+							height="15"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M3 6h18" />
+							<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+							<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+						</svg>
+					</button>
+					<button type="button" class="close-btn" onclick={closePopover} aria-label="Close">
+						<svg
+							width="16"
+							height="16"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<path d="M18 6 6 18" />
+							<path d="m6 6 12 12" />
+						</svg>
+					</button>
+				</div>
 			</div>
 
-			{#if isRecognizing}
+			{#if activeCapture.isRecognizing}
 				<div class="progress-wrap">
-					<p class="status">{ocrProgress?.message ?? `Running ${activeProvider.label}…`}</p>
-					{#if typeof ocrProgress?.progress === 'number'}
-						<progress value={ocrProgress.progress} max="100"></progress>
+					<p class="status">
+						{activeCapture.ocrProgress?.message ?? `Running ${activeProvider.label}…`}
+					</p>
+					{#if typeof activeCapture.ocrProgress?.progress === 'number'}
+						<progress value={activeCapture.ocrProgress.progress} max="100"></progress>
 					{/if}
 				</div>
-			{:else if ocrError}
-				<p class="error">{ocrError}</p>
+			{:else if activeCapture.ocrError}
+				<p class="error">{activeCapture.ocrError}</p>
 			{:else}
-				{#if ocrNote}
-					<p class="note">{ocrNote}</p>
+				{#if activeCapture.ocrNote}
+					<p class="note">{activeCapture.ocrNote}</p>
 				{/if}
 
 				<div class="katex-box">
@@ -1390,7 +1545,7 @@
 
 				<label class="field">
 					<span>LaTeX</span>
-					<textarea bind:value={latex} rows="3" spellcheck="false"></textarea>
+					<textarea bind:value={activeCapture.latex} rows="3" spellcheck="false"></textarea>
 				</label>
 
 				<div class="popover-actions">
@@ -1398,7 +1553,7 @@
 						type="button"
 						class={['primary', { copied }]}
 						onclick={copyForLlm}
-						disabled={!latex.trim()}
+						disabled={!activeCapture.latex.trim()}
 					>
 						{copied ? 'Copied!' : 'Copy for LLM'}
 					</button>
@@ -2045,6 +2200,78 @@
 		user-select: text;
 	}
 
+	.capture-blobs {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		z-index: 2;
+		overflow: hidden;
+	}
+
+	.capture-blob {
+		position: absolute;
+		pointer-events: auto;
+		transform: translate(-50%, -50%);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 24px;
+		height: 24px;
+		padding: 0;
+		border-radius: 9999px;
+		border: 1.5px solid var(--color-accent);
+		background: var(--color-bg-subtle);
+		color: var(--color-accent);
+		box-shadow: var(--shadow-sm);
+		cursor: pointer;
+		transition:
+			transform 120ms ease,
+			background-color 120ms ease,
+			color 120ms ease,
+			border-color 120ms ease;
+	}
+
+	.capture-blob:hover {
+		transform: translate(-50%, -50%) scale(1.1);
+		background: var(--color-accent-subtle);
+	}
+
+	.capture-blob.active {
+		background: var(--color-accent);
+		color: var(--color-accent-fg);
+		border-color: var(--color-accent);
+	}
+
+	.capture-blob.error {
+		border-color: var(--color-danger);
+		color: var(--color-danger);
+		background: var(--color-danger-subtle);
+	}
+
+	.capture-blob.error.active {
+		background: var(--color-danger);
+		color: var(--color-accent-fg);
+	}
+
+	.blob-spin {
+		animation: blob-spin 0.9s linear infinite;
+	}
+
+	@keyframes blob-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.capture-blob {
+			transition: none;
+		}
+		.blob-spin {
+			animation: none;
+		}
+	}
+
 	.popover-header {
 		display: flex;
 		align-items: center;
@@ -2053,11 +2280,22 @@
 		letter-spacing: -0.015em;
 	}
 
+	.popover-header-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+
 	.close-btn {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		padding: 5px;
+	}
+
+	.delete-capture-btn:hover {
+		color: var(--color-danger);
+		background: var(--color-danger-subtle);
 	}
 
 	.progress-wrap {
