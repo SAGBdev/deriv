@@ -1492,8 +1492,9 @@
 				style:view-transition-name="capture-popover-{group.id}"
 				style:left={group.zoomed ? undefined : `${layout.left}px`}
 				style:top={group.zoomed ? undefined : `${layout.top}px`}
-				style:width={!group.zoomed && layout.width !== null ? `${layout.width}px` : undefined}
+				style:width={layout.width !== null ? `${layout.width}px` : undefined}
 				style:height={!group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
+				style:min-height={group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
 				aria-label="Captured LaTeX result"
 			>
 				{#if group.zoomed}
@@ -2502,12 +2503,29 @@
 		top: 50%;
 		left: 50%;
 		transform: translate(-50%, -50%);
+		max-width: calc(100vw - 48px);
 		max-height: calc(100dvh - 64px);
+		font-size: 1.1em;
 	}
 
 	.popover.zoomed .popover-body {
 		padding: 50px 14px 12px;
 		gap: 12px;
+	}
+
+	.popover.zoomed .katex-box {
+		font-size: 1.1em;
+	}
+
+	.popover.zoomed .latex-input,
+	.popover.zoomed .popover-model {
+		font-size: calc(var(--text-xs) * 1.1);
+	}
+
+	.popover.zoomed .status,
+	.popover.zoomed .error,
+	.popover.zoomed .placeholder {
+		font-size: calc(var(--text-sm) * 1.1);
 	}
 
 	.modal-actions {
