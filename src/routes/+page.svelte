@@ -80,7 +80,7 @@
 
 	const initialSettings = loadStoredSettings();
 
-	let canvasEl: HTMLCanvasElement | null = null;
+	let canvasEl = $state.raw<HTMLCanvasElement | null>(null);
 	let mode = $state<CanvasMode>('write');
 	let sidebarThin = $state<boolean>(loadSidebarThin());
 	let penWidth = $state<number>(4);
