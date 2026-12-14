@@ -351,7 +351,7 @@
 				ctx.lineWidth = (group.open ? 1.8 : 1.35) / camera.zoom;
 				ctx.setLineDash([6 / camera.zoom, 4 / camera.zoom]);
 				ctx.beginPath();
-				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
+				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, [r, 0, r, r]);
 				ctx.stroke();
 				ctx.restore();
 			}
@@ -1428,53 +1428,134 @@
 		<div class="paper-grain" aria-hidden="true"></div>
 
 		{#if captureGroups.length > 0}
-			<div class="capture-blobs">
+			<div class="capture-tabs">
 				{#each captureGroups as group (group.id)}
-					{#if !group.open}
-						{@const anchor = worldToScreen(group.rect.x + group.rect.width, group.rect.y, camera)}
+					{@const anchor = worldToScreen(group.rect.x + group.rect.width, group.rect.y, camera)}
+					<div
+						class={['capture-tab', { open: group.open, error: Boolean(group.ocrError) }]}
+						style:left="{anchor.x}px"
+						style:top="{anchor.y}px"
+						role="toolbar"
+						aria-label="Capture actions"
+						onpointerdown={(e) => e.stopPropagation()}
+					>
 						<button
 							type="button"
-							class={[
-								'capture-blob',
-								{
-									recognizing: group.isRecognizing,
-									error: Boolean(group.ocrError)
-								}
-							]}
-							style:left="{anchor.x}px"
-							style:top="{anchor.y}px"
-							onpointerdown={(e) => e.stopPropagation()}
-							onclick={() => toggleCapturePopover(group.id)}
-							aria-label={group.isRecognizing
-								? 'Recognizing captured formula'
-								: group.ocrError
-									? 'Captured formula error — click to inspect'
-									: 'Open captured formula'}
-							aria-expanded={group.open}
+							class="tab-btn"
+							onclick={() => rerunCaptureGroup(group)}
+							disabled={group.isRecognizing}
+							aria-label="Re-run OCR"
+							title="Re-run OCR"
 						>
-							{#if group.isRecognizing}
+							<svg
+								class={{ 'blob-spin': group.isRecognizing }}
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+								<path d="M21 3v5h-5" />
+							</svg>
+						</button>
+						<button
+							type="button"
+							class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
+							onclick={() => copyForLlm(group)}
+							disabled={group.isRecognizing || !group.latex.trim()}
+							aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
+							title={group.copied ? 'Copied!' : 'Copy for LLM'}
+						>
+							{#if group.copied}
 								<svg
-									class="blob-spin"
-									width="13"
-									height="13"
+									width="14"
+									height="14"
 									viewBox="0 0 24 24"
 									fill="none"
 									stroke="currentColor"
-									stroke-width="2.2"
+									stroke-width="2"
 									stroke-linecap="round"
 									stroke-linejoin="round"
 									aria-hidden="true"
 								>
-									<path d="M21 12a9 9 0 1 1-6.219-8.56" />
+									<path d="M20 6 9 17l-5-5" />
 								</svg>
-							{:else if group.ocrError}
+							{:else}
 								<svg
-									width="13"
-									height="13"
+									width="14"
+									height="14"
 									viewBox="0 0 24 24"
 									fill="none"
 									stroke="currentColor"
-									stroke-width="2.2"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+									<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+								</svg>
+							{/if}
+						</button>
+						<button
+							type="button"
+							class="tab-btn delete-capture-btn"
+							onclick={() => deleteCaptureGroup(group.id)}
+							aria-label="Delete capture"
+							title="Delete capture"
+						>
+							<svg
+								width="14"
+								height="14"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M3 6h18" />
+								<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+								<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+							</svg>
+						</button>
+						<button
+							type="button"
+							class={['tab-btn', 'toggle-capture-btn', { open: group.open }]}
+							onclick={() => toggleCapturePopover(group.id)}
+							aria-label={group.open ? 'Close captured formula' : 'Open captured formula'}
+							aria-expanded={group.open}
+							title={group.open ? 'Collapse' : 'Open captured formula'}
+						>
+							{#if group.open}
+								<svg
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M18 6 6 18" />
+									<path d="m6 6 12 12" />
+								</svg>
+							{:else if group.ocrError}
+								<svg
+									width="14"
+									height="14"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
 									stroke-linecap="round"
 									stroke-linejoin="round"
 									aria-hidden="true"
@@ -1485,12 +1566,12 @@
 								</svg>
 							{:else}
 								<svg
-									width="13"
-									height="13"
+									width="14"
+									height="14"
 									viewBox="0 0 24 24"
 									fill="none"
 									stroke="currentColor"
-									stroke-width="2.2"
+									stroke-width="2"
 									stroke-linecap="round"
 									stroke-linejoin="round"
 									aria-hidden="true"
@@ -1501,7 +1582,7 @@
 								</svg>
 							{/if}
 						</button>
-					{/if}
+					</div>
 				{/each}
 			</div>
 		{/if}
@@ -1530,117 +1611,6 @@
 				style:height={layout.height !== null ? `${layout.height}px` : undefined}
 				aria-label="Captured LaTeX result"
 			>
-				<div class="popover-tab" role="toolbar" aria-label="Capture actions">
-					<button
-						type="button"
-						class="tab-btn"
-						onclick={() => rerunCaptureGroup(group)}
-						disabled={group.isRecognizing}
-						aria-label="Re-run OCR"
-						title="Re-run OCR"
-					>
-						<svg
-							class={{ 'blob-spin': group.isRecognizing }}
-							width="14"
-							height="14"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-							<path d="M21 3v5h-5" />
-						</svg>
-					</button>
-					<button
-						type="button"
-						class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
-						onclick={() => copyForLlm(group)}
-						disabled={group.isRecognizing || !group.latex.trim()}
-						aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
-						title={group.copied ? 'Copied!' : 'Copy for LLM'}
-					>
-						{#if group.copied}
-							<svg
-								width="14"
-								height="14"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<path d="M20 6 9 17l-5-5" />
-							</svg>
-						{:else}
-							<svg
-								width="14"
-								height="14"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-								<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-							</svg>
-						{/if}
-					</button>
-					<button
-						type="button"
-						class="tab-btn delete-capture-btn"
-						onclick={() => deleteCaptureGroup(group.id)}
-						aria-label="Delete capture"
-						title="Delete capture"
-					>
-						<svg
-							width="14"
-							height="14"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M3 6h18" />
-							<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-							<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-						</svg>
-					</button>
-					<button
-						type="button"
-						class="tab-btn"
-						onclick={() => closePopover(group.id)}
-						aria-label="Close"
-						title="Close"
-					>
-						<svg
-							width="14"
-							height="14"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							aria-hidden="true"
-						>
-							<path d="M18 6 6 18" />
-							<path d="m6 6 12 12" />
-						</svg>
-					</button>
-				</div>
-
 				<div class="popover-body">
 					{#if group.isRecognizing}
 						<div class="progress-wrap">
@@ -2291,7 +2261,7 @@
 		max-width: calc(100vw - 32px);
 		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg) 0 var(--radius-lg) var(--radius-lg);
+		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-popover);
 		padding: 0;
 		display: flex;
@@ -2299,17 +2269,55 @@
 		user-select: text;
 	}
 
-	.popover-tab {
+	.popover.inline {
+		box-sizing: border-box;
+		max-width: none;
+		border-top-right-radius: 0;
+	}
+
+	.popover-body {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 12px 14px;
+		overflow-y: auto;
+		flex: 1;
+		min-height: 0;
+	}
+
+	.popover.inline .popover-body {
+		padding: 10px 12px;
+		gap: 8px;
+	}
+
+	.popover.inline .katex-box {
+		min-height: 44px;
+		padding: 6px;
+	}
+
+	.capture-tabs {
 		position: absolute;
-		bottom: 100%;
-		right: -1px;
+		inset: 0;
+		pointer-events: none;
+		z-index: 27;
+		overflow: hidden;
+	}
+
+	.capture-tab {
+		position: absolute;
+		pointer-events: auto;
+		transform: translate(-100%, -100%);
 		display: inline-flex;
 		align-items: stretch;
 		background: var(--color-bg-subtle);
-		border: 1px solid var(--color-border);
+		border: 1.5px dashed var(--color-accent);
 		border-bottom: none;
 		border-radius: var(--radius-md) var(--radius-md) 0 0;
 		overflow: hidden;
+	}
+
+	.capture-tab.error {
+		border-color: var(--color-danger);
 	}
 
 	.tab-btn {
@@ -2334,71 +2342,12 @@
 		color: var(--color-fg);
 	}
 
-	.popover-body {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 12px 14px;
-		overflow-y: auto;
-		flex: 1;
-		min-height: 0;
-	}
-
-	.popover.inline {
-		box-sizing: border-box;
-		max-width: none;
-	}
-
-	.popover.inline .popover-body {
-		padding: 10px 12px;
-		gap: 8px;
-	}
-
-	.popover.inline .katex-box {
-		min-height: 44px;
-		padding: 6px;
-	}
-
-	.capture-blobs {
-		position: absolute;
-		inset: 0;
-		pointer-events: none;
-		z-index: 2;
-		overflow: hidden;
-	}
-
-	.capture-blob {
-		position: absolute;
-		pointer-events: auto;
-		transform: translate(-50%, -50%);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 24px;
-		height: 24px;
-		padding: 0;
-		border-radius: 9999px;
-		border: 1.5px solid var(--color-accent);
-		background: var(--color-bg-subtle);
+	.toggle-capture-btn {
 		color: var(--color-accent);
-		box-shadow: var(--shadow-sm);
-		cursor: pointer;
-		transition:
-			transform 120ms ease,
-			background-color 120ms ease,
-			color 120ms ease,
-			border-color 120ms ease;
 	}
 
-	.capture-blob:hover {
-		transform: translate(-50%, -50%) scale(1.1);
-		background: var(--color-accent-subtle);
-	}
-
-	.capture-blob.error {
-		border-color: var(--color-danger);
+	.capture-tab.error .toggle-capture-btn {
 		color: var(--color-danger);
-		background: var(--color-danger-subtle);
 	}
 
 	.blob-spin {
@@ -2412,9 +2361,6 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.capture-blob {
-			transition: none;
-		}
 		.blob-spin {
 			animation: none;
 		}
