@@ -106,6 +106,7 @@
 	let camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
 	let strokeCount = $state(0);
 	let undoCount = $state(0);
+	let redoCount = $state(0);
 	let spacePressed = $state(false);
 	let ctrlPressed = $state(false);
 	let isPanning = $state(false);
@@ -218,6 +219,7 @@
 	// Non-reactive mutable geometry state for high-frequency pointer drawing
 	let strokes: Stroke[] = [];
 	let undoStack: Stroke[][] = [];
+	let redoStack: Stroke[][] = [];
 	let activeStroke: Stroke | null = null;
 	let strokeSmoother: StrokeSmoother | null = null;
 	let isErasing = false;
@@ -481,7 +483,9 @@
 		if (undoStack.length > MAX_UNDO_HISTORY) {
 			undoStack.shift();
 		}
+		redoStack = [];
 		undoCount = undoStack.length;
+		redoCount = 0;
 	}
 
 	function schedulePersist() {
@@ -1370,9 +1374,29 @@
 	function undo() {
 		const previous = undoStack.pop();
 		if (!previous) return;
+		redoStack.push(strokes.slice());
+		if (redoStack.length > MAX_UNDO_HISTORY) {
+			redoStack.shift();
+		}
 		strokes = previous;
 		strokeCount = strokes.length;
 		undoCount = undoStack.length;
+		redoCount = redoStack.length;
+		scheduleRender();
+		schedulePersist();
+	}
+
+	function redo() {
+		const next = redoStack.pop();
+		if (!next) return;
+		undoStack.push(strokes.slice());
+		if (undoStack.length > MAX_UNDO_HISTORY) {
+			undoStack.shift();
+		}
+		strokes = next;
+		strokeCount = strokes.length;
+		undoCount = undoStack.length;
+		redoCount = redoStack.length;
 		scheduleRender();
 		schedulePersist();
 	}
@@ -1503,7 +1527,14 @@
 			spacePressed = true;
 		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
 			e.preventDefault();
-			undo();
+			if (e.shiftKey) {
+				redo();
+			} else {
+				undo();
+			}
+		} else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'y') {
+			e.preventDefault();
+			redo();
 		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
 			if (window.getSelection()?.toString()) return;
 			if (selectedCaptureIds.length === 0) return;
@@ -1728,6 +1759,32 @@
 						<path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
 					</svg>
 					<span class="btn-label">Undo</span>
+					<kbd class="btn-shortcut">Ctrl+Z</kbd>
+				</button>
+				<button
+					type="button"
+					class="tool-btn"
+					onclick={redo}
+					disabled={redoCount === 0}
+					aria-label="Redo"
+					title="Redo (Ctrl+Y or Ctrl+Shift+Z)"
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="m15 14 5-5-5-5" />
+						<path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" />
+					</svg>
+					<span class="btn-label">Redo</span>
+					<kbd class="btn-shortcut">Ctrl+Y</kbd>
 				</button>
 				<button
 					type="button"
