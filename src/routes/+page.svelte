@@ -2491,7 +2491,10 @@
 		position: fixed;
 		inset: 0;
 		z-index: 38;
-		background: color-mix(in oklab, var(--color-fg) 22%, transparent);
+		background: light-dark(
+			color-mix(in oklab, var(--stone-900) 24%, transparent),
+			color-mix(in oklab, var(--obsidian-975) 60%, transparent)
+		);
 	}
 
 	.popover.zoomed {
