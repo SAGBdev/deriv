@@ -1678,11 +1678,15 @@
 		{@const stageTop = stageRect?.top ?? 0}
 		<div class="capture-tabs">
 			{#each captureGroups as group (group.id)}
-				{@const anchor = worldToScreen(group.rect.x + group.rect.width, group.rect.y, camera)}
+				{@const anchor = worldToScreen(
+					group.rect.x + group.rect.width / 2,
+					group.rect.y + group.rect.height,
+					camera
+				)}
 				<div
 					class={['capture-tab', { open: group.open, error: Boolean(group.ocrError) }]}
-					style:left="{stageLeft + anchor.x - 10}px"
-					style:top="{stageTop + anchor.y + 10}px"
+					style:left="{stageLeft + anchor.x}px"
+					style:top="{stageTop + anchor.y - 10}px"
 					role="group"
 					aria-label="Capture actions"
 					onpointerdown={(e) => e.stopPropagation()}
@@ -2503,15 +2507,16 @@
 		z-index: 39;
 		top: 50%;
 		left: 50%;
-		transform: translate(-50%, -50%) scale(1.1);
-		max-width: calc(90vw - 48px);
-		max-height: calc(90dvh - 64px);
+		transform: translate(-50%, -50%) scale(1.35);
+		max-width: calc(74vw - 32px);
+		max-height: calc(74dvh - 32px);
 	}
 
 	.modal-actions {
 		position: absolute;
-		top: 10px;
-		right: 10px;
+		bottom: 10px;
+		left: 50%;
+		transform: translateX(-50%);
 		display: inline-flex;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-md);
@@ -2532,7 +2537,7 @@
 
 	.popover.inline .popover-body,
 	.popover.zoomed .popover-body {
-		padding: 50px 14px 14px;
+		padding: 14px 14px 50px;
 	}
 
 	.capture-tabs {
@@ -2546,7 +2551,7 @@
 	.capture-tab {
 		position: absolute;
 		pointer-events: auto;
-		transform: translate(-100%, 0);
+		transform: translate(-50%, -100%);
 		display: inline-flex;
 		align-items: stretch;
 		background: var(--color-bg-subtle);
