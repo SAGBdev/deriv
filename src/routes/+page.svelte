@@ -1921,38 +1921,6 @@
 					<span class="btn-label model-trigger-label">{activeModelSummary}</span>
 				</button>
 			</div>
-
-			<div class="mode-guide" data-mode={effectiveMode} aria-live="polite">
-				{#if effectiveMode === 'select'}
-					<div class="guide-title">Select</div>
-					<ul class="guide-list">
-						<li>Click a capture to select · Drag to move</li>
-						<li><kbd>Ctrl+C</kbd> copy · <kbd>Ctrl+V</kbd> paste</li>
-						<li><kbd>Esc</kbd> deselect · <kbd>W</kbd> write</li>
-					</ul>
-				{:else if effectiveMode === 'write'}
-					<div class="guide-title">Write</div>
-					<ul class="guide-list">
-						<li>Draw with pen or mouse</li>
-						<li>Hold <kbd>Space</kbd> + drag to pan</li>
-						<li>Scroll to zoom · <kbd>0</kbd> reset</li>
-					</ul>
-				{:else if effectiveMode === 'erase'}
-					<div class="guide-title">Erase</div>
-					<ul class="guide-list">
-						<li>Drag over strokes to erase</li>
-						<li><kbd>Ctrl+Z</kbd> to undo</li>
-						<li>Press <kbd>W</kbd> to write again</li>
-					</ul>
-				{:else}
-					<div class="guide-title">Capture</div>
-					<ul class="guide-list">
-						<li>Drag a box around math for OCR</li>
-						<li>Press <kbd>Esc</kbd> to cancel</li>
-						<li>Press <kbd>W</kbd> to write again</li>
-					</ul>
-				{/if}
-			</div>
 		</div>
 
 		<div class="rail-footer">
@@ -2267,6 +2235,38 @@
 		></canvas>
 
 		<div class="paper-grain" aria-hidden="true"></div>
+
+		<div class="mode-guide" data-mode={effectiveMode} aria-live="polite">
+			{#if effectiveMode === 'select'}
+				<div class="guide-title">Select</div>
+				<ul class="guide-list">
+					<li>Click a capture to select · Drag to move</li>
+					<li><kbd>Ctrl+C</kbd> copy · <kbd>Ctrl+V</kbd> paste</li>
+					<li><kbd>Esc</kbd> deselect · <kbd>W</kbd> write</li>
+				</ul>
+			{:else if effectiveMode === 'write'}
+				<div class="guide-title">Write</div>
+				<ul class="guide-list">
+					<li>Draw with pen or mouse</li>
+					<li>Hold <kbd>Space</kbd> + drag to pan</li>
+					<li>Scroll to zoom · <kbd>0</kbd> reset</li>
+				</ul>
+			{:else if effectiveMode === 'erase'}
+				<div class="guide-title">Erase</div>
+				<ul class="guide-list">
+					<li>Drag over strokes to erase</li>
+					<li><kbd>Ctrl+Z</kbd> to undo</li>
+					<li>Press <kbd>W</kbd> to write again</li>
+				</ul>
+			{:else}
+				<div class="guide-title">Capture</div>
+				<ul class="guide-list">
+					<li>Drag a box around math for OCR</li>
+					<li>Press <kbd>Esc</kbd> to cancel</li>
+					<li>Press <kbd>W</kbd> to write again</li>
+				</ul>
+			{/if}
+		</div>
 
 		<footer class="hint" data-mode={effectiveMode}>
 			{#if effectiveMode === 'select'}
@@ -2917,18 +2917,26 @@
 		height: 26px;
 	}
 
-	/* In-sidebar mode guide (visible on wide desktop sidebar, hidden on mobile & thin mode) */
+	/* Floating top-left mode guide on the canvas (always visible, near the sidebar) */
 	.mode-guide {
-		display: none;
+		position: absolute;
+		top: 14px;
+		left: 14px;
+		z-index: 15;
+		pointer-events: none;
+		display: flex;
 		flex-direction: column;
 		gap: 6px;
+		max-width: min(260px, calc(100% - 28px));
 		padding: 10px 12px;
 		border-radius: var(--radius-md);
 		border: 1px solid var(--color-border-subtle);
-		background: var(--color-bg-muted);
+		background: color-mix(in oklab, var(--color-bg-muted) 92%, transparent);
 		color: var(--color-fg-muted);
 		font-size: var(--text-xs);
 		line-height: 1.45;
+		box-shadow: var(--shadow-sm);
+		backdrop-filter: blur(8px);
 		transition:
 			background-color var(--motion) ease,
 			border-color var(--motion) ease,
@@ -3267,21 +3275,6 @@
 			height: 1px;
 		}
 
-		.mode-guide {
-			display: flex;
-			width: 204px;
-			box-sizing: border-box;
-			flex-shrink: 0;
-			opacity: 1;
-			visibility: visible;
-			transition:
-				opacity var(--motion) ease 70ms,
-				visibility 0s linear 0s,
-				background-color var(--motion) ease,
-				border-color var(--motion) ease,
-				color var(--motion) ease;
-		}
-
 		.hint {
 			display: none;
 		}
@@ -3327,19 +3320,6 @@
 		.workspace.sidebar-thin .btn-shortcut {
 			opacity: 0;
 			pointer-events: none;
-		}
-
-		.workspace.sidebar-thin .mode-guide {
-			opacity: 0;
-			visibility: hidden;
-			pointer-events: none;
-			transition:
-				opacity 90ms ease 0s,
-				visibility 0s linear 90ms;
-		}
-
-		.workspace.sidebar-thin .hint {
-			display: block;
 		}
 
 		.workspace.sidebar-thin .size-group {
