@@ -2929,7 +2929,7 @@
 		gap: 6px;
 		max-width: min(260px, calc(100% - 28px));
 		padding: 10px 12px;
-		border-radius: var(--radius-md);
+		border-radius: var(--radius-sheet-sm);
 		border: 1px solid var(--color-border-subtle);
 		background: color-mix(in oklab, var(--color-bg-muted) 92%, transparent);
 		color: var(--color-fg-muted);
@@ -3302,6 +3302,10 @@
 
 		.canvas-stage {
 			margin: 12px 12px 12px 0;
+			border-radius: var(--radius-sheet);
+		}
+
+		.mode-guide {
 			border-radius: var(--radius-sheet);
 		}
 

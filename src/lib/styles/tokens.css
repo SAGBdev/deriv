@@ -108,8 +108,8 @@
 	--radius-sm: 7px;
 	--radius-md: 8px;
 	--radius-lg: 12px;
-	--radius-sheet-sm: 20px;
-	--radius-sheet: 24px;
+	--radius-sheet-sm: 14px;
+	--radius-sheet: 16px;
 	--radius-pill: 999px;
 
 	/* Typography (Inter with optical sizing, generous scale for low-density UI) */
