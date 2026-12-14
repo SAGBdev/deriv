@@ -1532,6 +1532,45 @@
 					<div class="popover-header-actions">
 						<button
 							type="button"
+							class={['close-btn', 'copy-capture-btn', { copied: group.copied }]}
+							onclick={() => copyForLlm(group)}
+							disabled={group.isRecognizing || !group.latex.trim()}
+							aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
+							title={group.copied ? 'Copied!' : 'Copy for LLM'}
+						>
+							{#if group.copied}
+								<svg
+									width="15"
+									height="15"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M20 6 9 17l-5-5" />
+								</svg>
+							{:else}
+								<svg
+									width="15"
+									height="15"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
+								>
+									<rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+									<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+								</svg>
+							{/if}
+						</button>
+						<button
+							type="button"
 							class="close-btn delete-capture-btn"
 							onclick={() => deleteCaptureGroup(group.id)}
 							aria-label="Delete capture"
@@ -1606,17 +1645,6 @@
 						<span>LaTeX</span>
 						<textarea bind:value={group.latex} rows="3" spellcheck="false"></textarea>
 					</label>
-
-					<div class="popover-actions">
-						<button
-							type="button"
-							class={['primary', { copied: group.copied }]}
-							onclick={() => copyForLlm(group)}
-							disabled={!group.latex.trim()}
-						>
-							{group.copied ? 'Copied!' : 'Copy for LLM'}
-						</button>
-					</div>
 				{/if}
 			</aside>
 		{/if}
@@ -1973,30 +2001,6 @@
 		padding: 5px 8px;
 		font-size: var(--text-xs);
 		font-weight: 600;
-	}
-
-	button.primary {
-		background: var(--color-accent);
-		color: var(--color-accent-fg);
-		font-size: var(--text-base);
-		padding: 8px 16px;
-	}
-
-	button.primary:hover:not(:disabled) {
-		background: var(--color-accent);
-		opacity: 0.88;
-	}
-
-	button.primary.copied {
-		background: var(--color-success-subtle);
-		border-color: color-mix(in oklab, var(--color-success) 45%, transparent);
-		color: var(--color-success);
-	}
-
-	button.primary.copied:hover:not(:disabled) {
-		background: var(--color-success-subtle);
-		border-color: color-mix(in oklab, var(--color-success) 70%, transparent);
-		opacity: 1;
 	}
 
 	.provider-select {
@@ -2366,6 +2370,11 @@
 		padding: 5px;
 	}
 
+	.copy-capture-btn.copied {
+		color: var(--color-success);
+		background: var(--color-success-subtle);
+	}
+
 	.delete-capture-btn:hover {
 		color: var(--color-danger);
 		background: var(--color-danger-subtle);
@@ -2462,10 +2471,5 @@
 		background: var(--color-bg-muted);
 		padding: 1px 5px;
 		border-radius: var(--radius-xs);
-	}
-
-	.popover-actions {
-		display: flex;
-		justify-content: flex-end;
 	}
 </style>
