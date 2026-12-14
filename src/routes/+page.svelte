@@ -218,8 +218,12 @@
 
 	// Non-reactive mutable geometry state for high-frequency pointer drawing
 	let strokes: Stroke[] = [];
-	let undoStack: Stroke[][] = [];
-	let redoStack: Stroke[][] = [];
+	interface HistorySnapshot {
+		strokes: Stroke[];
+		captureGroups: CaptureGroup[];
+	}
+	let undoStack: HistorySnapshot[] = [];
+	let redoStack: HistorySnapshot[] = [];
 	let activeStroke: Stroke | null = null;
 	let strokeSmoother: StrokeSmoother | null = null;
 	let isErasing = false;
@@ -478,8 +482,15 @@
 		scheduleRender();
 	}
 
+	function createHistorySnapshot(): HistorySnapshot {
+		return {
+			strokes: strokes.slice(),
+			captureGroups: captureGroups.map((g) => ({ ...g, rect: { ...g.rect } }))
+		};
+	}
+
 	function pushUndoSnapshot() {
-		undoStack.push(strokes.slice());
+		undoStack.push(createHistorySnapshot());
 		if (undoStack.length > MAX_UNDO_HISTORY) {
 			undoStack.shift();
 		}
@@ -727,6 +738,32 @@
 		group.ocrProgress = null;
 		group.modelLabel = activeModelSummary;
 		void runCaptureGroup(group);
+	}
+
+	function deleteSelectedCaptureGroups() {
+		if (selectedCaptureIds.length === 0) return;
+		const selected = captureGroups.filter((g) => selectedCaptureSet.has(g.id));
+		if (selected.length === 0) return;
+
+		pushUndoSnapshot();
+		const removeStrokes = collectStrokesForGroups(selected);
+		if (removeStrokes.length > 0) {
+			const removeStrokeIds: Record<string, true> = {};
+			for (const s of removeStrokes) {
+				removeStrokeIds[s.id] = true;
+			}
+			strokes = strokes.filter((s) => !removeStrokeIds[s.id]);
+			strokeCount = strokes.length;
+		}
+		for (const g of selected) {
+			captureAbortControllers[g.id]?.abort();
+			delete captureAbortControllers[g.id];
+			delete shrinkAnims[g.id];
+		}
+		captureGroups = captureGroups.filter((g) => !selectedCaptureSet.has(g.id));
+		selectedCaptureIds = [];
+		scheduleRender();
+		schedulePersist();
 	}
 
 	function deleteCaptureGroup(id: string) {
@@ -1371,34 +1408,39 @@
 		schedulePersist();
 	}
 
-	function undo() {
-		const previous = undoStack.pop();
-		if (!previous) return;
-		redoStack.push(strokes.slice());
-		if (redoStack.length > MAX_UNDO_HISTORY) {
-			redoStack.shift();
-		}
-		strokes = previous;
+	function restoreSnapshot(snapshot: HistorySnapshot) {
+		strokes = snapshot.strokes;
 		strokeCount = strokes.length;
+		captureGroups = snapshot.captureGroups;
+		const validIds: Record<string, true> = {};
+		for (const g of captureGroups) {
+			validIds[g.id] = true;
+		}
+		selectedCaptureIds = selectedCaptureIds.filter((id) => validIds[id]);
 		undoCount = undoStack.length;
 		redoCount = redoStack.length;
 		scheduleRender();
 		schedulePersist();
 	}
 
+	function undo() {
+		const previous = undoStack.pop();
+		if (!previous) return;
+		redoStack.push(createHistorySnapshot());
+		if (redoStack.length > MAX_UNDO_HISTORY) {
+			redoStack.shift();
+		}
+		restoreSnapshot(previous);
+	}
+
 	function redo() {
 		const next = redoStack.pop();
 		if (!next) return;
-		undoStack.push(strokes.slice());
+		undoStack.push(createHistorySnapshot());
 		if (undoStack.length > MAX_UNDO_HISTORY) {
 			undoStack.shift();
 		}
-		strokes = next;
-		strokeCount = strokes.length;
-		undoCount = undoStack.length;
-		redoCount = redoStack.length;
-		scheduleRender();
-		schedulePersist();
+		restoreSnapshot(next);
 	}
 
 	function requestClearCanvas() {
@@ -1426,9 +1468,7 @@
 
 	function clearCanvas() {
 		if (strokes.length === 0 && captureGroups.length === 0) return;
-		if (strokes.length > 0) {
-			pushUndoSnapshot();
-		}
+		pushUndoSnapshot();
 		strokes = [];
 		activeStroke = null;
 		strokeSmoother = null;
@@ -1551,6 +1591,9 @@
 		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'x') {
 			e.preventDefault();
 			requestClearCanvas();
+		} else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedCaptureIds.length > 0) {
+			e.preventDefault();
+			deleteSelectedCaptureGroups();
 		} else if (e.key === '0') {
 			resetView();
 		} else if (e.key === '[') {
@@ -1660,6 +1703,32 @@
 					</svg>
 					<span class="btn-label">Erase</span>
 					<kbd class="btn-shortcut">E</kbd>
+				</button>
+				<button
+					type="button"
+					class="tool-btn"
+					onclick={deleteSelectedCaptureGroups}
+					disabled={selectedCaptureIds.length === 0}
+					aria-label="Delete selected"
+					title="Delete selected capture and strokes (Del)"
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M3 6h18" />
+						<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+						<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+					</svg>
+					<span class="btn-label">Delete</span>
+					<kbd class="btn-shortcut">Del</kbd>
 				</button>
 				<button
 					type="button"

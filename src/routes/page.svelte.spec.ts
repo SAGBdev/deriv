@@ -340,5 +340,17 @@ describe('+page.svelte', () => {
 		expect(document.activeElement?.hasAttribute('data-confirm-clear')).toBe(true);
 		await page.getByRole('button', { name: /Cancel/i }).click();
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
+
+		// Delete selected captures via Delete keybind, then undo with Ctrl+Z
+		const deleteSelectedBtn = page.getByRole('button', { name: 'Delete selected' });
+		await expect.element(deleteSelectedBtn).toBeEnabled();
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })
+		);
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(0);
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })
+		);
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
 	});
 });
