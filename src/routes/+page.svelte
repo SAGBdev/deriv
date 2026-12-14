@@ -2502,7 +2502,6 @@
 		top: 50%;
 		left: 50%;
 		transform: translate(-50%, -50%);
-		width: min(640px, calc(100vw - 48px));
 		max-height: calc(100dvh - 64px);
 	}
 
@@ -2514,17 +2513,6 @@
 		border-radius: var(--radius-md);
 		overflow: hidden;
 		background: var(--color-bg-subtle);
-	}
-
-	.popover.zoomed .katex-box {
-		min-height: 120px;
-		padding: 24px 18px;
-		font-size: 1.25rem;
-	}
-
-	.popover.zoomed .latex-input {
-		min-height: 96px;
-		font-size: var(--text-sm);
 	}
 
 	.popover-body {
