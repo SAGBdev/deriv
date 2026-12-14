@@ -2505,12 +2505,19 @@
 		max-height: calc(100dvh - 64px);
 	}
 
+	.popover.zoomed .popover-body {
+		padding: 50px 14px 12px;
+		gap: 12px;
+	}
+
 	.modal-actions {
+		position: absolute;
+		top: 10px;
+		right: 10px;
 		display: inline-flex;
-		align-self: flex-end;
-		margin: 10px 14px 0;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-md);
+		box-shadow: var(--shadow-sm);
 		overflow: hidden;
 		background: var(--color-bg-subtle);
 	}
