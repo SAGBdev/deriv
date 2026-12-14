@@ -2266,8 +2266,7 @@
 		z-index: 26;
 		width: 380px;
 		max-width: calc(100vw - 32px);
-		background: color-mix(in oklab, var(--color-bg-subtle) 94%, transparent);
-		backdrop-filter: blur(12px);
+		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-popover);
@@ -2275,18 +2274,6 @@
 		display: flex;
 		flex-direction: column;
 		user-select: text;
-		animation: popover-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
-	}
-
-	@keyframes popover-in {
-		from {
-			opacity: 0;
-			transform: translateY(3px) scale(0.985);
-		}
-		to {
-			opacity: 1;
-			transform: translateY(0) scale(1);
-		}
 	}
 
 	.popover.inline {
@@ -2328,8 +2315,7 @@
 		transform: translate(-100%, 0);
 		display: inline-flex;
 		align-items: stretch;
-		background: color-mix(in oklab, var(--color-bg-subtle) 92%, transparent);
-		backdrop-filter: blur(10px);
+		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-md);
 		box-shadow: var(--shadow-sm);
@@ -2381,9 +2367,6 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.popover {
-			animation: none;
-		}
 		.blob-spin {
 			animation: none;
 		}
