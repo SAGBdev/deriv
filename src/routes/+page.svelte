@@ -1472,13 +1472,18 @@
 							{/if}
 						</div>
 
-						<label class="field">
-							<span>LaTeX</span>
-							<textarea bind:value={group.latex} rows="3" spellcheck="false"></textarea>
-						</label>
+						<textarea
+							class="latex-input"
+							aria-label="LaTeX source"
+							placeholder="Edit LaTeX…"
+							bind:value={group.latex}
+							rows="2"
+							spellcheck="false"></textarea>
 					{/if}
 
-					<span class="popover-model">{group.ocrNote ?? group.modelLabel}</span>
+					<span class="popover-model" title={group.ocrNote ?? group.modelLabel}>
+						{group.ocrNote ?? group.modelLabel}
+					</span>
 				</div>
 			</aside>
 		{/if}
@@ -2259,9 +2264,10 @@
 	.popover {
 		position: fixed;
 		z-index: 26;
-		width: 400px;
+		width: 380px;
 		max-width: calc(100vw - 32px);
-		background: var(--color-bg-subtle);
+		background: color-mix(in oklab, var(--color-bg-subtle) 94%, transparent);
+		backdrop-filter: blur(12px);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-popover);
@@ -2269,6 +2275,18 @@
 		display: flex;
 		flex-direction: column;
 		user-select: text;
+		animation: popover-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+
+	@keyframes popover-in {
+		from {
+			opacity: 0;
+			transform: translateY(3px) scale(0.985);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0) scale(1);
+		}
 	}
 
 	.popover.inline {
@@ -2280,20 +2298,20 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
-		padding: 12px 14px;
+		padding: 14px;
 		overflow-y: auto;
 		flex: 1;
 		min-height: 0;
 	}
 
 	.popover.inline .popover-body {
-		padding: 38px 12px 10px;
+		padding: 40px 12px 10px;
 		gap: 8px;
 	}
 
 	.popover.inline .katex-box {
-		min-height: 44px;
-		padding: 6px;
+		min-height: 48px;
+		padding: 8px 10px;
 	}
 
 	.capture-tabs {
@@ -2310,7 +2328,8 @@
 		transform: translate(-100%, 0);
 		display: inline-flex;
 		align-items: stretch;
-		background: var(--color-bg-subtle);
+		background: color-mix(in oklab, var(--color-bg-subtle) 92%, transparent);
+		backdrop-filter: blur(10px);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-md);
 		box-shadow: var(--shadow-sm);
@@ -2362,6 +2381,9 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
+		.popover {
+			animation: none;
+		}
 		.blob-spin {
 			animation: none;
 		}
@@ -2429,17 +2451,50 @@
 	}
 
 	.katex-box {
-		border: 1px solid var(--color-border-subtle);
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		border-radius: var(--radius-md);
-		padding: 12px;
-		min-height: 52px;
+		padding: 14px 12px;
+		min-height: 64px;
 		overflow-x: auto;
-		background: var(--color-bg-muted);
+		background: var(--color-bg);
+	}
+
+	.katex-box :global(.katex-display) {
+		margin: 0;
 	}
 
 	.placeholder {
 		font-size: var(--text-sm);
 		color: var(--color-fg-subtle);
+	}
+
+	.latex-input {
+		width: 100%;
+		box-sizing: border-box;
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		line-height: 1.5;
+		padding: 8px 10px;
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg-muted);
+		color: var(--color-fg);
+		resize: vertical;
+		transition:
+			border-color var(--motion) ease,
+			background-color var(--motion) ease;
+	}
+
+	.latex-input:hover {
+		border-color: var(--color-border);
+	}
+
+	.latex-input:focus {
+		outline: none;
+		border-color: var(--color-focus);
+		background: var(--color-bg-subtle);
 	}
 
 	.field {
@@ -2488,7 +2543,10 @@
 	.popover-model {
 		font-size: var(--text-xs);
 		color: var(--color-fg-subtle);
-		text-align: right;
-		word-break: break-word;
+		border-top: 1px solid var(--color-border-subtle);
+		padding-top: 8px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 </style>
