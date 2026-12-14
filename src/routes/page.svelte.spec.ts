@@ -193,5 +193,38 @@ describe('+page.svelte', () => {
 		const tabs = document.querySelectorAll('.capture-tab');
 		expect(tabs[0].classList.contains('selected')).toBe(false);
 		expect(tabs[1].classList.contains('selected')).toBe(true);
+
+		// Press V to activate Select mode and verify Select button is active
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'v', bubbles: true, cancelable: true })
+		);
+		await expect.element(page.getByRole('button', { name: 'Select' })).toHaveClass('active');
+
+		// Ctrl+click in Write mode on the first capture box selects it
+		await page.getByRole('button', { name: 'Write' }).click();
+		const canvasEl = document.querySelector('canvas')!;
+		const firstTabRect = tabs[0].getBoundingClientRect();
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointerdown', {
+				clientX: firstTabRect.left + firstTabRect.width / 2,
+				clientY: firstTabRect.top - 25,
+				button: 0,
+				pointerId: 1,
+				ctrlKey: true,
+				bubbles: true
+			})
+		);
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointerup', {
+				clientX: firstTabRect.left + firstTabRect.width / 2,
+				clientY: firstTabRect.top - 25,
+				button: 0,
+				pointerId: 1,
+				ctrlKey: true,
+				bubbles: true
+			})
+		);
+		expect(tabs[0].classList.contains('selected')).toBe(true);
+		expect(tabs[1].classList.contains('selected')).toBe(false);
 	});
 });

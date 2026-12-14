@@ -106,7 +106,9 @@
 	let strokeCount = $state(0);
 	let undoCount = $state(0);
 	let spacePressed = $state(false);
+	let ctrlPressed = $state(false);
 	let isPanning = $state(false);
+	const effectiveMode = $derived<CanvasMode>(ctrlPressed ? 'select' : mode);
 
 	interface CaptureGroup {
 		id: string;
@@ -138,6 +140,15 @@
 	// Capture groups state
 	let captureGroups = $state<CaptureGroup[]>([]);
 	let selectedCaptureId = $state<string | null>(null);
+	let hoveredCaptureId = $state<string | null>(null);
+	let draggingGroup: {
+		id: string;
+		startWorld: { x: number; y: number };
+		origRect: Rect;
+		origStrokes: { stroke: Stroke; origPoints: Point[]; origBounds: Rect }[];
+		undoTaken: boolean;
+		moved: boolean;
+	} | null = null;
 	let transitioningCaptureId = $state<string | null>(null);
 	let isDragOver = $state(false);
 
@@ -367,6 +378,7 @@
 
 			if (drawRect.width > 0 && drawRect.height > 0) {
 				const isSelected = group.id === selectedCaptureId;
+				const isHovered = group.id === hoveredCaptureId && !isSelected;
 				const r = Math.min(captureRadiusWorld, drawRect.width / 2, drawRect.height / 2);
 				if (group.screenshotCanvas) {
 					ctx.save();
@@ -381,7 +393,7 @@
 						drawRect.height
 					);
 					ctx.restore();
-				} else if (isSelected) {
+				} else if (isSelected || isHovered) {
 					ctx.save();
 					ctx.fillStyle = selectionFill;
 					ctx.beginPath();
@@ -391,8 +403,8 @@
 				}
 				ctx.save();
 				ctx.strokeStyle = selectionStroke;
-				ctx.lineWidth = (isSelected ? 2.4 : group.open ? 1.8 : 1.35) / camera.zoom;
-				ctx.setLineDash(isSelected ? [] : [6 / camera.zoom, 4 / camera.zoom]);
+				ctx.lineWidth = (isSelected ? 2.4 : isHovered ? 2 : group.open ? 1.8 : 1.35) / camera.zoom;
+				ctx.setLineDash(isSelected || isHovered ? [] : [6 / camera.zoom, 4 / camera.zoom]);
 				ctx.beginPath();
 				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
 				ctx.stroke();
@@ -939,6 +951,21 @@
 		input.click();
 	}
 
+	function findCaptureGroupAt(wx: number, wy: number): CaptureGroup | undefined {
+		for (let i = captureGroups.length - 1; i >= 0; i--) {
+			const g = captureGroups[i];
+			if (
+				wx >= g.rect.x &&
+				wx <= g.rect.x + g.rect.width &&
+				wy >= g.rect.y &&
+				wy <= g.rect.y + g.rect.height
+			) {
+				return g;
+			}
+		}
+		return undefined;
+	}
+
 	function handlePointerDown(e: PointerEvent) {
 		if (!canvasEl) return;
 		if (activePointerId !== null) return;
@@ -957,7 +984,30 @@
 			return;
 		}
 
-		if (mode === 'write') {
+		if (mode === 'select' || e.ctrlKey || e.metaKey) {
+			const hit = findCaptureGroupAt(wx, wy);
+			selectedCaptureId = hit ? hit.id : null;
+			if (hit) {
+				const origStrokes = hit.screenshotCanvas
+					? []
+					: strokes
+							.filter((s) => rectsIntersect(s.bounds, hit.rect))
+							.map((s) => ({
+								stroke: s,
+								origPoints: s.points.map((p) => ({ ...p })),
+								origBounds: { ...s.bounds }
+							}));
+				draggingGroup = {
+					id: hit.id,
+					startWorld: { x: wx, y: wy },
+					origRect: { ...hit.rect },
+					origStrokes,
+					undoTaken: false,
+					moved: false
+				};
+			}
+			scheduleRender();
+		} else if (mode === 'write') {
 			const pt: Point = { x: wx, y: wy, pressure: getPressure(e) };
 			strokeSmoother = new StrokeSmoother();
 			const initialPoints = strokeSmoother.start(pt, e.timeStamp);
@@ -981,9 +1031,63 @@
 	}
 
 	function handlePointerMove(e: PointerEvent) {
-		if (activePointerId !== e.pointerId || !canvasEl) return;
+		if (!canvasEl) return;
 
 		const { sx, sy, wx, wy } = getCanvasPoint(e);
+
+		if (activePointerId === null) {
+			if (effectiveMode === 'select') {
+				const hit = findCaptureGroupAt(wx, wy);
+				const nextHover = hit ? hit.id : null;
+				if (nextHover !== hoveredCaptureId) {
+					hoveredCaptureId = nextHover;
+					scheduleRender();
+				}
+			} else if (hoveredCaptureId !== null) {
+				hoveredCaptureId = null;
+				scheduleRender();
+			}
+			return;
+		}
+
+		if (activePointerId !== e.pointerId) return;
+
+		if (draggingGroup) {
+			const group = captureGroups.find((g) => g.id === draggingGroup?.id);
+			if (!group) return;
+			const dx = wx - draggingGroup.startWorld.x;
+			const dy = wy - draggingGroup.startWorld.y;
+			if (!draggingGroup.moved && Math.hypot(dx, dy) > 1 / camera.zoom) {
+				draggingGroup.moved = true;
+			}
+			group.rect = {
+				x: draggingGroup.origRect.x + dx,
+				y: draggingGroup.origRect.y + dy,
+				width: draggingGroup.origRect.width,
+				height: draggingGroup.origRect.height
+			};
+			if (draggingGroup.origStrokes.length > 0 && draggingGroup.moved) {
+				if (!draggingGroup.undoTaken) {
+					pushUndoSnapshot();
+					draggingGroup.undoTaken = true;
+				}
+				for (const item of draggingGroup.origStrokes) {
+					item.stroke.points = item.origPoints.map((p) => ({
+						x: p.x + dx,
+						y: p.y + dy,
+						pressure: p.pressure
+					}));
+					item.stroke.bounds = {
+						x: item.origBounds.x + dx,
+						y: item.origBounds.y + dy,
+						width: item.origBounds.width,
+						height: item.origBounds.height
+					};
+				}
+			}
+			scheduleRender();
+			return;
+		}
 
 		if (isPanning && panLastScreen) {
 			const dx = sx - panLastScreen.x;
@@ -1040,6 +1144,14 @@
 			canvasEl.releasePointerCapture(e.pointerId);
 		}
 		activePointerId = null;
+
+		if (draggingGroup) {
+			if (draggingGroup.origStrokes.length > 0 && draggingGroup.moved) {
+				schedulePersist();
+			}
+			draggingGroup = null;
+			return;
+		}
 
 		if (isPanning) {
 			isPanning = false;
@@ -1214,6 +1326,8 @@
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
+		ctrlPressed = e.ctrlKey || e.metaKey;
+
 		if (e.key === 'Escape') {
 			if (settingsOpen) {
 				settingsOpen = false;
@@ -1260,6 +1374,8 @@
 			if (!group) return;
 			e.preventDefault();
 			copyCaptureGroup(group);
+		} else if (e.key.toLowerCase() === 'v') {
+			mode = 'select';
 		} else if (e.key.toLowerCase() === 'w') {
 			mode = 'write';
 		} else if (e.key.toLowerCase() === 'e') {
@@ -1274,13 +1390,24 @@
 	}
 
 	function handleKeyUp(e: KeyboardEvent) {
+		ctrlPressed = e.ctrlKey || e.metaKey;
 		if (e.code === 'Space') {
 			spacePressed = false;
 		}
 	}
+
+	function handleWindowBlur() {
+		ctrlPressed = false;
+		spacePressed = false;
+	}
 </script>
 
-<svelte:window onkeydown={handleKeyDown} onkeyup={handleKeyUp} onpaste={handlePaste} />
+<svelte:window
+	onkeydown={handleKeyDown}
+	onkeyup={handleKeyUp}
+	onblur={handleWindowBlur}
+	onpaste={handlePaste}
+/>
 
 <svelte:head>
 	<title>Deriv — Math Scratchpad</title>
@@ -1292,7 +1419,30 @@
 			<div class="rail-group" role="group" aria-label="Canvas mode">
 				<button
 					type="button"
-					class={['tool-btn', 'mode-write', { active: mode === 'write' }]}
+					class={['tool-btn', 'mode-select', { active: effectiveMode === 'select' }]}
+					onclick={() => (mode = 'select')}
+					aria-label="Select"
+					title="Select mode (V) or hold Ctrl"
+				>
+					<svg
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						<path d="M4 4l7.07 17 2.51-7.39L21 11.07z" />
+					</svg>
+					<span class="btn-label">Select</span>
+					<kbd class="btn-shortcut">V</kbd>
+				</button>
+				<button
+					type="button"
+					class={['tool-btn', 'mode-write', { active: effectiveMode === 'write' }]}
 					onclick={() => (mode = 'write')}
 					aria-label="Write"
 					title="Write mode (W)"
@@ -1318,7 +1468,7 @@
 				</button>
 				<button
 					type="button"
-					class={['tool-btn', 'mode-erase', { active: mode === 'erase' }]}
+					class={['tool-btn', 'mode-erase', { active: effectiveMode === 'erase' }]}
 					onclick={() => (mode = 'erase')}
 					aria-label="Erase"
 					title="Erase strokes (E)"
@@ -1344,7 +1494,7 @@
 				</button>
 				<button
 					type="button"
-					class={['tool-btn', 'mode-capture', { active: mode === 'capture' }]}
+					class={['tool-btn', 'mode-capture', { active: effectiveMode === 'capture' }]}
 					onclick={() => (mode = 'capture')}
 					aria-label="Capture"
 					title="Capture region for OCR (C)"
@@ -1577,15 +1727,22 @@
 				</div>
 			</div>
 
-			<div class="mode-guide" data-mode={mode} aria-live="polite">
-				{#if mode === 'write'}
+			<div class="mode-guide" data-mode={effectiveMode} aria-live="polite">
+				{#if effectiveMode === 'select'}
+					<div class="guide-title">Select</div>
+					<ul class="guide-list">
+						<li>Click a capture to select · Drag to move</li>
+						<li><kbd>Ctrl+C</kbd> copy · <kbd>Ctrl+V</kbd> paste</li>
+						<li><kbd>Esc</kbd> deselect · <kbd>W</kbd> write</li>
+					</ul>
+				{:else if effectiveMode === 'write'}
 					<div class="guide-title">Write</div>
 					<ul class="guide-list">
 						<li>Draw with pen or mouse</li>
 						<li>Hold <kbd>Space</kbd> + drag to pan</li>
 						<li>Scroll to zoom · <kbd>0</kbd> reset</li>
 					</ul>
-				{:else if mode === 'erase'}
+				{:else if effectiveMode === 'erase'}
 					<div class="guide-title">Erase</div>
 					<ul class="guide-list">
 						<li>Drag over strokes to erase</li>
@@ -1833,7 +1990,10 @@
 				'canvas',
 				{
 					'pan-cursor': spacePressed || isPanning,
-					'capture-cursor': mode === 'capture' && !spacePressed && !isPanning
+					'select-cursor': effectiveMode === 'select' && !spacePressed && !isPanning,
+					'select-hover-cursor':
+						effectiveMode === 'select' && hoveredCaptureId !== null && !spacePressed && !isPanning,
+					'capture-cursor': effectiveMode === 'capture' && !spacePressed && !isPanning
 				}
 			]}
 			onpointerdown={handlePointerDown}
@@ -1845,11 +2005,14 @@
 
 		<div class="paper-grain" aria-hidden="true"></div>
 
-		<footer class="hint" data-mode={mode}>
-			{#if mode === 'write'}
-				Draw with pen or mouse · Hold <kbd>Space</kbd> + drag to pan · Scroll to zoom · <kbd>E</kbd>
-				erase · <kbd>C</kbd> capture
-			{:else if mode === 'erase'}
+		<footer class="hint" data-mode={effectiveMode}>
+			{#if effectiveMode === 'select'}
+				Click a capture to select · Drag to move · <kbd>Ctrl+C</kbd> copy · <kbd>Ctrl+V</kbd>
+				paste · <kbd>Esc</kbd> deselect
+			{:else if effectiveMode === 'write'}
+				Draw with pen or mouse · Hold <kbd>Ctrl</kbd> to select · <kbd>Space</kbd> pan ·
+				<kbd>V</kbd> select · <kbd>E</kbd> erase · <kbd>C</kbd> capture
+			{:else if effectiveMode === 'erase'}
 				Drag over strokes to erase · <kbd>Ctrl+Z</kbd> to undo · Press <kbd>W</kbd> to write
 			{:else}
 				Drag a box around your derivation to capture · Press <kbd>W</kbd> to return to Write mode
@@ -2357,6 +2520,14 @@
 
 	.canvas.pan-cursor {
 		cursor: grab;
+	}
+
+	.canvas.select-cursor {
+		cursor: default;
+	}
+
+	.canvas.select-hover-cursor {
+		cursor: pointer;
 	}
 
 	.canvas.capture-cursor {
