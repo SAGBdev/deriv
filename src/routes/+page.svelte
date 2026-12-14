@@ -108,6 +108,7 @@
 	interface CaptureGroup {
 		id: string;
 		rect: Rect;
+		modelLabel: string;
 		latex: string;
 		ocrNote: string | null;
 		ocrError: string | null;
@@ -736,6 +737,7 @@
 					const group: CaptureGroup = {
 						id: crypto.randomUUID(),
 						rect: paddedRect,
+						modelLabel: activeModelSummary,
 						latex: '',
 						ocrNote: null,
 						ocrError: null,
@@ -1634,6 +1636,8 @@
 						<textarea bind:value={group.latex} rows="3" spellcheck="false"></textarea>
 					</label>
 				{/if}
+
+				<span class="popover-model">{group.modelLabel}</span>
 			</aside>
 		{/if}
 	{/each}
@@ -2470,5 +2474,11 @@
 		background: var(--color-bg-muted);
 		padding: 1px 5px;
 		border-radius: var(--radius-xs);
+	}
+
+	.popover-model {
+		font-size: var(--text-xs);
+		color: var(--color-fg-subtle);
+		align-self: flex-end;
 	}
 </style>
