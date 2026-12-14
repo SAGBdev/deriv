@@ -117,10 +117,12 @@
 	// Capture groups & popover state
 	let captureGroups = $state<CaptureGroup[]>([]);
 	let activeCaptureId = $state<string | null>(null);
-	let popoverPos = $state({ left: 24, top: 80 });
 	let copied = $state(false);
 
 	const activeCapture = $derived(captureGroups.find((g) => g.id === activeCaptureId) ?? null);
+	const popoverPos = $derived.by(() =>
+		activeCapture ? computePopoverPosition(activeCapture.rect, camera) : { left: 24, top: 80 }
+	);
 
 	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
 	const themeLabel = $derived(
@@ -445,7 +447,10 @@
 		return 0.5;
 	}
 
-	function clampPopoverPosition(worldRect: Rect) {
+	function computePopoverPosition(
+		worldRect: Rect,
+		currentCamera: Camera
+	): { left: number; top: number } {
 		const canvasRect = canvasEl?.getBoundingClientRect();
 		const offsetX = canvasRect?.left ?? 0;
 		const offsetY = canvasRect?.top ?? 0;
@@ -453,16 +458,16 @@
 		const bottomRight = worldToScreen(
 			worldRect.x + worldRect.width,
 			worldRect.y + worldRect.height,
-			camera
+			currentCamera
 		);
-		const topLeft = worldToScreen(worldRect.x, worldRect.y, camera);
-		const popoverWidth = 380;
-		const popoverHeight = 360;
+		const topLeft = worldToScreen(worldRect.x, worldRect.y, currentCamera);
+		const popoverWidth = 400;
+		const popoverHeight = 320;
 		const margin = 16;
 
-		let left = offsetX + bottomRight.x + 12;
+		let left = offsetX + bottomRight.x + 14;
 		if (left + popoverWidth > window.innerWidth - margin) {
-			left = Math.max(margin, offsetX + topLeft.x - popoverWidth - 12);
+			left = Math.max(margin, offsetX + topLeft.x - popoverWidth - 14);
 		}
 		left = Math.min(
 			Math.max(margin, left),
@@ -475,7 +480,7 @@
 		}
 		top = Math.max(margin, top);
 
-		popoverPos = { left, top };
+		return { left, top };
 	}
 
 	async function runCaptureGroup(group: CaptureGroup) {
@@ -512,6 +517,11 @@
 			if (!controller.signal.aborted) {
 				group.isRecognizing = false;
 				group.ocrProgress = null;
+				if (captureGroups.some((g) => g.id === group.id)) {
+					activeCaptureId = group.id;
+					copied = false;
+					scheduleRender();
+				}
 			}
 		}
 	}
@@ -526,7 +536,6 @@
 		if (!group) return;
 		activeCaptureId = id;
 		copied = false;
-		clampPopoverPosition(group.rect);
 		scheduleRender();
 	}
 
