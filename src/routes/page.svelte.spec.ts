@@ -226,5 +226,39 @@ describe('+page.svelte', () => {
 		);
 		expect(tabs[0].classList.contains('selected')).toBe(true);
 		expect(tabs[1].classList.contains('selected')).toBe(false);
+
+		// Dragging the Move handle in Write mode repositions the capture group
+		const moveHandle = tabs[0].querySelector('[aria-label="Move capture"]')!;
+		const beforeRect = tabs[0].getBoundingClientRect();
+		moveHandle.dispatchEvent(
+			new PointerEvent('pointerdown', {
+				clientX: beforeRect.left + 10,
+				clientY: beforeRect.top + 10,
+				button: 0,
+				pointerId: 2,
+				bubbles: true
+			})
+		);
+		moveHandle.dispatchEvent(
+			new PointerEvent('pointermove', {
+				clientX: beforeRect.left + 90,
+				clientY: beforeRect.top + 50,
+				button: 0,
+				pointerId: 2,
+				bubbles: true
+			})
+		);
+		moveHandle.dispatchEvent(
+			new PointerEvent('pointerup', {
+				clientX: beforeRect.left + 90,
+				clientY: beforeRect.top + 50,
+				button: 0,
+				pointerId: 2,
+				bubbles: true
+			})
+		);
+		const afterRect = tabs[0].getBoundingClientRect();
+		expect(afterRect.left).toBeGreaterThan(beforeRect.left + 60);
+		expect(afterRect.top).toBeGreaterThan(beforeRect.top + 20);
 	});
 });

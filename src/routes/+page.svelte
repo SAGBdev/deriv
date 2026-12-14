@@ -141,14 +141,15 @@
 	let captureGroups = $state<CaptureGroup[]>([]);
 	let selectedCaptureId = $state<string | null>(null);
 	let hoveredCaptureId = $state<string | null>(null);
-	let draggingGroup: {
+	interface GroupDragState {
 		id: string;
 		startWorld: { x: number; y: number };
 		origRect: Rect;
 		origStrokes: { stroke: Stroke; origPoints: Point[]; origBounds: Rect }[];
 		undoTaken: boolean;
 		moved: boolean;
-	} | null = null;
+	}
+	let draggingGroup: GroupDragState | null = null;
 	let transitioningCaptureId = $state<string | null>(null);
 	let isDragOver = $state(false);
 
@@ -966,6 +967,95 @@
 		return undefined;
 	}
 
+	function createGroupDragState(
+		group: CaptureGroup,
+		startWorld: { x: number; y: number }
+	): GroupDragState {
+		const origStrokes = group.screenshotCanvas
+			? []
+			: strokes
+					.filter((s) => rectsIntersect(s.bounds, group.rect))
+					.map((s) => ({
+						stroke: s,
+						origPoints: s.points.map((p) => ({ ...p })),
+						origBounds: { ...s.bounds }
+					}));
+		return {
+			id: group.id,
+			startWorld,
+			origRect: { ...group.rect },
+			origStrokes,
+			undoTaken: false,
+			moved: false
+		};
+	}
+
+	function applyGroupDrag(state: GroupDragState, wx: number, wy: number) {
+		const group = captureGroups.find((g) => g.id === state.id);
+		if (!group) return;
+		const dx = wx - state.startWorld.x;
+		const dy = wy - state.startWorld.y;
+		if (!state.moved && Math.hypot(dx, dy) > 1 / camera.zoom) {
+			state.moved = true;
+		}
+		group.rect = {
+			x: state.origRect.x + dx,
+			y: state.origRect.y + dy,
+			width: state.origRect.width,
+			height: state.origRect.height
+		};
+		if (state.origStrokes.length > 0 && state.moved) {
+			if (!state.undoTaken) {
+				pushUndoSnapshot();
+				state.undoTaken = true;
+			}
+			for (const item of state.origStrokes) {
+				item.stroke.points = item.origPoints.map((p) => ({
+					x: p.x + dx,
+					y: p.y + dy,
+					pressure: p.pressure
+				}));
+				item.stroke.bounds = {
+					x: item.origBounds.x + dx,
+					y: item.origBounds.y + dy,
+					width: item.origBounds.width,
+					height: item.origBounds.height
+				};
+			}
+		}
+		scheduleRender();
+	}
+
+	function startHandleDrag(e: PointerEvent, group: CaptureGroup) {
+		if (e.button !== 0) return;
+		e.stopPropagation();
+		selectedCaptureId = group.id;
+		const target = e.currentTarget;
+		if (target instanceof HTMLElement) {
+			target.setPointerCapture(e.pointerId);
+		}
+		activePointerId = e.pointerId;
+		draggingGroup = createGroupDragState(group, {
+			x: e.clientX / camera.zoom,
+			y: e.clientY / camera.zoom
+		});
+		scheduleRender();
+	}
+
+	function moveHandleDrag(e: PointerEvent) {
+		if (!draggingGroup || activePointerId !== e.pointerId) return;
+		applyGroupDrag(draggingGroup, e.clientX / camera.zoom, e.clientY / camera.zoom);
+	}
+
+	function finishHandleDrag(e: PointerEvent) {
+		if (!draggingGroup || activePointerId !== e.pointerId) return;
+		activePointerId = null;
+		if (draggingGroup.origStrokes.length > 0 && draggingGroup.moved) {
+			schedulePersist();
+		}
+		draggingGroup = null;
+	}
+
 	function handlePointerDown(e: PointerEvent) {
 		if (!canvasEl) return;
 		if (activePointerId !== null) return;
@@ -988,23 +1078,7 @@
 			const hit = findCaptureGroupAt(wx, wy);
 			selectedCaptureId = hit ? hit.id : null;
 			if (hit) {
-				const origStrokes = hit.screenshotCanvas
-					? []
-					: strokes
-							.filter((s) => rectsIntersect(s.bounds, hit.rect))
-							.map((s) => ({
-								stroke: s,
-								origPoints: s.points.map((p) => ({ ...p })),
-								origBounds: { ...s.bounds }
-							}));
-				draggingGroup = {
-					id: hit.id,
-					startWorld: { x: wx, y: wy },
-					origRect: { ...hit.rect },
-					origStrokes,
-					undoTaken: false,
-					moved: false
-				};
+				draggingGroup = createGroupDragState(hit, { x: wx, y: wy });
 			}
 			scheduleRender();
 		} else if (mode === 'write') {
@@ -1053,39 +1127,7 @@
 		if (activePointerId !== e.pointerId) return;
 
 		if (draggingGroup) {
-			const group = captureGroups.find((g) => g.id === draggingGroup?.id);
-			if (!group) return;
-			const dx = wx - draggingGroup.startWorld.x;
-			const dy = wy - draggingGroup.startWorld.y;
-			if (!draggingGroup.moved && Math.hypot(dx, dy) > 1 / camera.zoom) {
-				draggingGroup.moved = true;
-			}
-			group.rect = {
-				x: draggingGroup.origRect.x + dx,
-				y: draggingGroup.origRect.y + dy,
-				width: draggingGroup.origRect.width,
-				height: draggingGroup.origRect.height
-			};
-			if (draggingGroup.origStrokes.length > 0 && draggingGroup.moved) {
-				if (!draggingGroup.undoTaken) {
-					pushUndoSnapshot();
-					draggingGroup.undoTaken = true;
-				}
-				for (const item of draggingGroup.origStrokes) {
-					item.stroke.points = item.origPoints.map((p) => ({
-						x: p.x + dx,
-						y: p.y + dy,
-						pressure: p.pressure
-					}));
-					item.stroke.bounds = {
-						x: item.origBounds.x + dx,
-						y: item.origBounds.y + dy,
-						width: item.origBounds.width,
-						height: item.origBounds.height
-					};
-				}
-			}
-			scheduleRender();
+			applyGroupDrag(draggingGroup, wx, wy);
 			return;
 		}
 
@@ -2250,6 +2292,35 @@
 				>
 					<button
 						type="button"
+						class="tab-btn tab-drag-handle"
+						onpointerdown={(e) => startHandleDrag(e, group)}
+						onpointermove={moveHandleDrag}
+						onpointerup={finishHandleDrag}
+						onpointercancel={finishHandleDrag}
+						aria-label="Move capture"
+						title="Drag to move"
+					>
+						<svg
+							width="14"
+							height="14"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							aria-hidden="true"
+						>
+							<circle cx="9" cy="6" r="1" />
+							<circle cx="9" cy="12" r="1" />
+							<circle cx="9" cy="18" r="1" />
+							<circle cx="15" cy="6" r="1" />
+							<circle cx="15" cy="12" r="1" />
+							<circle cx="15" cy="18" r="1" />
+						</svg>
+					</button>
+					<button
+						type="button"
 						class="tab-btn"
 						onclick={() => rerunCaptureGroup(group)}
 						disabled={group.isRecognizing}
@@ -3164,6 +3235,15 @@
 	.tab-btn:hover:not(:disabled) {
 		background: var(--color-bg-muted);
 		color: var(--color-fg);
+	}
+
+	.tab-drag-handle {
+		cursor: grab;
+		touch-action: none;
+	}
+
+	.tab-drag-handle:active {
+		cursor: grabbing;
 	}
 
 	.toggle-capture-btn {
