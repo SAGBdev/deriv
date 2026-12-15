@@ -2594,8 +2594,7 @@
 			style:left={group.zoomed ? undefined : `${layout.left - stageLeft}px`}
 			style:top={group.zoomed ? undefined : `${layout.top - stageTop}px`}
 			style:width={layout.width !== null ? `${layout.width}px` : undefined}
-			style:height={!group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
-			style:min-height={group.zoomed && layout.height !== null ? `${layout.height}px` : undefined}
+			style:min-height={layout.height !== null ? `${layout.height}px` : undefined}
 			aria-label="Captured LaTeX result"
 			ondblclick={(e) => handlePopoverDblClick(e, group)}
 		>
