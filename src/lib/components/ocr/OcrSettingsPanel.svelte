@@ -124,8 +124,8 @@
 <style>
 	.settings-panel {
 		position: fixed;
-		top: 96px;
-		left: 50%;
+		inset-block-start: 96px;
+		inset-inline-start: 50%;
 		transform: translateX(-50%);
 		z-index: 25;
 		width: 340px;
@@ -236,13 +236,13 @@
 
 	@media (min-width: 768px) {
 		.settings-panel {
-			top: 50%;
-			left: 240px;
+			inset-block-start: 50%;
+			inset-inline-start: calc(var(--sidebar-width, 224px) + 16px);
 			transform: translateY(-50%);
 		}
 
 		.settings-panel.thin {
-			left: 84px;
+			inset-inline-start: calc(var(--sidebar-width, 68px) + 16px);
 		}
 	}
 </style>

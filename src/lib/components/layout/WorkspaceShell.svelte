@@ -42,7 +42,12 @@
 
 	@media (min-width: 768px) {
 		.workspace {
+			--sidebar-width: 224px;
 			flex-direction: row;
+		}
+
+		.workspace.sidebar-thin {
+			--sidebar-width: 68px;
 		}
 	}
 </style>

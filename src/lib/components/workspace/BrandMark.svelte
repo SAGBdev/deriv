@@ -56,7 +56,7 @@
 		.brand-mark {
 			width: 90px;
 			height: 32px;
-			padding-left: 13px;
+			padding-inline-start: 13px;
 			box-sizing: border-box;
 		}
 
