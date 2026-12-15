@@ -23,6 +23,7 @@ export interface CaptureGroup {
 	copied: boolean;
 	screenshotCanvas?: HTMLCanvasElement;
 	screenshotRegion?: OcrInput;
+	persistedScreenshotBlob?: Blob;
 }
 
 export interface PopoverLayout {
@@ -66,6 +67,7 @@ export interface CopiedCaptureItem {
 	ocrNote: string | null;
 	screenshotCanvas?: HTMLCanvasElement;
 	screenshotRegion?: OcrInput;
+	persistedScreenshotBlob?: Blob;
 }
 
 export interface CopiedCaptureBundle {

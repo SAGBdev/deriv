@@ -1,16 +1,80 @@
 import { drawStroke, rectsIntersect } from './camera';
 import type { ExportOptions, ExportedRegion, Rect, Stroke } from './types';
 
-function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+function canvasToBlob(
+	canvas: HTMLCanvasElement,
+	type = 'image/png',
+	quality?: number
+): Promise<Blob> {
 	return new Promise((resolve, reject) => {
-		canvas.toBlob((blob) => {
-			if (blob) {
-				resolve(blob);
-			} else {
-				reject(new Error('Failed to encode cropped region as PNG blob.'));
-			}
-		}, 'image/png');
+		canvas.toBlob(
+			(blob) => {
+				if (blob) {
+					resolve(blob);
+				} else {
+					reject(new Error(`Failed to encode canvas as ${type} blob.`));
+				}
+			},
+			type,
+			quality
+		);
 	});
+}
+
+export interface CompressOptions {
+	maxEdge?: number;
+	quality?: number;
+}
+
+export async function compressCanvasForStorage(
+	source: HTMLCanvasElement,
+	options: CompressOptions = {}
+): Promise<Blob> {
+	const maxEdge = options.maxEdge ?? 1400;
+	const quality = options.quality ?? 0.82;
+
+	const longest = Math.max(source.width, source.height);
+	const scale = longest > maxEdge ? maxEdge / longest : 1;
+	const width = Math.max(1, Math.round(source.width * scale));
+	const height = Math.max(1, Math.round(source.height * scale));
+
+	let target = source;
+	if (scale < 1) {
+		const resized = document.createElement('canvas');
+		resized.width = width;
+		resized.height = height;
+		const ctx = resized.getContext('2d');
+		if (ctx) {
+			ctx.drawImage(source, 0, 0, width, height);
+			target = resized;
+		}
+	}
+
+	try {
+		const webp = await canvasToBlob(target, 'image/webp', quality);
+		if (webp.type === 'image/webp') {
+			return webp;
+		}
+	} catch {
+		// Fall back to JPEG below
+	}
+
+	const jpegCanvas = document.createElement('canvas');
+	jpegCanvas.width = target.width;
+	jpegCanvas.height = target.height;
+	const jpegCtx = jpegCanvas.getContext('2d');
+	if (jpegCtx) {
+		jpegCtx.fillStyle = '#ffffff';
+		jpegCtx.fillRect(0, 0, jpegCanvas.width, jpegCanvas.height);
+		jpegCtx.drawImage(target, 0, 0);
+		try {
+			return await canvasToBlob(jpegCanvas, 'image/jpeg', quality);
+		} catch {
+			// Fall back to PNG below
+		}
+	}
+
+	return canvasToBlob(target, 'image/png');
 }
 
 export async function exportRegionToPng(

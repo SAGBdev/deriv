@@ -1,10 +1,14 @@
 import { page } from 'vitest/browser';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { clearCanvasState } from '#lib/canvas/storage.ts';
 import '#lib/styles/tokens.css';
 import Page from './+page.svelte';
 
 describe('+page.svelte', () => {
+	beforeEach(async () => {
+		await clearCanvasState();
+	});
 	it('renders the Deriv toolbar, bottom brand mark, theme switcher, and settings', async () => {
 		await page.viewport(1280, 800);
 		await render(Page);
@@ -488,5 +492,53 @@ describe('+page.svelte', () => {
 		const floatingRect = document.querySelector('.popover')!.getBoundingClientRect();
 		expect(floatingRect.left).toBeGreaterThanOrEqual(stageRect.left + 15);
 		expect(floatingRect.right).toBeLessThanOrEqual(stageRect.right - 15);
+	});
+
+	it('persists screenshot captures and edited LaTeX across remounts', async () => {
+		await page.viewport(1280, 800);
+		const first = await render(Page);
+
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		const offscreen = document.createElement('canvas');
+		offscreen.width = 160;
+		offscreen.height = 90;
+		const ctx = offscreen.getContext('2d')!;
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, 160, 90);
+		ctx.fillStyle = '#111111';
+		ctx.fillRect(20, 20, 120, 50);
+		const pngBlob = await new Promise<Blob>((resolve) =>
+			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
+		);
+		const dataTransfer = new DataTransfer();
+		dataTransfer.items.add(new File([pngBlob], 'persist.png', { type: 'image/png' }));
+		window.dispatchEvent(
+			new ClipboardEvent('paste', {
+				clipboardData: dataTransfer,
+				bubbles: true,
+				cancelable: true
+			})
+		);
+
+		const textarea = page.getByRole('textbox', { name: 'LaTeX source' });
+		await expect.element(textarea).toBeVisible();
+		await expect.poll(() => (textarea.element() as HTMLTextAreaElement).value).toContain('\\int');
+
+		await textarea.fill('E = mc^2');
+
+		// Wait for the 350ms debounced IndexedDB save to flush
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		await first.unmount();
+
+		await render(Page);
+
+		// Restored capture tab appears closed by default; open it and verify edited LaTeX survived
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
+		await page.getByRole('button', { name: 'Open captured formula' }).click();
+		const restoredTextarea = page.getByRole('textbox', { name: 'LaTeX source' });
+		await expect.element(restoredTextarea).toHaveValue('E = mc^2');
 	});
 });

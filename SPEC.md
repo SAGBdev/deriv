@@ -7,7 +7,7 @@ This document describes the app as it works today. It is a client-side math scra
 - The app has one view at `/`, implemented in `src/routes/+page.svelte`. It has no route-based navigation; the toolbar, settings, confirmation dialog, canvas, and capture result surfaces all live in this view.
 - It runs as a browser-only static SPA. There is no account, server-side workspace, or multi-page navigation.
 - The main work surface is an effectively infinite canvas. A tool rail sits beside it on desktop and above it on narrow screens; settings and OCR results appear as panels over the workspace.
-- Handwriting and camera position are saved locally in IndexedDB. OCR settings, theme preference, and sidebar width are saved in localStorage. Capture groups, editable OCR results, selection, the in-app copy buffer, and undo/redo history are temporary and disappear on reload.
+- Handwriting, camera position, capture groups, editable OCR results, and compressed imported screenshots (bounded to a 10 MB total storage cap) are saved locally in IndexedDB. OCR settings, theme preference, and sidebar width are saved in localStorage. Selection, the in-app copy buffer, and undo/redo history are temporary and disappear on reload.
 
 ## Agent-oriented architecture
 
@@ -24,13 +24,13 @@ This document describes the app as it works today. It is a client-side math scra
 ## Runtime data flow
 
 1. The page initializes `OcrSettingsStore` and provider settings from localStorage, while the page and `src/lib/theme.ts` initialize theme/sidebar preferences.
-2. `CanvasController.attachCanvas` restores saved strokes and camera state from IndexedDB. Stroke and camera changes are persisted after a 350 ms debounce.
+2. `CanvasController.attachCanvas` restores saved strokes, camera state, and capture groups (including compressed screenshot blobs) from IndexedDB. Stroke, capture, and camera changes are persisted after a 350 ms debounce.
 3. Pointer drawing creates or updates `Stroke` values in world coordinates. Camera transforms convert between those coordinates and the canvas viewport.
 4. Capture mode normalizes a drag rectangle, tightens it around intersecting strokes, adds padding, and creates a temporary `CaptureGroup`.
 5. Screenshot imports are decoded to a canvas and placed in a tiled capture rectangle. Handwriting captures export the selected world rectangle to PNG first.
 6. `runCaptureGroup` exports or supplies the image, creates an abort controller, and calls the currently selected `OcrProvider`. Progress callbacks update the capture tab; completion opens the result panel.
 7. A rerun aborts the previous request for that capture and runs the provider selected at rerun time. Switching providers closes open result panels but does not automatically rerun existing captures. Changing a provider-specific model does not close panels or rerun captures.
-8. The result panel uses KaTeX for preview and keeps editable LaTeX in capture state only. Reload discards all capture groups and OCR edits.
+8. The result panel uses KaTeX for preview and persists editable LaTeX in IndexedDB along with its capture group. Restored captures load collapsed so they stay unobtrusive until opened.
 
 ## Provider and worker behavior
 
@@ -124,7 +124,7 @@ The action tab also supports dragging the capture. Captures can be selected as a
 
 The panel is placed inside the capture when its screen-space size and viewport position allow; otherwise it is positioned beside the capture. In the panel, recognized LaTeX is rendered with KaTeX and can be edited in a textarea. Edits update the rendered preview. The provider/model or result note is shown with the panel. In zoomed view, a backdrop is shown and clicking it exits zoom; the panel also provides rerun, copy, exit, delete, and close actions.
 
-The clear action opens a native modal confirmation dialog with Cancel and Clear actions; Enter confirms and Escape cancels. Escape otherwise closes settings first, cancels an active capture rectangle, hides open result panels, restores panels hidden by the previous Escape, opens closed results when captures exist, or clears selection. Capture groups and their edited results are not saved across reloads.
+The clear action opens a native modal confirmation dialog with Cancel and Clear actions; Enter confirms and Escape cancels. Escape otherwise closes settings first, cancels an active capture rectangle, hides open result panels, restores panels hidden by the previous Escape, opens closed results when captures exist, or clears selection. Capture groups, edited LaTeX, and compressed screenshots (newest retained up to 10 MB total) are saved across reloads in IndexedDB.
 
 ## Keyboard shortcuts
 

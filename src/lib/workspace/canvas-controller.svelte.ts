@@ -11,9 +11,17 @@ import {
 	shrinkRectToStrokes,
 	zoomAtPoint
 } from '#lib/canvas/camera.ts';
-import { exportRegionToPng, loadImageBlobAsRegion } from '#lib/canvas/export.ts';
+import {
+	compressCanvasForStorage,
+	exportRegionToPng,
+	loadImageBlobAsRegion
+} from '#lib/canvas/export.ts';
 import { StrokeSmoother } from '#lib/canvas/smoother.ts';
-import { loadCanvasState, saveCanvasState } from '#lib/canvas/storage.ts';
+import {
+	loadCanvasState,
+	saveCanvasState,
+	type PersistedCaptureGroup
+} from '#lib/canvas/storage.ts';
 import type { Camera, CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import { formatForLlm } from '#lib/ocr/latex.ts';
 import type { OcrProvider } from '#lib/ocr/types.ts';
@@ -114,6 +122,7 @@ export class CanvasController {
 		const group = this.captureGroups.find((g) => g.id === id);
 		if (group) {
 			group.latex = latex;
+			this.schedulePersist();
 		}
 	};
 
@@ -169,14 +178,22 @@ export class CanvasController {
 		observer.observe(node);
 
 		let cancelled = false;
-		void loadCanvasState().then((saved) => {
+		void loadCanvasState().then(async (saved) => {
 			if (cancelled || !saved) return;
-			if (this.strokes.length === 0 && saved.strokes.length > 0) {
-				this.strokes = saved.strokes;
-				this.strokeCount = this.strokes.length;
-				this.camera = saved.camera;
-				this.scheduleRender();
-			}
+			const hasSavedContent = saved.strokes.length > 0 || saved.captures.length > 0;
+			if (!hasSavedContent) return;
+			if (this.strokes.length > 0 || this.captureGroups.length > 0) return;
+
+			const restoredCaptures = await Promise.all(
+				saved.captures.map((item) => this.hydratePersistedCapture(item))
+			);
+			if (cancelled || this.strokes.length > 0 || this.captureGroups.length > 0) return;
+
+			this.strokes = saved.strokes;
+			this.strokeCount = this.strokes.length;
+			this.camera = saved.camera;
+			this.captureGroups = restoredCaptures;
+			this.scheduleRender();
 		});
 
 		return () => {
@@ -209,11 +226,56 @@ export class CanvasController {
 		this.redoCount = 0;
 	}
 
+	private async hydratePersistedCapture(item: PersistedCaptureGroup): Promise<CaptureGroup> {
+		let screenshotCanvas: HTMLCanvasElement | undefined;
+		let screenshotRegion: CaptureGroup['screenshotRegion'];
+		let persistedScreenshotBlob: Blob | undefined;
+
+		if (item.screenshotBlob) {
+			try {
+				const loaded = await loadImageBlobAsRegion(item.screenshotBlob);
+				screenshotCanvas = loaded.canvas;
+				screenshotRegion = loaded.region;
+				persistedScreenshotBlob = item.screenshotBlob;
+			} catch {
+				// Keep the capture rect and LaTeX even if the saved image blob cannot be decoded
+			}
+		}
+
+		return {
+			id: item.id,
+			rect: { ...item.rect },
+			modelLabel: item.modelLabel,
+			latex: item.latex,
+			ocrNote: item.ocrNote,
+			ocrError: null,
+			ocrProgress: null,
+			isRecognizing: false,
+			open: false,
+			zoomed: false,
+			copied: false,
+			screenshotCanvas,
+			screenshotRegion,
+			persistedScreenshotBlob
+		};
+	}
+
+	private buildPersistedCaptures(): PersistedCaptureGroup[] {
+		return this.captureGroups.map((g) => ({
+			id: g.id,
+			rect: { ...g.rect },
+			modelLabel: g.modelLabel,
+			latex: g.latex,
+			ocrNote: g.ocrNote,
+			...(g.persistedScreenshotBlob ? { screenshotBlob: g.persistedScreenshotBlob } : {})
+		}));
+	}
+
 	private schedulePersist(): void {
 		if (this.saveTimer !== null) clearTimeout(this.saveTimer);
 		this.saveTimer = setTimeout(() => {
 			this.saveTimer = null;
-			void saveCanvasState(this.strokes, this.camera);
+			void saveCanvasState(this.strokes, this.camera, this.buildPersistedCaptures());
 		}, 350);
 	}
 
@@ -286,6 +348,7 @@ export class CanvasController {
 				if (this.captureGroups.some((g) => g.id === group.id)) {
 					group.open = true;
 					this.scheduleRender();
+					this.schedulePersist();
 				}
 			}
 		}
@@ -385,6 +448,7 @@ export class CanvasController {
 		this.selectedCaptureIds = this.selectedCaptureIds.filter((selectedId) => selectedId !== id);
 		this.captureGroups = this.captureGroups.filter((g) => g.id !== id);
 		this.scheduleRender();
+		this.schedulePersist();
 	};
 
 	private collectStrokesForGroups(groups: readonly CaptureGroup[]): Stroke[] {
@@ -433,7 +497,8 @@ export class CanvasController {
 				latex: g.latex,
 				ocrNote: g.ocrNote,
 				screenshotCanvas: g.screenshotCanvas,
-				screenshotRegion: g.screenshotRegion
+				screenshotRegion: g.screenshotRegion,
+				persistedScreenshotBlob: g.persistedScreenshotBlob
 			})),
 			strokes: capturedStrokes
 		};
@@ -510,11 +575,13 @@ export class CanvasController {
 				zoomed: false,
 				copied: false,
 				screenshotCanvas: item.screenshotCanvas,
-				screenshotRegion: item.screenshotRegion
+				screenshotRegion: item.screenshotRegion,
+				persistedScreenshotBlob: item.persistedScreenshotBlob
 			});
 		}
 		this.selectedCaptureIds = newIds;
 		this.scheduleRender();
+		this.schedulePersist();
 	}
 
 	private async addScreenshotCaptureGroup(
@@ -546,6 +613,13 @@ export class CanvasController {
 			24 / this.camera.zoom
 		);
 
+		let persistedScreenshotBlob: Blob = loaded.region.blob;
+		try {
+			persistedScreenshotBlob = await compressCanvasForStorage(loaded.canvas);
+		} catch {
+			// Fall back to the decoded PNG blob if compression fails
+		}
+
 		const group: CaptureGroup = {
 			id: crypto.randomUUID(),
 			rect,
@@ -559,12 +633,14 @@ export class CanvasController {
 			zoomed: false,
 			copied: false,
 			screenshotCanvas: loaded.canvas,
-			screenshotRegion: loaded.region
+			screenshotRegion: loaded.region,
+			persistedScreenshotBlob
 		};
 		this.captureGroups.push(group);
 		this.selectedCaptureIds = [group.id];
 		const reactiveGroup = this.captureGroups[this.captureGroups.length - 1];
 		this.scheduleRender();
+		this.schedulePersist();
 		void this.runCaptureGroup(reactiveGroup);
 	}
 
@@ -733,7 +809,7 @@ export class CanvasController {
 			const removeId = state.toggleOnClickId;
 			this.selectedCaptureIds = this.selectedCaptureIds.filter((id) => id !== removeId);
 			this.scheduleRender();
-		} else if (state.origStrokes.length > 0 && state.moved) {
+		} else if (state.moved) {
 			this.schedulePersist();
 		}
 	}
@@ -1051,6 +1127,7 @@ export class CanvasController {
 						};
 					}
 					this.scheduleRender();
+					this.schedulePersist();
 					void this.runCaptureGroup(reactiveGroup);
 				}
 			} else {
