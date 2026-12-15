@@ -7,6 +7,7 @@ import Page from './+page.svelte';
 
 describe('+page.svelte', () => {
 	beforeEach(async () => {
+		localStorage.clear();
 		await clearCanvasState();
 	});
 	it('renders the Deriv toolbar, bottom brand mark, theme switcher, and settings', async () => {
@@ -540,5 +541,59 @@ describe('+page.svelte', () => {
 		await page.getByRole('button', { name: 'Open captured formula' }).click();
 		const restoredTextarea = page.getByRole('textbox', { name: 'LaTeX source' });
 		await expect.element(restoredTextarea).toHaveValue('E = mc^2');
+	});
+
+	it('clears all saved browser data (IndexedDB, settings, theme, sidebar) on confirmation', async () => {
+		await page.viewport(1280, 800);
+		const first = await render(Page);
+
+		// Populate settings, theme, sidebar width, and a persisted screenshot capture
+		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+		await page.getByRole('button', { name: 'Theme: System' }).click();
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		const offscreen = document.createElement('canvas');
+		offscreen.width = 120;
+		offscreen.height = 80;
+		const pngBlob = await new Promise<Blob>((resolve) =>
+			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
+		);
+		const dataTransfer = new DataTransfer();
+		dataTransfer.items.add(new File([pngBlob], 'wipe.png', { type: 'image/png' }));
+		window.dispatchEvent(
+			new ClipboardEvent('paste', {
+				clipboardData: dataTransfer,
+				bubbles: true,
+				cancelable: true
+			})
+		);
+
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
+		await new Promise((resolve) => setTimeout(resolve, 450));
+
+		// Trigger "Clear all browser data" from Settings and confirm
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: 'Clear all browser data' }).click();
+		await expect
+			.element(page.getByRole('heading', { level: 2, name: 'Clear all browser data?' }))
+			.toBeVisible();
+		await page.getByRole('button', { name: /Clear all data/ }).click();
+
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(0);
+		await expect
+			.element(page.getByRole('status'))
+			.toHaveTextContent('Cleared all saved browser data');
+		expect(localStorage.getItem('deriv:ocr-settings:v1')).toBeNull();
+		expect(localStorage.getItem('deriv:theme:v1')).toBeNull();
+		expect(localStorage.getItem('deriv:sidebar-thin:v1')).toBeNull();
+		expect(document.querySelector('.workspace')!.classList.contains('sidebar-thin')).toBe(false);
+
+		// Remounting confirms IndexedDB was wiped
+		await first.unmount();
+		await render(Page);
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		expect(document.querySelectorAll('.capture-tab').length).toBe(0);
 	});
 });

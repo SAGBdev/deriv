@@ -23,6 +23,15 @@ export function saveThemePreference(pref: ThemePreference): void {
 	}
 }
 
+export function clearThemePreference(): void {
+	if (typeof localStorage === 'undefined') return;
+	try {
+		localStorage.removeItem(THEME_STORAGE_KEY);
+	} catch {
+		// ignore
+	}
+}
+
 export function nextThemePreference(current: ThemePreference): ThemePreference {
 	if (current === 'system') return 'light';
 	if (current === 'light') return 'dark';

@@ -18,6 +18,7 @@ import {
 } from '#lib/canvas/export.ts';
 import { StrokeSmoother } from '#lib/canvas/smoother.ts';
 import {
+	deleteCanvasDatabase,
 	loadCanvasState,
 	saveCanvasState,
 	type PersistedCaptureGroup
@@ -1212,6 +1213,35 @@ export class CanvasController {
 		this.hiddenCaptureIds = [];
 		this.scheduleRender();
 		this.schedulePersist();
+	};
+
+	clearAllData = async (): Promise<void> => {
+		if (this.saveTimer !== null) {
+			clearTimeout(this.saveTimer);
+			this.saveTimer = null;
+		}
+		for (const id of Object.keys(this.captureAbortControllers)) {
+			this.captureAbortControllers[id]?.abort();
+			delete this.captureAbortControllers[id];
+		}
+		for (const id of Object.keys(this.shrinkAnims)) {
+			delete this.shrinkAnims[id];
+		}
+		this.strokes = [];
+		this.activeStroke = null;
+		this.strokeSmoother = null;
+		this.strokeCount = 0;
+		this.captureGroups = [];
+		this.selectedCaptureIds = [];
+		this.hiddenCaptureIds = [];
+		this.undoStack = [];
+		this.redoStack = [];
+		this.undoCount = 0;
+		this.redoCount = 0;
+		this.copiedCaptures = null;
+		this.camera = { x: 0, y: 0, zoom: 1 };
+		this.scheduleRender();
+		await deleteCanvasDatabase();
 	};
 
 	resetView = (): void => {

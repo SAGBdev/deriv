@@ -10,9 +10,16 @@
 		sidebarThin?: boolean;
 		onClose: () => void;
 		onProviderChange?: () => void;
+		onRequestClearAllData?: () => void;
 	}
 
-	let { settings, sidebarThin = false, onClose, onProviderChange }: Props = $props();
+	let {
+		settings,
+		sidebarThin = false,
+		onClose,
+		onProviderChange,
+		onRequestClearAllData
+	}: Props = $props();
 
 	function attachPanel(panel: HTMLElement) {
 		const previousFocus =
@@ -140,6 +147,25 @@
 	{:else}
 		<p class="note">Mock OCR returns a sample integral for UI testing without any model.</p>
 	{/if}
+
+	{#if onRequestClearAllData}
+		<div class="storage-section">
+			<div class="cache-row">
+				<p class="note">
+					All canvas data, screenshots (10 MB cap), and settings stay in this browser.
+				</p>
+				<button
+					type="button"
+					class="flush-cache-btn"
+					onclick={onRequestClearAllData}
+					aria-label="Clear all browser data"
+				>
+					<Icon name="trash-2" size={14} />
+					<span>Clear all data</span>
+				</button>
+			</div>
+		</div>
+	{/if}
 </aside>
 
 <style>
@@ -225,6 +251,11 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
+	}
+
+	.storage-section {
+		padding-block-start: var(--space-3);
+		border-block-start: 1px solid var(--color-border-subtle);
 	}
 
 	.cache-row .note {

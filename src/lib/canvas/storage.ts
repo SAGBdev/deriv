@@ -290,3 +290,18 @@ export async function clearCanvasState(): Promise<void> {
 		}
 	});
 }
+
+export async function deleteCanvasDatabase(): Promise<void> {
+	if (typeof indexedDB === 'undefined') return;
+
+	await new Promise<void>((resolve) => {
+		try {
+			const req = indexedDB.deleteDatabase(DB_NAME);
+			req.onsuccess = () => resolve();
+			req.onerror = () => resolve();
+			req.onblocked = () => resolve();
+		} catch {
+			resolve();
+		}
+	});
+}

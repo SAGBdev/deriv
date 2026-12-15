@@ -139,18 +139,46 @@ export class OcrSettingsStore {
 		this.persist();
 	}
 
+	private showToast(message: string): void {
+		this.cacheToast = message;
+		setTimeout(() => {
+			if (this.cacheToast === message) {
+				this.cacheToast = null;
+			}
+		}, 2400);
+	}
+
 	async flushCache(): Promise<void> {
 		this.providers['onnx-worker'].dispose?.();
 		const result = await clearModelCaches();
 		if (!result.supported) {
-			this.cacheToast = 'Cache API unavailable on this origin';
+			this.showToast('Cache API unavailable on this origin');
 		} else if (result.deletedCaches.length === 0) {
-			this.cacheToast = 'Model cache is already empty';
+			this.showToast('Model cache is already empty');
 		} else {
-			this.cacheToast = `Flushed ${result.deletedCaches.length} model cache${result.deletedCaches.length > 1 ? 's' : ''}`;
+			this.showToast(
+				`Flushed ${result.deletedCaches.length} model cache${result.deletedCaches.length > 1 ? 's' : ''}`
+			);
 		}
-		setTimeout(() => {
-			this.cacheToast = null;
-		}, 2400);
+	}
+
+	async resetAll(): Promise<void> {
+		this.providers['onnx-worker'].dispose?.();
+		await clearModelCaches();
+		this.activeProviderId = 'onnx-worker';
+		this.onnxPresetId = ONNX_MODEL_PRESETS[0].id;
+		this.ollamaUrl = DEFAULT_OLLAMA_URL;
+		this.ollamaModel = DEFAULT_OLLAMA_MODEL;
+		this.byokVendor = 'gemini';
+		this.byokApiKey = '';
+		this.byokModel = DEFAULT_BYOK_MODELS.gemini;
+		if (typeof localStorage !== 'undefined') {
+			try {
+				localStorage.removeItem(SETTINGS_STORAGE_KEY);
+			} catch {
+				// ignore
+			}
+		}
+		this.showToast('Cleared all saved browser data');
 	}
 }

@@ -9,6 +9,7 @@
 	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
 	import { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import {
+		clearThemePreference,
 		loadThemePreference,
 		nextThemePreference,
 		resolveTheme,
@@ -37,6 +38,7 @@
 	);
 	let settingsOpen = $state(false);
 	let clearConfirmOpen = $state(false);
+	let clearAllConfirmOpen = $state(false);
 	let cameraOpen = $state(false);
 
 	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
@@ -62,7 +64,7 @@
 		closeSettings: () => {
 			settingsOpen = false;
 		},
-		isClearConfirmOpen: () => clearConfirmOpen,
+		isClearConfirmOpen: () => clearConfirmOpen || clearAllConfirmOpen,
 		requestClear: () => {
 			if (controller.hasContent) {
 				clearConfirmOpen = true;
@@ -97,6 +99,24 @@
 	function confirmClearCanvas() {
 		clearConfirmOpen = false;
 		controller.clearCanvas();
+	}
+
+	async function confirmClearAllData() {
+		clearAllConfirmOpen = false;
+		settingsOpen = false;
+		await controller.clearAllData();
+		await ocrSettings.resetAll();
+		clearThemePreference();
+		themePref = 'system';
+		sidebarThin = false;
+		if (typeof localStorage !== 'undefined') {
+			try {
+				localStorage.removeItem(SIDEBAR_STORAGE_KEY);
+			} catch {
+				// Ignore storage errors
+			}
+		}
+		controller.scheduleRender();
 	}
 
 	const stageWidth = $derived(
@@ -165,6 +185,7 @@
 				{sidebarThin}
 				onClose={() => (settingsOpen = false)}
 				onProviderChange={() => controller.closePopover()}
+				onRequestClearAllData={() => (clearAllConfirmOpen = true)}
 			/>
 		{/if}
 
@@ -196,6 +217,15 @@
 			confirmLabel="Clear canvas"
 			onConfirm={confirmClearCanvas}
 			onCancel={() => (clearConfirmOpen = false)}
+		/>
+
+		<ConfirmDialog
+			open={clearAllConfirmOpen}
+			title="Clear all browser data?"
+			description="This deletes your saved canvas, captures, screenshots, cached OCR models, API keys, and preferences from this browser."
+			confirmLabel="Clear all data"
+			onConfirm={() => void confirmClearAllData()}
+			onCancel={() => (clearAllConfirmOpen = false)}
 		/>
 
 		<CameraCaptureModal

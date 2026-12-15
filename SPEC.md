@@ -72,6 +72,8 @@ The panel opens from the rail and can be closed with its close button or Escape.
 
 Provider and model settings are saved as they change. Switching providers closes any open OCR result panels. The active provider is used for new captures and when an existing capture is rerun.
 
+A **Clear all data** button at the bottom of the settings panel opens a confirmation dialog to wipe all browser storage created by Deriv: the `deriv-v1` IndexedDB database (strokes, captures, screenshots), cached ONNX models in Cache Storage, and `localStorage` preferences/API keys.
+
 ## Canvas interaction
 
 ### Write and erase
