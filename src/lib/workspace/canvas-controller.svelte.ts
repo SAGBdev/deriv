@@ -734,6 +734,24 @@ export class CanvasController {
 		}
 	}
 
+	private trySetPointerCapture(target: Element, pointerId: number): void {
+		try {
+			target.setPointerCapture(pointerId);
+		} catch {
+			// Ignore synthetic PointerEvents without an active pointer
+		}
+	}
+
+	private tryReleasePointerCapture(target: Element | null, pointerId: number): void {
+		try {
+			if (target?.hasPointerCapture(pointerId)) {
+				target.releasePointerCapture(pointerId);
+			}
+		} catch {
+			// Ignore synthetic PointerEvents without an active pointer
+		}
+	}
+
 	startHandleDrag = (e: PointerEvent, group: CaptureGroup): void => {
 		if (e.button !== 0) return;
 		e.stopPropagation();
@@ -742,7 +760,7 @@ export class CanvasController {
 		}
 		const target = e.currentTarget;
 		if (target instanceof HTMLElement) {
-			target.setPointerCapture(e.pointerId);
+			this.trySetPointerCapture(target, e.pointerId);
 		}
 		this.activePointerId = e.pointerId;
 		const groupsToMove = this.captureGroups.filter((g) => this.selectedCaptureSet.has(g.id));
@@ -805,7 +823,7 @@ export class CanvasController {
 		if (!shouldPan && e.button !== 0) return;
 
 		this.activePointerId = e.pointerId;
-		this.canvasEl.setPointerCapture(e.pointerId);
+		this.trySetPointerCapture(this.canvasEl, e.pointerId);
 
 		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
 
@@ -820,15 +838,17 @@ export class CanvasController {
 			const isMultiModifier = e.ctrlKey || e.metaKey || e.shiftKey;
 			if (hit) {
 				let toggleOnClickId: string | null = null;
-				if (isMultiModifier) {
-					if (this.selectedCaptureSet.has(hit.id)) {
-						toggleOnClickId = hit.id;
-					} else {
-						this.selectedCaptureIds = [...this.selectedCaptureIds, hit.id];
+				flushSync(() => {
+					if (isMultiModifier) {
+						if (this.selectedCaptureSet.has(hit.id)) {
+							toggleOnClickId = hit.id;
+						} else {
+							this.selectedCaptureIds = [...this.selectedCaptureIds, hit.id];
+						}
+					} else if (!this.selectedCaptureSet.has(hit.id)) {
+						this.selectedCaptureIds = [hit.id];
 					}
-				} else if (!this.selectedCaptureSet.has(hit.id)) {
-					this.selectedCaptureIds = [hit.id];
-				}
+				});
 				const activeSet = new SvelteSet(this.selectedCaptureIds);
 				const groupsToMove = this.captureGroups.filter((g) => activeSet.has(g.id));
 				this.draggingGroup = this.createGroupDragState(
@@ -941,9 +961,7 @@ export class CanvasController {
 
 	finishPointer = (e: PointerEvent): void => {
 		if (this.activePointerId !== e.pointerId) return;
-		if (this.canvasEl?.hasPointerCapture(e.pointerId)) {
-			this.canvasEl.releasePointerCapture(e.pointerId);
-		}
+		this.tryReleasePointerCapture(this.canvasEl, e.pointerId);
 		this.activePointerId = null;
 
 		if (this.draggingGroup) {

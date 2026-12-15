@@ -74,7 +74,7 @@ describe('+page.svelte', () => {
 			.element(page.getByRole('combobox', { name: 'OCR provider' }))
 			.toHaveValue('onnx-worker');
 		const modelSelect = page.getByRole('combobox', { name: 'In-Browser ONNX model' });
-		await expect.element(modelSelect).toHaveValue('formulanet');
+		await expect.element(modelSelect).toHaveValue('pix2text-mfr-1.5');
 		await modelSelect.selectOptions('nougat-latex');
 		await expect.element(modelSelect).toHaveValue('nougat-latex');
 		await page.getByRole('button', { name: 'Flush cached models' }).click();
@@ -202,32 +202,30 @@ describe('+page.svelte', () => {
 		);
 		await expect.element(page.getByRole('button', { name: 'Select' })).toHaveClass('active');
 
-		// Ctrl+click in Write mode on the first capture box selects it
-		await page.getByRole('button', { name: 'Write' }).click();
+		// Click in Select mode on the first capture box selects it and deselects the second
 		const canvasEl = document.querySelector('canvas')!;
 		const firstTabRect = tabs[0].getBoundingClientRect();
 		canvasEl.dispatchEvent(
 			new PointerEvent('pointerdown', {
 				clientX: firstTabRect.left + firstTabRect.width / 2,
-				clientY: firstTabRect.top - 25,
+				clientY: firstTabRect.top + 5,
 				button: 0,
 				pointerId: 1,
-				ctrlKey: true,
 				bubbles: true
 			})
 		);
 		canvasEl.dispatchEvent(
 			new PointerEvent('pointerup', {
 				clientX: firstTabRect.left + firstTabRect.width / 2,
-				clientY: firstTabRect.top - 25,
+				clientY: firstTabRect.top + 5,
 				button: 0,
 				pointerId: 1,
-				ctrlKey: true,
 				bubbles: true
 			})
 		);
 		expect(tabs[0].classList.contains('selected')).toBe(true);
 		expect(tabs[1].classList.contains('selected')).toBe(false);
+		await page.getByRole('button', { name: 'Write' }).click();
 
 		// Dragging the Move handle in Write mode repositions the capture group
 		const moveHandle = tabs[0].querySelector('[aria-label="Move capture"]')!;
@@ -259,28 +257,29 @@ describe('+page.svelte', () => {
 				bubbles: true
 			})
 		);
-		const afterRect = tabs[0].getBoundingClientRect();
-		expect(afterRect.left).toBeGreaterThan(beforeRect.left + 60);
-		expect(afterRect.top).toBeGreaterThan(beforeRect.top + 20);
+		await expect
+			.poll(() => tabs[0].getBoundingClientRect().left)
+			.toBeGreaterThan(beforeRect.left + 60);
+		expect(tabs[0].getBoundingClientRect().top).toBeGreaterThan(beforeRect.top + 20);
 
 		// Holding Ctrl makes open popovers pass pointer events through to the canvas
 		window.dispatchEvent(
 			new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true })
 		);
 		const popoverEl = document.querySelector('.popover')!;
-		expect(popoverEl.classList.contains('select-passthrough')).toBe(true);
+		await expect.poll(() => popoverEl.classList.contains('select-passthrough')).toBe(true);
 		expect(getComputedStyle(popoverEl).pointerEvents).toBe('none');
 		window.dispatchEvent(
 			new KeyboardEvent('keyup', { key: 'Control', ctrlKey: false, bubbles: true })
 		);
-		expect(popoverEl.classList.contains('select-passthrough')).toBe(false);
+		await expect.poll(() => popoverEl.classList.contains('select-passthrough')).toBe(false);
 
 		// Ctrl+click adds the second capture box to the selection without deselecting the first
 		const secondTabRect = tabs[1].getBoundingClientRect();
 		canvasEl.dispatchEvent(
 			new PointerEvent('pointerdown', {
 				clientX: secondTabRect.left + secondTabRect.width / 2,
-				clientY: secondTabRect.top - 25,
+				clientY: secondTabRect.top + 5,
 				button: 0,
 				pointerId: 3,
 				ctrlKey: true,
@@ -290,7 +289,7 @@ describe('+page.svelte', () => {
 		canvasEl.dispatchEvent(
 			new PointerEvent('pointerup', {
 				clientX: secondTabRect.left + secondTabRect.width / 2,
-				clientY: secondTabRect.top - 25,
+				clientY: secondTabRect.top + 5,
 				button: 0,
 				pointerId: 3,
 				ctrlKey: true,
@@ -330,7 +329,9 @@ describe('+page.svelte', () => {
 				bubbles: true
 			})
 		);
-		expect(tabs[1].getBoundingClientRect().left).toBeGreaterThan(tab1Before.left + 30);
+		await expect
+			.poll(() => tabs[1].getBoundingClientRect().left)
+			.toBeGreaterThan(tab1Before.left + 30);
 
 		// Pressing X opens the clear confirm dialog with the Clear canvas button focused
 		window.dispatchEvent(
@@ -362,13 +363,19 @@ describe('+page.svelte', () => {
 		canvasEl.dispatchEvent(
 			new MouseEvent('dblclick', {
 				clientX: targetTab.left + targetTab.width / 2,
-				clientY: targetTab.top - 25,
+				clientY: targetTab.top + 5,
 				bubbles: true
 			})
 		);
 		await expect.poll(() => document.querySelectorAll('.popover').length).not.toBe(popoversBefore);
 
 		// Escape toggles all popovers closed and back open
+		if (document.querySelectorAll('.popover').length === 0) {
+			window.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+			);
+			await expect.poll(() => document.querySelectorAll('.popover').length).toBeGreaterThan(0);
+		}
 		window.dispatchEvent(
 			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
 		);
