@@ -77,14 +77,44 @@ export async function compressCanvasForStorage(
 	return canvasToBlob(target, 'image/png');
 }
 
+const MAX_EXPORT_EDGE = 2048;
+
+export interface ExportImageSource {
+	rect: Rect;
+	canvas: HTMLCanvasElement;
+}
+
 export async function exportRegionToPng(
 	strokes: readonly Stroke[],
 	worldRect: Rect,
-	options: ExportOptions = {}
+	options: ExportOptions = {},
+	images: readonly ExportImageSource[] = []
 ): Promise<ExportedRegion> {
 	const padding = options.padding ?? 16;
-	const scale = options.scale ?? 2;
+	const baseScale = options.scale ?? 2;
 	const background = options.background ?? '#ffffff';
+
+	const intersectingImages = images.filter(
+		(img) => img.rect.width > 0 && img.rect.height > 0 && rectsIntersect(img.rect, worldRect)
+	);
+
+	let scale = baseScale;
+	for (const img of intersectingImages) {
+		const nativeScale = Math.max(
+			img.canvas.width / img.rect.width,
+			img.canvas.height / img.rect.height
+		);
+		if (Number.isFinite(nativeScale) && nativeScale > scale) {
+			scale = nativeScale;
+		}
+	}
+
+	const rawSpanX = Math.max(1, worldRect.width + padding * 2);
+	const rawSpanY = Math.max(1, worldRect.height + padding * 2);
+	const maxScaleForEdge = MAX_EXPORT_EDGE / Math.max(rawSpanX, rawSpanY);
+	if (scale > baseScale && scale > maxScaleForEdge) {
+		scale = Math.max(baseScale, maxScaleForEdge);
+	}
 
 	const width = Math.max(1, Math.ceil((worldRect.width + padding * 2) * scale));
 	const height = Math.max(1, Math.ceil((worldRect.height + padding * 2) * scale));
@@ -110,6 +140,17 @@ export async function exportRegionToPng(
 		(-worldRect.y + padding) * scale
 	);
 
+	if (intersectingImages.length > 0) {
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(worldRect.x, worldRect.y, worldRect.width, worldRect.height);
+		ctx.clip();
+		for (const img of intersectingImages) {
+			ctx.drawImage(img.canvas, img.rect.x, img.rect.y, img.rect.width, img.rect.height);
+		}
+		ctx.restore();
+	}
+
 	for (const stroke of strokes) {
 		if (rectsIntersect(stroke.bounds, worldRect)) {
 			drawStroke(ctx, stroke);
@@ -130,12 +171,7 @@ export async function exportRegionToPng(
 	};
 }
 
-export interface LoadedScreenshot {
-	canvas: HTMLCanvasElement;
-	region: ExportedRegion;
-}
-
-export async function loadImageBlobAsRegion(sourceBlob: Blob): Promise<LoadedScreenshot> {
+export async function decodeImageBlobToCanvas(sourceBlob: Blob): Promise<HTMLCanvasElement> {
 	const objectUrl = URL.createObjectURL(sourceBlob);
 	try {
 		const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -158,23 +194,32 @@ export async function loadImageBlobAsRegion(sourceBlob: Blob): Promise<LoadedScr
 		}
 
 		ctx.drawImage(image, 0, 0, width, height);
-
-		const dataUrl = canvas.toDataURL('image/png');
-		const commaIndex = dataUrl.indexOf(',');
-		const base64 = commaIndex >= 0 ? dataUrl.slice(commaIndex + 1) : dataUrl;
-		const blob = await canvasToBlob(canvas);
-
-		return {
-			canvas,
-			region: {
-				blob,
-				base64,
-				dataUrl,
-				width,
-				height
-			}
-		};
+		return canvas;
 	} finally {
 		URL.revokeObjectURL(objectUrl);
 	}
+}
+
+export interface LoadedScreenshot {
+	canvas: HTMLCanvasElement;
+	region: ExportedRegion;
+}
+
+export async function loadImageBlobAsRegion(sourceBlob: Blob): Promise<LoadedScreenshot> {
+	const canvas = await decodeImageBlobToCanvas(sourceBlob);
+	const dataUrl = canvas.toDataURL('image/png');
+	const commaIndex = dataUrl.indexOf(',');
+	const base64 = commaIndex >= 0 ? dataUrl.slice(commaIndex + 1) : dataUrl;
+	const blob = await canvasToBlob(canvas);
+
+	return {
+		canvas,
+		region: {
+			blob,
+			base64,
+			dataUrl,
+			width: canvas.width,
+			height: canvas.height
+		}
+	};
 }

@@ -115,7 +115,63 @@ describe('+page.svelte', () => {
 		expect(document.activeElement).toBe(settingsTrigger.element());
 	});
 
-	it('creates a screenshot capture group at viewport center on image paste', async () => {
+	async function pasteTestImage(width: number, height: number, name = 'equation.png') {
+		const offscreen = document.createElement('canvas');
+		offscreen.width = width;
+		offscreen.height = height;
+		const ctx = offscreen.getContext('2d')!;
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, width, height);
+		ctx.fillStyle = '#111111';
+		ctx.fillRect(10, 10, Math.max(10, width - 20), Math.max(10, height - 20));
+		const pngBlob = await new Promise<Blob>((resolve) =>
+			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
+		);
+		const file = new File([pngBlob], name, { type: 'image/png' });
+		const dataTransfer = new DataTransfer();
+		dataTransfer.items.add(file);
+		window.dispatchEvent(
+			new ClipboardEvent('paste', {
+				clipboardData: dataTransfer,
+				bubbles: true,
+				cancelable: true
+			})
+		);
+	}
+
+	async function dragCaptureBox(x1: number, y1: number, x2: number, y2: number, pointerId = 50) {
+		await page.getByRole('button', { name: 'Capture' }).click();
+		const canvasEl = document.querySelector('canvas')!;
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointerdown', {
+				clientX: x1,
+				clientY: y1,
+				button: 0,
+				pointerId,
+				bubbles: true
+			})
+		);
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointermove', {
+				clientX: x2,
+				clientY: y2,
+				button: 0,
+				pointerId,
+				bubbles: true
+			})
+		);
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointerup', {
+				clientX: x2,
+				clientY: y2,
+				button: 0,
+				pointerId,
+				bubbles: true
+			})
+		);
+	}
+
+	it('places pasted screenshots without auto-OCR and captures exact sub-regions over them', async () => {
 		await page.viewport(1280, 800);
 		await render(Page);
 
@@ -124,59 +180,79 @@ describe('+page.svelte', () => {
 		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
-		// Create a tiny PNG file in memory
-		const offscreen = document.createElement('canvas');
-		offscreen.width = 120;
-		offscreen.height = 60;
-		const ctx = offscreen.getContext('2d')!;
-		ctx.fillStyle = '#ffffff';
-		ctx.fillRect(0, 0, 120, 60);
-		const pngBlob = await new Promise<Blob>((resolve) =>
-			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
-		);
-		const file = new File([pngBlob], 'equation.png', { type: 'image/png' });
+		await pasteTestImage(320, 180, 'equation.png');
 
-		const dataTransfer = new DataTransfer();
-		dataTransfer.items.add(file);
-		const pasteEvent = new ClipboardEvent('paste', {
-			clipboardData: dataTransfer,
-			bubbles: true,
-			cancelable: true
-		});
-		window.dispatchEvent(pasteEvent);
+		// Pasting an image enables Clear and Delete selected, without auto-running OCR
+		const clearBtn = page.getByRole('button', { name: 'Clear' });
+		await expect.element(clearBtn).toBeEnabled();
+		await expect.element(page.getByRole('button', { name: 'Delete selected' })).toBeEnabled();
+		expect(document.querySelectorAll('.capture-tab').length).toBe(0);
 
-		// Wait for capture tab and popover to appear
+		// Drag a sub-region capture box over the left half of the centered image
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const centerX = stageRect.left + stageRect.width / 2;
+		const centerY = stageRect.top + stageRect.height / 2;
+		await dragCaptureBox(centerX - 120, centerY - 50, centerX - 10, centerY + 30, 51);
+
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
 
 		const popover = page.getByRole('textbox');
 		await expect.element(popover).toBeVisible();
 		expect((popover.element() as HTMLTextAreaElement).value).toContain('\\int');
 
-		// Capture tab should be horizontally centered around the canvas stage center
-		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
-		const tabRect = document.querySelector('.capture-tab')!.getBoundingClientRect();
-		const tabCenterX = tabRect.left + tabRect.width / 2;
-		const stageCenterX = stageRect.left + stageRect.width / 2;
-		expect(Math.abs(tabCenterX - stageCenterX)).toBeLessThan(20);
+		// Drag a second sub-region capture box over the right half of the same image
+		await dragCaptureBox(centerX + 10, centerY - 50, centerX + 120, centerY + 30, 52);
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
 
-		// Pasting a second screenshot should tile below the first without stacking
-		const secondDataTransfer = new DataTransfer();
-		secondDataTransfer.items.add(file);
-		window.dispatchEvent(
-			new ClipboardEvent('paste', {
-				clipboardData: secondDataTransfer,
-				bubbles: true,
-				cancelable: true
+		// Moving the image in Select mode moves both attached capture boxes with it
+		await page.getByRole('button', { name: 'Select' }).click();
+		const canvasEl = document.querySelector('canvas')!;
+		const tab0Before = document.querySelectorAll('.capture-tab')[0].getBoundingClientRect();
+		// Click the image outside both capture boxes (bottom margin of the 320x180 centered image)
+		const imgGrabX = centerX;
+		const imgGrabY = centerY + 65;
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointerdown', {
+				clientX: imgGrabX,
+				clientY: imgGrabY,
+				button: 0,
+				pointerId: 53,
+				bubbles: true
 			})
 		);
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointermove', {
+				clientX: imgGrabX + 60,
+				clientY: imgGrabY + 30,
+				button: 0,
+				pointerId: 53,
+				bubbles: true
+			})
+		);
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointerup', {
+				clientX: imgGrabX + 60,
+				clientY: imgGrabY + 30,
+				button: 0,
+				pointerId: 53,
+				bubbles: true
+			})
+		);
+		await expect
+			.poll(() => document.querySelectorAll('.capture-tab')[0].getBoundingClientRect().left)
+			.toBeGreaterThan(tab0Before.left + 40);
+
+		// Deleting the selected image also deletes the capture boxes on top of it, and Ctrl+Z restores them
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })
+		);
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(0);
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })
+		);
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
-		const tabs = document.querySelectorAll('.capture-tab');
-		const firstTabRect = tabs[0].getBoundingClientRect();
-		const secondTabRect = tabs[1].getBoundingClientRect();
-		expect(secondTabRect.top).toBeGreaterThan(firstTabRect.top);
 
 		// Clear button opens confirmation dialog and clears when confirmed
-		const clearBtn = page.getByRole('button', { name: 'Clear' });
 		await expect.element(clearBtn).toBeEnabled();
 		await clearBtn.click();
 		await expect.element(page.getByRole('dialog')).toBeVisible();
@@ -192,22 +268,13 @@ describe('+page.svelte', () => {
 		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
-		const offscreen = document.createElement('canvas');
-		offscreen.width = 100;
-		offscreen.height = 50;
-		const pngBlob = await new Promise<Blob>((resolve) =>
-			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
-		);
-		const file = new File([pngBlob], 'eq.png', { type: 'image/png' });
-		const dataTransfer = new DataTransfer();
-		dataTransfer.items.add(file);
-		window.dispatchEvent(
-			new ClipboardEvent('paste', {
-				clipboardData: dataTransfer,
-				bubbles: true,
-				cancelable: true
-			})
-		);
+		await pasteTestImage(160, 80, 'eq.png');
+		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
+
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const centerX = stageRect.left + stageRect.width / 2;
+		const centerY = stageRect.top + stageRect.height / 2;
+		await dragCaptureBox(centerX - 60, centerY - 30, centerX + 60, centerY + 30, 60);
 
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
 		const firstTab = document.querySelector('.capture-tab')!;
@@ -428,28 +495,19 @@ describe('+page.svelte', () => {
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		// 300x180 meets the 260x150 inline threshold but is shorter than intrinsic popover content (~249px)
-		const offscreen = document.createElement('canvas');
-		offscreen.width = 300;
-		offscreen.height = 180;
-		const pngBlob = await new Promise<Blob>((resolve) =>
-			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
-		);
-		const dataTransfer = new DataTransfer();
-		dataTransfer.items.add(new File([pngBlob], 'inline.png', { type: 'image/png' }));
-		window.dispatchEvent(
-			new ClipboardEvent('paste', {
-				clipboardData: dataTransfer,
-				bubbles: true,
-				cancelable: true
-			})
-		);
+		await pasteTestImage(320, 200, 'inline.png');
+		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
+
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const centerX = stageRect.left + stageRect.width / 2;
+		const centerY = stageRect.top + stageRect.height / 2;
+		await dragCaptureBox(centerX - 150, centerY - 90, centerX + 150, centerY + 90, 61);
 
 		await expect.poll(() => document.querySelector('.popover.inline')).not.toBeNull();
 		await expect
 			.poll(() => (page.getByRole('textbox').element() as HTMLTextAreaElement).value)
 			.toContain('\\int');
 
-		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
 		const inlineRect = document.querySelector('.popover.inline')!.getBoundingClientRect();
 		// Inline height must stay locked inside the 180px selection (180 - 8px inset = 172px)
 		expect(inlineRect.height).toBeLessThanOrEqual(174);
@@ -503,26 +561,13 @@ describe('+page.svelte', () => {
 		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
-		const offscreen = document.createElement('canvas');
-		offscreen.width = 160;
-		offscreen.height = 90;
-		const ctx = offscreen.getContext('2d')!;
-		ctx.fillStyle = '#ffffff';
-		ctx.fillRect(0, 0, 160, 90);
-		ctx.fillStyle = '#111111';
-		ctx.fillRect(20, 20, 120, 50);
-		const pngBlob = await new Promise<Blob>((resolve) =>
-			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
-		);
-		const dataTransfer = new DataTransfer();
-		dataTransfer.items.add(new File([pngBlob], 'persist.png', { type: 'image/png' }));
-		window.dispatchEvent(
-			new ClipboardEvent('paste', {
-				clipboardData: dataTransfer,
-				bubbles: true,
-				cancelable: true
-			})
-		);
+		await pasteTestImage(180, 110, 'persist.png');
+		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
+
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const centerX = stageRect.left + stageRect.width / 2;
+		const centerY = stageRect.top + stageRect.height / 2;
+		await dragCaptureBox(centerX - 70, centerY - 40, centerX + 70, centerY + 40, 62);
 
 		const textarea = page.getByRole('textbox', { name: 'LaTeX source' });
 		await expect.element(textarea).toBeVisible();
@@ -554,21 +599,13 @@ describe('+page.svelte', () => {
 		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
-		const offscreen = document.createElement('canvas');
-		offscreen.width = 120;
-		offscreen.height = 80;
-		const pngBlob = await new Promise<Blob>((resolve) =>
-			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
-		);
-		const dataTransfer = new DataTransfer();
-		dataTransfer.items.add(new File([pngBlob], 'wipe.png', { type: 'image/png' }));
-		window.dispatchEvent(
-			new ClipboardEvent('paste', {
-				clipboardData: dataTransfer,
-				bubbles: true,
-				cancelable: true
-			})
-		);
+		await pasteTestImage(140, 90, 'wipe.png');
+		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
+
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const centerX = stageRect.left + stageRect.width / 2;
+		const centerY = stageRect.top + stageRect.height / 2;
+		await dragCaptureBox(centerX - 50, centerY - 30, centerX + 50, centerY + 30, 63);
 
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
 		await new Promise((resolve) => setTimeout(resolve, 450));

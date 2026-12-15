@@ -148,7 +148,7 @@
 			undoCount={controller.undoCount}
 			redoCount={controller.redoCount}
 			hasContent={controller.hasContent}
-			hasSelection={controller.selectedCaptureIds.length > 0}
+			hasSelection={controller.hasSelection}
 			{settingsOpen}
 			activeModelSummary={ocrSettings.activeModelSummary}
 			{themePref}

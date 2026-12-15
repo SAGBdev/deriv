@@ -13,14 +13,15 @@ import {
 } from '#lib/canvas/camera.ts';
 import {
 	compressCanvasForStorage,
-	exportRegionToPng,
-	loadImageBlobAsRegion
+	decodeImageBlobToCanvas,
+	exportRegionToPng
 } from '#lib/canvas/export.ts';
 import { StrokeSmoother } from '#lib/canvas/smoother.ts';
 import {
 	deleteCanvasDatabase,
 	loadCanvasState,
 	saveCanvasState,
+	type PersistedCanvasImage,
 	type PersistedCaptureGroup
 } from '#lib/canvas/storage.ts';
 import type { Camera, CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
@@ -28,6 +29,7 @@ import { formatForLlm } from '#lib/ocr/latex.ts';
 import type { OcrProvider } from '#lib/ocr/types.ts';
 import { renderWorkspaceCanvas } from './renderer.ts';
 import type {
+	CanvasImage,
 	CaptureGroup,
 	CopiedCaptureBundle,
 	GroupDragState,
@@ -63,6 +65,9 @@ export class CanvasController {
 	spacePressed = $state(false);
 	ctrlPressed = $state(false);
 	isPanning = $state(false);
+	images = $state<CanvasImage[]>([]);
+	selectedImageIds = $state<string[]>([]);
+	hoveredImageId = $state<string | null>(null);
 	captureGroups = $state<CaptureGroup[]>([]);
 	selectedCaptureIds = $state<string[]>([]);
 	hoveredCaptureId = $state<string | null>(null);
@@ -72,9 +77,18 @@ export class CanvasController {
 	viewportHeight = $state(0);
 
 	readonly effectiveMode = $derived<CanvasMode>(this.ctrlPressed ? 'select' : this.mode);
+	readonly selectedImageSet = $derived(new SvelteSet(this.selectedImageIds));
 	readonly selectedCaptureSet = $derived(new SvelteSet(this.selectedCaptureIds));
+	readonly hasSelection = $derived(
+		this.selectedCaptureIds.length > 0 || this.selectedImageIds.length > 0
+	);
+	readonly hasHoverTarget = $derived(
+		this.hoveredCaptureId !== null || this.hoveredImageId !== null
+	);
 	readonly zoomPercent = $derived(Math.round(this.camera.zoom * 100));
-	readonly hasContent = $derived(this.strokeCount > 0 || this.captureGroups.length > 0);
+	readonly hasContent = $derived(
+		this.strokeCount > 0 || this.captureGroups.length > 0 || this.images.length > 0
+	);
 
 	// Non-reactive mutable geometry state for high-frequency pointer drawing
 	private canvasEl: HTMLCanvasElement | null = null;
@@ -116,6 +130,7 @@ export class CanvasController {
 		if (!this.selectedCaptureSet.has(id)) {
 			this.selectedCaptureIds = [id];
 		}
+		this.selectedImageIds = [];
 		this.scheduleRender();
 	};
 
@@ -149,6 +164,9 @@ export class CanvasController {
 			resolvedTheme: this.host.getResolvedTheme(),
 			strokes: this.strokes,
 			activeStroke: this.activeStroke,
+			images: this.images,
+			selectedImageSet: this.selectedImageSet,
+			hoveredImageId: this.hoveredImageId,
 			captureGroups: this.captureGroups,
 			selectedCaptureSet: this.selectedCaptureSet,
 			hoveredCaptureId: this.hoveredCaptureId,
@@ -181,18 +199,30 @@ export class CanvasController {
 		let cancelled = false;
 		void loadCanvasState().then(async (saved) => {
 			if (cancelled || !saved) return;
-			const hasSavedContent = saved.strokes.length > 0 || saved.captures.length > 0;
+			const hasSavedContent =
+				saved.strokes.length > 0 || saved.captures.length > 0 || saved.images.length > 0;
 			if (!hasSavedContent) return;
-			if (this.strokes.length > 0 || this.captureGroups.length > 0) return;
+			if (this.strokes.length > 0 || this.captureGroups.length > 0 || this.images.length > 0) {
+				return;
+			}
 
-			const restoredCaptures = await Promise.all(
-				saved.captures.map((item) => this.hydratePersistedCapture(item))
-			);
-			if (cancelled || this.strokes.length > 0 || this.captureGroups.length > 0) return;
+			const restoredImages = (
+				await Promise.all(saved.images.map((item) => this.hydratePersistedImage(item)))
+			).filter((item): item is CanvasImage => item !== null);
+			const restoredCaptures = saved.captures.map((item) => this.hydratePersistedCapture(item));
+			if (
+				cancelled ||
+				this.strokes.length > 0 ||
+				this.captureGroups.length > 0 ||
+				this.images.length > 0
+			) {
+				return;
+			}
 
 			this.strokes = saved.strokes;
 			this.strokeCount = this.strokes.length;
 			this.camera = saved.camera;
+			this.images = restoredImages;
 			this.captureGroups = restoredCaptures;
 			this.scheduleRender();
 		});
@@ -213,6 +243,7 @@ export class CanvasController {
 	private createHistorySnapshot(): HistorySnapshot {
 		return {
 			strokes: this.strokes.slice(),
+			images: this.images.map((img) => ({ ...img, rect: { ...img.rect } })),
 			captureGroups: this.captureGroups.map((g) => ({ ...g, rect: { ...g.rect } }))
 		};
 	}
@@ -227,22 +258,21 @@ export class CanvasController {
 		this.redoCount = 0;
 	}
 
-	private async hydratePersistedCapture(item: PersistedCaptureGroup): Promise<CaptureGroup> {
-		let screenshotCanvas: HTMLCanvasElement | undefined;
-		let screenshotRegion: CaptureGroup['screenshotRegion'];
-		let persistedScreenshotBlob: Blob | undefined;
-
-		if (item.screenshotBlob) {
-			try {
-				const loaded = await loadImageBlobAsRegion(item.screenshotBlob);
-				screenshotCanvas = loaded.canvas;
-				screenshotRegion = loaded.region;
-				persistedScreenshotBlob = item.screenshotBlob;
-			} catch {
-				// Keep the capture rect and LaTeX even if the saved image blob cannot be decoded
-			}
+	private async hydratePersistedImage(item: PersistedCanvasImage): Promise<CanvasImage | null> {
+		try {
+			const canvas = await decodeImageBlobToCanvas(item.blob);
+			return {
+				id: item.id,
+				rect: { ...item.rect },
+				canvas,
+				persistedBlob: item.blob
+			};
+		} catch {
+			return null;
 		}
+	}
 
+	private hydratePersistedCapture(item: PersistedCaptureGroup): CaptureGroup {
 		return {
 			id: item.id,
 			rect: { ...item.rect },
@@ -254,10 +284,7 @@ export class CanvasController {
 			isRecognizing: false,
 			open: false,
 			zoomed: false,
-			copied: false,
-			screenshotCanvas,
-			screenshotRegion,
-			persistedScreenshotBlob
+			copied: false
 		};
 	}
 
@@ -267,16 +294,33 @@ export class CanvasController {
 			rect: { ...g.rect },
 			modelLabel: g.modelLabel,
 			latex: g.latex,
-			ocrNote: g.ocrNote,
-			...(g.persistedScreenshotBlob ? { screenshotBlob: g.persistedScreenshotBlob } : {})
+			ocrNote: g.ocrNote
 		}));
+	}
+
+	private buildPersistedImages(): PersistedCanvasImage[] {
+		const persisted: PersistedCanvasImage[] = [];
+		for (const img of this.images) {
+			if (!img.persistedBlob) continue;
+			persisted.push({
+				id: img.id,
+				rect: { ...img.rect },
+				blob: img.persistedBlob
+			});
+		}
+		return persisted;
 	}
 
 	private schedulePersist(): void {
 		if (this.saveTimer !== null) clearTimeout(this.saveTimer);
 		this.saveTimer = setTimeout(() => {
 			this.saveTimer = null;
-			void saveCanvasState(this.strokes, this.camera, this.buildPersistedCaptures());
+			void saveCanvasState(
+				this.strokes,
+				this.camera,
+				this.buildPersistedCaptures(),
+				this.buildPersistedImages()
+			);
 		}, 350);
 	}
 
@@ -315,13 +359,16 @@ export class CanvasController {
 		this.captureAbortControllers[group.id] = controller;
 
 		try {
-			const region =
-				group.screenshotRegion ??
-				(await exportRegionToPng(this.strokes, group.rect, {
+			const region = await exportRegionToPng(
+				this.strokes,
+				group.rect,
+				{
 					padding: 0,
 					scale: 2,
 					background: '#ffffff'
-				}));
+				},
+				this.images
+			);
 			if (controller.signal.aborted) return;
 
 			const result = await this.host.getActiveProvider().recognize(region, {
@@ -417,12 +464,21 @@ export class CanvasController {
 	};
 
 	deleteSelectedCaptureGroups = (): void => {
-		if (this.selectedCaptureIds.length === 0) return;
-		const selected = this.captureGroups.filter((g) => this.selectedCaptureSet.has(g.id));
-		if (selected.length === 0) return;
+		if (!this.hasSelection) return;
+		const selectedImages = this.images.filter((img) => this.selectedImageSet.has(img.id));
+		const attachedCaptures = this.collectCapturesForImages(selectedImages);
+		const deleteCaptureIds: Record<string, true> = {};
+		for (const id of this.selectedCaptureIds) {
+			deleteCaptureIds[id] = true;
+		}
+		for (const g of attachedCaptures) {
+			deleteCaptureIds[g.id] = true;
+		}
+		const selectedCaptures = this.captureGroups.filter((g) => deleteCaptureIds[g.id]);
+		if (selectedCaptures.length === 0 && selectedImages.length === 0) return;
 
 		this.pushUndoSnapshot();
-		const removeStrokes = this.collectStrokesForGroups(selected);
+		const removeStrokes = this.collectStrokesForGroups(selectedCaptures);
 		if (removeStrokes.length > 0) {
 			const removeStrokeIds: Record<string, true> = {};
 			for (const s of removeStrokes) {
@@ -431,13 +487,15 @@ export class CanvasController {
 			this.strokes = this.strokes.filter((s) => !removeStrokeIds[s.id]);
 			this.strokeCount = this.strokes.length;
 		}
-		for (const g of selected) {
+		for (const g of selectedCaptures) {
 			this.captureAbortControllers[g.id]?.abort();
 			delete this.captureAbortControllers[g.id];
 			delete this.shrinkAnims[g.id];
 		}
-		this.captureGroups = this.captureGroups.filter((g) => !this.selectedCaptureSet.has(g.id));
+		this.captureGroups = this.captureGroups.filter((g) => !deleteCaptureIds[g.id]);
+		this.images = this.images.filter((img) => !this.selectedImageSet.has(img.id));
 		this.selectedCaptureIds = [];
+		this.selectedImageIds = [];
 		this.scheduleRender();
 		this.schedulePersist();
 	};
@@ -452,11 +510,25 @@ export class CanvasController {
 		this.schedulePersist();
 	};
 
+	private collectCapturesForImages(images: readonly CanvasImage[]): CaptureGroup[] {
+		if (images.length === 0) return [];
+		const seen: Record<string, true> = {};
+		const result: CaptureGroup[] = [];
+		for (const img of images) {
+			for (const g of this.captureGroups) {
+				if (!seen[g.id] && rectsIntersect(g.rect, img.rect)) {
+					seen[g.id] = true;
+					result.push(g);
+				}
+			}
+		}
+		return result;
+	}
+
 	private collectStrokesForGroups(groups: readonly CaptureGroup[]): Stroke[] {
 		const seen: Record<string, true> = {};
 		const result: Stroke[] = [];
 		for (const g of groups) {
-			if (g.screenshotCanvas) continue;
 			for (const s of this.strokes) {
 				if (!seen[s.id] && rectsIntersect(s.bounds, g.rect)) {
 					seen[s.id] = true;
@@ -468,21 +540,36 @@ export class CanvasController {
 	}
 
 	private copySelectedCaptureGroups(): void {
-		const selected = this.captureGroups.filter((g) => this.selectedCaptureSet.has(g.id));
-		if (selected.length === 0) return;
+		const selectedImages = this.images.filter((img) => this.selectedImageSet.has(img.id));
+		const attachedCaptures = this.collectCapturesForImages(selectedImages);
+		const captureIds: Record<string, true> = {};
+		for (const id of this.selectedCaptureIds) {
+			captureIds[id] = true;
+		}
+		for (const g of attachedCaptures) {
+			captureIds[g.id] = true;
+		}
+		const selectedCaptures = this.captureGroups.filter((g) => captureIds[g.id]);
+		if (selectedCaptures.length === 0 && selectedImages.length === 0) return;
 
 		let minX = Infinity;
 		let minY = Infinity;
 		let maxX = -Infinity;
 		let maxY = -Infinity;
-		for (const g of selected) {
+		for (const img of selectedImages) {
+			minX = Math.min(minX, img.rect.x);
+			minY = Math.min(minY, img.rect.y);
+			maxX = Math.max(maxX, img.rect.x + img.rect.width);
+			maxY = Math.max(maxY, img.rect.y + img.rect.height);
+		}
+		for (const g of selectedCaptures) {
 			minX = Math.min(minX, g.rect.x);
 			minY = Math.min(minY, g.rect.y);
 			maxX = Math.max(maxX, g.rect.x + g.rect.width);
 			maxY = Math.max(maxY, g.rect.y + g.rect.height);
 		}
 
-		const capturedStrokes = this.collectStrokesForGroups(selected).map((s) => ({
+		const capturedStrokes = this.collectStrokesForGroups(selectedCaptures).map((s) => ({
 			id: s.id,
 			color: s.color,
 			baseWidth: s.baseWidth,
@@ -492,21 +579,28 @@ export class CanvasController {
 
 		this.copiedCaptures = {
 			bounds: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
-			items: selected.map((g) => ({
+			items: selectedCaptures.map((g) => ({
 				rect: { ...g.rect },
 				modelLabel: g.modelLabel,
 				latex: g.latex,
-				ocrNote: g.ocrNote,
-				screenshotCanvas: g.screenshotCanvas,
-				screenshotRegion: g.screenshotRegion,
-				persistedScreenshotBlob: g.persistedScreenshotBlob
+				ocrNote: g.ocrNote
+			})),
+			images: selectedImages.map((img) => ({
+				rect: { ...img.rect },
+				canvas: img.canvas,
+				persistedBlob: img.persistedBlob
 			})),
 			strokes: capturedStrokes
 		};
 	}
 
 	private pasteCopiedCaptures(): void {
-		if (!this.copiedCaptures || this.copiedCaptures.items.length === 0) return;
+		if (
+			!this.copiedCaptures ||
+			(this.copiedCaptures.items.length === 0 && this.copiedCaptures.images.length === 0)
+		) {
+			return;
+		}
 		const stageWidth = this.canvasEl?.clientWidth || window.innerWidth;
 		const stageHeight = this.canvasEl?.clientHeight || window.innerHeight;
 		const anchor = screenToWorld(stageWidth / 2, stageHeight / 2, this.camera);
@@ -517,11 +611,15 @@ export class CanvasController {
 			width: stageWidth / this.camera.zoom,
 			height: stageHeight / this.camera.zoom
 		};
+		const occupiedRects = [
+			...this.images.map((img) => img.rect),
+			...this.captureGroups.map((g) => g.rect)
+		];
 		const targetBundleRect = placeTiledRect(
 			anchor,
 			this.copiedCaptures.bounds.width,
 			this.copiedCaptures.bounds.height,
-			this.captureGroups.map((g) => g.rect),
+			occupiedRects,
 			viewportBounds,
 			24 / this.camera.zoom
 		);
@@ -529,8 +627,9 @@ export class CanvasController {
 		const dx = targetBundleRect.x - this.copiedCaptures.bounds.x;
 		const dy = targetBundleRect.y - this.copiedCaptures.bounds.y;
 
+		this.pushUndoSnapshot();
+
 		if (this.copiedCaptures.strokes.length > 0) {
-			this.pushUndoSnapshot();
 			for (const s of this.copiedCaptures.strokes) {
 				const movedPoints = s.points.map((p) => ({
 					x: p.x + dx,
@@ -551,13 +650,29 @@ export class CanvasController {
 				});
 			}
 			this.strokeCount = this.strokes.length;
-			this.schedulePersist();
 		}
 
-		const newIds: string[] = [];
+		const newImageIds: string[] = [];
+		for (const item of this.copiedCaptures.images) {
+			const id = crypto.randomUUID();
+			newImageIds.push(id);
+			this.images.push({
+				id,
+				rect: {
+					x: item.rect.x + dx,
+					y: item.rect.y + dy,
+					width: item.rect.width,
+					height: item.rect.height
+				},
+				canvas: item.canvas,
+				persistedBlob: item.persistedBlob
+			});
+		}
+
+		const newCaptureIds: string[] = [];
 		for (const item of this.copiedCaptures.items) {
 			const id = crypto.randomUUID();
-			newIds.push(id);
+			newCaptureIds.push(id);
 			this.captureGroups.push({
 				id,
 				rect: {
@@ -574,29 +689,27 @@ export class CanvasController {
 				isRecognizing: false,
 				open: false,
 				zoomed: false,
-				copied: false,
-				screenshotCanvas: item.screenshotCanvas,
-				screenshotRegion: item.screenshotRegion,
-				persistedScreenshotBlob: item.persistedScreenshotBlob
+				copied: false
 			});
 		}
-		this.selectedCaptureIds = newIds;
+		this.selectedImageIds = newImageIds;
+		this.selectedCaptureIds = newCaptureIds;
 		this.scheduleRender();
 		this.schedulePersist();
 	}
 
-	private async addScreenshotCaptureGroup(
+	private async addCanvasImage(
 		sourceBlob: Blob,
 		anchorWorld?: { x: number; y: number }
 	): Promise<void> {
-		const loaded = await loadImageBlobAsRegion(sourceBlob);
+		const canvas = await decodeImageBlobToCanvas(sourceBlob);
 		const stageWidth = this.canvasEl?.clientWidth || window.innerWidth;
 		const stageHeight = this.canvasEl?.clientHeight || window.innerHeight;
 		const maxWorldW = (stageWidth * 0.65) / this.camera.zoom;
 		const maxWorldH = (stageHeight * 0.55) / this.camera.zoom;
-		const scale = Math.min(1, maxWorldW / loaded.region.width, maxWorldH / loaded.region.height);
-		const worldW = Math.max(MIN_CAPTURE_SIZE, loaded.region.width * scale);
-		const worldH = Math.max(MIN_CAPTURE_SIZE, loaded.region.height * scale);
+		const scale = Math.min(1, maxWorldW / canvas.width, maxWorldH / canvas.height);
+		const worldW = Math.max(MIN_CAPTURE_SIZE, canvas.width * scale);
+		const worldH = Math.max(MIN_CAPTURE_SIZE, canvas.height * scale);
 		const anchor = anchorWorld ?? screenToWorld(stageWidth / 2, stageHeight / 2, this.camera);
 		const viewportOrigin = screenToWorld(0, 0, this.camera);
 		const viewportBounds: Rect = {
@@ -605,44 +718,38 @@ export class CanvasController {
 			width: stageWidth / this.camera.zoom,
 			height: stageHeight / this.camera.zoom
 		};
+		const occupiedRects = [
+			...this.images.map((img) => img.rect),
+			...this.captureGroups.map((g) => g.rect)
+		];
 		const rect = placeTiledRect(
 			anchor,
 			worldW,
 			worldH,
-			this.captureGroups.map((g) => g.rect),
+			occupiedRects,
 			viewportBounds,
 			24 / this.camera.zoom
 		);
 
-		let persistedScreenshotBlob: Blob = loaded.region.blob;
+		let persistedBlob: Blob = sourceBlob;
 		try {
-			persistedScreenshotBlob = await compressCanvasForStorage(loaded.canvas);
+			persistedBlob = await compressCanvasForStorage(canvas);
 		} catch {
-			// Fall back to the decoded PNG blob if compression fails
+			// Fall back to the source blob if compression fails
 		}
 
-		const group: CaptureGroup = {
+		this.pushUndoSnapshot();
+		const image: CanvasImage = {
 			id: crypto.randomUUID(),
 			rect,
-			modelLabel: this.host.getActiveModelSummary(),
-			latex: '',
-			ocrNote: null,
-			ocrError: null,
-			ocrProgress: null,
-			isRecognizing: true,
-			open: false,
-			zoomed: false,
-			copied: false,
-			screenshotCanvas: loaded.canvas,
-			screenshotRegion: loaded.region,
-			persistedScreenshotBlob
+			canvas,
+			persistedBlob
 		};
-		this.captureGroups.push(group);
-		this.selectedCaptureIds = [group.id];
-		const reactiveGroup = this.captureGroups[this.captureGroups.length - 1];
+		this.images.push(image);
+		this.selectedImageIds = [image.id];
+		this.selectedCaptureIds = [];
 		this.scheduleRender();
 		this.schedulePersist();
-		void this.runCaptureGroup(reactiveGroup);
 	}
 
 	private extractImageFile(dataTransfer: DataTransfer | null): File | null {
@@ -670,7 +777,7 @@ export class CanvasController {
 		const file = this.extractImageFile(e.clipboardData);
 		if (file) {
 			e.preventDefault();
-			void this.addScreenshotCaptureGroup(file);
+			void this.addCanvasImage(file);
 			return;
 		}
 		if (this.copiedCaptures) {
@@ -712,11 +819,11 @@ export class CanvasController {
 		const dropWorld = canvasRect
 			? screenToWorld(e.clientX - canvasRect.left, e.clientY - canvasRect.top, this.camera)
 			: undefined;
-		void this.addScreenshotCaptureGroup(file, dropWorld);
+		void this.addCanvasImage(file, dropWorld);
 	};
 
 	importImageBlob = async (sourceBlob: Blob): Promise<void> => {
-		await this.addScreenshotCaptureGroup(sourceBlob);
+		await this.addCanvasImage(sourceBlob);
 	};
 
 	openScreenshotPicker = (): void => {
@@ -726,7 +833,7 @@ export class CanvasController {
 		input.onchange = () => {
 			const file = input.files?.[0];
 			if (file && file.type.startsWith('image/')) {
-				void this.addScreenshotCaptureGroup(file);
+				void this.addCanvasImage(file);
 			}
 		};
 		input.click();
@@ -747,21 +854,53 @@ export class CanvasController {
 		return undefined;
 	}
 
+	private findImageAt(wx: number, wy: number): CanvasImage | undefined {
+		for (let i = this.images.length - 1; i >= 0; i--) {
+			const img = this.images[i];
+			if (
+				wx >= img.rect.x &&
+				wx <= img.rect.x + img.rect.width &&
+				wy >= img.rect.y &&
+				wy <= img.rect.y + img.rect.height
+			) {
+				return img;
+			}
+		}
+		return undefined;
+	}
+
 	private createGroupDragState(
 		groups: readonly CaptureGroup[],
+		images: readonly CanvasImage[],
 		startWorld: { x: number; y: number },
-		toggleOnClickId: string | null = null
+		toggleOnClick: { kind: 'capture' | 'image'; id: string } | null = null
 	): GroupDragState {
-		const origStrokes = this.collectStrokesForGroups(groups).map((s) => ({
+		const seenCaptureIds: Record<string, true> = {};
+		const movingGroups: CaptureGroup[] = [];
+		for (const g of groups) {
+			if (!seenCaptureIds[g.id]) {
+				seenCaptureIds[g.id] = true;
+				movingGroups.push(g);
+			}
+		}
+		for (const g of this.collectCapturesForImages(images)) {
+			if (!seenCaptureIds[g.id]) {
+				seenCaptureIds[g.id] = true;
+				movingGroups.push(g);
+			}
+		}
+
+		const origStrokes = this.collectStrokesForGroups(movingGroups).map((s) => ({
 			stroke: s,
 			origPoints: s.points.map((p) => ({ ...p })),
 			origBounds: { ...s.bounds }
 		}));
 		return {
 			startWorld,
-			items: groups.map((g) => ({ id: g.id, origRect: { ...g.rect } })),
+			items: movingGroups.map((g) => ({ id: g.id, origRect: { ...g.rect } })),
+			imageItems: images.map((img) => ({ id: img.id, origRect: { ...img.rect } })),
 			origStrokes,
-			toggleOnClickId,
+			toggleOnClick,
 			undoTaken: false,
 			moved: false
 		};
@@ -772,6 +911,24 @@ export class CanvasController {
 		const dy = wy - state.startWorld.y;
 		if (!state.moved && Math.hypot(dx, dy) > 2 / this.camera.zoom) {
 			state.moved = true;
+		}
+		if (
+			state.moved &&
+			!state.undoTaken &&
+			(state.origStrokes.length > 0 || state.imageItems.length > 0)
+		) {
+			this.pushUndoSnapshot();
+			state.undoTaken = true;
+		}
+		for (const item of state.imageItems) {
+			const image = this.images.find((img) => img.id === item.id);
+			if (!image) continue;
+			image.rect = {
+				x: item.origRect.x + dx,
+				y: item.origRect.y + dy,
+				width: item.origRect.width,
+				height: item.origRect.height
+			};
 		}
 		for (const item of state.items) {
 			const group = this.captureGroups.find((g) => g.id === item.id);
@@ -784,10 +941,6 @@ export class CanvasController {
 			};
 		}
 		if (state.origStrokes.length > 0 && state.moved) {
-			if (!state.undoTaken) {
-				this.pushUndoSnapshot();
-				state.undoTaken = true;
-			}
 			for (const item of state.origStrokes) {
 				item.stroke.points = item.origPoints.map((p) => ({
 					x: p.x + dx,
@@ -806,9 +959,13 @@ export class CanvasController {
 	}
 
 	private finishGroupDragState(state: GroupDragState): void {
-		if (!state.moved && state.toggleOnClickId) {
-			const removeId = state.toggleOnClickId;
-			this.selectedCaptureIds = this.selectedCaptureIds.filter((id) => id !== removeId);
+		if (!state.moved && state.toggleOnClick) {
+			const { kind, id: removeId } = state.toggleOnClick;
+			if (kind === 'capture') {
+				this.selectedCaptureIds = this.selectedCaptureIds.filter((id) => id !== removeId);
+			} else {
+				this.selectedImageIds = this.selectedImageIds.filter((id) => id !== removeId);
+			}
 			this.scheduleRender();
 		} else if (state.moved) {
 			this.schedulePersist();
@@ -838,6 +995,7 @@ export class CanvasController {
 		e.stopPropagation();
 		if (!this.selectedCaptureSet.has(group.id)) {
 			this.selectedCaptureIds = [group.id];
+			this.selectedImageIds = [];
 		}
 		const target = e.currentTarget;
 		if (target instanceof HTMLElement) {
@@ -845,7 +1003,8 @@ export class CanvasController {
 		}
 		this.activePointerId = e.pointerId;
 		const groupsToMove = this.captureGroups.filter((g) => this.selectedCaptureSet.has(g.id));
-		this.draggingGroup = this.createGroupDragState(groupsToMove, {
+		const imagesToMove = this.images.filter((img) => this.selectedImageSet.has(img.id));
+		this.draggingGroup = this.createGroupDragState(groupsToMove, imagesToMove, {
 			x: e.clientX / this.camera.zoom,
 			y: e.clientY / this.camera.zoom
 		});
@@ -915,30 +1074,60 @@ export class CanvasController {
 		}
 
 		if (this.mode === 'select' || e.ctrlKey || e.metaKey) {
-			const hit = this.findCaptureGroupAt(wx, wy);
+			const captureHit = this.findCaptureGroupAt(wx, wy);
+			const imageHit = captureHit ? undefined : this.findImageAt(wx, wy);
 			const isMultiModifier = e.ctrlKey || e.metaKey || e.shiftKey;
-			if (hit) {
-				let toggleOnClickId: string | null = null;
+			if (captureHit) {
+				let toggleOnClick: { kind: 'capture' | 'image'; id: string } | null = null;
 				flushSync(() => {
 					if (isMultiModifier) {
-						if (this.selectedCaptureSet.has(hit.id)) {
-							toggleOnClickId = hit.id;
+						if (this.selectedCaptureSet.has(captureHit.id)) {
+							toggleOnClick = { kind: 'capture', id: captureHit.id };
 						} else {
-							this.selectedCaptureIds = [...this.selectedCaptureIds, hit.id];
+							this.selectedCaptureIds = [...this.selectedCaptureIds, captureHit.id];
 						}
-					} else if (!this.selectedCaptureSet.has(hit.id)) {
-						this.selectedCaptureIds = [hit.id];
+					} else if (!this.selectedCaptureSet.has(captureHit.id)) {
+						this.selectedCaptureIds = [captureHit.id];
+						this.selectedImageIds = [];
 					}
 				});
-				const activeSet = new SvelteSet(this.selectedCaptureIds);
-				const groupsToMove = this.captureGroups.filter((g) => activeSet.has(g.id));
+				const activeCaptureSet = new SvelteSet(this.selectedCaptureIds);
+				const activeImageSet = new SvelteSet(this.selectedImageIds);
+				const groupsToMove = this.captureGroups.filter((g) => activeCaptureSet.has(g.id));
+				const imagesToMove = this.images.filter((img) => activeImageSet.has(img.id));
 				this.draggingGroup = this.createGroupDragState(
 					groupsToMove,
+					imagesToMove,
 					{ x: wx, y: wy },
-					toggleOnClickId
+					toggleOnClick
+				);
+			} else if (imageHit) {
+				let toggleOnClick: { kind: 'capture' | 'image'; id: string } | null = null;
+				flushSync(() => {
+					if (isMultiModifier) {
+						if (this.selectedImageSet.has(imageHit.id)) {
+							toggleOnClick = { kind: 'image', id: imageHit.id };
+						} else {
+							this.selectedImageIds = [...this.selectedImageIds, imageHit.id];
+						}
+					} else if (!this.selectedImageSet.has(imageHit.id)) {
+						this.selectedImageIds = [imageHit.id];
+						this.selectedCaptureIds = [];
+					}
+				});
+				const activeCaptureSet = new SvelteSet(this.selectedCaptureIds);
+				const activeImageSet = new SvelteSet(this.selectedImageIds);
+				const groupsToMove = this.captureGroups.filter((g) => activeCaptureSet.has(g.id));
+				const imagesToMove = this.images.filter((img) => activeImageSet.has(img.id));
+				this.draggingGroup = this.createGroupDragState(
+					groupsToMove,
+					imagesToMove,
+					{ x: wx, y: wy },
+					toggleOnClick
 				);
 			} else if (!isMultiModifier) {
 				this.selectedCaptureIds = [];
+				this.selectedImageIds = [];
 			}
 			this.scheduleRender();
 		} else if (this.mode === 'write') {
@@ -971,14 +1160,18 @@ export class CanvasController {
 
 		if (this.activePointerId === null) {
 			if (this.effectiveMode === 'select') {
-				const hit = this.findCaptureGroupAt(wx, wy);
-				const nextHover = hit ? hit.id : null;
-				if (nextHover !== this.hoveredCaptureId) {
-					this.hoveredCaptureId = nextHover;
+				const captureHit = this.findCaptureGroupAt(wx, wy);
+				const imageHit = captureHit ? undefined : this.findImageAt(wx, wy);
+				const nextCaptureHover = captureHit ? captureHit.id : null;
+				const nextImageHover = imageHit ? imageHit.id : null;
+				if (nextCaptureHover !== this.hoveredCaptureId || nextImageHover !== this.hoveredImageId) {
+					this.hoveredCaptureId = nextCaptureHover;
+					this.hoveredImageId = nextImageHover;
 					this.scheduleRender();
 				}
-			} else if (this.hoveredCaptureId !== null) {
+			} else if (this.hoveredCaptureId !== null || this.hoveredImageId !== null) {
 				this.hoveredCaptureId = null;
+				this.hoveredImageId = null;
 				this.scheduleRender();
 			}
 			return;
@@ -1092,17 +1285,12 @@ export class CanvasController {
 			this.scheduleRender();
 
 			if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
-				const tightRect = shrinkRectToStrokes(this.strokes, finalRect);
-				if (tightRect) {
-					const paddedRect: Rect = {
-						x: tightRect.x - CAPTURE_PADDING,
-						y: tightRect.y - CAPTURE_PADDING,
-						width: tightRect.width + CAPTURE_PADDING * 2,
-						height: tightRect.height + CAPTURE_PADDING * 2
-					};
+				const intersectsImage = this.images.some((img) => rectsIntersect(img.rect, finalRect));
+				if (intersectsImage) {
+					// Keep the exact user-drawn crop when capturing over a screenshot/image
 					const group: CaptureGroup = {
 						id: crypto.randomUUID(),
-						rect: paddedRect,
+						rect: finalRect,
 						modelLabel: this.host.getActiveModelSummary(),
 						latex: '',
 						ocrNote: null,
@@ -1115,33 +1303,63 @@ export class CanvasController {
 					};
 					this.captureGroups.push(group);
 					this.selectedCaptureIds = [group.id];
+					this.selectedImageIds = [];
 					const reactiveGroup = this.captureGroups[this.captureGroups.length - 1];
-					const prefersReducedMotion =
-						typeof window !== 'undefined' &&
-						window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-					if (!prefersReducedMotion) {
-						this.shrinkAnims[group.id] = {
-							from: finalRect,
-							to: paddedRect,
-							start: performance.now(),
-							duration: 180
-						};
-					}
 					this.scheduleRender();
 					this.schedulePersist();
 					void this.runCaptureGroup(reactiveGroup);
+				} else {
+					const tightRect = shrinkRectToStrokes(this.strokes, finalRect);
+					if (tightRect) {
+						const paddedRect: Rect = {
+							x: tightRect.x - CAPTURE_PADDING,
+							y: tightRect.y - CAPTURE_PADDING,
+							width: tightRect.width + CAPTURE_PADDING * 2,
+							height: tightRect.height + CAPTURE_PADDING * 2
+						};
+						const group: CaptureGroup = {
+							id: crypto.randomUUID(),
+							rect: paddedRect,
+							modelLabel: this.host.getActiveModelSummary(),
+							latex: '',
+							ocrNote: null,
+							ocrError: null,
+							ocrProgress: null,
+							isRecognizing: true,
+							open: false,
+							zoomed: false,
+							copied: false
+						};
+						this.captureGroups.push(group);
+						this.selectedCaptureIds = [group.id];
+						this.selectedImageIds = [];
+						const reactiveGroup = this.captureGroups[this.captureGroups.length - 1];
+						const prefersReducedMotion =
+							typeof window !== 'undefined' &&
+							window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+						if (!prefersReducedMotion) {
+							this.shrinkAnims[group.id] = {
+								from: finalRect,
+								to: paddedRect,
+								start: performance.now(),
+								duration: 180
+							};
+						}
+						this.scheduleRender();
+						this.schedulePersist();
+						void this.runCaptureGroup(reactiveGroup);
+					}
 				}
 			} else {
-				const hit = [...this.captureGroups]
-					.reverse()
-					.find(
-						(g) =>
-							finalRect.x >= g.rect.x &&
-							finalRect.x <= g.rect.x + g.rect.width &&
-							finalRect.y >= g.rect.y &&
-							finalRect.y <= g.rect.y + g.rect.height
-					);
-				this.selectedCaptureIds = hit ? [hit.id] : [];
+				const captureHit = this.findCaptureGroupAt(finalRect.x, finalRect.y);
+				if (captureHit) {
+					this.selectedCaptureIds = [captureHit.id];
+					this.selectedImageIds = [];
+				} else {
+					const imageHit = this.findImageAt(finalRect.x, finalRect.y);
+					this.selectedCaptureIds = [];
+					this.selectedImageIds = imageHit ? [imageHit.id] : [];
+				}
 				this.scheduleRender();
 			}
 		}
@@ -1162,12 +1380,18 @@ export class CanvasController {
 	private restoreSnapshot(snapshot: HistorySnapshot): void {
 		this.strokes = snapshot.strokes;
 		this.strokeCount = this.strokes.length;
+		this.images = snapshot.images;
 		this.captureGroups = snapshot.captureGroups;
-		const validIds: Record<string, true> = {};
+		const validCaptureIds: Record<string, true> = {};
 		for (const g of this.captureGroups) {
-			validIds[g.id] = true;
+			validCaptureIds[g.id] = true;
 		}
-		this.selectedCaptureIds = this.selectedCaptureIds.filter((id) => validIds[id]);
+		const validImageIds: Record<string, true> = {};
+		for (const img of this.images) {
+			validImageIds[img.id] = true;
+		}
+		this.selectedCaptureIds = this.selectedCaptureIds.filter((id) => validCaptureIds[id]);
+		this.selectedImageIds = this.selectedImageIds.filter((id) => validImageIds[id]);
 		this.undoCount = this.undoStack.length;
 		this.redoCount = this.redoStack.length;
 		this.scheduleRender();
@@ -1195,7 +1419,9 @@ export class CanvasController {
 	};
 
 	clearCanvas = (): void => {
-		if (this.strokes.length === 0 && this.captureGroups.length === 0) return;
+		if (this.strokes.length === 0 && this.captureGroups.length === 0 && this.images.length === 0) {
+			return;
+		}
 		this.pushUndoSnapshot();
 		this.strokes = [];
 		this.activeStroke = null;
@@ -1208,6 +1434,9 @@ export class CanvasController {
 		for (const id of Object.keys(this.shrinkAnims)) {
 			delete this.shrinkAnims[id];
 		}
+		this.images = [];
+		this.selectedImageIds = [];
+		this.hoveredImageId = null;
 		this.captureGroups = [];
 		this.selectedCaptureIds = [];
 		this.hiddenCaptureIds = [];
@@ -1231,6 +1460,9 @@ export class CanvasController {
 		this.activeStroke = null;
 		this.strokeSmoother = null;
 		this.strokeCount = 0;
+		this.images = [];
+		this.selectedImageIds = [];
+		this.hoveredImageId = null;
 		this.captureGroups = [];
 		this.selectedCaptureIds = [];
 		this.hiddenCaptureIds = [];
@@ -1254,6 +1486,7 @@ export class CanvasController {
 		if (!this.canvasEl) return;
 		const rects: Rect[] = [
 			...this.strokes.map((s) => s.bounds),
+			...this.images.map((img) => img.rect),
 			...this.captureGroups.map((g) => g.rect)
 		];
 		if (rects.length === 0) {
@@ -1334,8 +1567,9 @@ export class CanvasController {
 					group.open = true;
 				}
 				this.scheduleRender();
-			} else if (this.selectedCaptureIds.length > 0) {
+			} else if (this.hasSelection) {
 				this.selectedCaptureIds = [];
+				this.selectedImageIds = [];
 				this.scheduleRender();
 			}
 			return;
@@ -1358,7 +1592,7 @@ export class CanvasController {
 			this.redo();
 		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
 			if (window.getSelection()?.toString()) return;
-			if (this.selectedCaptureIds.length === 0) return;
+			if (!this.hasSelection) return;
 			e.preventDefault();
 			this.copySelectedCaptureGroups();
 		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
@@ -1372,10 +1606,7 @@ export class CanvasController {
 		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'x') {
 			e.preventDefault();
 			this.host.requestClear();
-		} else if (
-			(e.key === 'Delete' || e.key === 'Backspace') &&
-			this.selectedCaptureIds.length > 0
-		) {
+		} else if ((e.key === 'Delete' || e.key === 'Backspace') && this.hasSelection) {
 			e.preventDefault();
 			this.deleteSelectedCaptureGroups();
 		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') {

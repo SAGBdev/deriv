@@ -13,13 +13,19 @@ export interface PersistedCaptureGroup {
 	modelLabel: string;
 	latex: string;
 	ocrNote: string | null;
-	screenshotBlob?: Blob;
+}
+
+export interface PersistedCanvasImage {
+	id: string;
+	rect: Rect;
+	blob: Blob;
 }
 
 export interface PersistedCanvasState {
 	strokes: Stroke[];
 	camera: Camera;
 	captures: PersistedCaptureGroup[];
+	images: PersistedCanvasImage[];
 	updatedAt: number;
 }
 
@@ -68,7 +74,32 @@ function isValidStroke(value: unknown): value is Stroke {
 	});
 }
 
-function parsePersistedCapture(value: unknown): PersistedCaptureGroup | null {
+function parsePersistedImage(value: unknown): PersistedCanvasImage | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const item = value as Record<string, unknown>;
+	if (
+		typeof item.id !== 'string' ||
+		!isValidRect(item.rect) ||
+		typeof Blob === 'undefined' ||
+		!(item.blob instanceof Blob)
+	) {
+		return null;
+	}
+	return {
+		id: item.id,
+		rect: {
+			x: item.rect.x,
+			y: item.rect.y,
+			width: item.rect.width,
+			height: item.rect.height
+		},
+		blob: item.blob
+	};
+}
+
+function parsePersistedCapture(
+	value: unknown
+): { capture: PersistedCaptureGroup; legacyImage?: PersistedCanvasImage } | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const item = value as Record<string, unknown>;
 	if (
@@ -80,23 +111,26 @@ function parsePersistedCapture(value: unknown): PersistedCaptureGroup | null {
 		return null;
 	}
 	const ocrNote = typeof item.ocrNote === 'string' ? item.ocrNote : null;
-	const screenshotBlob =
+	const rect: Rect = {
+		x: item.rect.x,
+		y: item.rect.y,
+		width: item.rect.width,
+		height: item.rect.height
+	};
+	const legacyImage =
 		typeof Blob !== 'undefined' && item.screenshotBlob instanceof Blob
-			? item.screenshotBlob
+			? { id: `${item.id}:image`, rect: { ...rect }, blob: item.screenshotBlob }
 			: undefined;
 
 	return {
-		id: item.id,
-		rect: {
-			x: item.rect.x,
-			y: item.rect.y,
-			width: item.rect.width,
-			height: item.rect.height
+		capture: {
+			id: item.id,
+			rect,
+			modelLabel: item.modelLabel,
+			latex: item.latex,
+			ocrNote
 		},
-		modelLabel: item.modelLabel,
-		latex: item.latex,
-		ocrNote,
-		...(screenshotBlob ? { screenshotBlob } : {})
+		legacyImage
 	};
 }
 
@@ -110,10 +144,23 @@ export function parsePersistedCanvasState(value: unknown): PersistedCanvasState 
 	const strokes = record.strokes.filter(isValidStroke);
 	const rawCaptures = Array.isArray(record.captures) ? record.captures : [];
 	const captures: PersistedCaptureGroup[] = [];
+	const images: PersistedCanvasImage[] = [];
+
+	const rawImages = Array.isArray(record.images) ? record.images : [];
+	for (const entry of rawImages) {
+		const parsed = parsePersistedImage(entry);
+		if (parsed) {
+			images.push(parsed);
+		}
+	}
+
 	for (const entry of rawCaptures) {
 		const parsed = parsePersistedCapture(entry);
 		if (parsed) {
-			captures.push(parsed);
+			captures.push(parsed.capture);
+			if (parsed.legacyImage) {
+				images.push(parsed.legacyImage);
+			}
 		}
 	}
 
@@ -125,49 +172,42 @@ export function parsePersistedCanvasState(value: unknown): PersistedCanvasState 
 			zoom: record.camera.zoom
 		},
 		captures,
+		images,
 		updatedAt: isFiniteNumber(record.updatedAt) ? record.updatedAt : Date.now()
 	};
 }
 
 /**
- * Enforces a strict total byte cap on persisted screenshot blobs.
- * Retains the newest screenshots first; older captures exceeding the budget
- * keep their rect and LaTeX metadata without the image blob.
+ * Enforces a strict total byte cap on persisted canvas images.
+ * Retains the newest images first; older images exceeding the budget are dropped.
  */
-export function applyScreenshotStorageBudget(
-	captures: readonly PersistedCaptureGroup[],
+export function applyImageStorageBudget(
+	images: readonly PersistedCanvasImage[],
 	maxBytes: number = MAX_PERSISTED_SCREENSHOT_BYTES
-): PersistedCaptureGroup[] {
+): PersistedCanvasImage[] {
 	const budget = Math.max(0, maxBytes);
 	let usedBytes = 0;
-	const result = new Array<PersistedCaptureGroup>(captures.length);
+	const kept: PersistedCanvasImage[] = [];
 
-	for (let i = captures.length - 1; i >= 0; i--) {
-		const item = captures[i];
-		const base: PersistedCaptureGroup = {
-			id: item.id,
-			rect: {
-				x: item.rect.x,
-				y: item.rect.y,
-				width: item.rect.width,
-				height: item.rect.height
-			},
-			modelLabel: item.modelLabel,
-			latex: item.latex,
-			ocrNote: item.ocrNote
-		};
-
-		if (item.screenshotBlob && item.screenshotBlob.size > 0) {
-			if (usedBytes + item.screenshotBlob.size <= budget) {
-				usedBytes += item.screenshotBlob.size;
-				base.screenshotBlob = item.screenshotBlob;
-			}
+	for (let i = images.length - 1; i >= 0; i--) {
+		const item = images[i];
+		if (item.blob.size > 0 && usedBytes + item.blob.size <= budget) {
+			usedBytes += item.blob.size;
+			kept.push({
+				id: item.id,
+				rect: {
+					x: item.rect.x,
+					y: item.rect.y,
+					width: item.rect.width,
+					height: item.rect.height
+				},
+				blob: item.blob
+			});
 		}
-
-		result[i] = base;
 	}
 
-	return result;
+	kept.reverse();
+	return kept;
 }
 
 function openDb(): Promise<IDBDatabase | null> {
@@ -232,7 +272,8 @@ export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 export async function saveCanvasState(
 	strokes: readonly Stroke[],
 	camera: Camera,
-	captures: readonly PersistedCaptureGroup[] = []
+	captures: readonly PersistedCaptureGroup[] = [],
+	images: readonly PersistedCanvasImage[] = []
 ): Promise<void> {
 	const db = await openDb();
 	if (!db) return;
@@ -245,22 +286,30 @@ export async function saveCanvasState(
 		points: s.points.map((p) => ({ x: p.x, y: p.y, pressure: p.pressure }))
 	}));
 	const serializedCamera: Camera = { x: camera.x, y: camera.y, zoom: camera.zoom };
-	const budgetedCaptures = applyScreenshotStorageBudget(captures);
+	const serializedCaptures: PersistedCaptureGroup[] = captures.map((c) => ({
+		id: c.id,
+		rect: { x: c.rect.x, y: c.rect.y, width: c.rect.width, height: c.rect.height },
+		modelLabel: c.modelLabel,
+		latex: c.latex,
+		ocrNote: c.ocrNote
+	}));
+	const budgetedImages = applyImageStorageBudget(images);
 
 	const payload: PersistedCanvasState = {
 		strokes: serializedStrokes,
 		camera: serializedCamera,
-		captures: budgetedCaptures,
+		captures: serializedCaptures,
+		images: budgetedImages,
 		updatedAt: Date.now()
 	};
 
 	try {
 		const saved = await putPayload(db, payload);
-		if (!saved && budgetedCaptures.some((c) => c.screenshotBlob)) {
-			// Quota fallback: preserve strokes and LaTeX metadata without screenshot blobs
+		if (!saved && budgetedImages.length > 0) {
+			// Quota fallback: preserve strokes and LaTeX metadata without image blobs
 			await putPayload(db, {
 				...payload,
-				captures: applyScreenshotStorageBudget(budgetedCaptures, 0)
+				images: []
 			});
 		}
 	} finally {

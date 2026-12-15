@@ -1,5 +1,5 @@
 import type { Point, Rect, Stroke } from '#lib/canvas/types.ts';
-import type { OcrInput, OcrProgress } from '#lib/ocr/types.ts';
+import type { OcrProgress } from '#lib/ocr/types.ts';
 
 export const PEN_SIZES = [
 	{ label: 'S', width: 2.5 },
@@ -8,6 +8,13 @@ export const PEN_SIZES = [
 ] as const;
 
 export type PenSize = (typeof PEN_SIZES)[number];
+
+export interface CanvasImage {
+	id: string;
+	rect: Rect;
+	canvas: HTMLCanvasElement;
+	persistedBlob?: Blob;
+}
 
 export interface CaptureGroup {
 	id: string;
@@ -21,9 +28,6 @@ export interface CaptureGroup {
 	open: boolean;
 	zoomed: boolean;
 	copied: boolean;
-	screenshotCanvas?: HTMLCanvasElement;
-	screenshotRegion?: OcrInput;
-	persistedScreenshotBlob?: Blob;
 }
 
 export interface PopoverLayout {
@@ -36,6 +40,7 @@ export interface PopoverLayout {
 
 export interface HistorySnapshot {
 	strokes: Stroke[];
+	images: CanvasImage[];
 	captureGroups: CaptureGroup[];
 }
 
@@ -47,8 +52,9 @@ export interface DragGroupItem {
 export interface GroupDragState {
 	startWorld: { x: number; y: number };
 	items: DragGroupItem[];
+	imageItems: DragGroupItem[];
 	origStrokes: { stroke: Stroke; origPoints: Point[]; origBounds: Rect }[];
-	toggleOnClickId: string | null;
+	toggleOnClick: { kind: 'capture' | 'image'; id: string } | null;
 	undoTaken: boolean;
 	moved: boolean;
 }
@@ -65,13 +71,17 @@ export interface CopiedCaptureItem {
 	modelLabel: string;
 	latex: string;
 	ocrNote: string | null;
-	screenshotCanvas?: HTMLCanvasElement;
-	screenshotRegion?: OcrInput;
-	persistedScreenshotBlob?: Blob;
+}
+
+export interface CopiedImageItem {
+	rect: Rect;
+	canvas: HTMLCanvasElement;
+	persistedBlob?: Blob;
 }
 
 export interface CopiedCaptureBundle {
 	bounds: Rect;
 	items: CopiedCaptureItem[];
+	images: CopiedImageItem[];
 	strokes: Stroke[];
 }

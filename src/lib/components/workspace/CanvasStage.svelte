@@ -40,7 +40,7 @@
 					!controller.isPanning,
 				'select-hover-cursor':
 					controller.effectiveMode === 'select' &&
-					controller.hoveredCaptureId !== null &&
+					controller.hasHoverTarget &&
 					!controller.spacePressed &&
 					!controller.isPanning,
 				'capture-cursor':

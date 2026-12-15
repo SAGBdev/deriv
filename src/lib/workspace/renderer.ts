@@ -1,6 +1,6 @@
 import { applyCameraTransform, drawStroke, screenToWorld } from '#lib/canvas/camera.ts';
 import type { Camera, Rect, Stroke } from '#lib/canvas/types.ts';
-import type { CaptureGroup, ShrinkAnim } from './types.ts';
+import type { CanvasImage, CaptureGroup, ShrinkAnim } from './types.ts';
 
 export interface RenderWorkspaceParams {
 	camera: Camera;
@@ -10,6 +10,9 @@ export interface RenderWorkspaceParams {
 	resolvedTheme: 'light' | 'dark';
 	strokes: readonly Stroke[];
 	activeStroke: Stroke | null;
+	images: readonly CanvasImage[];
+	selectedImageSet: ReadonlySet<string>;
+	hoveredImageId: string | null;
 	captureGroups: readonly CaptureGroup[];
 	selectedCaptureSet: ReadonlySet<string>;
 	hoveredCaptureId: string | null;
@@ -65,6 +68,9 @@ export function renderWorkspaceCanvas(
 		resolvedTheme,
 		strokes,
 		activeStroke,
+		images,
+		selectedImageSet,
+		hoveredImageId,
 		captureGroups,
 		selectedCaptureSet,
 		hoveredCaptureId,
@@ -91,6 +97,30 @@ export function renderWorkspaceCanvas(
 
 	applyCameraTransform(ctx, camera, dpr);
 	drawDotGrid(ctx, camera, viewportWidth, viewportHeight, dotColor);
+
+	const imageBorderColor = isDark ? 'rgba(232, 230, 226, 0.16)' : 'rgba(23, 22, 20, 0.14)';
+	for (const img of images) {
+		const { rect } = img;
+		if (rect.width <= 0 || rect.height <= 0) continue;
+		const isSelected = selectedImageSet.has(img.id);
+		const isHovered = img.id === hoveredImageId && !isSelected;
+		const r = Math.min(captureRadiusWorld, rect.width / 2, rect.height / 2);
+
+		ctx.save();
+		ctx.beginPath();
+		ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
+		ctx.clip();
+		ctx.drawImage(img.canvas, rect.x, rect.y, rect.width, rect.height);
+		ctx.restore();
+
+		ctx.save();
+		ctx.strokeStyle = isSelected || isHovered ? selectionStroke : imageBorderColor;
+		ctx.lineWidth = (isSelected ? 2.4 : isHovered ? 2 : 1) / camera.zoom;
+		ctx.beginPath();
+		ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
+		ctx.stroke();
+		ctx.restore();
+	}
 
 	for (const stroke of strokes) {
 		drawStroke(ctx, stroke, inkOverride);
@@ -125,20 +155,7 @@ export function renderWorkspaceCanvas(
 			const isSelected = selectedCaptureSet.has(group.id);
 			const isHovered = group.id === hoveredCaptureId && !isSelected;
 			const r = Math.min(captureRadiusWorld, drawRect.width / 2, drawRect.height / 2);
-			if (group.screenshotCanvas) {
-				ctx.save();
-				ctx.beginPath();
-				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
-				ctx.clip();
-				ctx.drawImage(
-					group.screenshotCanvas,
-					drawRect.x,
-					drawRect.y,
-					drawRect.width,
-					drawRect.height
-				);
-				ctx.restore();
-			} else if (isSelected || isHovered) {
+			if (isSelected || isHovered) {
 				ctx.save();
 				ctx.fillStyle = selectionFill;
 				ctx.beginPath();
