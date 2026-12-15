@@ -240,8 +240,8 @@
 	let activePointerId: number | null = null;
 	let panLastScreen: { x: number; y: number } | null = null;
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
-	let viewportWidth = 0;
-	let viewportHeight = 0;
+	let viewportWidth = $state(0);
+	let viewportHeight = $state(0);
 	let dpr = 1;
 	let rafPending = false;
 
@@ -553,9 +553,8 @@
 	}
 
 	function computePopoverLayout(worldRect: Rect, currentCamera: Camera): PopoverLayout {
-		const canvasRect = canvasEl?.getBoundingClientRect();
-		const offsetX = canvasRect?.left ?? 0;
-		const offsetY = canvasRect?.top ?? 0;
+		const stageW = viewportWidth || canvasEl?.clientWidth || window.innerWidth;
+		const stageH = viewportHeight || canvasEl?.clientHeight || window.innerHeight;
 
 		const bottomRight = worldToScreen(
 			worldRect.x + worldRect.width,
@@ -565,21 +564,21 @@
 		const topLeft = worldToScreen(worldRect.x, worldRect.y, currentCamera);
 		const margin = 16;
 
-		const screenX = offsetX + topLeft.x;
-		const screenY = offsetY + topLeft.y;
+		const screenX = topLeft.x;
+		const screenY = topLeft.y;
 		const screenW = bottomRight.x - topLeft.x;
 		const screenH = bottomRight.y - topLeft.y;
 
-		const fitsInViewport =
+		const fitsInStage =
 			screenX >= margin &&
 			screenY >= margin &&
-			screenX + screenW <= window.innerWidth - margin &&
-			screenY + screenH <= window.innerHeight - margin;
+			screenX + screenW <= stageW - margin &&
+			screenY + screenH <= stageH - margin;
 
 		if (
 			screenW >= INLINE_POPOVER_MIN_WIDTH &&
 			screenH >= INLINE_POPOVER_MIN_HEIGHT &&
-			fitsInViewport
+			fitsInStage
 		) {
 			const inset = 4;
 			return {
@@ -591,21 +590,18 @@
 			};
 		}
 
-		const popoverWidth = 400;
-		const popoverHeight = 320;
+		const popoverWidth = Math.min(380, Math.max(0, stageW - margin * 2));
+		const popoverHeight = Math.min(320, Math.max(0, stageH - margin * 2));
 
-		let left = offsetX + bottomRight.x + 14;
-		if (left + popoverWidth > window.innerWidth - margin) {
-			left = Math.max(margin, offsetX + topLeft.x - popoverWidth - 14);
+		let left = bottomRight.x + 14;
+		if (left + popoverWidth > stageW - margin) {
+			left = topLeft.x - popoverWidth - 14;
 		}
-		left = Math.min(
-			Math.max(margin, left),
-			Math.max(margin, window.innerWidth - popoverWidth - margin)
-		);
+		left = Math.min(Math.max(margin, left), Math.max(margin, stageW - popoverWidth - margin));
 
-		let top = offsetY + topLeft.y;
-		if (top + popoverHeight > window.innerHeight - margin) {
-			top = window.innerHeight - popoverHeight - margin;
+		let top = topLeft.y;
+		if (top + popoverHeight > stageH - margin) {
+			top = stageH - popoverHeight - margin;
 		}
 		top = Math.max(margin, top);
 
@@ -2576,9 +2572,6 @@
 	{#snippet capturePopover(group: CaptureGroup)}
 		{@const layout = computePopoverLayout(group.rect, camera)}
 		{@const katexHtml = renderKatex(group.latex)}
-		{@const stageRect = canvasEl?.getBoundingClientRect()}
-		{@const stageLeft = stageRect?.left ?? 0}
-		{@const stageTop = stageRect?.top ?? 0}
 		<aside
 			class={[
 				'popover',
@@ -2591,10 +2584,10 @@
 			style:view-transition-name={group.id === transitioningCaptureId
 				? 'capture-popover-zoom'
 				: undefined}
-			style:left={group.zoomed ? undefined : `${layout.left - stageLeft}px`}
-			style:top={group.zoomed ? undefined : `${layout.top - stageTop}px`}
-			style:width={layout.width !== null ? `${layout.width}px` : undefined}
-			style:min-height={layout.height !== null ? `${layout.height}px` : undefined}
+			style:left={group.zoomed ? undefined : `${layout.left}px`}
+			style:top={group.zoomed ? undefined : `${layout.top}px`}
+			style:width={group.zoomed || layout.width === null ? undefined : `${layout.width}px`}
+			style:height={group.zoomed || layout.height === null ? undefined : `${layout.height}px`}
 			aria-label="Captured LaTeX result"
 			ondblclick={(e) => handlePopoverDblClick(e, group)}
 		>
@@ -3418,7 +3411,7 @@
 		z-index: 26;
 		box-sizing: border-box;
 		width: 380px;
-		max-width: calc(100vw - 32px);
+		max-width: calc(100% - 32px);
 		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-lg);

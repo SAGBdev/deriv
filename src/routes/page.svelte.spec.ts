@@ -378,4 +378,80 @@ describe('+page.svelte', () => {
 		);
 		await expect.poll(() => document.querySelectorAll('.popover').length).toBeGreaterThan(0);
 	});
+
+	it('keeps inline popovers locked to selection height and clamps floating popovers to the canvas stage', async () => {
+		await page.viewport(1280, 800);
+		await render(Page);
+
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		// 300x180 meets the 260x150 inline threshold but is shorter than intrinsic popover content (~249px)
+		const offscreen = document.createElement('canvas');
+		offscreen.width = 300;
+		offscreen.height = 180;
+		const pngBlob = await new Promise<Blob>((resolve) =>
+			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
+		);
+		const dataTransfer = new DataTransfer();
+		dataTransfer.items.add(new File([pngBlob], 'inline.png', { type: 'image/png' }));
+		window.dispatchEvent(
+			new ClipboardEvent('paste', {
+				clipboardData: dataTransfer,
+				bubbles: true,
+				cancelable: true
+			})
+		);
+
+		await expect.poll(() => document.querySelector('.popover.inline')).not.toBeNull();
+		await expect
+			.poll(() => (page.getByRole('textbox').element() as HTMLTextAreaElement).value)
+			.toContain('\\int');
+
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const inlineRect = document.querySelector('.popover.inline')!.getBoundingClientRect();
+		// Inline height must stay locked inside the 180px selection (180 - 8px inset = 172px)
+		expect(inlineRect.height).toBeLessThanOrEqual(174);
+		expect(inlineRect.left).toBeGreaterThanOrEqual(stageRect.left);
+		expect(inlineRect.right).toBeLessThanOrEqual(stageRect.right);
+
+		// Drag the capture near the left edge of the stage so it switches to floating mode
+		const moveHandle = document.querySelector('[aria-label="Move capture"]')!;
+		const handleRect = moveHandle.getBoundingClientRect();
+		moveHandle.dispatchEvent(
+			new PointerEvent('pointerdown', {
+				clientX: handleRect.left + 10,
+				clientY: handleRect.top + 10,
+				button: 0,
+				pointerId: 10,
+				bubbles: true
+			})
+		);
+		moveHandle.dispatchEvent(
+			new PointerEvent('pointermove', {
+				clientX: stageRect.left + 20,
+				clientY: handleRect.top + 10,
+				button: 0,
+				pointerId: 10,
+				bubbles: true
+			})
+		);
+		moveHandle.dispatchEvent(
+			new PointerEvent('pointerup', {
+				clientX: stageRect.left + 20,
+				clientY: handleRect.top + 10,
+				button: 0,
+				pointerId: 10,
+				bubbles: true
+			})
+		);
+
+		await expect
+			.poll(() => document.querySelector('.popover')?.classList.contains('inline'))
+			.toBe(false);
+		const floatingRect = document.querySelector('.popover')!.getBoundingClientRect();
+		expect(floatingRect.left).toBeGreaterThanOrEqual(stageRect.left + 15);
+		expect(floatingRect.right).toBeLessThanOrEqual(stageRect.right - 15);
+	});
 });
