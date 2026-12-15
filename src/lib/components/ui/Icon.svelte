@@ -1,0 +1,184 @@
+<script lang="ts">
+	export type IconName =
+		| 'select'
+		| 'write'
+		| 'erase'
+		| 'trash'
+		| 'trash-2'
+		| 'capture'
+		| 'image-plus'
+		| 'undo'
+		| 'redo'
+		| 'x-circle'
+		| 'crosshair'
+		| 'sliders'
+		| 'sun'
+		| 'moon'
+		| 'sun-moon'
+		| 'panel-left-open'
+		| 'panel-left-close'
+		| 'x'
+		| 'grip-vertical'
+		| 'refresh-cw'
+		| 'check'
+		| 'copy'
+		| 'maximize-2'
+		| 'minimize-2'
+		| 'alert-circle'
+		| 'sigma';
+
+	interface Props {
+		name: IconName;
+		size?: number;
+		class?: string;
+	}
+
+	let { name, size = 16, class: className = '' }: Props = $props();
+</script>
+
+<svg
+	class={className}
+	width={size}
+	height={size}
+	viewBox="0 0 24 24"
+	fill="none"
+	stroke="currentColor"
+	stroke-width="2"
+	stroke-linecap="round"
+	stroke-linejoin="round"
+	aria-hidden="true"
+>
+	{#if name === 'select'}
+		<path d="M4 4l7.07 17 2.51-7.39L21 11.07z" />
+	{:else if name === 'write'}
+		<path
+			d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
+		/>
+		<path d="m15 5 4 4" />
+	{:else if name === 'erase'}
+		<path
+			d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"
+		/>
+		<path d="m5.082 11.09 8.828 8.828" />
+	{:else if name === 'trash'}
+		<path d="M3 6h18" />
+		<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+		<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+	{:else if name === 'trash-2'}
+		<path d="M10 11v6" />
+		<path d="M14 11v6" />
+		<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+		<path d="M3 6h18" />
+		<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+	{:else if name === 'capture'}
+		<path d="M3 7V5a2 2 0 0 1 2-2h2" />
+		<path d="M17 3h2a2 2 0 0 1 2 2v2" />
+		<path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+		<path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+	{:else if name === 'image-plus'}
+		<path d="M16 5h6" />
+		<path d="M19 2v6" />
+		<path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" />
+		<path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+		<circle cx="9" cy="9" r="2" />
+	{:else if name === 'undo'}
+		<path d="M9 14 4 9l5-5" />
+		<path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
+	{:else if name === 'redo'}
+		<path d="m15 14 5-5-5-5" />
+		<path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" />
+	{:else if name === 'x-circle'}
+		<circle cx="12" cy="12" r="10" />
+		<path d="m15 9-6 6" />
+		<path d="m9 9 6 6" />
+	{:else if name === 'crosshair'}
+		<line x1="2" x2="5" y1="12" y2="12" />
+		<line x1="19" x2="22" y1="12" y2="12" />
+		<line x1="12" x2="12" y1="2" y2="5" />
+		<line x1="12" x2="12" y1="19" y2="22" />
+		<circle cx="12" cy="12" r="7" />
+		<circle cx="12" cy="12" r="3" />
+	{:else if name === 'sliders'}
+		<path d="M21 4h-7" />
+		<path d="M10 4H3" />
+		<path d="M21 12h-9" />
+		<path d="M8 12H3" />
+		<path d="M21 20h-5" />
+		<path d="M12 20H3" />
+		<path d="M14 2v4" />
+		<path d="M8 10v4" />
+		<path d="M16 18v4" />
+	{:else if name === 'sun'}
+		<circle cx="12" cy="12" r="4" />
+		<path d="M12 2v2" />
+		<path d="M12 20v2" />
+		<path d="m4.93 4.93 1.41 1.41" />
+		<path d="m17.66 17.66 1.41 1.41" />
+		<path d="M2 12h2" />
+		<path d="M20 12h2" />
+		<path d="m6.34 17.66-1.41 1.41" />
+		<path d="m19.07 4.93-1.41 1.41" />
+	{:else if name === 'moon'}
+		<path
+			d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"
+		/>
+	{:else if name === 'sun-moon'}
+		<path d="M12 2v2" />
+		<path
+			d="M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715"
+		/>
+		<path d="M16 12a4 4 0 0 0-4-4" />
+		<path d="m19 5-1.256 1.256" />
+		<path d="M20 12h2" />
+	{:else if name === 'panel-left-open'}
+		<rect width="18" height="18" x="3" y="3" rx="2" />
+		<path d="M9 3v18" />
+		<path d="m14 9 3 3-3 3" />
+	{:else if name === 'panel-left-close'}
+		<rect width="18" height="18" x="3" y="3" rx="2" />
+		<path d="M9 3v18" />
+		<path d="m16 15-3-3 3-3" />
+	{:else if name === 'x'}
+		<path d="M18 6 6 18" />
+		<path d="m6 6 12 12" />
+	{:else if name === 'grip-vertical'}
+		<circle cx="9" cy="6" r="1" />
+		<circle cx="9" cy="12" r="1" />
+		<circle cx="9" cy="18" r="1" />
+		<circle cx="15" cy="6" r="1" />
+		<circle cx="15" cy="12" r="1" />
+		<circle cx="15" cy="18" r="1" />
+	{:else if name === 'refresh-cw'}
+		<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+		<path d="M21 3v5h-5" />
+	{:else if name === 'check'}
+		<path d="M20 6 9 17l-5-5" />
+	{:else if name === 'copy'}
+		<rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+		<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+	{:else if name === 'maximize-2'}
+		<path d="M15 3h6v6" />
+		<path d="M9 21H3v-6" />
+		<path d="m21 3-7 7" />
+		<path d="m3 21 7-7" />
+	{:else if name === 'minimize-2'}
+		<path d="M4 14h6v6" />
+		<path d="M20 10h-6V4" />
+		<path d="m14 10 7-7" />
+		<path d="m3 21 7-7" />
+	{:else if name === 'alert-circle'}
+		<circle cx="12" cy="12" r="10" />
+		<line x1="12" x2="12" y1="8" y2="12" />
+		<line x1="12" x2="12.01" y1="16" y2="16" />
+	{:else if name === 'sigma'}
+		<path
+			d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"
+		/>
+	{/if}
+</svg>
+
+<style>
+	svg {
+		flex-shrink: 0;
+	}
+</style>

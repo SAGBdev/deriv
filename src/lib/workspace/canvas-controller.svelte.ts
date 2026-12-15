@@ -1,0 +1,1273 @@
+import { flushSync } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
+import {
+	computeBounds,
+	fitCameraToRects,
+	normalizeRect,
+	placeTiledRect,
+	pointNearStroke,
+	rectsIntersect,
+	screenToWorld,
+	shrinkRectToStrokes,
+	zoomAtPoint
+} from '#lib/canvas/camera.ts';
+import { exportRegionToPng, loadImageBlobAsRegion } from '#lib/canvas/export.ts';
+import { StrokeSmoother } from '#lib/canvas/smoother.ts';
+import { loadCanvasState, saveCanvasState } from '#lib/canvas/storage.ts';
+import type { Camera, CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
+import { formatForLlm } from '#lib/ocr/latex.ts';
+import type { OcrProvider } from '#lib/ocr/types.ts';
+import { renderWorkspaceCanvas } from './renderer.ts';
+import type {
+	CaptureGroup,
+	CopiedCaptureBundle,
+	GroupDragState,
+	HistorySnapshot,
+	ShrinkAnim
+} from './types.ts';
+
+const STROKE_COLOR = '#171614';
+const MIN_CAPTURE_SIZE = 8;
+const CAPTURE_PADDING = 16;
+const ERASER_SCREEN_RADIUS = 12;
+const MIN_STROKE_SCREEN_SPACING = 1.5;
+const MAX_UNDO_HISTORY = 50;
+
+export interface CanvasControllerHost {
+	getActiveProvider: () => OcrProvider;
+	getActiveModelSummary: () => string;
+	getResolvedTheme: () => 'light' | 'dark';
+	isSettingsOpen: () => boolean;
+	closeSettings: () => void;
+	isClearConfirmOpen: () => boolean;
+	requestClear: () => void;
+	toggleSidebar: () => void;
+}
+
+export class CanvasController {
+	mode = $state<CanvasMode>('write');
+	penWidth = $state<number>(4);
+	camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
+	strokeCount = $state(0);
+	undoCount = $state(0);
+	redoCount = $state(0);
+	spacePressed = $state(false);
+	ctrlPressed = $state(false);
+	isPanning = $state(false);
+	captureGroups = $state<CaptureGroup[]>([]);
+	selectedCaptureIds = $state<string[]>([]);
+	hoveredCaptureId = $state<string | null>(null);
+	transitioningCaptureId = $state<string | null>(null);
+	isDragOver = $state(false);
+	viewportWidth = $state(0);
+	viewportHeight = $state(0);
+
+	readonly effectiveMode = $derived<CanvasMode>(this.ctrlPressed ? 'select' : this.mode);
+	readonly selectedCaptureSet = $derived(new SvelteSet(this.selectedCaptureIds));
+	readonly zoomPercent = $derived(Math.round(this.camera.zoom * 100));
+	readonly hasContent = $derived(this.strokeCount > 0 || this.captureGroups.length > 0);
+
+	// Non-reactive mutable geometry state for high-frequency pointer drawing
+	private canvasEl: HTMLCanvasElement | null = null;
+	private strokes: Stroke[] = [];
+	private undoStack: HistorySnapshot[] = [];
+	private redoStack: HistorySnapshot[] = [];
+	private activeStroke: Stroke | null = null;
+	private strokeSmoother: StrokeSmoother | null = null;
+	private isErasing = false;
+	private eraseSnapshotTaken = false;
+	private selectionStart: { x: number; y: number } | null = null;
+	private selectionRect: Rect | null = null;
+	private hiddenCaptureIds: string[] = [];
+	private shrinkAnims: Record<string, ShrinkAnim | undefined> = {};
+	private captureAbortControllers: Record<string, AbortController | undefined> = {};
+	private activePointerId: number | null = null;
+	private panLastScreen: { x: number; y: number } | null = null;
+	private saveTimer: ReturnType<typeof setTimeout> | null = null;
+	private dpr = 1;
+	private rafPending = false;
+	private draggingGroup: GroupDragState | null = null;
+	private copiedCaptures: CopiedCaptureBundle | null = null;
+	private readonly host: CanvasControllerHost;
+
+	constructor(host: CanvasControllerHost) {
+		this.host = host;
+	}
+
+	setMode = (nextMode: CanvasMode): void => {
+		this.mode = nextMode;
+	};
+
+	setPenWidth = (width: number): void => {
+		this.penWidth = width;
+		this.mode = 'write';
+	};
+
+	selectCapture = (id: string): void => {
+		if (!this.selectedCaptureSet.has(id)) {
+			this.selectedCaptureIds = [id];
+		}
+		this.scheduleRender();
+	};
+
+	updateCaptureLatex = (id: string, latex: string): void => {
+		const group = this.captureGroups.find((g) => g.id === id);
+		if (group) {
+			group.latex = latex;
+		}
+	};
+
+	scheduleRender = (): void => {
+		if (this.rafPending) return;
+		this.rafPending = true;
+		requestAnimationFrame(() => {
+			this.rafPending = false;
+			this.render();
+		});
+	};
+
+	private render(): void {
+		if (!this.canvasEl) return;
+		const ctx = this.canvasEl.getContext('2d');
+		if (!ctx) return;
+
+		const needsAnotherFrame = renderWorkspaceCanvas(ctx, this.canvasEl, {
+			camera: this.camera,
+			dpr: this.dpr,
+			viewportWidth: this.viewportWidth,
+			viewportHeight: this.viewportHeight,
+			resolvedTheme: this.host.getResolvedTheme(),
+			strokes: this.strokes,
+			activeStroke: this.activeStroke,
+			captureGroups: this.captureGroups,
+			selectedCaptureSet: this.selectedCaptureSet,
+			hoveredCaptureId: this.hoveredCaptureId,
+			shrinkAnims: this.shrinkAnims,
+			selectionRect: this.selectionRect
+		});
+
+		if (needsAnotherFrame) {
+			this.scheduleRender();
+		}
+	}
+
+	private resizeCanvas(): void {
+		if (!this.canvasEl) return;
+		const rect = this.canvasEl.getBoundingClientRect();
+		this.viewportWidth = rect.width;
+		this.viewportHeight = rect.height;
+		this.dpr = window.devicePixelRatio || 1;
+		this.canvasEl.width = Math.max(1, Math.floor(rect.width * this.dpr));
+		this.canvasEl.height = Math.max(1, Math.floor(rect.height * this.dpr));
+		this.scheduleRender();
+	}
+
+	attachCanvas = (node: HTMLCanvasElement): (() => void) => {
+		this.canvasEl = node;
+		this.resizeCanvas();
+		const observer = new ResizeObserver(() => this.resizeCanvas());
+		observer.observe(node);
+
+		let cancelled = false;
+		void loadCanvasState().then((saved) => {
+			if (cancelled || !saved) return;
+			if (this.strokes.length === 0 && saved.strokes.length > 0) {
+				this.strokes = saved.strokes;
+				this.strokeCount = this.strokes.length;
+				this.camera = saved.camera;
+				this.scheduleRender();
+			}
+		});
+
+		return () => {
+			cancelled = true;
+			if (this.saveTimer !== null) {
+				clearTimeout(this.saveTimer);
+				this.saveTimer = null;
+			}
+			observer.disconnect();
+			if (this.canvasEl === node) {
+				this.canvasEl = null;
+			}
+		};
+	};
+
+	private createHistorySnapshot(): HistorySnapshot {
+		return {
+			strokes: this.strokes.slice(),
+			captureGroups: this.captureGroups.map((g) => ({ ...g, rect: { ...g.rect } }))
+		};
+	}
+
+	private pushUndoSnapshot(): void {
+		this.undoStack.push(this.createHistorySnapshot());
+		if (this.undoStack.length > MAX_UNDO_HISTORY) {
+			this.undoStack.shift();
+		}
+		this.redoStack = [];
+		this.undoCount = this.undoStack.length;
+		this.redoCount = 0;
+	}
+
+	private schedulePersist(): void {
+		if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+		this.saveTimer = setTimeout(() => {
+			this.saveTimer = null;
+			void saveCanvasState(this.strokes, this.camera);
+		}, 350);
+	}
+
+	private eraseAt(wx: number, wy: number): void {
+		const worldRadius = ERASER_SCREEN_RADIUS / this.camera.zoom;
+		const remaining = this.strokes.filter((s) => !pointNearStroke(wx, wy, s, worldRadius));
+		if (remaining.length === this.strokes.length) return;
+
+		if (!this.eraseSnapshotTaken) {
+			this.pushUndoSnapshot();
+			this.eraseSnapshotTaken = true;
+		}
+		this.strokes = remaining;
+		this.strokeCount = this.strokes.length;
+		this.scheduleRender();
+		this.schedulePersist();
+	}
+
+	private getCanvasPoint(e: MouseEvent): { sx: number; sy: number; wx: number; wy: number } {
+		const rect = this.canvasEl!.getBoundingClientRect();
+		const sx = e.clientX - rect.left;
+		const sy = e.clientY - rect.top;
+		const world = screenToWorld(sx, sy, this.camera);
+		return { sx, sy, wx: world.x, wy: world.y };
+	}
+
+	private getPressure(e: PointerEvent): number {
+		if (e.pointerType === 'pen' && e.pressure > 0) {
+			return e.pressure;
+		}
+		return 0.5;
+	}
+
+	private async runCaptureGroup(group: CaptureGroup): Promise<void> {
+		const controller = new AbortController();
+		this.captureAbortControllers[group.id] = controller;
+
+		try {
+			const region =
+				group.screenshotRegion ??
+				(await exportRegionToPng(this.strokes, group.rect, {
+					padding: 0,
+					scale: 2,
+					background: '#ffffff'
+				}));
+			if (controller.signal.aborted) return;
+
+			const result = await this.host.getActiveProvider().recognize(region, {
+				signal: controller.signal,
+				onProgress: (progress) => {
+					if (!controller.signal.aborted) {
+						group.ocrProgress = progress;
+					}
+				}
+			});
+			if (controller.signal.aborted) return;
+
+			group.latex = result.latex;
+			group.ocrNote = result.note ?? null;
+		} catch (err) {
+			if (err instanceof DOMException && err.name === 'AbortError') return;
+			group.ocrError = err instanceof Error ? err.message : 'OCR failed.';
+		} finally {
+			if (this.captureAbortControllers[group.id] === controller) {
+				delete this.captureAbortControllers[group.id];
+			}
+			if (!controller.signal.aborted) {
+				group.isRecognizing = false;
+				group.ocrProgress = null;
+				if (this.captureGroups.some((g) => g.id === group.id)) {
+					group.open = true;
+					this.scheduleRender();
+				}
+			}
+		}
+	}
+
+	toggleCapturePopover = (id: string): void => {
+		const group = this.captureGroups.find((g) => g.id === id);
+		if (!group) return;
+		this.hiddenCaptureIds = [];
+		group.open = !group.open;
+		if (!group.open) group.zoomed = false;
+		this.scheduleRender();
+	};
+
+	toggleCaptureZoom = (id: string): void => {
+		const group = this.captureGroups.find((g) => g.id === id);
+		if (!group) return;
+
+		const apply = () => {
+			const nextZoomed = !group.zoomed;
+			for (const g of this.captureGroups) {
+				g.zoomed = false;
+			}
+			group.zoomed = nextZoomed;
+			if (nextZoomed) {
+				group.open = true;
+			}
+			this.scheduleRender();
+		};
+
+		const prefersReducedMotion =
+			typeof window !== 'undefined' &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		if (
+			!prefersReducedMotion &&
+			typeof document !== 'undefined' &&
+			typeof document.startViewTransition === 'function'
+		) {
+			flushSync(() => {
+				this.transitioningCaptureId = id;
+			});
+			const transition = document.startViewTransition(() => {
+				flushSync(apply);
+			});
+			void transition.finished.finally(() => {
+				if (this.transitioningCaptureId === id) {
+					this.transitioningCaptureId = null;
+				}
+			});
+		} else {
+			apply();
+		}
+	};
+
+	rerunCaptureGroup = (group: CaptureGroup): void => {
+		this.captureAbortControllers[group.id]?.abort();
+		delete this.captureAbortControllers[group.id];
+		group.isRecognizing = true;
+		group.ocrError = null;
+		group.ocrNote = null;
+		group.ocrProgress = null;
+		group.modelLabel = this.host.getActiveModelSummary();
+		void this.runCaptureGroup(group);
+	};
+
+	deleteSelectedCaptureGroups = (): void => {
+		if (this.selectedCaptureIds.length === 0) return;
+		const selected = this.captureGroups.filter((g) => this.selectedCaptureSet.has(g.id));
+		if (selected.length === 0) return;
+
+		this.pushUndoSnapshot();
+		const removeStrokes = this.collectStrokesForGroups(selected);
+		if (removeStrokes.length > 0) {
+			const removeStrokeIds: Record<string, true> = {};
+			for (const s of removeStrokes) {
+				removeStrokeIds[s.id] = true;
+			}
+			this.strokes = this.strokes.filter((s) => !removeStrokeIds[s.id]);
+			this.strokeCount = this.strokes.length;
+		}
+		for (const g of selected) {
+			this.captureAbortControllers[g.id]?.abort();
+			delete this.captureAbortControllers[g.id];
+			delete this.shrinkAnims[g.id];
+		}
+		this.captureGroups = this.captureGroups.filter((g) => !this.selectedCaptureSet.has(g.id));
+		this.selectedCaptureIds = [];
+		this.scheduleRender();
+		this.schedulePersist();
+	};
+
+	deleteCaptureGroup = (id: string): void => {
+		this.captureAbortControllers[id]?.abort();
+		delete this.captureAbortControllers[id];
+		delete this.shrinkAnims[id];
+		this.selectedCaptureIds = this.selectedCaptureIds.filter((selectedId) => selectedId !== id);
+		this.captureGroups = this.captureGroups.filter((g) => g.id !== id);
+		this.scheduleRender();
+	};
+
+	private collectStrokesForGroups(groups: readonly CaptureGroup[]): Stroke[] {
+		const seen: Record<string, true> = {};
+		const result: Stroke[] = [];
+		for (const g of groups) {
+			if (g.screenshotCanvas) continue;
+			for (const s of this.strokes) {
+				if (!seen[s.id] && rectsIntersect(s.bounds, g.rect)) {
+					seen[s.id] = true;
+					result.push(s);
+				}
+			}
+		}
+		return result;
+	}
+
+	private copySelectedCaptureGroups(): void {
+		const selected = this.captureGroups.filter((g) => this.selectedCaptureSet.has(g.id));
+		if (selected.length === 0) return;
+
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
+		for (const g of selected) {
+			minX = Math.min(minX, g.rect.x);
+			minY = Math.min(minY, g.rect.y);
+			maxX = Math.max(maxX, g.rect.x + g.rect.width);
+			maxY = Math.max(maxY, g.rect.y + g.rect.height);
+		}
+
+		const capturedStrokes = this.collectStrokesForGroups(selected).map((s) => ({
+			id: s.id,
+			color: s.color,
+			baseWidth: s.baseWidth,
+			bounds: { ...s.bounds },
+			points: s.points.map((p) => ({ ...p }))
+		}));
+
+		this.copiedCaptures = {
+			bounds: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+			items: selected.map((g) => ({
+				rect: { ...g.rect },
+				modelLabel: g.modelLabel,
+				latex: g.latex,
+				ocrNote: g.ocrNote,
+				screenshotCanvas: g.screenshotCanvas,
+				screenshotRegion: g.screenshotRegion
+			})),
+			strokes: capturedStrokes
+		};
+	}
+
+	private pasteCopiedCaptures(): void {
+		if (!this.copiedCaptures || this.copiedCaptures.items.length === 0) return;
+		const stageWidth = this.canvasEl?.clientWidth || window.innerWidth;
+		const stageHeight = this.canvasEl?.clientHeight || window.innerHeight;
+		const anchor = screenToWorld(stageWidth / 2, stageHeight / 2, this.camera);
+		const viewportOrigin = screenToWorld(0, 0, this.camera);
+		const viewportBounds: Rect = {
+			x: viewportOrigin.x,
+			y: viewportOrigin.y,
+			width: stageWidth / this.camera.zoom,
+			height: stageHeight / this.camera.zoom
+		};
+		const targetBundleRect = placeTiledRect(
+			anchor,
+			this.copiedCaptures.bounds.width,
+			this.copiedCaptures.bounds.height,
+			this.captureGroups.map((g) => g.rect),
+			viewportBounds,
+			24 / this.camera.zoom
+		);
+
+		const dx = targetBundleRect.x - this.copiedCaptures.bounds.x;
+		const dy = targetBundleRect.y - this.copiedCaptures.bounds.y;
+
+		if (this.copiedCaptures.strokes.length > 0) {
+			this.pushUndoSnapshot();
+			for (const s of this.copiedCaptures.strokes) {
+				const movedPoints = s.points.map((p) => ({
+					x: p.x + dx,
+					y: p.y + dy,
+					pressure: p.pressure
+				}));
+				this.strokes.push({
+					id: crypto.randomUUID(),
+					color: s.color,
+					baseWidth: s.baseWidth,
+					bounds: {
+						x: s.bounds.x + dx,
+						y: s.bounds.y + dy,
+						width: s.bounds.width,
+						height: s.bounds.height
+					},
+					points: movedPoints
+				});
+			}
+			this.strokeCount = this.strokes.length;
+			this.schedulePersist();
+		}
+
+		const newIds: string[] = [];
+		for (const item of this.copiedCaptures.items) {
+			const id = crypto.randomUUID();
+			newIds.push(id);
+			this.captureGroups.push({
+				id,
+				rect: {
+					x: item.rect.x + dx,
+					y: item.rect.y + dy,
+					width: item.rect.width,
+					height: item.rect.height
+				},
+				modelLabel: item.modelLabel,
+				latex: item.latex,
+				ocrNote: item.ocrNote,
+				ocrError: null,
+				ocrProgress: null,
+				isRecognizing: false,
+				open: false,
+				zoomed: false,
+				copied: false,
+				screenshotCanvas: item.screenshotCanvas,
+				screenshotRegion: item.screenshotRegion
+			});
+		}
+		this.selectedCaptureIds = newIds;
+		this.scheduleRender();
+	}
+
+	private async addScreenshotCaptureGroup(
+		sourceBlob: Blob,
+		anchorWorld?: { x: number; y: number }
+	): Promise<void> {
+		const loaded = await loadImageBlobAsRegion(sourceBlob);
+		const stageWidth = this.canvasEl?.clientWidth || window.innerWidth;
+		const stageHeight = this.canvasEl?.clientHeight || window.innerHeight;
+		const maxWorldW = (stageWidth * 0.65) / this.camera.zoom;
+		const maxWorldH = (stageHeight * 0.55) / this.camera.zoom;
+		const scale = Math.min(1, maxWorldW / loaded.region.width, maxWorldH / loaded.region.height);
+		const worldW = Math.max(MIN_CAPTURE_SIZE, loaded.region.width * scale);
+		const worldH = Math.max(MIN_CAPTURE_SIZE, loaded.region.height * scale);
+		const anchor = anchorWorld ?? screenToWorld(stageWidth / 2, stageHeight / 2, this.camera);
+		const viewportOrigin = screenToWorld(0, 0, this.camera);
+		const viewportBounds: Rect = {
+			x: viewportOrigin.x,
+			y: viewportOrigin.y,
+			width: stageWidth / this.camera.zoom,
+			height: stageHeight / this.camera.zoom
+		};
+		const rect = placeTiledRect(
+			anchor,
+			worldW,
+			worldH,
+			this.captureGroups.map((g) => g.rect),
+			viewportBounds,
+			24 / this.camera.zoom
+		);
+
+		const group: CaptureGroup = {
+			id: crypto.randomUUID(),
+			rect,
+			modelLabel: this.host.getActiveModelSummary(),
+			latex: '',
+			ocrNote: null,
+			ocrError: null,
+			ocrProgress: null,
+			isRecognizing: true,
+			open: false,
+			zoomed: false,
+			copied: false,
+			screenshotCanvas: loaded.canvas,
+			screenshotRegion: loaded.region
+		};
+		this.captureGroups.push(group);
+		this.selectedCaptureIds = [group.id];
+		const reactiveGroup = this.captureGroups[this.captureGroups.length - 1];
+		this.scheduleRender();
+		void this.runCaptureGroup(reactiveGroup);
+	}
+
+	private extractImageFile(dataTransfer: DataTransfer | null): File | null {
+		if (!dataTransfer) return null;
+		if (dataTransfer.items) {
+			for (const item of dataTransfer.items) {
+				if (item.kind === 'file' && item.type.startsWith('image/')) {
+					const file = item.getAsFile();
+					if (file) return file;
+				}
+			}
+		}
+		if (dataTransfer.files) {
+			for (const file of dataTransfer.files) {
+				if (file.type.startsWith('image/')) {
+					return file;
+				}
+			}
+		}
+		return null;
+	}
+
+	handlePaste = (e: ClipboardEvent): void => {
+		if (this.isTypingTarget(e.target)) return;
+		const file = this.extractImageFile(e.clipboardData);
+		if (file) {
+			e.preventDefault();
+			void this.addScreenshotCaptureGroup(file);
+			return;
+		}
+		if (this.copiedCaptures) {
+			e.preventDefault();
+			this.pasteCopiedCaptures();
+		}
+	};
+
+	handleDragOver = (e: DragEvent): void => {
+		if (!e.dataTransfer) return;
+		const hasImage =
+			Array.from(e.dataTransfer.items ?? []).some(
+				(item) => item.kind === 'file' && item.type.startsWith('image/')
+			) || Array.from(e.dataTransfer.files ?? []).some((file) => file.type.startsWith('image/'));
+		if (!hasImage) return;
+		e.preventDefault();
+		e.dataTransfer.dropEffect = 'copy';
+		this.isDragOver = true;
+	};
+
+	handleDragLeave = (e: DragEvent): void => {
+		const currentTarget = e.currentTarget;
+		if (
+			currentTarget instanceof HTMLElement &&
+			e.relatedTarget instanceof Node &&
+			currentTarget.contains(e.relatedTarget)
+		) {
+			return;
+		}
+		this.isDragOver = false;
+	};
+
+	handleDrop = (e: DragEvent): void => {
+		this.isDragOver = false;
+		const file = this.extractImageFile(e.dataTransfer);
+		if (!file) return;
+		e.preventDefault();
+		const canvasRect = this.canvasEl?.getBoundingClientRect();
+		const dropWorld = canvasRect
+			? screenToWorld(e.clientX - canvasRect.left, e.clientY - canvasRect.top, this.camera)
+			: undefined;
+		void this.addScreenshotCaptureGroup(file, dropWorld);
+	};
+
+	openScreenshotPicker = (): void => {
+		const input = document.createElement('input');
+		input.type = 'file';
+		input.accept = 'image/*';
+		input.onchange = () => {
+			const file = input.files?.[0];
+			if (file && file.type.startsWith('image/')) {
+				void this.addScreenshotCaptureGroup(file);
+			}
+		};
+		input.click();
+	};
+
+	private findCaptureGroupAt(wx: number, wy: number): CaptureGroup | undefined {
+		for (let i = this.captureGroups.length - 1; i >= 0; i--) {
+			const g = this.captureGroups[i];
+			if (
+				wx >= g.rect.x &&
+				wx <= g.rect.x + g.rect.width &&
+				wy >= g.rect.y &&
+				wy <= g.rect.y + g.rect.height
+			) {
+				return g;
+			}
+		}
+		return undefined;
+	}
+
+	private createGroupDragState(
+		groups: readonly CaptureGroup[],
+		startWorld: { x: number; y: number },
+		toggleOnClickId: string | null = null
+	): GroupDragState {
+		const origStrokes = this.collectStrokesForGroups(groups).map((s) => ({
+			stroke: s,
+			origPoints: s.points.map((p) => ({ ...p })),
+			origBounds: { ...s.bounds }
+		}));
+		return {
+			startWorld,
+			items: groups.map((g) => ({ id: g.id, origRect: { ...g.rect } })),
+			origStrokes,
+			toggleOnClickId,
+			undoTaken: false,
+			moved: false
+		};
+	}
+
+	private applyGroupDrag(state: GroupDragState, wx: number, wy: number): void {
+		const dx = wx - state.startWorld.x;
+		const dy = wy - state.startWorld.y;
+		if (!state.moved && Math.hypot(dx, dy) > 2 / this.camera.zoom) {
+			state.moved = true;
+		}
+		for (const item of state.items) {
+			const group = this.captureGroups.find((g) => g.id === item.id);
+			if (!group) continue;
+			group.rect = {
+				x: item.origRect.x + dx,
+				y: item.origRect.y + dy,
+				width: item.origRect.width,
+				height: item.origRect.height
+			};
+		}
+		if (state.origStrokes.length > 0 && state.moved) {
+			if (!state.undoTaken) {
+				this.pushUndoSnapshot();
+				state.undoTaken = true;
+			}
+			for (const item of state.origStrokes) {
+				item.stroke.points = item.origPoints.map((p) => ({
+					x: p.x + dx,
+					y: p.y + dy,
+					pressure: p.pressure
+				}));
+				item.stroke.bounds = {
+					x: item.origBounds.x + dx,
+					y: item.origBounds.y + dy,
+					width: item.origBounds.width,
+					height: item.origBounds.height
+				};
+			}
+		}
+		this.scheduleRender();
+	}
+
+	private finishGroupDragState(state: GroupDragState): void {
+		if (!state.moved && state.toggleOnClickId) {
+			const removeId = state.toggleOnClickId;
+			this.selectedCaptureIds = this.selectedCaptureIds.filter((id) => id !== removeId);
+			this.scheduleRender();
+		} else if (state.origStrokes.length > 0 && state.moved) {
+			this.schedulePersist();
+		}
+	}
+
+	startHandleDrag = (e: PointerEvent, group: CaptureGroup): void => {
+		if (e.button !== 0) return;
+		e.stopPropagation();
+		if (!this.selectedCaptureSet.has(group.id)) {
+			this.selectedCaptureIds = [group.id];
+		}
+		const target = e.currentTarget;
+		if (target instanceof HTMLElement) {
+			target.setPointerCapture(e.pointerId);
+		}
+		this.activePointerId = e.pointerId;
+		const groupsToMove = this.captureGroups.filter((g) => this.selectedCaptureSet.has(g.id));
+		this.draggingGroup = this.createGroupDragState(groupsToMove, {
+			x: e.clientX / this.camera.zoom,
+			y: e.clientY / this.camera.zoom
+		});
+		this.scheduleRender();
+	};
+
+	moveHandleDrag = (e: PointerEvent): void => {
+		if (!this.draggingGroup || this.activePointerId !== e.pointerId) return;
+		this.applyGroupDrag(
+			this.draggingGroup,
+			e.clientX / this.camera.zoom,
+			e.clientY / this.camera.zoom
+		);
+	};
+
+	finishHandleDrag = (e: PointerEvent): void => {
+		if (!this.draggingGroup || this.activePointerId !== e.pointerId) return;
+		this.activePointerId = null;
+		this.finishGroupDragState(this.draggingGroup);
+		this.draggingGroup = null;
+	};
+
+	handleCanvasDblClick = (e: MouseEvent): void => {
+		if (!this.canvasEl) return;
+		if (
+			this.effectiveMode !== 'select' &&
+			this.effectiveMode !== 'capture' &&
+			!e.ctrlKey &&
+			!e.metaKey
+		) {
+			return;
+		}
+		const { wx, wy } = this.getCanvasPoint(e);
+		const hit = this.findCaptureGroupAt(wx, wy);
+		if (hit) {
+			this.toggleCapturePopover(hit.id);
+		}
+	};
+
+	handlePopoverDblClick = (e: MouseEvent, group: CaptureGroup): void => {
+		if (group.zoomed) return;
+		if (
+			e.target instanceof Element &&
+			e.target.closest('button, a, input, textarea, select, label')
+		) {
+			return;
+		}
+		this.toggleCapturePopover(group.id);
+	};
+
+	handlePointerDown = (e: PointerEvent): void => {
+		if (!this.canvasEl) return;
+		if (this.activePointerId !== null) return;
+
+		const shouldPan = e.button === 1 || this.spacePressed;
+		if (!shouldPan && e.button !== 0) return;
+
+		this.activePointerId = e.pointerId;
+		this.canvasEl.setPointerCapture(e.pointerId);
+
+		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
+
+		if (shouldPan) {
+			this.isPanning = true;
+			this.panLastScreen = { x: sx, y: sy };
+			return;
+		}
+
+		if (this.mode === 'select' || e.ctrlKey || e.metaKey) {
+			const hit = this.findCaptureGroupAt(wx, wy);
+			const isMultiModifier = e.ctrlKey || e.metaKey || e.shiftKey;
+			if (hit) {
+				let toggleOnClickId: string | null = null;
+				if (isMultiModifier) {
+					if (this.selectedCaptureSet.has(hit.id)) {
+						toggleOnClickId = hit.id;
+					} else {
+						this.selectedCaptureIds = [...this.selectedCaptureIds, hit.id];
+					}
+				} else if (!this.selectedCaptureSet.has(hit.id)) {
+					this.selectedCaptureIds = [hit.id];
+				}
+				const activeSet = new SvelteSet(this.selectedCaptureIds);
+				const groupsToMove = this.captureGroups.filter((g) => activeSet.has(g.id));
+				this.draggingGroup = this.createGroupDragState(
+					groupsToMove,
+					{ x: wx, y: wy },
+					toggleOnClickId
+				);
+			} else if (!isMultiModifier) {
+				this.selectedCaptureIds = [];
+			}
+			this.scheduleRender();
+		} else if (this.mode === 'write') {
+			const pt: Point = { x: wx, y: wy, pressure: this.getPressure(e) };
+			this.strokeSmoother = new StrokeSmoother();
+			const initialPoints = this.strokeSmoother.start(pt, e.timeStamp);
+			this.activeStroke = {
+				id: crypto.randomUUID(),
+				points: initialPoints,
+				bounds: computeBounds(initialPoints, this.penWidth),
+				color: STROKE_COLOR,
+				baseWidth: this.penWidth
+			};
+			this.scheduleRender();
+		} else if (this.mode === 'erase') {
+			this.isErasing = true;
+			this.eraseSnapshotTaken = false;
+			this.eraseAt(wx, wy);
+		} else {
+			this.selectionStart = { x: wx, y: wy };
+			this.selectionRect = { x: wx, y: wy, width: 0, height: 0 };
+			this.scheduleRender();
+		}
+	};
+
+	handlePointerMove = (e: PointerEvent): void => {
+		if (!this.canvasEl) return;
+
+		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
+
+		if (this.activePointerId === null) {
+			if (this.effectiveMode === 'select') {
+				const hit = this.findCaptureGroupAt(wx, wy);
+				const nextHover = hit ? hit.id : null;
+				if (nextHover !== this.hoveredCaptureId) {
+					this.hoveredCaptureId = nextHover;
+					this.scheduleRender();
+				}
+			} else if (this.hoveredCaptureId !== null) {
+				this.hoveredCaptureId = null;
+				this.scheduleRender();
+			}
+			return;
+		}
+
+		if (this.activePointerId !== e.pointerId) return;
+
+		if (this.draggingGroup) {
+			this.applyGroupDrag(this.draggingGroup, wx, wy);
+			return;
+		}
+
+		if (this.isPanning && this.panLastScreen) {
+			const dx = sx - this.panLastScreen.x;
+			const dy = sy - this.panLastScreen.y;
+			this.camera = {
+				...this.camera,
+				x: this.camera.x - dx / this.camera.zoom,
+				y: this.camera.y - dy / this.camera.zoom
+			};
+			this.panLastScreen = { x: sx, y: sy };
+			this.scheduleRender();
+			return;
+		}
+
+		if (this.activeStroke && this.strokeSmoother) {
+			const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+			const samples = coalesced.length > 0 ? coalesced : [e];
+			const minSpacing = MIN_STROKE_SCREEN_SPACING / this.camera.zoom;
+			let added = false;
+
+			for (const sample of samples) {
+				const pos = sample === e ? { wx, wy } : this.getCanvasPoint(sample);
+				const modeled = this.strokeSmoother.update(
+					{ x: pos.wx, y: pos.wy, pressure: this.getPressure(sample) },
+					sample.timeStamp,
+					minSpacing
+				);
+				if (modeled.length > 0) {
+					this.activeStroke.points.push(...modeled);
+					added = true;
+				}
+			}
+
+			if (added) {
+				this.scheduleRender();
+			}
+			return;
+		}
+
+		if (this.isErasing) {
+			this.eraseAt(wx, wy);
+			return;
+		}
+
+		if (this.selectionStart) {
+			this.selectionRect = normalizeRect(this.selectionStart.x, this.selectionStart.y, wx, wy);
+			this.scheduleRender();
+		}
+	};
+
+	finishPointer = (e: PointerEvent): void => {
+		if (this.activePointerId !== e.pointerId) return;
+		if (this.canvasEl?.hasPointerCapture(e.pointerId)) {
+			this.canvasEl.releasePointerCapture(e.pointerId);
+		}
+		this.activePointerId = null;
+
+		if (this.draggingGroup) {
+			this.finishGroupDragState(this.draggingGroup);
+			this.draggingGroup = null;
+			return;
+		}
+
+		if (this.isPanning) {
+			this.isPanning = false;
+			this.panLastScreen = null;
+			this.schedulePersist();
+			return;
+		}
+
+		if (this.isErasing) {
+			this.isErasing = false;
+			this.eraseSnapshotTaken = false;
+			return;
+		}
+
+		if (this.activeStroke) {
+			if (this.strokeSmoother) {
+				const tail = this.strokeSmoother.finish(MIN_STROKE_SCREEN_SPACING / this.camera.zoom);
+				if (tail.length > 0) {
+					this.activeStroke.points.push(...tail);
+				}
+				this.strokeSmoother = null;
+			}
+			this.pushUndoSnapshot();
+			this.activeStroke.bounds = computeBounds(
+				this.activeStroke.points,
+				this.activeStroke.baseWidth
+			);
+			this.strokes.push(this.activeStroke);
+			this.activeStroke = null;
+			this.strokeCount = this.strokes.length;
+			this.scheduleRender();
+			this.schedulePersist();
+			return;
+		}
+
+		if (this.selectionStart && this.selectionRect) {
+			const finalRect = this.selectionRect;
+			this.selectionStart = null;
+			this.selectionRect = null;
+			this.scheduleRender();
+
+			if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
+				const tightRect = shrinkRectToStrokes(this.strokes, finalRect);
+				if (tightRect) {
+					const paddedRect: Rect = {
+						x: tightRect.x - CAPTURE_PADDING,
+						y: tightRect.y - CAPTURE_PADDING,
+						width: tightRect.width + CAPTURE_PADDING * 2,
+						height: tightRect.height + CAPTURE_PADDING * 2
+					};
+					const group: CaptureGroup = {
+						id: crypto.randomUUID(),
+						rect: paddedRect,
+						modelLabel: this.host.getActiveModelSummary(),
+						latex: '',
+						ocrNote: null,
+						ocrError: null,
+						ocrProgress: null,
+						isRecognizing: true,
+						open: false,
+						zoomed: false,
+						copied: false
+					};
+					this.captureGroups.push(group);
+					this.selectedCaptureIds = [group.id];
+					const reactiveGroup = this.captureGroups[this.captureGroups.length - 1];
+					const prefersReducedMotion =
+						typeof window !== 'undefined' &&
+						window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+					if (!prefersReducedMotion) {
+						this.shrinkAnims[group.id] = {
+							from: finalRect,
+							to: paddedRect,
+							start: performance.now(),
+							duration: 180
+						};
+					}
+					this.scheduleRender();
+					void this.runCaptureGroup(reactiveGroup);
+				}
+			} else {
+				const hit = [...this.captureGroups]
+					.reverse()
+					.find(
+						(g) =>
+							finalRect.x >= g.rect.x &&
+							finalRect.x <= g.rect.x + g.rect.width &&
+							finalRect.y >= g.rect.y &&
+							finalRect.y <= g.rect.y + g.rect.height
+					);
+				this.selectedCaptureIds = hit ? [hit.id] : [];
+				this.scheduleRender();
+			}
+		}
+	};
+
+	handleWheel = (e: WheelEvent): void => {
+		if (!this.canvasEl) return;
+		e.preventDefault();
+		const rect = this.canvasEl.getBoundingClientRect();
+		const sx = e.clientX - rect.left;
+		const sy = e.clientY - rect.top;
+		const zoomFactor = Math.exp(-e.deltaY * 0.0015);
+		this.camera = zoomAtPoint(this.camera, sx, sy, zoomFactor);
+		this.scheduleRender();
+		this.schedulePersist();
+	};
+
+	private restoreSnapshot(snapshot: HistorySnapshot): void {
+		this.strokes = snapshot.strokes;
+		this.strokeCount = this.strokes.length;
+		this.captureGroups = snapshot.captureGroups;
+		const validIds: Record<string, true> = {};
+		for (const g of this.captureGroups) {
+			validIds[g.id] = true;
+		}
+		this.selectedCaptureIds = this.selectedCaptureIds.filter((id) => validIds[id]);
+		this.undoCount = this.undoStack.length;
+		this.redoCount = this.redoStack.length;
+		this.scheduleRender();
+		this.schedulePersist();
+	}
+
+	undo = (): void => {
+		const previous = this.undoStack.pop();
+		if (!previous) return;
+		this.redoStack.push(this.createHistorySnapshot());
+		if (this.redoStack.length > MAX_UNDO_HISTORY) {
+			this.redoStack.shift();
+		}
+		this.restoreSnapshot(previous);
+	};
+
+	redo = (): void => {
+		const next = this.redoStack.pop();
+		if (!next) return;
+		this.undoStack.push(this.createHistorySnapshot());
+		if (this.undoStack.length > MAX_UNDO_HISTORY) {
+			this.undoStack.shift();
+		}
+		this.restoreSnapshot(next);
+	};
+
+	clearCanvas = (): void => {
+		if (this.strokes.length === 0 && this.captureGroups.length === 0) return;
+		this.pushUndoSnapshot();
+		this.strokes = [];
+		this.activeStroke = null;
+		this.strokeSmoother = null;
+		this.strokeCount = 0;
+		for (const id of Object.keys(this.captureAbortControllers)) {
+			this.captureAbortControllers[id]?.abort();
+			delete this.captureAbortControllers[id];
+		}
+		for (const id of Object.keys(this.shrinkAnims)) {
+			delete this.shrinkAnims[id];
+		}
+		this.captureGroups = [];
+		this.selectedCaptureIds = [];
+		this.hiddenCaptureIds = [];
+		this.scheduleRender();
+		this.schedulePersist();
+	};
+
+	resetView = (): void => {
+		this.camera = { x: 0, y: 0, zoom: 1 };
+		this.scheduleRender();
+		this.schedulePersist();
+	};
+
+	fitAllContent = (): void => {
+		if (!this.canvasEl) return;
+		const rects: Rect[] = [
+			...this.strokes.map((s) => s.bounds),
+			...this.captureGroups.map((g) => g.rect)
+		];
+		if (rects.length === 0) {
+			this.resetView();
+			return;
+		}
+		this.camera = fitCameraToRects(rects, this.canvasEl.clientWidth, this.canvasEl.clientHeight);
+		this.scheduleRender();
+		this.schedulePersist();
+	};
+
+	closePopover = (id?: string): void => {
+		let changed = false;
+		for (const group of this.captureGroups) {
+			if ((group.open || group.zoomed) && (id === undefined || group.id === id)) {
+				group.open = false;
+				group.zoomed = false;
+				changed = true;
+			}
+		}
+		if (changed) {
+			this.scheduleRender();
+		}
+	};
+
+	copyForLlm = async (group: CaptureGroup): Promise<void> => {
+		if (!group.latex.trim()) return;
+		await navigator.clipboard.writeText(formatForLlm(group.latex));
+		group.copied = true;
+		setTimeout(() => {
+			group.copied = false;
+		}, 1500);
+	};
+
+	private isTypingTarget(target: EventTarget | null): boolean {
+		if (!(target instanceof HTMLElement)) return false;
+		const tag = target.tagName;
+		return tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || target.isContentEditable;
+	}
+
+	handleKeyDown = (e: KeyboardEvent): void => {
+		this.ctrlPressed = e.ctrlKey || e.metaKey;
+
+		if (this.host.isClearConfirmOpen()) {
+			return;
+		}
+
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			if (this.host.isSettingsOpen()) {
+				this.host.closeSettings();
+				return;
+			}
+			if (this.selectionStart || this.selectionRect) {
+				this.selectionStart = null;
+				this.selectionRect = null;
+				this.scheduleRender();
+				return;
+			}
+			const openGroups = this.captureGroups.filter((g) => g.open || g.zoomed);
+			if (openGroups.length > 0) {
+				this.hiddenCaptureIds = openGroups.map((g) => g.id);
+				this.closePopover();
+			} else if (this.hiddenCaptureIds.length > 0) {
+				const restoreSet: Record<string, true> = {};
+				for (const id of this.hiddenCaptureIds) {
+					restoreSet[id] = true;
+				}
+				for (const group of this.captureGroups) {
+					if (restoreSet[group.id]) {
+						group.open = true;
+					}
+				}
+				this.hiddenCaptureIds = [];
+				this.scheduleRender();
+			} else if (this.captureGroups.length > 0) {
+				for (const group of this.captureGroups) {
+					group.open = true;
+				}
+				this.scheduleRender();
+			} else if (this.selectedCaptureIds.length > 0) {
+				this.selectedCaptureIds = [];
+				this.scheduleRender();
+			}
+			return;
+		}
+
+		if (this.isTypingTarget(e.target)) return;
+
+		if (e.code === 'Space') {
+			e.preventDefault();
+			this.spacePressed = true;
+		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+			e.preventDefault();
+			if (e.shiftKey) {
+				this.redo();
+			} else {
+				this.undo();
+			}
+		} else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'y') {
+			e.preventDefault();
+			this.redo();
+		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+			if (window.getSelection()?.toString()) return;
+			if (this.selectedCaptureIds.length === 0) return;
+			e.preventDefault();
+			this.copySelectedCaptureGroups();
+		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
+			this.mode = 'select';
+		} else if (e.key.toLowerCase() === 'w') {
+			this.mode = 'write';
+		} else if (e.key.toLowerCase() === 'e') {
+			this.mode = 'erase';
+		} else if (e.key.toLowerCase() === 'c') {
+			this.mode = 'capture';
+		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'x') {
+			e.preventDefault();
+			this.host.requestClear();
+		} else if (
+			(e.key === 'Delete' || e.key === 'Backspace') &&
+			this.selectedCaptureIds.length > 0
+		) {
+			e.preventDefault();
+			this.deleteSelectedCaptureGroups();
+		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') {
+			e.preventDefault();
+			this.fitAllContent();
+		} else if (e.key === '0') {
+			this.resetView();
+		} else if (e.key === '[') {
+			this.host.toggleSidebar();
+		}
+	};
+
+	handleKeyUp = (e: KeyboardEvent): void => {
+		this.ctrlPressed = e.ctrlKey || e.metaKey;
+		if (e.code === 'Space') {
+			this.spacePressed = false;
+		}
+	};
+
+	handleWindowBlur = (): void => {
+		this.ctrlPressed = false;
+		this.spacePressed = false;
+	};
+}
