@@ -6,6 +6,7 @@
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
 	import CapturePopover from '#lib/components/workspace/CapturePopover.svelte';
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
+	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
 	import { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import {
 		loadThemePreference,
@@ -36,6 +37,7 @@
 	);
 	let settingsOpen = $state(false);
 	let clearConfirmOpen = $state(false);
+	let cameraOpen = $state(false);
 
 	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
 	const themeLabel = $derived(
@@ -136,6 +138,7 @@
 			onSetPenWidth={controller.setPenWidth}
 			onDeleteSelected={controller.deleteSelectedCaptureGroups}
 			onImportScreenshot={controller.openScreenshotPicker}
+			onCaptureCamera={() => (cameraOpen = true)}
 			onUndo={controller.undo}
 			onRedo={controller.redo}
 			onRequestClear={() => {
@@ -193,6 +196,12 @@
 			confirmLabel="Clear canvas"
 			onConfirm={confirmClearCanvas}
 			onCancel={() => (clearConfirmOpen = false)}
+		/>
+
+		<CameraCaptureModal
+			open={cameraOpen}
+			onClose={() => (cameraOpen = false)}
+			onCapture={controller.importImageBlob}
 		/>
 	{/snippet}
 </WorkspaceShell>

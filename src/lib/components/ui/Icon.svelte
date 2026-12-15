@@ -7,6 +7,7 @@
 		| 'trash-2'
 		| 'capture'
 		| 'image-plus'
+		| 'camera'
 		| 'undo'
 		| 'redo'
 		| 'x-circle'
@@ -81,6 +82,11 @@
 		<path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" />
 		<path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
 		<circle cx="9" cy="9" r="2" />
+	{:else if name === 'camera'}
+		<path
+			d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"
+		/>
+		<circle cx="12" cy="13" r="3" />
 	{:else if name === 'undo'}
 		<path d="M9 14 4 9l5-5" />
 		<path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />

@@ -638,6 +638,10 @@ export class CanvasController {
 		void this.addScreenshotCaptureGroup(file, dropWorld);
 	};
 
+	importImageBlob = async (sourceBlob: Blob): Promise<void> => {
+		await this.addScreenshotCaptureGroup(sourceBlob);
+	};
+
 	openScreenshotPicker = (): void => {
 		const input = document.createElement('input');
 		input.type = 'file';
