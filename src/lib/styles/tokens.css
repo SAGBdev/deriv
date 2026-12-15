@@ -124,6 +124,24 @@
 	--leading-tight: 1.25;
 	--leading-normal: 1.45;
 
+	/* Spacing scale */
+	--space-0-5: 0.125rem; /* 2px */
+	--space-1: 0.25rem; /* 4px */
+	--space-1-5: 0.375rem; /* 6px */
+	--space-2: 0.5rem; /* 8px */
+	--space-2-5: 0.625rem; /* 10px */
+	--space-3: 0.75rem; /* 12px */
+	--space-3-5: 0.875rem; /* 14px */
+	--space-4: 1rem; /* 16px */
+
+	/* Sidebar geometry */
+	--sidebar-width-wide: 14rem; /* 224px */
+	--sidebar-width-thin: 4.25rem; /* 68px */
+	--sidebar-pad-inline: var(--space-2-5); /* 10px */
+	--sidebar-pad-block: var(--space-3); /* 12px */
+	--sidebar-icon-inset: 0.9375rem; /* 15px — shared vertical icon axis */
+	--sidebar-group-inset: calc(var(--space-0-5) + 1px); /* 3px: 2px pad + 1px border */
+
 	/* Motion */
 	--motion: 150ms;
 }

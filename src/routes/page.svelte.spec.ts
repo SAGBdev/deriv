@@ -21,10 +21,12 @@ describe('+page.svelte', () => {
 		expect(getComputedStyle(writeBtn.element()).backgroundColor).toBe(activeBgBefore);
 
 		// Verify recessed shell vs. elevated foreground canvas sheet layering
-		const toolbarEl = page.getByRole('navigation', { name: 'Deriv toolbar' }).element();
+		const toolbarEl = page.getByRole('complementary', { name: 'Deriv toolbar' }).element();
+		const toolsEl = page.getByRole('toolbar', { name: 'Canvas tools' }).element();
 		const stageEl = document.querySelector('.canvas-stage')!;
 		const grainEl = document.querySelector('.paper-grain')!;
 		const canvasEl = document.querySelector('canvas')!;
+		expect(toolbarEl.contains(toolsEl)).toBe(true);
 		expect(toolbarEl.contains(brandMark.element())).toBe(true);
 		expect(Number(getComputedStyle(stageEl).zIndex)).toBeGreaterThan(
 			Number(getComputedStyle(toolbarEl).zIndex)
@@ -45,20 +47,37 @@ describe('+page.svelte', () => {
 		expect(modeGuideEl.getAttribute('data-mode')).toBe('capture');
 		expect(hintEl.getAttribute('data-mode')).toBe('capture');
 
-		// Toggle wide <-> thin sidebar and verify zero icon/logo coordinate shift
+		// Toggle wide <-> thin sidebar and verify zero icon/logo coordinate shift,
+		// accessible tooltip on keyboard focus, and WCAG >= 24px target size
 		const workspaceEl = document.querySelector('.workspace')!;
 		const brandSvgEl = document.querySelector('.brand-mark-svg')!;
 		const writeSvgEl = writeBtn.element().querySelector('svg')!;
 		const brandBefore = brandSvgEl.getBoundingClientRect();
 		const writeBefore = writeSvgEl.getBoundingClientRect();
+		const collapseBtn = page.getByRole('button', { name: 'Collapse sidebar' });
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(false);
-		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+		expect(collapseBtn.element().getAttribute('aria-expanded')).toBe('true');
+		await collapseBtn.click();
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(true);
 		expect(Math.round(brandSvgEl.getBoundingClientRect().x)).toBe(Math.round(brandBefore.x));
 		expect(Math.round(brandSvgEl.getBoundingClientRect().y)).toBe(Math.round(brandBefore.y));
 		expect(Math.round(writeSvgEl.getBoundingClientRect().x)).toBe(Math.round(writeBefore.x));
 		expect(Math.round(writeSvgEl.getBoundingClientRect().y)).toBe(Math.round(writeBefore.y));
-		await page.getByRole('button', { name: 'Expand sidebar' }).click();
+
+		// Pen size buttons in thin mode must still meet WCAG 24px minimum height
+		const thinSizeRect = page
+			.getByRole('button', { name: 'M', exact: true })
+			.element()
+			.getBoundingClientRect();
+		expect(thinSizeRect.height).toBeGreaterThanOrEqual(24);
+
+		// Focusing a thin-mode button reveals a keyboard-accessible tooltip
+		(writeBtn.element() as HTMLButtonElement).focus();
+		await expect.element(page.getByRole('tooltip')).toHaveTextContent('Write (W)');
+
+		const expandBtn = page.getByRole('button', { name: 'Expand sidebar' });
+		expect(expandBtn.element().getAttribute('aria-expanded')).toBe('false');
+		await expandBtn.click();
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(false);
 
 		// Cycle theme: System -> Light -> Dark and verify documentElement sync
@@ -69,10 +88,18 @@ describe('+page.svelte', () => {
 		await expect.element(page.getByRole('button', { name: 'Theme: Dark' })).toBeInTheDocument();
 		expect(document.documentElement.dataset.theme).toBe('dark');
 
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		const settingsTrigger = page.getByRole('button', { name: 'OCR settings' });
+		expect(settingsTrigger.element().getAttribute('aria-expanded')).toBe('false');
+		expect(settingsTrigger.element().hasAttribute('aria-pressed')).toBe(false);
+		expect(settingsTrigger.element().getAttribute('aria-controls')).toBe('ocr-settings-panel');
+		await settingsTrigger.click();
+		expect(settingsTrigger.element().getAttribute('aria-expanded')).toBe('true');
 		await expect
-			.element(page.getByRole('combobox', { name: 'OCR provider' }))
-			.toHaveValue('onnx-worker');
+			.element(page.getByRole('heading', { level: 2, name: 'OCR Settings' }))
+			.toBeVisible();
+		const providerSelect = page.getByRole('combobox', { name: 'OCR provider' });
+		expect(document.activeElement).toBe(providerSelect.element());
+		await expect.element(providerSelect).toHaveValue('onnx-worker');
 		const modelSelect = page.getByRole('combobox', { name: 'In-Browser ONNX model' });
 		await expect.element(modelSelect).toHaveValue('pix2text-mfr-1.5');
 		await modelSelect.selectOptions('nougat-latex');
@@ -80,6 +107,7 @@ describe('+page.svelte', () => {
 		await page.getByRole('button', { name: 'Flush cached models' }).click();
 		await expect.element(page.getByRole('status')).toBeInTheDocument();
 		await page.getByRole('button', { name: 'Close settings' }).click();
+		expect(document.activeElement).toBe(settingsTrigger.element());
 	});
 
 	it('creates a screenshot capture group at viewport center on image paste', async () => {

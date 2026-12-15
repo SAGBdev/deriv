@@ -60,10 +60,64 @@
 		onCycleTheme,
 		onToggleSidebar
 	}: Props = $props();
+
+	interface FloatingTooltip {
+		text: string;
+		top: number;
+	}
+
+	let hasOverflowEnd = $state(false);
+	let tooltip = $state<FloatingTooltip | null>(null);
+	const activeTooltip = $derived(sidebarThin ? tooltip : null);
+
+	function attachScrollObserver(el: HTMLElement) {
+		const update = () => {
+			hasOverflowEnd = el.scrollWidth - el.clientWidth - el.scrollLeft > 2;
+		};
+		update();
+		el.addEventListener('scroll', update, { passive: true });
+		const observer = new ResizeObserver(update);
+		observer.observe(el);
+		return () => {
+			el.removeEventListener('scroll', update);
+			observer.disconnect();
+		};
+	}
+
+	function showTooltip(target: EventTarget | null) {
+		if (!sidebarThin || !(target instanceof HTMLElement)) {
+			tooltip = null;
+			return;
+		}
+		const btn = target.closest<HTMLButtonElement>('button[data-tooltip]');
+		const text = btn?.dataset.tooltip;
+		if (!btn || !text) {
+			tooltip = null;
+			return;
+		}
+		const rect = btn.getBoundingClientRect();
+		tooltip = { text, top: rect.top + rect.height / 2 };
+	}
+
+	function hideTooltip() {
+		tooltip = null;
+	}
 </script>
 
-<nav class={['tool-rail', { thin: sidebarThin }]} aria-label="Deriv toolbar">
-	<div class="rail-main">
+<aside
+	class={['tool-rail', { thin: sidebarThin }]}
+	aria-label="Deriv toolbar"
+	onfocusin={(e) => showTooltip(e.target)}
+	onfocusout={hideTooltip}
+	onpointerover={(e) => showTooltip(e.target)}
+	onpointerleave={hideTooltip}
+>
+	<div
+		class={['rail-main', { 'has-overflow-end': hasOverflowEnd }]}
+		role="toolbar"
+		aria-label="Canvas tools"
+		{@attach attachScrollObserver}
+	>
 		<div class="rail-group mode-group" role="group" aria-label="Canvas mode">
 			<button
 				type="button"
@@ -71,11 +125,12 @@
 				onclick={() => onSetMode('select')}
 				aria-label="Select"
 				aria-pressed={effectiveMode === 'select'}
-				title="Select mode (S) or hold Ctrl"
+				data-tooltip="Select (S)"
+				title={sidebarThin ? undefined : 'Select mode (S) or hold Ctrl'}
 			>
 				<Icon name="select" />
-				<span class="btn-label">Select</span>
-				<kbd class="btn-shortcut">S</kbd>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Select</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>S</kbd>
 			</button>
 			<button
 				type="button"
@@ -83,11 +138,12 @@
 				onclick={() => onSetMode('write')}
 				aria-label="Write"
 				aria-pressed={effectiveMode === 'write'}
-				title="Write mode (W)"
+				data-tooltip="Write (W)"
+				title={sidebarThin ? undefined : 'Write mode (W)'}
 			>
 				<Icon name="write" />
-				<span class="btn-label">Write</span>
-				<kbd class="btn-shortcut">W</kbd>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Write</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>W</kbd>
 			</button>
 			<button
 				type="button"
@@ -95,11 +151,12 @@
 				onclick={() => onSetMode('erase')}
 				aria-label="Erase"
 				aria-pressed={effectiveMode === 'erase'}
-				title="Erase strokes (E)"
+				data-tooltip="Erase (E)"
+				title={sidebarThin ? undefined : 'Erase strokes (E)'}
 			>
 				<Icon name="erase" />
-				<span class="btn-label">Erase</span>
-				<kbd class="btn-shortcut">E</kbd>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Erase</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>E</kbd>
 			</button>
 			<button
 				type="button"
@@ -107,11 +164,12 @@
 				onclick={() => onSetMode('capture')}
 				aria-label="Capture"
 				aria-pressed={effectiveMode === 'capture'}
-				title="Capture region for OCR (C)"
+				data-tooltip="Capture (C)"
+				title={sidebarThin ? undefined : 'Capture region for OCR (C)'}
 			>
 				<Icon name="capture" />
-				<span class="btn-label">Capture</span>
-				<kbd class="btn-shortcut">C</kbd>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Capture</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>C</kbd>
 			</button>
 		</div>
 
@@ -122,7 +180,8 @@
 					class={['size-btn', { active: penWidth === size.width }]}
 					onclick={() => onSetPenWidth(size.width)}
 					aria-pressed={penWidth === size.width}
-					title="Pen size {size.label}"
+					data-tooltip="Pen size {size.label}"
+					title={sidebarThin ? undefined : `Pen size ${size.label}`}
 				>
 					{size.label}
 				</button>
@@ -137,20 +196,22 @@
 				class="tool-btn"
 				onclick={onImportScreenshot}
 				aria-label="Import screenshot"
-				title="Import screenshot (or Ctrl+V to paste)"
+				data-tooltip="Import screenshot"
+				title={sidebarThin ? undefined : 'Import screenshot (or Ctrl+V to paste)'}
 			>
 				<Icon name="image-plus" />
-				<span class="btn-label">Import</span>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Import</span>
 			</button>
 			<button
 				type="button"
 				class="tool-btn"
 				onclick={onCaptureCamera}
 				aria-label="Take photo with camera"
-				title="Take photo with camera"
+				data-tooltip="Take photo with camera"
+				title={sidebarThin ? undefined : 'Take photo with camera'}
 			>
 				<Icon name="camera" />
-				<span class="btn-label">Camera</span>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Camera</span>
 			</button>
 		</div>
 
@@ -163,11 +224,12 @@
 				onclick={onUndo}
 				disabled={undoCount === 0}
 				aria-label="Undo"
-				title="Undo (Ctrl+Z)"
+				data-tooltip="Undo (Ctrl+Z)"
+				title={sidebarThin ? undefined : 'Undo (Ctrl+Z)'}
 			>
 				<Icon name="undo" />
-				<span class="btn-label">Undo</span>
-				<kbd class="btn-shortcut">Ctrl+Z</kbd>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Undo</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>Ctrl+Z</kbd>
 			</button>
 			<button
 				type="button"
@@ -175,11 +237,12 @@
 				onclick={onRedo}
 				disabled={redoCount === 0}
 				aria-label="Redo"
-				title="Redo (Ctrl+Y or Ctrl+Shift+Z)"
+				data-tooltip="Redo (Ctrl+Y)"
+				title={sidebarThin ? undefined : 'Redo (Ctrl+Y or Ctrl+Shift+Z)'}
 			>
 				<Icon name="redo" />
-				<span class="btn-label">Redo</span>
-				<kbd class="btn-shortcut">Ctrl+Y</kbd>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Redo</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>Ctrl+Y</kbd>
 			</button>
 			<button
 				type="button"
@@ -187,11 +250,12 @@
 				onclick={onDeleteSelected}
 				disabled={!hasSelection}
 				aria-label="Delete selected"
-				title="Delete selected capture and strokes (Del)"
+				data-tooltip="Delete selected (Del)"
+				title={sidebarThin ? undefined : 'Delete selected capture and strokes (Del)'}
 			>
 				<Icon name="trash" />
-				<span class="btn-label">Delete</span>
-				<kbd class="btn-shortcut">Del</kbd>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Delete</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>Del</kbd>
 			</button>
 			<button
 				type="button"
@@ -199,11 +263,12 @@
 				onclick={onRequestClear}
 				disabled={!hasContent}
 				aria-label="Clear"
-				title="Clear canvas (X)"
+				data-tooltip="Clear canvas (X)"
+				title={sidebarThin ? undefined : 'Clear canvas (X)'}
 			>
 				<Icon name="x-circle" />
-				<span class="btn-label">Clear</span>
-				<kbd class="btn-shortcut">X</kbd>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Clear</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>X</kbd>
 			</button>
 		</div>
 
@@ -216,21 +281,23 @@
 				onclick={onFitAll}
 				disabled={!hasContent}
 				aria-label="Center on content"
-				title="Center on everything (F)"
+				data-tooltip="Center on content (F)"
+				title={sidebarThin ? undefined : 'Center on everything (F)'}
 			>
 				<Icon name="crosshair" />
-				<span class="btn-label">Center</span>
-				<kbd class="btn-shortcut">F</kbd>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Center</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>F</kbd>
 			</button>
 			<button
 				type="button"
 				class="zoom-btn"
 				onclick={onResetView}
 				aria-label="Reset zoom ({zoomPercent}%)"
-				title="Reset view (0)"
+				data-tooltip="Reset view (0)"
+				title={sidebarThin ? undefined : 'Reset view (0)'}
 			>
 				<span class="zoom-value">{zoomPercent}%</span>
-				<kbd class="btn-shortcut">0</kbd>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>0</kbd>
 			</button>
 		</div>
 
@@ -243,11 +310,14 @@
 				onclick={onToggleSettings}
 				aria-label="OCR settings"
 				aria-expanded={settingsOpen}
-				aria-pressed={settingsOpen}
-				title="OCR model: {activeModelSummary}"
+				aria-controls="ocr-settings-panel"
+				data-tooltip="OCR model: {activeModelSummary}"
+				title={sidebarThin ? undefined : `OCR model: ${activeModelSummary}`}
 			>
 				<Icon name="sliders" />
-				<span class="btn-label model-trigger-label">{activeModelSummary}</span>
+				<span class="btn-label model-trigger-label" aria-hidden={sidebarThin || undefined}>
+					{activeModelSummary}
+				</span>
 			</button>
 		</div>
 	</div>
@@ -259,7 +329,8 @@
 				class="tool-btn theme-btn"
 				onclick={onCycleTheme}
 				aria-label="Theme: {themeLabel}"
-				title="Theme: {themeLabel} (click to switch)"
+				data-tooltip="Theme: {themeLabel}"
+				title={sidebarThin ? undefined : `Theme: ${themeLabel} (click to switch)`}
 			>
 				{#if themePref === 'light'}
 					<Icon name="sun" />
@@ -268,24 +339,32 @@
 				{:else}
 					<Icon name="sun-moon" />
 				{/if}
-				<span class="btn-label">Theme: {themeLabel}</span>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Theme: {themeLabel}</span>
 			</button>
 			<button
 				type="button"
 				class="tool-btn sidebar-toggle"
 				onclick={onToggleSidebar}
 				aria-label={sidebarThin ? 'Expand sidebar' : 'Collapse sidebar'}
-				title={sidebarThin ? 'Wide sidebar ([)' : 'Thin sidebar ([)'}
+				aria-expanded={!sidebarThin}
+				data-tooltip="Expand sidebar ([)"
+				title={sidebarThin ? undefined : 'Thin sidebar ([)'}
 			>
 				<Icon name={sidebarThin ? 'panel-left-open' : 'panel-left-close'} />
-				<span class="btn-label">Collapse</span>
-				<kbd class="btn-shortcut">[</kbd>
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Collapse</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>[</kbd>
 			</button>
 		</div>
 
 		<BrandMark thin={sidebarThin} />
 	</div>
-</nav>
+
+	{#if activeTooltip}
+		<div class="rail-tooltip" role="tooltip" style:inset-block-start="{activeTooltip.top}px">
+			{activeTooltip.text}
+		</div>
+	{/if}
+</aside>
 
 <style>
 	/* Base / mobile: single-row scrollable shell rail behind the elevated canvas sheet */
@@ -297,9 +376,9 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 8px;
-		padding-block: 8px 6px;
-		padding-inline: 12px;
+		gap: var(--space-2);
+		padding-block: var(--space-1);
+		padding-inline: var(--space-3);
 		background: transparent;
 		flex-shrink: 0;
 	}
@@ -308,10 +387,16 @@
 		display: flex;
 		flex-wrap: nowrap;
 		align-items: center;
-		gap: 6px;
+		gap: var(--space-1-5);
 		min-inline-size: 0;
+		padding-block: var(--space-1);
+		padding-inline: var(--space-1);
 		overflow-x: auto;
 		scrollbar-width: none;
+	}
+
+	.rail-main.has-overflow-end {
+		mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent);
 	}
 
 	.rail-main::-webkit-scrollbar {
@@ -321,21 +406,21 @@
 	.rail-group {
 		display: flex;
 		align-items: center;
-		gap: 2px;
+		gap: var(--space-0-5);
 		flex-shrink: 0;
 	}
 
 	.mode-group,
 	.size-group {
-		background: color-mix(in oklab, var(--color-fg) 3.5%, transparent);
+		background: color-mix(in oklch, var(--color-fg) 3.5%, transparent);
 		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-md);
-		padding: 2px;
+		padding: var(--space-0-5);
 	}
 
 	.rail-divider {
 		inline-size: 1px;
-		block-size: 18px;
+		block-size: 1.125rem;
 		background: var(--color-border-subtle);
 		flex-shrink: 0;
 	}
@@ -344,7 +429,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 8px;
+		gap: var(--space-2);
 		flex-shrink: 0;
 	}
 
@@ -357,8 +442,8 @@
 		line-height: var(--leading-tight);
 		letter-spacing: -0.006em;
 		font-variant-numeric: tabular-nums;
-		padding-block: 7px;
-		padding-inline: 10px;
+		padding-block: var(--space-1-5);
+		padding-inline: var(--space-2-5);
 		border-radius: var(--radius-sm);
 		cursor: pointer;
 		white-space: nowrap;
@@ -366,14 +451,15 @@
 			background-color var(--motion) ease,
 			border-color var(--motion) ease,
 			color var(--motion) ease,
-			opacity var(--motion) ease;
+			opacity var(--motion) ease,
+			transform var(--motion) ease;
 	}
 
 	.tool-btn {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 10px;
+		gap: var(--space-2-5);
 		overflow: hidden;
 	}
 
@@ -391,13 +477,17 @@
 
 	.tool-btn.active .btn-shortcut {
 		background: transparent;
-		border-color: color-mix(in oklab, currentColor 32%, transparent);
+		border-color: color-mix(in oklch, currentColor 32%, transparent);
 		color: currentColor;
 		opacity: 0.85;
 	}
 
 	button:hover:not(:disabled):not(.active) {
 		background: var(--color-accent-subtle);
+	}
+
+	button:active:not(:disabled) {
+		transform: scale(0.98);
 	}
 
 	button.mode-erase:hover:not(:disabled):not(.active) {
@@ -431,29 +521,29 @@
 
 	button.mode-erase.active {
 		background: var(--color-warning-subtle);
-		border-color: color-mix(in oklab, var(--color-warning) 45%, transparent);
+		border-color: color-mix(in oklch, var(--color-warning) 45%, transparent);
 		color: var(--color-warning);
 	}
 
 	button.mode-erase.active:hover:not(:disabled) {
 		opacity: 1;
-		border-color: color-mix(in oklab, var(--color-warning) 70%, transparent);
+		border-color: color-mix(in oklch, var(--color-warning) 70%, transparent);
 	}
 
 	button.mode-capture.active {
 		background: var(--color-info-subtle);
-		border-color: color-mix(in oklab, var(--color-info) 45%, transparent);
+		border-color: color-mix(in oklch, var(--color-info) 45%, transparent);
 		color: var(--color-info);
 	}
 
 	button.mode-capture.active:hover:not(:disabled) {
 		opacity: 1;
-		border-color: color-mix(in oklab, var(--color-info) 70%, transparent);
+		border-color: color-mix(in oklch, var(--color-info) 70%, transparent);
 	}
 
 	button.size-btn {
-		padding-block: 5px;
-		padding-inline: 8px;
+		padding-block: var(--space-1);
+		padding-inline: var(--space-2);
 		font-size: var(--text-xs);
 		font-weight: 600;
 	}
@@ -477,15 +567,19 @@
 		color: var(--color-fg);
 	}
 
-	@media (min-width: 768px) {
+	.rail-tooltip {
+		display: none;
+	}
+
+	@media (min-width: 48rem) {
 		.tool-rail {
-			inline-size: var(--sidebar-width, 224px);
+			inline-size: var(--sidebar-width, var(--sidebar-width-wide));
 			block-size: 100%;
 			flex-direction: column;
 			justify-content: space-between;
 			align-items: stretch;
-			padding-block: 12px;
-			padding-inline: 10px;
+			padding-block: var(--sidebar-pad-block);
+			padding-inline: var(--sidebar-pad-inline);
 			overflow-x: hidden;
 			overflow-y: auto;
 			transition: inline-size var(--motion) ease;
@@ -495,27 +589,32 @@
 			flex-direction: column;
 			flex-wrap: nowrap;
 			align-items: stretch;
-			gap: 6px;
+			gap: var(--space-1-5);
+			padding: 0;
 			overflow-x: visible;
+		}
+
+		.rail-main.has-overflow-end {
+			mask-image: none;
 		}
 
 		.rail-group {
 			flex-direction: column;
 			align-items: stretch;
-			gap: 2px;
+			gap: var(--space-0-5);
 		}
 
-		/* Keep identical height & left icon inset in both wide (224px) and thin (68px) modes */
+		/* Keep identical height & left icon inset in both wide and thin modes */
 		.tool-btn {
-			block-size: 32px;
-			padding-block: 0;
-			padding-inline: 15px;
+			min-block-size: 2rem;
+			padding-block: var(--space-1);
+			padding-inline: var(--sidebar-icon-inset);
 			justify-content: flex-start;
 		}
 
-		/* Compensate for .mode-group (1px border + 2px padding = 3px) so all icons share one vertical axis */
+		/* Compensate for .mode-group (border + padding) so all icons share one vertical axis */
 		.mode-group .tool-btn {
-			padding-inline: 12px;
+			padding-inline: calc(var(--sidebar-icon-inset) - var(--sidebar-group-inset));
 		}
 
 		.btn-label,
@@ -525,13 +624,13 @@
 
 		.size-group {
 			flex-direction: row;
-			gap: 2px;
+			gap: var(--space-0-5);
 		}
 
 		.size-group .size-btn {
 			flex: 1;
 			min-inline-size: 0;
-			block-size: 26px;
+			min-block-size: 1.75rem;
 			padding: 0;
 			text-align: center;
 		}
@@ -540,28 +639,28 @@
 			display: flex;
 			align-items: center;
 			justify-content: space-between;
-			block-size: 28px;
-			padding-block: 0;
-			padding-inline: 15px;
+			min-block-size: 1.75rem;
+			padding-block: var(--space-1);
+			padding-inline: var(--sidebar-icon-inset);
 			font-size: var(--text-xs);
 			color: var(--color-fg-muted);
 		}
 
 		.model-trigger:not(.active) {
-			background: color-mix(in oklab, var(--color-fg) 2.5%, transparent);
+			background: color-mix(in oklch, var(--color-fg) 2.5%, transparent);
 			border-color: var(--color-border-subtle);
 		}
 
 		.rail-divider {
 			inline-size: 100%;
 			block-size: 1px;
-			margin-block: 2px;
+			margin-block: var(--space-0-5);
 		}
 
 		.rail-footer {
 			flex-direction: column;
 			align-items: stretch;
-			gap: 8px;
+			gap: var(--space-2);
 		}
 
 		button.sidebar-toggle {
@@ -577,13 +676,13 @@
 
 		.tool-rail.thin .size-group {
 			flex-direction: column;
-			gap: 2px;
+			gap: var(--space-0-5);
 		}
 
 		.tool-rail.thin .size-group .size-btn {
 			flex: none;
 			inline-size: 100%;
-			block-size: 22px;
+			min-block-size: 1.6rem;
 		}
 
 		.tool-rail.thin .zoom-btn {
@@ -593,6 +692,26 @@
 
 		.tool-rail.thin .zoom-btn .btn-shortcut {
 			display: none;
+		}
+
+		.rail-tooltip {
+			display: block;
+			position: fixed;
+			inset-inline-start: calc(var(--sidebar-width-thin) + var(--space-2));
+			transform: translateY(-50%);
+			z-index: 30;
+			padding-block: var(--space-1);
+			padding-inline: var(--space-2);
+			border-radius: var(--radius-sm);
+			border: 1px solid var(--color-border);
+			background: var(--color-bg-subtle);
+			color: var(--color-fg);
+			font-size: var(--text-xs);
+			font-weight: 500;
+			line-height: var(--leading-tight);
+			white-space: nowrap;
+			box-shadow: var(--shadow-popover);
+			pointer-events: none;
 		}
 	}
 </style>

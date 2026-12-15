@@ -22,15 +22,15 @@
 	:global(html, body) {
 		margin: 0;
 		padding: 0;
-		width: 100%;
-		height: 100%;
+		inline-size: 100%;
+		block-size: 100%;
 		overflow: hidden;
 	}
 
 	.workspace {
 		position: relative;
-		width: 100vw;
-		height: 100dvh;
+		inline-size: 100%;
+		block-size: 100dvh;
 		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
@@ -40,14 +40,14 @@
 		background: var(--color-shell);
 	}
 
-	@media (min-width: 768px) {
+	@media (min-width: 48rem) {
 		.workspace {
-			--sidebar-width: 224px;
+			--sidebar-width: var(--sidebar-width-wide);
 			flex-direction: row;
 		}
 
 		.workspace.sidebar-thin {
-			--sidebar-width: 68px;
+			--sidebar-width: var(--sidebar-width-thin);
 		}
 	}
 </style>

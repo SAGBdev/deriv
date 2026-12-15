@@ -7,17 +7,38 @@
 
 	interface Props {
 		settings: OcrSettingsStore;
-		sidebarThin: boolean;
+		sidebarThin?: boolean;
 		onClose: () => void;
 		onProviderChange?: () => void;
 	}
 
-	let { settings, sidebarThin, onClose, onProviderChange }: Props = $props();
+	let { settings, sidebarThin = false, onClose, onProviderChange }: Props = $props();
+
+	function attachPanel(panel: HTMLElement) {
+		const previousFocus =
+			document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const firstControl = panel.querySelector<HTMLElement>(
+			'select, input, button:not(.close-btn), [tabindex]:not([tabindex="-1"])'
+		);
+		(firstControl ?? panel).focus();
+		return () => {
+			if (previousFocus?.isConnected) {
+				previousFocus.focus();
+			}
+		};
+	}
 </script>
 
-<aside class={['settings-panel', { thin: sidebarThin }]} aria-label="OCR settings panel">
+<aside
+	id="ocr-settings-panel"
+	class="settings-panel"
+	data-sidebar-thin={sidebarThin || undefined}
+	aria-labelledby="ocr-settings-title"
+	tabindex="-1"
+	{@attach attachPanel}
+>
 	<div class="popover-header">
-		<strong>OCR Settings</strong>
+		<h2 id="ocr-settings-title" class="popover-title">OCR Settings</h2>
 		<button type="button" class="close-btn" onclick={onClose} aria-label="Close settings">
 			<Icon name="x" />
 		</button>
@@ -124,20 +145,20 @@
 <style>
 	.settings-panel {
 		position: fixed;
-		inset-block-start: 96px;
+		inset-block-start: 6rem;
 		inset-inline-start: 50%;
 		transform: translateX(-50%);
 		z-index: 25;
-		width: 340px;
-		max-width: calc(100vw - 24px);
+		inline-size: 21.25rem;
+		max-inline-size: calc(100vw - 1.5rem);
 		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-popover);
-		padding: 14px;
+		padding: var(--space-3-5);
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
+		gap: var(--space-3);
 		user-select: text;
 	}
 
@@ -145,7 +166,13 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+	}
+
+	.popover-title {
+		margin: 0;
 		font-size: var(--text-lg);
+		font-weight: 600;
+		line-height: var(--leading-tight);
 		letter-spacing: -0.015em;
 	}
 
@@ -153,7 +180,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		padding: 5px;
+		padding: var(--space-1);
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--color-fg);
@@ -168,7 +195,7 @@
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: 5px;
+		gap: var(--space-1);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		color: var(--color-fg-muted);
@@ -176,10 +203,11 @@
 
 	.field input,
 	.field select {
-		width: 100%;
+		inline-size: 100%;
 		box-sizing: border-box;
 		font-size: var(--text-sm);
-		padding: 7px 10px;
+		padding-block: var(--space-1-5);
+		padding-inline: var(--space-2-5);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
 		background: var(--color-bg-subtle);
@@ -196,7 +224,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 8px;
+		gap: var(--space-2);
 	}
 
 	.cache-row .note {
@@ -208,15 +236,17 @@
 		font-size: var(--text-sm);
 		color: var(--color-fg-muted);
 		background: var(--color-bg-muted);
-		padding: 8px 10px;
+		padding-block: var(--space-2);
+		padding-inline: var(--space-2-5);
 		border-radius: var(--radius-sm);
 	}
 
 	.flush-cache-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		padding: 6px 10px;
+		gap: var(--space-1-5);
+		padding-block: var(--space-1-5);
+		padding-inline: var(--space-2-5);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		color: var(--color-fg-muted);
@@ -231,18 +261,14 @@
 	.flush-cache-btn:hover {
 		color: var(--color-danger);
 		background: var(--color-danger-subtle);
-		border-color: color-mix(in oklab, var(--color-danger) 35%, transparent);
+		border-color: color-mix(in oklch, var(--color-danger) 35%, transparent);
 	}
 
-	@media (min-width: 768px) {
+	@media (min-width: 48rem) {
 		.settings-panel {
 			inset-block-start: 50%;
-			inset-inline-start: calc(var(--sidebar-width, 224px) + 16px);
+			inset-inline-start: calc(var(--sidebar-width, var(--sidebar-width-wide)) + var(--space-4));
 			transform: translateY(-50%);
-		}
-
-		.settings-panel.thin {
-			inset-inline-start: calc(var(--sidebar-width, 68px) + 16px);
 		}
 	}
 </style>

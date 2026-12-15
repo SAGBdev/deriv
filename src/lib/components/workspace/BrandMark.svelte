@@ -38,35 +38,36 @@
 		display: flex;
 		align-items: center;
 		flex-shrink: 0;
-		width: 22px;
-		height: 30px;
+		inline-size: 1.375rem;
+		block-size: 1.875rem;
 		overflow: hidden;
 		color: var(--color-fg);
-		transition: width var(--motion) ease;
+		transition: inline-size var(--motion) ease;
 	}
 
 	.brand-mark-svg {
 		display: block;
 		flex-shrink: 0;
-		width: auto;
-		height: 26px;
+		inline-size: auto;
+		block-size: 1.625rem;
 	}
 
-	@media (min-width: 768px) {
+	@media (min-width: 48rem) {
 		.brand-mark {
-			width: 90px;
-			height: 32px;
-			padding-inline-start: 13px;
+			--brand-inset: calc(var(--sidebar-icon-inset) - var(--space-0-5));
+			inline-size: 5.625rem;
+			block-size: 2rem;
+			padding-inline-start: var(--brand-inset);
 			box-sizing: border-box;
 		}
 
 		.brand-mark-svg {
-			height: 28px;
+			block-size: 1.75rem;
 		}
 
-		/* Clips right in the gap between 'd' (21px) and 'e' (22.1px) without moving 'd' by 1px */
+		/* Clips right in the gap between 'd' and 'e' without shifting 'd' */
 		.brand-mark.thin {
-			width: 34.5px;
+			inline-size: calc(var(--brand-inset) + 1.34375rem);
 		}
 	}
 </style>
