@@ -33,8 +33,8 @@ export function clearThemePreference(): void {
 }
 
 export function nextThemePreference(current: ThemePreference): ThemePreference {
-	if (current === 'system') return 'light';
-	if (current === 'light') return 'dark';
+	if (current === 'system') return 'dark';
+	if (current === 'dark') return 'light';
 	return 'system';
 }
 

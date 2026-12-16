@@ -11,10 +11,10 @@ describe('theme preference utilities', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('cycles preferences in system -> light -> dark -> system order', () => {
-		expect(nextThemePreference('system')).toBe('light');
-		expect(nextThemePreference('light')).toBe('dark');
-		expect(nextThemePreference('dark')).toBe('system');
+	it('cycles preferences in system -> dark -> light -> system order', () => {
+		expect(nextThemePreference('system')).toBe('dark');
+		expect(nextThemePreference('dark')).toBe('light');
+		expect(nextThemePreference('light')).toBe('system');
 	});
 
 	it('resolves explicit and system preferences accurately', () => {

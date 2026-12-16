@@ -85,13 +85,13 @@ describe('+page.svelte', () => {
 		await expandBtn.click();
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(false);
 
-		// Cycle theme: System -> Light -> Dark and verify documentElement sync
+		// Cycle theme: System -> Dark -> Light and verify documentElement sync
 		await page.getByRole('button', { name: 'Theme: System' }).click();
-		await expect.element(page.getByRole('button', { name: 'Theme: Light' })).toBeInTheDocument();
-		expect(document.documentElement.dataset.theme).toBe('light');
-		await page.getByRole('button', { name: 'Theme: Light' }).click();
 		await expect.element(page.getByRole('button', { name: 'Theme: Dark' })).toBeInTheDocument();
 		expect(document.documentElement.dataset.theme).toBe('dark');
+		await page.getByRole('button', { name: 'Theme: Dark' }).click();
+		await expect.element(page.getByRole('button', { name: 'Theme: Light' })).toBeInTheDocument();
+		expect(document.documentElement.dataset.theme).toBe('light');
 
 		const settingsTrigger = page.getByRole('button', { name: 'OCR settings' });
 		expect(settingsTrigger.element().getAttribute('aria-expanded')).toBe('false');
