@@ -77,10 +77,7 @@
 	}
 
 	.confirm-dialog::backdrop {
-		background: light-dark(
-			color-mix(in oklab, var(--stone-900) 28%, transparent),
-			color-mix(in oklab, var(--obsidian-975) 64%, transparent)
-		);
+		background: var(--color-backdrop);
 	}
 
 	.confirm-dialog-body {
