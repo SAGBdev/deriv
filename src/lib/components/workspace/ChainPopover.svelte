@@ -92,10 +92,22 @@
 		return { left, top };
 	});
 
-	const FORMAT_OPTIONS: { value: ChainFormat; label: string }[] = [
-		{ value: 'aligned', label: 'Aligned' },
-		{ value: 'gather', label: 'Gather' },
-		{ value: 'markdown', label: 'Markdown' }
+	const FORMAT_OPTIONS: { value: ChainFormat; label: string; title: string }[] = [
+		{
+			value: 'aligned',
+			label: 'Align at =',
+			title: 'Align equations at = or relation symbols (\\begin{aligned})'
+		},
+		{
+			value: 'gather',
+			label: 'Centered',
+			title: 'Center each line independently (\\begin{gathered})'
+		},
+		{
+			value: 'markdown',
+			label: 'Markdown',
+			title: 'Separate comments and $$…$$ math blocks'
+		}
 	];
 </script>
 
@@ -122,6 +134,7 @@
 						type="button"
 						class={['format-btn', { active: format === opt.value }]}
 						aria-pressed={format === opt.value}
+						title={opt.title}
 						onclick={() => onSetFormat(opt.value)}
 					>
 						{opt.label}
