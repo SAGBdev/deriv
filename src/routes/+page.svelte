@@ -5,6 +5,7 @@
 	import Toast from '#lib/components/ui/Toast.svelte';
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
 	import CapturePopover from '#lib/components/workspace/CapturePopover.svelte';
+	import ChainPopover from '#lib/components/workspace/ChainPopover.svelte';
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
 	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
 	import { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
@@ -126,6 +127,11 @@
 		controller.viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 0)
 	);
 	const captureGroups = $derived(controller.captureGroups);
+	const zoomedChain = $derived(
+		controller.zoomedChainId
+			? (controller.chains.find((c) => c.id === controller.zoomedChainId) ?? null)
+			: null
+	);
 </script>
 
 <svelte:window
@@ -210,6 +216,27 @@
 			{/if}
 		{/each}
 
+		{#if zoomedChain}
+			<ChainPopover
+				chain={zoomedChain}
+				groups={captureGroups}
+				camera={controller.camera}
+				{stageWidth}
+				{stageHeight}
+				format={controller.chainFormat}
+				zoomed={true}
+				copied={controller.copiedChainId === zoomedChain.id}
+				onSetFormat={controller.setChainFormat}
+				onLatexChange={controller.updateCaptureLatex}
+				onCommentChange={controller.updateCaptureComment}
+				onRerunCapture={controller.rerunCaptureGroup}
+				onUnlinkCapture={controller.unlinkCapture}
+				onCopy={() => void controller.copyChainOutput(zoomedChain)}
+				onToggleZoom={() => controller.toggleChainZoom(zoomedChain.id)}
+				onClose={controller.closeChainPopover}
+			/>
+		{/if}
+
 		<ConfirmDialog
 			open={clearConfirmOpen}
 			title="Clear canvas?"
@@ -218,6 +245,27 @@
 			onConfirm={confirmClearCanvas}
 			onCancel={() => (clearConfirmOpen = false)}
 		/>
+
+		{#if zoomedChain}
+			<ChainPopover
+				chain={zoomedChain}
+				groups={captureGroups}
+				camera={controller.camera}
+				{stageWidth}
+				{stageHeight}
+				format={controller.chainFormat}
+				zoomed={true}
+				copied={controller.copiedChainId === zoomedChain.id}
+				onSetFormat={controller.setChainFormat}
+				onLatexChange={controller.updateCaptureLatex}
+				onCommentChange={controller.updateCaptureComment}
+				onRerunCapture={controller.rerunCaptureGroup}
+				onUnlinkCapture={controller.unlinkCapture}
+				onCopy={() => void controller.copyChainOutput(zoomedChain)}
+				onToggleZoom={() => controller.toggleChainZoom(zoomedChain.id)}
+				onClose={controller.closeChainPopover}
+			/>
+		{/if}
 
 		<ConfirmDialog
 			open={clearAllConfirmOpen}

@@ -30,6 +30,13 @@
 			<li><kbd>Ctrl+Z</kbd> to undo</li>
 			<li>Press <kbd>W</kbd> to write again</li>
 		</ul>
+	{:else if mode === 'link'}
+		<div class="guide-title">Link</div>
+		<ul class="guide-list">
+			<li>Drag from one capture to another to join</li>
+			<li>Click an arrow + <kbd>Del</kbd> to unlink</li>
+			<li>Press <kbd>W</kbd> to write again</li>
+		</ul>
 	{:else}
 		<div class="guide-title">Capture</div>
 		<ul class="guide-list">
@@ -77,6 +84,11 @@
 		border-color: color-mix(in oklab, var(--color-info) 35%, transparent);
 	}
 
+	.mode-guide[data-mode='link'] {
+		background: var(--color-chain-subtle);
+		border-color: color-mix(in oklch, var(--color-chain) 38%, transparent);
+	}
+
 	.guide-title {
 		font-size: var(--text-xs);
 		font-weight: 600;
@@ -91,6 +103,10 @@
 
 	.mode-guide[data-mode='capture'] .guide-title {
 		color: var(--color-info);
+	}
+
+	.mode-guide[data-mode='link'] .guide-title {
+		color: var(--color-chain);
 	}
 
 	.guide-list {

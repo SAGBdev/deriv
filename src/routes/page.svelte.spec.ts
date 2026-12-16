@@ -633,4 +633,74 @@ describe('+page.svelte', () => {
 		await new Promise((resolve) => setTimeout(resolve, 150));
 		expect(document.querySelectorAll('.capture-tab').length).toBe(0);
 	});
+
+	it('links two captures with an arrow into a cohesive multiline group with comments', async () => {
+		await page.viewport(1280, 800);
+		await render(Page);
+
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		await pasteTestImage(320, 180, 'chain-test.png');
+		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
+
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const cx = stageRect.left + stageRect.width / 2;
+		const cy = stageRect.top + stageRect.height / 2;
+
+		// Create two capture regions over the pasted image
+		await dragCaptureBox(cx - 120, cy - 60, cx - 20, cy - 10, 71);
+		await dragCaptureBox(cx + 20, cy + 10, cx + 120, cy + 60, 72);
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
+
+		// Close individual popovers so both capture boxes are clear
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+		// Switch to Link mode and drag an arrow from capture 1 to capture 2
+		await page.getByRole('button', { name: 'Link' }).click();
+		const canvasEl = document.querySelector('canvas')!;
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointerdown', {
+				clientX: cx - 70,
+				clientY: cy - 35,
+				button: 0,
+				pointerId: 73,
+				bubbles: true
+			})
+		);
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointermove', {
+				clientX: cx + 70,
+				clientY: cy + 35,
+				button: 0,
+				pointerId: 73,
+				bubbles: true
+			})
+		);
+		canvasEl.dispatchEvent(
+			new PointerEvent('pointerup', {
+				clientX: cx + 70,
+				clientY: cy + 35,
+				button: 0,
+				pointerId: 73,
+				bubbles: true
+			})
+		);
+
+		// Joined group popover opens automatically
+		const chainPopover = page.getByRole('complementary', { name: 'Joined capture group' });
+		await expect.element(chainPopover).toBeVisible();
+		await expect.element(chainPopover.getByText('2 linked')).toBeVisible();
+
+		// Edit step 1 comment and switch to Markdown format to verify comment renders
+		const commentInput = page.getByRole('textbox', { name: 'Step 1 comment' });
+		await commentInput.fill('apply product rule');
+		await page.getByRole('button', { name: 'Markdown' }).click();
+		await expect.element(chainPopover.getByText('apply product rule')).toBeVisible();
+
+		// Unlinking step 1 dissolves the 2-node chain and closes the group popover
+		await page.getByRole('button', { name: 'Unlink step 1' }).click();
+		await expect.poll(() => document.querySelector('.chain-popover')).toBeNull();
+	});
 });

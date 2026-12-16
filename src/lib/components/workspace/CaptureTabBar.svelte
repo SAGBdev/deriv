@@ -12,6 +12,9 @@
 		onStartDrag: (e: PointerEvent, group: CaptureGroup) => void;
 		onMoveDrag: (e: PointerEvent) => void;
 		onFinishDrag: (e: PointerEvent) => void;
+		onStartLink: (e: PointerEvent, group: CaptureGroup) => void;
+		onMoveLink: (e: PointerEvent) => void;
+		onFinishLink: (e: PointerEvent) => void;
 		onRerun: (group: CaptureGroup) => void;
 		onCopy: (group: CaptureGroup) => void;
 		onToggleZoom: (id: string) => void;
@@ -27,6 +30,9 @@
 		onStartDrag,
 		onMoveDrag,
 		onFinishDrag,
+		onStartLink,
+		onMoveLink,
+		onFinishLink,
 		onRerun,
 		onCopy,
 		onToggleZoom,
@@ -72,6 +78,18 @@
 					title="Drag to move"
 				>
 					<Icon name="grip-vertical" size={14} />
+				</button>
+				<button
+					type="button"
+					class="tab-btn tab-link-handle"
+					onpointerdown={(e) => onStartLink(e, group)}
+					onpointermove={onMoveLink}
+					onpointerup={onFinishLink}
+					onpointercancel={onFinishLink}
+					aria-label="Link to another capture"
+					title="Drag to link to another capture"
+				>
+					<Icon name="link-2" size={14} />
 				</button>
 				<button
 					type="button"

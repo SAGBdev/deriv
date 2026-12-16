@@ -1,0 +1,562 @@
+<script lang="ts">
+	import 'katex/dist/katex.min.css';
+	import { worldToScreen } from '#lib/canvas/camera.ts';
+	import type { Camera } from '#lib/canvas/types.ts';
+	import Icon from '#lib/components/ui/Icon.svelte';
+	import {
+		composeChainLatex,
+		composeChainOutput,
+		type CaptureChain
+	} from '#lib/workspace/graph.ts';
+	import { renderKatex } from '#lib/workspace/popover-layout.ts';
+	import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
+
+	interface Props {
+		chain: CaptureChain;
+		groups: CaptureGroup[];
+		camera: Camera;
+		stageWidth: number;
+		stageHeight: number;
+		format: ChainFormat;
+		zoomed: boolean;
+		copied: boolean;
+		onSetFormat: (format: ChainFormat) => void;
+		onLatexChange: (id: string, latex: string) => void;
+		onCommentChange: (id: string, comment: string) => void;
+		onRerunCapture: (group: CaptureGroup) => void;
+		onUnlinkCapture: (id: string) => void;
+		onCopy: () => void;
+		onToggleZoom: () => void;
+		onClose: () => void;
+	}
+
+	let {
+		chain,
+		groups,
+		camera,
+		stageWidth,
+		stageHeight,
+		format,
+		zoomed,
+		copied,
+		onSetFormat,
+		onLatexChange,
+		onCommentChange,
+		onRerunCapture,
+		onUnlinkCapture,
+		onCopy,
+		onToggleZoom,
+		onClose
+	}: Props = $props();
+
+	const orderedGroups = $derived.by(() => {
+		const byId = new Map(groups.map((g) => [g.id, g]));
+		return chain.orderedIds.map((id) => byId.get(id)).filter((g): g is CaptureGroup => Boolean(g));
+	});
+
+	const isRecognizingAny = $derived(orderedGroups.some((g) => g.isRecognizing));
+
+	const chainNodes = $derived(
+		orderedGroups.map((g) => ({
+			latex: g.latex,
+			comment: g.comment
+		}))
+	);
+
+	const combinedLatex = $derived(
+		format === 'markdown' ? '' : composeChainLatex(chainNodes, format)
+	);
+
+	const combinedOutput = $derived(composeChainOutput(chainNodes, format));
+
+	const katexHtml = $derived(combinedLatex ? renderKatex(combinedLatex) : '');
+
+	const anchorPos = $derived.by(() => {
+		const terminal = orderedGroups[orderedGroups.length - 1];
+		const targetRect = terminal ? terminal.rect : chain.bounds;
+		const screenRight = worldToScreen(targetRect.x + targetRect.width, targetRect.y, camera);
+		const panelW = Math.min(460, Math.max(300, stageWidth - 32));
+		const panelH = Math.min(440, Math.max(260, stageHeight - 32));
+		const margin = 16;
+
+		let left = screenRight.x + 16;
+		if (left + panelW > stageWidth - margin) {
+			const screenLeft = worldToScreen(targetRect.x, targetRect.y, camera);
+			left = screenLeft.x - panelW - 16;
+		}
+		left = Math.max(margin, Math.min(left, stageWidth - panelW - margin));
+
+		let top = screenRight.y;
+		top = Math.max(margin, Math.min(top, stageHeight - panelH - margin));
+
+		return { left, top };
+	});
+
+	const FORMAT_OPTIONS: { value: ChainFormat; label: string }[] = [
+		{ value: 'aligned', label: 'Aligned' },
+		{ value: 'gather', label: 'Gather' },
+		{ value: 'markdown', label: 'Markdown' }
+	];
+</script>
+
+{#if zoomed}
+	<div class="chain-backdrop" role="presentation" onclick={onToggleZoom}></div>
+{/if}
+
+<aside
+	class={['chain-popover', { zoomed }]}
+	style:left={zoomed ? undefined : `${anchorPos.left}px`}
+	style:top={zoomed ? undefined : `${anchorPos.top}px`}
+	aria-label="Joined capture group"
+	onpointerdown={(e) => e.stopPropagation()}
+>
+	<header class="chain-header">
+		<div class="chain-title-row">
+			<span class="chain-badge">
+				<Icon name="link-2" size={14} />
+				<span>{orderedGroups.length} linked</span>
+			</span>
+			<div class="format-tabs" role="group" aria-label="Output format">
+				{#each FORMAT_OPTIONS as opt (opt.value)}
+					<button
+						type="button"
+						class={['format-btn', { active: format === opt.value }]}
+						aria-pressed={format === opt.value}
+						onclick={() => onSetFormat(opt.value)}
+					>
+						{opt.label}
+					</button>
+				{/each}
+			</div>
+		</div>
+
+		<div class="chain-actions" role="group" aria-label="Group actions">
+			<button
+				type="button"
+				class={['icon-btn', 'copy-btn', { copied }]}
+				onclick={onCopy}
+				disabled={!combinedOutput.trim()}
+				aria-label={copied ? 'Copied group output' : 'Copy joined output'}
+				title={copied ? 'Copied!' : 'Copy joined output'}
+			>
+				<Icon name={copied ? 'check' : 'copy'} size={14} />
+			</button>
+			<button
+				type="button"
+				class="icon-btn"
+				onclick={onToggleZoom}
+				aria-label={zoomed ? 'Exit expanded view' : 'Expand group view'}
+				title={zoomed ? 'Exit expanded view' : 'Expand group view'}
+			>
+				<Icon name={zoomed ? 'minimize-2' : 'maximize-2'} size={14} />
+			</button>
+			<button
+				type="button"
+				class="icon-btn"
+				onclick={onClose}
+				aria-label="Close group"
+				title="Close"
+			>
+				<Icon name="x" size={14} />
+			</button>
+		</div>
+	</header>
+
+	<div class="chain-body">
+		<section class="chain-preview" aria-label="Rendered joined output">
+			{#if isRecognizingAny}
+				<p class="preview-status">Updating linked captures…</p>
+			{/if}
+
+			{#if format === 'markdown'}
+				{#if orderedGroups.some((g) => g.latex.trim() || g.comment.trim())}
+					<div class="markdown-preview">
+						{#each orderedGroups as step, idx (step.id)}
+							{#if step.comment.trim() || step.latex.trim()}
+								<div class="md-step">
+									{#if step.comment.trim()}
+										<p class="md-comment">{step.comment}</p>
+									{/if}
+									{#if step.latex.trim()}
+										<div class="md-math">
+											<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+											{@html renderKatex(step.latex)}
+										</div>
+									{:else if !step.comment.trim()}
+										<span class="empty-step">Step {idx + 1} empty</span>
+									{/if}
+								</div>
+							{/if}
+						{/each}
+					</div>
+				{:else}
+					<p class="empty-preview">No LaTeX recognized yet.</p>
+				{/if}
+			{:else if katexHtml}
+				<div class="katex-output">
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+					{@html katexHtml}
+				</div>
+			{:else}
+				<p class="empty-preview">No LaTeX recognized yet.</p>
+			{/if}
+		</section>
+
+		<section class="chain-steps" aria-label="Linked capture steps">
+			{#each orderedGroups as step, idx (step.id)}
+				<div class="step-row">
+					<span class="step-num" aria-hidden="true">{idx + 1}</span>
+					<div class="step-fields">
+						<input
+							type="text"
+							class="step-latex"
+							value={step.latex}
+							oninput={(e) => onLatexChange(step.id, e.currentTarget.value)}
+							placeholder="LaTeX expression…"
+							aria-label={`Step ${idx + 1} LaTeX`}
+							spellcheck="false"
+						/>
+						<input
+							type="text"
+							class="step-comment"
+							value={step.comment}
+							oninput={(e) => onCommentChange(step.id, e.currentTarget.value)}
+							placeholder="Add comment (optional)…"
+							aria-label={`Step ${idx + 1} comment`}
+						/>
+					</div>
+					<div class="step-controls">
+						<button
+							type="button"
+							class="step-btn"
+							onclick={() => onRerunCapture(step)}
+							disabled={step.isRecognizing}
+							aria-label={`Re-run OCR for step ${idx + 1}`}
+							title="Re-run OCR"
+						>
+							<Icon name="refresh-cw" size={13} class={step.isRecognizing ? 'spin' : ''} />
+						</button>
+						<button
+							type="button"
+							class="step-btn unlink-btn"
+							onclick={() => onUnlinkCapture(step.id)}
+							aria-label={`Unlink step ${idx + 1}`}
+							title="Unlink from group"
+						>
+							<Icon name="unlink" size={13} />
+						</button>
+					</div>
+				</div>
+			{/each}
+		</section>
+	</div>
+</aside>
+
+<style>
+	.chain-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 45;
+		background: color-mix(in oklch, var(--color-bg) 72%, transparent);
+		backdrop-filter: blur(4px);
+	}
+
+	.chain-popover {
+		position: absolute;
+		z-index: 32;
+		width: min(460px, calc(100vw - 32px));
+		max-height: min(520px, calc(100dvh - 40px));
+		display: flex;
+		flex-direction: column;
+		border-radius: var(--radius-sheet-sm);
+		border: 1.5px solid color-mix(in oklch, var(--color-chain) 48%, transparent);
+		background: var(--color-bg-subtle);
+		box-shadow: var(--shadow-popover);
+		overflow: hidden;
+		color: var(--color-fg);
+	}
+
+	.chain-popover.zoomed {
+		position: fixed;
+		inset-block-start: 50%;
+		inset-inline-start: 50%;
+		transform: translate(-50%, -50%);
+		z-index: 50;
+		width: min(760px, calc(100vw - 32px));
+		max-height: min(84dvh, 720px);
+		border-radius: var(--radius-sheet);
+	}
+
+	.chain-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		padding-block: var(--space-2);
+		padding-inline: var(--space-3);
+		background: var(--color-chain-subtle);
+		border-block-end: 1px solid color-mix(in oklch, var(--color-chain) 24%, transparent);
+		flex-wrap: wrap;
+	}
+
+	.chain-title-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		flex-wrap: wrap;
+	}
+
+	.chain-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-size: var(--text-xs);
+		font-weight: 600;
+		color: var(--color-chain);
+		letter-spacing: 0.01em;
+	}
+
+	.format-tabs {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		padding: 2px;
+		border-radius: var(--radius-sm);
+		background: color-mix(in oklch, var(--color-chain) 10%, transparent);
+	}
+
+	.format-btn {
+		border: 0;
+		background: transparent;
+		color: var(--color-fg-muted);
+		font-family: var(--font-sans);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		padding-block: 3px;
+		padding-inline: 8px;
+		border-radius: calc(var(--radius-sm) - 2px);
+		cursor: pointer;
+		transition:
+			background-color var(--motion) ease,
+			color var(--motion) ease;
+	}
+
+	.format-btn:hover:not(.active) {
+		color: var(--color-chain);
+	}
+
+	.format-btn.active {
+		background: var(--color-chain);
+		color: var(--color-accent-fg);
+	}
+
+	.format-btn:focus-visible,
+	.icon-btn:focus-visible,
+	.step-btn:focus-visible,
+	.step-latex:focus-visible,
+	.step-comment:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 1px;
+	}
+
+	.chain-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	.icon-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 28px;
+		height: 28px;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-fg-muted);
+		cursor: pointer;
+		transition:
+			background-color var(--motion) ease,
+			color var(--motion) ease;
+	}
+
+	.icon-btn:hover:not(:disabled) {
+		background: color-mix(in oklch, var(--color-chain) 14%, transparent);
+		color: var(--color-chain);
+	}
+
+	.icon-btn:disabled {
+		opacity: 0.38;
+		cursor: not-allowed;
+	}
+
+	.icon-btn.copy-btn.copied {
+		color: var(--color-success);
+	}
+
+	.chain-body {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		overflow-y: auto;
+	}
+
+	.chain-preview {
+		padding: var(--space-3);
+		border-block-end: 1px solid var(--color-border-subtle);
+		background: var(--color-bg);
+		overflow-x: auto;
+	}
+
+	.preview-status {
+		margin: 0 0 var(--space-2);
+		font-size: var(--text-xs);
+		color: var(--color-chain);
+	}
+
+	.katex-output {
+		font-size: var(--text-base);
+		text-align: center;
+	}
+
+	.markdown-preview {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+
+	.md-step {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	.md-comment {
+		margin: 0;
+		font-size: var(--text-sm);
+		color: var(--color-fg-muted);
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+
+	.md-math {
+		overflow-x: auto;
+	}
+
+	.empty-preview,
+	.empty-step {
+		margin: 0;
+		font-size: var(--text-sm);
+		color: var(--color-fg-subtle);
+		text-align: center;
+	}
+
+	.chain-steps {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3);
+	}
+
+	.step-row {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: start;
+		gap: var(--space-2);
+	}
+
+	.step-num {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 22px;
+		height: 22px;
+		margin-block-start: 4px;
+		border-radius: var(--radius-xs);
+		background: var(--color-chain-subtle);
+		color: var(--color-chain);
+		font-size: var(--text-xs);
+		font-weight: 600;
+	}
+
+	.step-fields {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+
+	.step-latex,
+	.step-comment {
+		width: 100%;
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+		color: var(--color-fg);
+		padding-block: 5px;
+		padding-inline: 8px;
+	}
+
+	.step-latex {
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+	}
+
+	.step-comment {
+		font-family: var(--font-sans);
+		font-size: var(--text-xs);
+		color: var(--color-fg-muted);
+	}
+
+	.step-controls {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		margin-block-start: 2px;
+	}
+
+	.step-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 26px;
+		height: 26px;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-fg-muted);
+		cursor: pointer;
+	}
+
+	.step-btn:hover:not(:disabled) {
+		background: var(--color-accent-subtle);
+		color: var(--color-fg);
+	}
+
+	.step-btn.unlink-btn:hover:not(:disabled) {
+		background: var(--color-danger-subtle);
+		color: var(--color-danger);
+	}
+
+	.step-btn:disabled {
+		opacity: 0.38;
+		cursor: not-allowed;
+	}
+
+	@keyframes chain-spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	.step-btn :global(.spin) {
+		animation: chain-spin 0.9s linear infinite;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.step-btn :global(.spin) {
+			animation: none;
+		}
+	}
+</style>

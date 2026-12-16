@@ -17,6 +17,9 @@
 		<kbd>S</kbd> select · <kbd>E</kbd> erase · <kbd>C</kbd> capture
 	{:else if mode === 'erase'}
 		Drag over strokes to erase · <kbd>Ctrl+Z</kbd> to undo · Press <kbd>W</kbd> to write
+	{:else if mode === 'link'}
+		Drag an arrow between captures to join them into a multiline group · <kbd>Del</kbd> removes a selected
+		arrow
 	{:else}
 		Drag a box around your derivation to capture · Press <kbd>W</kbd> to return to Write mode
 	{/if}
@@ -59,6 +62,12 @@
 		background: color-mix(in oklab, var(--color-info-subtle) 94%, transparent);
 		border-color: color-mix(in oklab, var(--color-info) 40%, transparent);
 		color: var(--color-info);
+	}
+
+	.hint[data-mode='link'] {
+		background: color-mix(in oklch, var(--color-chain-subtle) 94%, transparent);
+		border-color: color-mix(in oklch, var(--color-chain) 40%, transparent);
+		color: var(--color-chain);
 	}
 
 	@media (min-width: 768px) {

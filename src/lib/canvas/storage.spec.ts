@@ -46,6 +46,7 @@ describe('storage', () => {
 				strokes: [],
 				camera: { x: 12, y: -4, zoom: 1.5 },
 				captures: [],
+				links: [],
 				images: [],
 				updatedAt: 1700000000000
 			});
@@ -103,6 +104,39 @@ describe('storage', () => {
 					camera: { x: 0, y: 0, zoom: 0 }
 				})
 			).toBeNull();
+		});
+
+		it('parses capture comments and filters dangling or self-loop links', () => {
+			const parsed = parsePersistedCanvasState({
+				strokes: [],
+				camera: { x: 0, y: 0, zoom: 1 },
+				captures: [
+					{
+						id: 'c1',
+						rect: { x: 0, y: 0, width: 60, height: 30 },
+						modelLabel: 'Mock',
+						latex: 'x = 1',
+						comment: 'given',
+						ocrNote: null
+					},
+					{
+						id: 'c2',
+						rect: { x: 0, y: 80, width: 60, height: 30 },
+						modelLabel: 'Mock',
+						latex: 'x + 1 = 2',
+						ocrNote: null
+					}
+				],
+				links: [
+					{ id: 'l1', fromId: 'c1', toId: 'c2', label: 'add 1' },
+					{ id: 'self', fromId: 'c1', toId: 'c1', label: '' },
+					{ id: 'dangling', fromId: 'c1', toId: 'missing', label: '' }
+				]
+			});
+
+			expect(parsed?.captures[0].comment).toBe('given');
+			expect(parsed?.captures[1].comment).toBe('');
+			expect(parsed?.links).toEqual([{ id: 'l1', fromId: 'c1', toId: 'c2', label: 'add 1' }]);
 		});
 	});
 });

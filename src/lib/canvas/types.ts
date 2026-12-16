@@ -1,4 +1,4 @@
-export type CanvasMode = 'select' | 'write' | 'erase' | 'capture';
+export type CanvasMode = 'select' | 'write' | 'erase' | 'capture' | 'link';
 
 export interface Point {
 	x: number;

@@ -22,18 +22,31 @@ import {
 	loadCanvasState,
 	saveCanvasState,
 	type PersistedCanvasImage,
-	type PersistedCaptureGroup
+	type PersistedCaptureGroup,
+	type PersistedCaptureLink
 } from '#lib/canvas/storage.ts';
 import type { Camera, CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import { formatForLlm } from '#lib/ocr/latex.ts';
 import type { OcrProvider } from '#lib/ocr/types.ts';
+import {
+	composeChainOutput,
+	computeCaptureChains,
+	computeLinkCurve,
+	distanceToLinkCurve,
+	hasDirectLink,
+	wouldCreateCycle,
+	type CaptureChain
+} from './graph.ts';
 import { renderWorkspaceCanvas } from './renderer.ts';
 import type {
 	CanvasImage,
 	CaptureGroup,
+	CaptureLink,
+	ChainFormat,
 	CopiedCaptureBundle,
 	GroupDragState,
 	HistorySnapshot,
+	LinkDragState,
 	ShrinkAnim
 } from './types.ts';
 
@@ -71,6 +84,13 @@ export class CanvasController {
 	captureGroups = $state<CaptureGroup[]>([]);
 	selectedCaptureIds = $state<string[]>([]);
 	hoveredCaptureId = $state<string | null>(null);
+	links = $state<CaptureLink[]>([]);
+	selectedLinkId = $state<string | null>(null);
+	hoveredLinkId = $state<string | null>(null);
+	openChainId = $state<string | null>(null);
+	zoomedChainId = $state<string | null>(null);
+	chainFormat = $state<ChainFormat>('aligned');
+	copiedChainId = $state<string | null>(null);
 	transitioningCaptureId = $state<string | null>(null);
 	isDragOver = $state(false);
 	viewportWidth = $state(0);
@@ -79,11 +99,14 @@ export class CanvasController {
 	readonly effectiveMode = $derived<CanvasMode>(this.ctrlPressed ? 'select' : this.mode);
 	readonly selectedImageSet = $derived(new SvelteSet(this.selectedImageIds));
 	readonly selectedCaptureSet = $derived(new SvelteSet(this.selectedCaptureIds));
+	readonly chains = $derived<CaptureChain[]>(computeCaptureChains(this.captureGroups, this.links));
 	readonly hasSelection = $derived(
-		this.selectedCaptureIds.length > 0 || this.selectedImageIds.length > 0
+		this.selectedCaptureIds.length > 0 ||
+			this.selectedImageIds.length > 0 ||
+			this.selectedLinkId !== null
 	);
 	readonly hasHoverTarget = $derived(
-		this.hoveredCaptureId !== null || this.hoveredImageId !== null
+		this.hoveredCaptureId !== null || this.hoveredImageId !== null || this.hoveredLinkId !== null
 	);
 	readonly zoomPercent = $derived(Math.round(this.camera.zoom * 100));
 	readonly hasContent = $derived(
@@ -110,6 +133,7 @@ export class CanvasController {
 	private dpr = 1;
 	private rafPending = false;
 	private draggingGroup: GroupDragState | null = null;
+	private linkDrag: LinkDragState | null = null;
 	private copiedCaptures: CopiedCaptureBundle | null = null;
 	private readonly host: CanvasControllerHost;
 
@@ -131,6 +155,7 @@ export class CanvasController {
 			this.selectedCaptureIds = [id];
 		}
 		this.selectedImageIds = [];
+		this.selectedLinkId = null;
 		this.scheduleRender();
 	};
 
@@ -140,6 +165,124 @@ export class CanvasController {
 			group.latex = latex;
 			this.schedulePersist();
 		}
+	};
+
+	updateCaptureComment = (id: string, comment: string): void => {
+		const group = this.captureGroups.find((g) => g.id === id);
+		if (group) {
+			group.comment = comment;
+			this.schedulePersist();
+		}
+	};
+
+	canCreateLink(fromId: string, toId: string): boolean {
+		if (fromId === toId) return false;
+		if (hasDirectLink(this.links, fromId, toId)) return false;
+		return !wouldCreateCycle(this.links, fromId, toId);
+	}
+
+	createLink = (fromId: string, toId: string, label = ''): boolean => {
+		if (!this.canCreateLink(fromId, toId)) return false;
+		this.pushUndoSnapshot();
+		this.links.push({
+			id: crypto.randomUUID(),
+			fromId,
+			toId,
+			label
+		});
+		const nextChains = computeCaptureChains(this.captureGroups, this.links);
+		const joinedChain = nextChains.find(
+			(chain) => chain.nodeIndexById.has(fromId) && chain.nodeIndexById.has(toId)
+		);
+		if (joinedChain) {
+			this.openChainId = joinedChain.id;
+		}
+		this.selectedLinkId = null;
+		this.scheduleRender();
+		this.schedulePersist();
+		return true;
+	};
+
+	deleteLink = (linkId: string): void => {
+		if (!this.links.some((l) => l.id === linkId)) return;
+		this.pushUndoSnapshot();
+		this.links = this.links.filter((l) => l.id !== linkId);
+		if (this.selectedLinkId === linkId) {
+			this.selectedLinkId = null;
+		}
+		this.syncOpenChainState();
+		this.scheduleRender();
+		this.schedulePersist();
+	};
+
+	unlinkCapture = (captureId: string): void => {
+		if (!this.links.some((l) => l.fromId === captureId || l.toId === captureId)) return;
+		this.pushUndoSnapshot();
+		this.links = this.links.filter((l) => l.fromId !== captureId && l.toId !== captureId);
+		if (this.selectedLinkId && !this.links.some((l) => l.id === this.selectedLinkId)) {
+			this.selectedLinkId = null;
+		}
+		this.syncOpenChainState();
+		this.scheduleRender();
+		this.schedulePersist();
+	};
+
+	private syncOpenChainState(): void {
+		const validIds: Record<string, true> = {};
+		for (const c of this.chains) {
+			validIds[c.id] = true;
+		}
+		if (this.openChainId && !validIds[this.openChainId]) {
+			this.openChainId = null;
+		}
+		if (this.zoomedChainId && !validIds[this.zoomedChainId]) {
+			this.zoomedChainId = null;
+		}
+	}
+
+	toggleChainPopover = (chainId: string): void => {
+		if (this.openChainId === chainId) {
+			this.openChainId = null;
+			if (this.zoomedChainId === chainId) {
+				this.zoomedChainId = null;
+			}
+		} else {
+			this.openChainId = chainId;
+		}
+	};
+
+	closeChainPopover = (): void => {
+		this.openChainId = null;
+		this.zoomedChainId = null;
+	};
+
+	toggleChainZoom = (chainId: string): void => {
+		if (this.zoomedChainId === chainId) {
+			this.zoomedChainId = null;
+		} else {
+			this.openChainId = chainId;
+			this.zoomedChainId = chainId;
+		}
+	};
+
+	setChainFormat = (format: ChainFormat): void => {
+		this.chainFormat = format;
+	};
+
+	copyChainOutput = async (chain: CaptureChain): Promise<void> => {
+		const nodes = chain.orderedIds
+			.map((id) => this.captureGroups.find((g) => g.id === id))
+			.filter((g): g is CaptureGroup => Boolean(g))
+			.map((g) => ({ latex: g.latex, comment: g.comment }));
+		const output = composeChainOutput(nodes, this.chainFormat);
+		if (!output.trim()) return;
+		await navigator.clipboard.writeText(output);
+		this.copiedChainId = chain.id;
+		setTimeout(() => {
+			if (this.copiedChainId === chain.id) {
+				this.copiedChainId = null;
+			}
+		}, 1500);
 	};
 
 	scheduleRender = (): void => {
@@ -170,6 +313,11 @@ export class CanvasController {
 			captureGroups: this.captureGroups,
 			selectedCaptureSet: this.selectedCaptureSet,
 			hoveredCaptureId: this.hoveredCaptureId,
+			links: this.links,
+			chains: this.chains,
+			selectedLinkId: this.selectedLinkId,
+			hoveredLinkId: this.hoveredLinkId,
+			linkDrag: this.linkDrag,
 			shrinkAnims: this.shrinkAnims,
 			selectionRect: this.selectionRect
 		});
@@ -224,6 +372,7 @@ export class CanvasController {
 			this.camera = saved.camera;
 			this.images = restoredImages;
 			this.captureGroups = restoredCaptures;
+			this.links = saved.links.map((l) => ({ ...l }));
 			this.scheduleRender();
 		});
 
@@ -244,7 +393,8 @@ export class CanvasController {
 		return {
 			strokes: this.strokes.slice(),
 			images: this.images.map((img) => ({ ...img, rect: { ...img.rect } })),
-			captureGroups: this.captureGroups.map((g) => ({ ...g, rect: { ...g.rect } }))
+			captureGroups: this.captureGroups.map((g) => ({ ...g, rect: { ...g.rect } })),
+			links: this.links.map((l) => ({ ...l }))
 		};
 	}
 
@@ -278,6 +428,7 @@ export class CanvasController {
 			rect: { ...item.rect },
 			modelLabel: item.modelLabel,
 			latex: item.latex,
+			comment: item.comment ?? '',
 			ocrNote: item.ocrNote,
 			ocrError: null,
 			ocrProgress: null,
@@ -294,7 +445,17 @@ export class CanvasController {
 			rect: { ...g.rect },
 			modelLabel: g.modelLabel,
 			latex: g.latex,
+			comment: g.comment,
 			ocrNote: g.ocrNote
+		}));
+	}
+
+	private buildPersistedLinks(): PersistedCaptureLink[] {
+		return this.links.map((l) => ({
+			id: l.id,
+			fromId: l.fromId,
+			toId: l.toId,
+			label: l.label
 		}));
 	}
 
@@ -319,7 +480,8 @@ export class CanvasController {
 				this.strokes,
 				this.camera,
 				this.buildPersistedCaptures(),
-				this.buildPersistedImages()
+				this.buildPersistedImages(),
+				this.buildPersistedLinks()
 			);
 		}, 350);
 	}
@@ -465,6 +627,14 @@ export class CanvasController {
 
 	deleteSelectedCaptureGroups = (): void => {
 		if (!this.hasSelection) return;
+		if (
+			this.selectedLinkId &&
+			this.selectedCaptureIds.length === 0 &&
+			this.selectedImageIds.length === 0
+		) {
+			this.deleteLink(this.selectedLinkId);
+			return;
+		}
 		const selectedImages = this.images.filter((img) => this.selectedImageSet.has(img.id));
 		const attachedCaptures = this.collectCapturesForImages(selectedImages);
 		const deleteCaptureIds: Record<string, true> = {};
@@ -475,7 +645,9 @@ export class CanvasController {
 			deleteCaptureIds[g.id] = true;
 		}
 		const selectedCaptures = this.captureGroups.filter((g) => deleteCaptureIds[g.id]);
-		if (selectedCaptures.length === 0 && selectedImages.length === 0) return;
+		if (selectedCaptures.length === 0 && selectedImages.length === 0 && !this.selectedLinkId) {
+			return;
+		}
 
 		this.pushUndoSnapshot();
 		const removeStrokes = this.collectStrokesForGroups(selectedCaptures);
@@ -493,9 +665,15 @@ export class CanvasController {
 			delete this.shrinkAnims[g.id];
 		}
 		this.captureGroups = this.captureGroups.filter((g) => !deleteCaptureIds[g.id]);
+		this.links = this.links.filter(
+			(l) =>
+				l.id !== this.selectedLinkId && !deleteCaptureIds[l.fromId] && !deleteCaptureIds[l.toId]
+		);
 		this.images = this.images.filter((img) => !this.selectedImageSet.has(img.id));
 		this.selectedCaptureIds = [];
 		this.selectedImageIds = [];
+		this.selectedLinkId = null;
+		this.syncOpenChainState();
 		this.scheduleRender();
 		this.schedulePersist();
 	};
@@ -506,6 +684,11 @@ export class CanvasController {
 		delete this.shrinkAnims[id];
 		this.selectedCaptureIds = this.selectedCaptureIds.filter((selectedId) => selectedId !== id);
 		this.captureGroups = this.captureGroups.filter((g) => g.id !== id);
+		this.links = this.links.filter((l) => l.fromId !== id && l.toId !== id);
+		if (this.selectedLinkId && !this.links.some((l) => l.id === this.selectedLinkId)) {
+			this.selectedLinkId = null;
+		}
+		this.syncOpenChainState();
 		this.scheduleRender();
 		this.schedulePersist();
 	};
@@ -580,9 +763,11 @@ export class CanvasController {
 		this.copiedCaptures = {
 			bounds: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
 			items: selectedCaptures.map((g) => ({
+				sourceId: g.id,
 				rect: { ...g.rect },
 				modelLabel: g.modelLabel,
 				latex: g.latex,
+				comment: g.comment,
 				ocrNote: g.ocrNote
 			})),
 			images: selectedImages.map((img) => ({
@@ -590,7 +775,10 @@ export class CanvasController {
 				canvas: img.canvas,
 				persistedBlob: img.persistedBlob
 			})),
-			strokes: capturedStrokes
+			strokes: capturedStrokes,
+			links: this.links
+				.filter((l) => captureIds[l.fromId] && captureIds[l.toId])
+				.map((l) => ({ ...l }))
 		};
 	}
 
@@ -670,9 +858,11 @@ export class CanvasController {
 		}
 
 		const newCaptureIds: string[] = [];
+		const remappedIds: Record<string, string> = {};
 		for (const item of this.copiedCaptures.items) {
 			const id = crypto.randomUUID();
 			newCaptureIds.push(id);
+			remappedIds[item.sourceId] = id;
 			this.captureGroups.push({
 				id,
 				rect: {
@@ -683,6 +873,7 @@ export class CanvasController {
 				},
 				modelLabel: item.modelLabel,
 				latex: item.latex,
+				comment: item.comment,
 				ocrNote: item.ocrNote,
 				ocrError: null,
 				ocrProgress: null,
@@ -692,8 +883,21 @@ export class CanvasController {
 				copied: false
 			});
 		}
+		for (const link of this.copiedCaptures.links) {
+			const nextFrom = remappedIds[link.fromId];
+			const nextTo = remappedIds[link.toId];
+			if (nextFrom && nextTo) {
+				this.links.push({
+					id: crypto.randomUUID(),
+					fromId: nextFrom,
+					toId: nextTo,
+					label: link.label
+				});
+			}
+		}
 		this.selectedImageIds = newImageIds;
 		this.selectedCaptureIds = newCaptureIds;
+		this.selectedLinkId = null;
 		this.scheduleRender();
 		this.schedulePersist();
 	}
@@ -990,6 +1194,81 @@ export class CanvasController {
 		}
 	}
 
+	private findLinkAt(wx: number, wy: number): CaptureLink | undefined {
+		const threshold = 10 / this.camera.zoom;
+		const edgePad = 5 / this.camera.zoom;
+		let closest: CaptureLink | undefined;
+		let closestDist = threshold;
+		for (const link of this.links) {
+			const fromGroup = this.captureGroups.find((g) => g.id === link.fromId);
+			const toGroup = this.captureGroups.find((g) => g.id === link.toId);
+			if (!fromGroup || !toGroup) continue;
+			const curve = computeLinkCurve(fromGroup.rect, toGroup.rect, edgePad);
+			const dist = distanceToLinkCurve(wx, wy, curve);
+			if (dist <= closestDist) {
+				closestDist = dist;
+				closest = link;
+			}
+		}
+		return closest;
+	}
+
+	private updateLinkDragTarget(wx: number, wy: number): void {
+		if (!this.linkDrag) return;
+		this.linkDrag.currentWorld = { x: wx, y: wy };
+		const hit = this.findCaptureGroupAt(wx, wy);
+		if (hit && hit.id !== this.linkDrag.fromId) {
+			if (this.canCreateLink(this.linkDrag.fromId, hit.id)) {
+				this.linkDrag.targetId = hit.id;
+				this.linkDrag.invalidTargetId = null;
+			} else {
+				this.linkDrag.targetId = null;
+				this.linkDrag.invalidTargetId = hit.id;
+			}
+		} else {
+			this.linkDrag.targetId = null;
+			this.linkDrag.invalidTargetId = null;
+		}
+	}
+
+	startHandleLinkDrag = (e: PointerEvent, group: CaptureGroup): void => {
+		if (e.button !== 0 || !this.canvasEl) return;
+		e.stopPropagation();
+		const target = e.currentTarget;
+		if (target instanceof HTMLElement) {
+			this.trySetPointerCapture(target, e.pointerId);
+		}
+		this.activePointerId = e.pointerId;
+		const { wx, wy } = this.getCanvasPoint(e);
+		this.linkDrag = {
+			fromId: group.id,
+			currentWorld: { x: wx, y: wy },
+			targetId: null,
+			invalidTargetId: null
+		};
+		this.selectedLinkId = null;
+		this.scheduleRender();
+	};
+
+	moveHandleLinkDrag = (e: PointerEvent): void => {
+		if (!this.linkDrag || this.activePointerId !== e.pointerId || !this.canvasEl) return;
+		const { wx, wy } = this.getCanvasPoint(e);
+		this.updateLinkDragTarget(wx, wy);
+		this.scheduleRender();
+	};
+
+	finishHandleLinkDrag = (e: PointerEvent): void => {
+		if (!this.linkDrag || this.activePointerId !== e.pointerId) return;
+		this.activePointerId = null;
+		const drag = this.linkDrag;
+		this.linkDrag = null;
+		if (drag.targetId) {
+			this.createLink(drag.fromId, drag.targetId);
+		} else {
+			this.scheduleRender();
+		}
+	};
+
 	startHandleDrag = (e: PointerEvent, group: CaptureGroup): void => {
 		if (e.button !== 0) return;
 		e.stopPropagation();
@@ -1090,6 +1369,7 @@ export class CanvasController {
 						this.selectedCaptureIds = [captureHit.id];
 						this.selectedImageIds = [];
 					}
+					this.selectedLinkId = null;
 				});
 				const activeCaptureSet = new SvelteSet(this.selectedCaptureIds);
 				const activeImageSet = new SvelteSet(this.selectedImageIds);
@@ -1114,6 +1394,7 @@ export class CanvasController {
 						this.selectedImageIds = [imageHit.id];
 						this.selectedCaptureIds = [];
 					}
+					this.selectedLinkId = null;
 				});
 				const activeCaptureSet = new SvelteSet(this.selectedCaptureIds);
 				const activeImageSet = new SvelteSet(this.selectedImageIds);
@@ -1125,7 +1406,32 @@ export class CanvasController {
 					{ x: wx, y: wy },
 					toggleOnClick
 				);
-			} else if (!isMultiModifier) {
+			} else {
+				const linkHit = this.findLinkAt(wx, wy);
+				if (linkHit) {
+					this.selectedLinkId = linkHit.id;
+					this.selectedCaptureIds = [];
+					this.selectedImageIds = [];
+				} else if (!isMultiModifier) {
+					this.selectedCaptureIds = [];
+					this.selectedImageIds = [];
+					this.selectedLinkId = null;
+				}
+			}
+			this.scheduleRender();
+		} else if (this.mode === 'link') {
+			const captureHit = this.findCaptureGroupAt(wx, wy);
+			if (captureHit) {
+				this.linkDrag = {
+					fromId: captureHit.id,
+					currentWorld: { x: wx, y: wy },
+					targetId: null,
+					invalidTargetId: null
+				};
+				this.selectedLinkId = null;
+			} else {
+				const linkHit = this.findLinkAt(wx, wy);
+				this.selectedLinkId = linkHit ? linkHit.id : null;
 				this.selectedCaptureIds = [];
 				this.selectedImageIds = [];
 			}
@@ -1159,25 +1465,44 @@ export class CanvasController {
 		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
 
 		if (this.activePointerId === null) {
-			if (this.effectiveMode === 'select') {
+			if (this.effectiveMode === 'select' || this.effectiveMode === 'link') {
 				const captureHit = this.findCaptureGroupAt(wx, wy);
-				const imageHit = captureHit ? undefined : this.findImageAt(wx, wy);
+				const imageHit =
+					this.effectiveMode === 'select' && !captureHit ? this.findImageAt(wx, wy) : undefined;
+				const linkHit = !captureHit && !imageHit ? this.findLinkAt(wx, wy) : undefined;
 				const nextCaptureHover = captureHit ? captureHit.id : null;
 				const nextImageHover = imageHit ? imageHit.id : null;
-				if (nextCaptureHover !== this.hoveredCaptureId || nextImageHover !== this.hoveredImageId) {
+				const nextLinkHover = linkHit ? linkHit.id : null;
+				if (
+					nextCaptureHover !== this.hoveredCaptureId ||
+					nextImageHover !== this.hoveredImageId ||
+					nextLinkHover !== this.hoveredLinkId
+				) {
 					this.hoveredCaptureId = nextCaptureHover;
 					this.hoveredImageId = nextImageHover;
+					this.hoveredLinkId = nextLinkHover;
 					this.scheduleRender();
 				}
-			} else if (this.hoveredCaptureId !== null || this.hoveredImageId !== null) {
+			} else if (
+				this.hoveredCaptureId !== null ||
+				this.hoveredImageId !== null ||
+				this.hoveredLinkId !== null
+			) {
 				this.hoveredCaptureId = null;
 				this.hoveredImageId = null;
+				this.hoveredLinkId = null;
 				this.scheduleRender();
 			}
 			return;
 		}
 
 		if (this.activePointerId !== e.pointerId) return;
+
+		if (this.linkDrag) {
+			this.updateLinkDragTarget(wx, wy);
+			this.scheduleRender();
+			return;
+		}
 
 		if (this.draggingGroup) {
 			this.applyGroupDrag(this.draggingGroup, wx, wy);
@@ -1238,6 +1563,17 @@ export class CanvasController {
 		this.tryReleasePointerCapture(this.canvasEl, e.pointerId);
 		this.activePointerId = null;
 
+		if (this.linkDrag) {
+			const drag = this.linkDrag;
+			this.linkDrag = null;
+			if (drag.targetId) {
+				this.createLink(drag.fromId, drag.targetId);
+			} else {
+				this.scheduleRender();
+			}
+			return;
+		}
+
 		if (this.draggingGroup) {
 			this.finishGroupDragState(this.draggingGroup);
 			this.draggingGroup = null;
@@ -1293,6 +1629,7 @@ export class CanvasController {
 						rect: finalRect,
 						modelLabel: this.host.getActiveModelSummary(),
 						latex: '',
+						comment: '',
 						ocrNote: null,
 						ocrError: null,
 						ocrProgress: null,
@@ -1322,6 +1659,7 @@ export class CanvasController {
 							rect: paddedRect,
 							modelLabel: this.host.getActiveModelSummary(),
 							latex: '',
+							comment: '',
 							ocrNote: null,
 							ocrError: null,
 							ocrProgress: null,
@@ -1382,6 +1720,7 @@ export class CanvasController {
 		this.strokeCount = this.strokes.length;
 		this.images = snapshot.images;
 		this.captureGroups = snapshot.captureGroups;
+		this.links = snapshot.links;
 		const validCaptureIds: Record<string, true> = {};
 		for (const g of this.captureGroups) {
 			validCaptureIds[g.id] = true;
@@ -1392,6 +1731,10 @@ export class CanvasController {
 		}
 		this.selectedCaptureIds = this.selectedCaptureIds.filter((id) => validCaptureIds[id]);
 		this.selectedImageIds = this.selectedImageIds.filter((id) => validImageIds[id]);
+		if (this.selectedLinkId && !this.links.some((l) => l.id === this.selectedLinkId)) {
+			this.selectedLinkId = null;
+		}
+		this.syncOpenChainState();
 		this.undoCount = this.undoStack.length;
 		this.redoCount = this.redoStack.length;
 		this.scheduleRender();
@@ -1439,6 +1782,12 @@ export class CanvasController {
 		this.hoveredImageId = null;
 		this.captureGroups = [];
 		this.selectedCaptureIds = [];
+		this.links = [];
+		this.selectedLinkId = null;
+		this.hoveredLinkId = null;
+		this.openChainId = null;
+		this.zoomedChainId = null;
+		this.linkDrag = null;
 		this.hiddenCaptureIds = [];
 		this.scheduleRender();
 		this.schedulePersist();
@@ -1465,6 +1814,12 @@ export class CanvasController {
 		this.hoveredImageId = null;
 		this.captureGroups = [];
 		this.selectedCaptureIds = [];
+		this.links = [];
+		this.selectedLinkId = null;
+		this.hoveredLinkId = null;
+		this.openChainId = null;
+		this.zoomedChainId = null;
+		this.linkDrag = null;
 		this.hiddenCaptureIds = [];
 		this.undoStack = [];
 		this.redoStack = [];
@@ -1507,6 +1862,11 @@ export class CanvasController {
 				changed = true;
 			}
 		}
+		if (id === undefined && (this.openChainId !== null || this.zoomedChainId !== null)) {
+			this.openChainId = null;
+			this.zoomedChainId = null;
+			changed = true;
+		}
 		if (changed) {
 			this.scheduleRender();
 		}
@@ -1540,10 +1900,23 @@ export class CanvasController {
 				this.host.closeSettings();
 				return;
 			}
+			if (this.linkDrag) {
+				this.linkDrag = null;
+				this.scheduleRender();
+				return;
+			}
 			if (this.selectionStart || this.selectionRect) {
 				this.selectionStart = null;
 				this.selectionRect = null;
 				this.scheduleRender();
+				return;
+			}
+			if (this.zoomedChainId !== null) {
+				this.zoomedChainId = null;
+				return;
+			}
+			if (this.openChainId !== null) {
+				this.openChainId = null;
 				return;
 			}
 			const openGroups = this.captureGroups.filter((g) => g.open || g.zoomed);
@@ -1570,6 +1943,7 @@ export class CanvasController {
 			} else if (this.hasSelection) {
 				this.selectedCaptureIds = [];
 				this.selectedImageIds = [];
+				this.selectedLinkId = null;
 				this.scheduleRender();
 			}
 			return;
@@ -1603,6 +1977,8 @@ export class CanvasController {
 			this.mode = 'erase';
 		} else if (e.key.toLowerCase() === 'c') {
 			this.mode = 'capture';
+		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'l') {
+			this.mode = 'link';
 		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'x') {
 			e.preventDefault();
 			this.host.requestClear();

@@ -16,11 +16,21 @@ export interface CanvasImage {
 	persistedBlob?: Blob;
 }
 
+export interface CaptureLink {
+	id: string;
+	fromId: string;
+	toId: string;
+	label: string;
+}
+
+export type ChainFormat = 'aligned' | 'gather' | 'markdown';
+
 export interface CaptureGroup {
 	id: string;
 	rect: Rect;
 	modelLabel: string;
 	latex: string;
+	comment: string;
 	ocrNote: string | null;
 	ocrError: string | null;
 	ocrProgress: OcrProgress | null;
@@ -28,6 +38,13 @@ export interface CaptureGroup {
 	open: boolean;
 	zoomed: boolean;
 	copied: boolean;
+}
+
+export interface LinkDragState {
+	fromId: string;
+	currentWorld: { x: number; y: number };
+	targetId: string | null;
+	invalidTargetId: string | null;
 }
 
 export interface PopoverLayout {
@@ -42,6 +59,7 @@ export interface HistorySnapshot {
 	strokes: Stroke[];
 	images: CanvasImage[];
 	captureGroups: CaptureGroup[];
+	links: CaptureLink[];
 }
 
 export interface DragGroupItem {
@@ -67,9 +85,11 @@ export interface ShrinkAnim {
 }
 
 export interface CopiedCaptureItem {
+	sourceId: string;
 	rect: Rect;
 	modelLabel: string;
 	latex: string;
+	comment: string;
 	ocrNote: string | null;
 }
 
@@ -84,4 +104,5 @@ export interface CopiedCaptureBundle {
 	items: CopiedCaptureItem[];
 	images: CopiedImageItem[];
 	strokes: Stroke[];
+	links: CaptureLink[];
 }

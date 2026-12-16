@@ -171,6 +171,19 @@
 				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Capture</span>
 				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>C</kbd>
 			</button>
+			<button
+				type="button"
+				class={['tool-btn', 'mode-link', { active: effectiveMode === 'link' }]}
+				onclick={() => onSetMode('link')}
+				aria-label="Link"
+				aria-pressed={effectiveMode === 'link'}
+				data-tooltip="Link captures (L)"
+				title={sidebarThin ? undefined : 'Link captures into a multiline group (L)'}
+			>
+				<Icon name="link-2" />
+				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Link</span>
+				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>L</kbd>
+			</button>
 		</div>
 
 		<div class="rail-group size-group" role="group" aria-label="Pen size">
@@ -498,6 +511,16 @@
 	button.mode-capture:hover:not(:disabled):not(.active) {
 		background: var(--color-info-subtle);
 		color: var(--color-info);
+	}
+
+	button.mode-link:hover:not(:disabled):not(.active) {
+		background: var(--color-chain-subtle);
+		color: var(--color-chain);
+	}
+
+	button.mode-link.active {
+		background: var(--color-chain);
+		color: var(--color-accent-fg);
 	}
 
 	button.action-danger:hover:not(:disabled) {

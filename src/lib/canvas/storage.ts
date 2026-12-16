@@ -12,7 +12,15 @@ export interface PersistedCaptureGroup {
 	rect: Rect;
 	modelLabel: string;
 	latex: string;
+	comment?: string;
 	ocrNote: string | null;
+}
+
+export interface PersistedCaptureLink {
+	id: string;
+	fromId: string;
+	toId: string;
+	label: string;
 }
 
 export interface PersistedCanvasImage {
@@ -25,6 +33,7 @@ export interface PersistedCanvasState {
 	strokes: Stroke[];
 	camera: Camera;
 	captures: PersistedCaptureGroup[];
+	links: PersistedCaptureLink[];
 	images: PersistedCanvasImage[];
 	updatedAt: number;
 }
@@ -97,6 +106,25 @@ function parsePersistedImage(value: unknown): PersistedCanvasImage | null {
 	};
 }
 
+function parsePersistedLink(value: unknown): PersistedCaptureLink | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const item = value as Record<string, unknown>;
+	if (
+		typeof item.id !== 'string' ||
+		typeof item.fromId !== 'string' ||
+		typeof item.toId !== 'string' ||
+		item.fromId === item.toId
+	) {
+		return null;
+	}
+	return {
+		id: item.id,
+		fromId: item.fromId,
+		toId: item.toId,
+		label: typeof item.label === 'string' ? item.label : ''
+	};
+}
+
 function parsePersistedCapture(
 	value: unknown
 ): { capture: PersistedCaptureGroup; legacyImage?: PersistedCanvasImage } | null {
@@ -111,6 +139,7 @@ function parsePersistedCapture(
 		return null;
 	}
 	const ocrNote = typeof item.ocrNote === 'string' ? item.ocrNote : null;
+	const comment = typeof item.comment === 'string' ? item.comment : '';
 	const rect: Rect = {
 		x: item.rect.x,
 		y: item.rect.y,
@@ -128,6 +157,7 @@ function parsePersistedCapture(
 			rect,
 			modelLabel: item.modelLabel,
 			latex: item.latex,
+			comment,
 			ocrNote
 		},
 		legacyImage
@@ -164,6 +194,16 @@ export function parsePersistedCanvasState(value: unknown): PersistedCanvasState 
 		}
 	}
 
+	const captureIds = new Set(captures.map((c) => c.id));
+	const rawLinks = Array.isArray(record.links) ? record.links : [];
+	const links: PersistedCaptureLink[] = [];
+	for (const entry of rawLinks) {
+		const parsed = parsePersistedLink(entry);
+		if (parsed && captureIds.has(parsed.fromId) && captureIds.has(parsed.toId)) {
+			links.push(parsed);
+		}
+	}
+
 	return {
 		strokes,
 		camera: {
@@ -172,6 +212,7 @@ export function parsePersistedCanvasState(value: unknown): PersistedCanvasState 
 			zoom: record.camera.zoom
 		},
 		captures,
+		links,
 		images,
 		updatedAt: isFiniteNumber(record.updatedAt) ? record.updatedAt : Date.now()
 	};
@@ -273,7 +314,8 @@ export async function saveCanvasState(
 	strokes: readonly Stroke[],
 	camera: Camera,
 	captures: readonly PersistedCaptureGroup[] = [],
-	images: readonly PersistedCanvasImage[] = []
+	images: readonly PersistedCanvasImage[] = [],
+	links: readonly PersistedCaptureLink[] = []
 ): Promise<void> {
 	const db = await openDb();
 	if (!db) return;
@@ -291,7 +333,14 @@ export async function saveCanvasState(
 		rect: { x: c.rect.x, y: c.rect.y, width: c.rect.width, height: c.rect.height },
 		modelLabel: c.modelLabel,
 		latex: c.latex,
+		comment: c.comment ?? '',
 		ocrNote: c.ocrNote
+	}));
+	const serializedLinks: PersistedCaptureLink[] = links.map((l) => ({
+		id: l.id,
+		fromId: l.fromId,
+		toId: l.toId,
+		label: l.label
 	}));
 	const budgetedImages = applyImageStorageBudget(images);
 
@@ -299,6 +348,7 @@ export async function saveCanvasState(
 		strokes: serializedStrokes,
 		camera: serializedCamera,
 		captures: serializedCaptures,
+		links: serializedLinks,
 		images: budgetedImages,
 		updatedAt: Date.now()
 	};

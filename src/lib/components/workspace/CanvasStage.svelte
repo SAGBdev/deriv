@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { worldToScreen } from '#lib/canvas/camera.ts';
+	import Icon from '#lib/components/ui/Icon.svelte';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import CanvasHint from './CanvasHint.svelte';
 	import CapturePopover from './CapturePopover.svelte';
 	import CaptureTabBar from './CaptureTabBar.svelte';
+	import ChainPopover from './ChainPopover.svelte';
 	import ModeGuide from './ModeGuide.svelte';
 
 	interface Props {
@@ -20,6 +23,12 @@
 		controller.viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 0)
 	);
 	const captureGroups = $derived(controller.captureGroups);
+	const chains = $derived(controller.chains);
+	const openChain = $derived(
+		controller.openChainId && controller.zoomedChainId !== controller.openChainId
+			? (chains.find((c) => c.id === controller.openChainId) ?? null)
+			: null
+	);
 </script>
 
 <main
@@ -46,7 +55,9 @@
 				'capture-cursor':
 					controller.effectiveMode === 'capture' &&
 					!controller.spacePressed &&
-					!controller.isPanning
+					!controller.isPanning,
+				'link-cursor':
+					controller.effectiveMode === 'link' && !controller.spacePressed && !controller.isPanning
 			}
 		]}
 		onpointerdown={controller.handlePointerDown}
@@ -91,12 +102,60 @@
 		onStartDrag={controller.startHandleDrag}
 		onMoveDrag={controller.moveHandleDrag}
 		onFinishDrag={controller.finishHandleDrag}
+		onStartLink={controller.startHandleLinkDrag}
+		onMoveLink={controller.moveHandleLinkDrag}
+		onFinishLink={controller.finishHandleLinkDrag}
 		onRerun={controller.rerunCaptureGroup}
 		onCopy={(group: CaptureGroup) => void controller.copyForLlm(group)}
 		onToggleZoom={controller.toggleCaptureZoom}
 		onDelete={controller.deleteCaptureGroup}
 		onToggleOpen={controller.toggleCapturePopover}
 	/>
+
+	{#each chains as chain (chain.id)}
+		{@const terminalGroup = captureGroups.find((g) => g.id === chain.terminalId)}
+		{@const anchorRect = terminalGroup ? terminalGroup.rect : chain.bounds}
+		{@const pillAnchor = worldToScreen(
+			anchorRect.x + anchorRect.width,
+			anchorRect.y,
+			controller.camera
+		)}
+		<button
+			type="button"
+			class={['chain-pill', { active: controller.openChainId === chain.id }]}
+			style:left="{pillAnchor.x + 8}px"
+			style:top="{pillAnchor.y}px"
+			aria-pressed={controller.openChainId === chain.id}
+			aria-label={`Toggle joined group of ${chain.orderedIds.length} captures`}
+			title="Open joined multiline output"
+			onpointerdown={(e) => e.stopPropagation()}
+			onclick={() => controller.toggleChainPopover(chain.id)}
+		>
+			<Icon name="link-2" size={13} />
+			<span>{chain.orderedIds.length}</span>
+		</button>
+	{/each}
+
+	{#if openChain}
+		<ChainPopover
+			chain={openChain}
+			groups={captureGroups}
+			camera={controller.camera}
+			{stageWidth}
+			{stageHeight}
+			format={controller.chainFormat}
+			zoomed={false}
+			copied={controller.copiedChainId === openChain.id}
+			onSetFormat={controller.setChainFormat}
+			onLatexChange={controller.updateCaptureLatex}
+			onCommentChange={controller.updateCaptureComment}
+			onRerunCapture={controller.rerunCaptureGroup}
+			onUnlinkCapture={controller.unlinkCapture}
+			onCopy={() => void controller.copyChainOutput(openChain)}
+			onToggleZoom={() => controller.toggleChainZoom(openChain.id)}
+			onClose={controller.closeChainPopover}
+		/>
+	{/if}
 </main>
 
 <style>
@@ -133,6 +192,8 @@
 		caret-color: var(--color-canvas-dot);
 		accent-color: var(--color-info);
 		text-decoration-color: var(--color-selection-fill);
+		outline-color: var(--color-chain);
+		outline-style: none;
 	}
 
 	.canvas.pan-cursor {
@@ -149,6 +210,44 @@
 
 	.canvas.capture-cursor {
 		cursor: cell;
+	}
+
+	.canvas.link-cursor {
+		cursor: crosshair;
+	}
+
+	.chain-pill {
+		position: absolute;
+		z-index: 26;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding-block: 4px;
+		padding-inline: 8px;
+		border-radius: var(--radius-pill);
+		border: 1px solid color-mix(in oklch, var(--color-chain) 45%, transparent);
+		background: var(--color-chain-subtle);
+		color: var(--color-chain);
+		font-family: var(--font-sans);
+		font-size: var(--text-xs);
+		font-weight: 600;
+		cursor: pointer;
+		box-shadow: var(--shadow-sm);
+		transition:
+			background-color var(--motion) ease,
+			color var(--motion) ease,
+			transform var(--motion) ease;
+	}
+
+	.chain-pill:hover,
+	.chain-pill.active {
+		background: var(--color-chain);
+		color: var(--color-accent-fg);
+	}
+
+	.chain-pill:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 2px;
 	}
 
 	/* Subtle warm-paper grain texture over the canvas */
