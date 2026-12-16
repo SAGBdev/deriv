@@ -138,5 +138,53 @@ describe('storage', () => {
 			expect(parsed?.captures[1].comment).toBe('');
 			expect(parsed?.links).toEqual([{ id: 'l1', fromId: 'c1', toId: 'c2', label: 'add 1' }]);
 		});
+
+		it('parses capture modelOverride and defaults invalid or missing values to null', () => {
+			const parsed = parsePersistedCanvasState({
+				strokes: [],
+				camera: { x: 0, y: 0, zoom: 1 },
+				captures: [
+					{
+						id: 'c-onnx',
+						rect: { x: 0, y: 0, width: 60, height: 30 },
+						modelLabel: 'Texify',
+						modelOverride: { providerId: 'onnx-worker', onnxPresetId: 'texify' },
+						latex: 'x',
+						ocrNote: null
+					},
+					{
+						id: 'c-ollama',
+						rect: { x: 0, y: 40, width: 60, height: 30 },
+						modelLabel: 'Ollama',
+						modelOverride: { providerId: 'ollama' },
+						latex: 'y',
+						ocrNote: null
+					},
+					{
+						id: 'c-legacy',
+						rect: { x: 0, y: 80, width: 60, height: 30 },
+						modelLabel: 'Mock',
+						latex: 'z',
+						ocrNote: null
+					},
+					{
+						id: 'c-bad',
+						rect: { x: 0, y: 120, width: 60, height: 30 },
+						modelLabel: 'Mock',
+						modelOverride: { providerId: 'unknown' },
+						latex: 'w',
+						ocrNote: null
+					}
+				]
+			});
+
+			expect(parsed?.captures[0].modelOverride).toEqual({
+				providerId: 'onnx-worker',
+				onnxPresetId: 'texify'
+			});
+			expect(parsed?.captures[1].modelOverride).toEqual({ providerId: 'ollama' });
+			expect(parsed?.captures[2].modelOverride).toBeNull();
+			expect(parsed?.captures[3].modelOverride).toBeNull();
+		});
 	});
 });

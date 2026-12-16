@@ -1,6 +1,8 @@
 <script lang="ts">
 	import 'katex/dist/katex.min.css';
 	import type { Camera, CanvasMode } from '#lib/canvas/types.ts';
+	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
+	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import { computePopoverLayout, renderKatex } from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -12,8 +14,11 @@
 		stageHeight: number;
 		effectiveMode: CanvasMode;
 		activeProviderLabel: string;
+		globalModelSummary: string;
+		modelOptions: readonly OcrModelOption[];
 		isTransitioning: boolean;
 		onLatexChange: (latex: string) => void;
+		onChangeModel: (override: OcrModelSelection | null) => void;
 		onDblClick: (e: MouseEvent) => void;
 		onRerun: () => void;
 		onCopy: () => void;
@@ -29,8 +34,11 @@
 		stageHeight,
 		effectiveMode,
 		activeProviderLabel,
+		globalModelSummary,
+		modelOptions,
 		isTransitioning,
 		onLatexChange,
+		onChangeModel,
 		onDblClick,
 		onRerun,
 		onCopy,
@@ -41,6 +49,10 @@
 
 	const layout = $derived(computePopoverLayout(group.rect, camera, stageWidth, stageHeight));
 	const katexHtml = $derived(renderKatex(group.latex));
+	const selectedModelValue = $derived(serializeModelSelection(group.modelOverride));
+	const isOverridden = $derived(group.modelOverride !== null);
+	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
+	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
 </script>
 
 {#if group.zoomed}
@@ -141,9 +153,42 @@
 				spellcheck="false"></textarea>
 		{/if}
 
-		<span class="popover-model" title={group.ocrNote ?? group.modelLabel}>
-			{group.ocrNote ?? group.modelLabel}
-		</span>
+		<div class="popover-model-bar">
+			<div class="model-picker-row">
+				<span
+					class={['model-scope-badge', { overridden: isOverridden }]}
+					title={isOverridden
+						? 'Overridden for this capture only (does not change global default)'
+						: 'Using global default OCR model'}
+				>
+					{isOverridden ? 'This capture' : 'Global'}
+				</span>
+				<select
+					class={['model-select', { overridden: isOverridden }]}
+					aria-label="OCR model for this capture"
+					value={selectedModelValue}
+					ondblclick={(e) => e.stopPropagation()}
+					onchange={(e) => onChangeModel(parseModelSelection(e.currentTarget.value))}
+				>
+					<option value="">Default ({globalModelSummary})</option>
+					<optgroup label="In-Browser ONNX">
+						{#each onnxOptions as opt (opt.value)}
+							<option value={opt.value}>{opt.label}</option>
+						{/each}
+					</optgroup>
+					<optgroup label="Other Providers">
+						{#each providerOptions as opt (opt.value)}
+							<option value={opt.value}>{opt.label}</option>
+						{/each}
+					</optgroup>
+				</select>
+			</div>
+			{#if group.ocrNote}
+				<span class="popover-note" title={group.ocrNote}>
+					{group.ocrNote}
+				</span>
+			{/if}
+		</div>
 	</div>
 </aside>
 
@@ -341,11 +386,76 @@
 		background: var(--color-bg-subtle);
 	}
 
-	.popover-model {
+	.popover-model-bar {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1-5);
+		border-block-start: 1px solid var(--color-border-subtle);
+		padding-block-start: var(--space-2);
+	}
+
+	.model-picker-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1-5);
+		min-inline-size: 0;
+	}
+
+	.model-scope-badge {
+		flex-shrink: 0;
+		font-size: var(--text-xs);
+		font-weight: 500;
+		line-height: 1.2;
+		padding-block: 3px;
+		padding-inline: 6px;
+		border-radius: var(--radius-xs);
+		background: var(--color-bg-muted);
+		color: var(--color-fg-subtle);
+		border: 1px solid var(--color-border-subtle);
+	}
+
+	.model-scope-badge.overridden {
+		background: var(--color-accent-subtle);
+		color: var(--color-accent);
+		border-color: color-mix(in oklch, var(--color-accent) 32%, transparent);
+	}
+
+	.model-select {
+		flex: 1;
+		min-inline-size: 0;
+		font-family: var(--font-sans);
+		font-size: var(--text-xs);
+		padding-block: 4px;
+		padding-inline: var(--space-2);
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg-muted);
+		color: var(--color-fg);
+		cursor: pointer;
+		text-overflow: ellipsis;
+		transition:
+			border-color var(--motion) ease,
+			background-color var(--motion) ease;
+	}
+
+	.model-select:hover {
+		border-color: var(--color-border);
+		background: var(--color-bg-subtle);
+	}
+
+	.model-select.overridden {
+		border-color: color-mix(in oklch, var(--color-accent) 45%, transparent);
+		background: var(--color-bg-subtle);
+	}
+
+	.model-select:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 1px;
+	}
+
+	.popover-note {
 		font-size: var(--text-xs);
 		color: var(--color-fg-subtle);
-		border-top: 1px solid var(--color-border-subtle);
-		padding-top: 8px;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

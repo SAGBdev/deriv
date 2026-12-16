@@ -1,5 +1,5 @@
 import type { Point, Rect, Stroke } from '#lib/canvas/types.ts';
-import type { OcrProgress } from '#lib/ocr/types.ts';
+import type { OcrModelSelection, OcrProgress } from '#lib/ocr/types.ts';
 
 export const PEN_SIZES = [
 	{ label: 'S', width: 2.5 },
@@ -29,6 +29,7 @@ export interface CaptureGroup {
 	id: string;
 	rect: Rect;
 	modelLabel: string;
+	modelOverride: OcrModelSelection | null;
 	latex: string;
 	comment: string;
 	ocrNote: string | null;
@@ -88,6 +89,7 @@ export interface CopiedCaptureItem {
 	sourceId: string;
 	rect: Rect;
 	modelLabel: string;
+	modelOverride: OcrModelSelection | null;
 	latex: string;
 	comment: string;
 	ocrNote: string | null;

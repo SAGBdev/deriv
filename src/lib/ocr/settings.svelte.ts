@@ -6,8 +6,39 @@ import {
 	DEFAULT_OLLAMA_MODEL,
 	DEFAULT_OLLAMA_URL
 } from '#lib/ocr/ollama.ts';
-import { createOnnxOcrProvider, ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
-import type { OcrProvider, OcrProviderId } from '#lib/ocr/types.ts';
+import { createOnnxOcrProvider, ONNX_MODEL_PRESETS, type OnnxOcrProvider } from '#lib/ocr/onnx.ts';
+import type {
+	OcrInput,
+	OcrModelOption,
+	OcrModelSelection,
+	OcrProvider,
+	OcrProviderId,
+	OcrRecognizeOptions,
+	OcrResult
+} from '#lib/ocr/types.ts';
+
+export function serializeModelSelection(selection: OcrModelSelection | null): string {
+	if (!selection) return '';
+	if (selection.providerId === 'onnx-worker') {
+		return `onnx-worker:${selection.onnxPresetId}`;
+	}
+	return selection.providerId;
+}
+
+export function parseModelSelection(value: string): OcrModelSelection | null {
+	if (!value) return null;
+	if (value.startsWith('onnx-worker:')) {
+		const onnxPresetId = value.slice('onnx-worker:'.length);
+		if (ONNX_MODEL_PRESETS.some((p) => p.id === onnxPresetId)) {
+			return { providerId: 'onnx-worker', onnxPresetId };
+		}
+		return null;
+	}
+	if (value === 'ollama' || value === 'byok' || value === 'mock') {
+		return { providerId: value };
+	}
+	return null;
+}
 
 const SETTINGS_STORAGE_KEY = 'deriv:ocr-settings:v1';
 
@@ -45,7 +76,12 @@ export class OcrSettingsStore {
 		ONNX_MODEL_PRESETS.find((p) => p.id === this.onnxPresetId) ?? ONNX_MODEL_PRESETS[0]
 	);
 
-	readonly providers: Record<OcrProviderId, OcrProvider>;
+	readonly providers: {
+		'onnx-worker': OnnxOcrProvider;
+		ollama: OcrProvider;
+		byok: OcrProvider;
+		mock: OcrProvider;
+	};
 
 	readonly activeProvider = $derived.by(() => this.providers[this.activeProviderId]);
 
@@ -57,6 +93,81 @@ export class OcrSettingsStore {
 		}
 		return 'Mock OCR';
 	});
+
+	readonly modelOptions = $derived.by<OcrModelOption[]>(() => {
+		const onnxOptions: OcrModelOption[] = ONNX_MODEL_PRESETS.map((preset) => {
+			const selection: OcrModelSelection = { providerId: 'onnx-worker', onnxPresetId: preset.id };
+			return {
+				value: serializeModelSelection(selection),
+				label: preset.label,
+				group: 'onnx',
+				selection
+			};
+		});
+
+		const ollamaLabel = this.ollamaModel.trim() ? `Ollama · ${this.ollamaModel.trim()}` : 'Ollama';
+		const byokVendorName = this.byokVendor === 'gemini' ? 'Gemini' : 'OpenAI';
+		const byokModelName = this.byokModel.trim();
+		const byokBase = byokModelName ? `${byokVendorName} · ${byokModelName}` : byokVendorName;
+		const byokLabel = this.byokApiKey.trim() ? byokBase : `${byokBase} (no key)`;
+
+		const providerOptions: OcrModelOption[] = [
+			{
+				value: 'ollama',
+				label: ollamaLabel,
+				group: 'providers',
+				selection: { providerId: 'ollama' }
+			},
+			{
+				value: 'byok',
+				label: byokLabel,
+				group: 'providers',
+				selection: { providerId: 'byok' }
+			},
+			{
+				value: 'mock',
+				label: 'Mock OCR',
+				group: 'providers',
+				selection: { providerId: 'mock' }
+			}
+		];
+
+		return [...onnxOptions, ...providerOptions];
+	});
+
+	getSelectionLabel(override: OcrModelSelection | null): string {
+		if (!override) return this.activeModelSummary;
+		if (override.providerId === 'onnx-worker') {
+			const preset = ONNX_MODEL_PRESETS.find((p) => p.id === override.onnxPresetId);
+			return preset ? preset.label : this.selectedOnnxPreset.label;
+		}
+		if (override.providerId === 'ollama') {
+			return this.ollamaModel.trim() ? `Ollama · ${this.ollamaModel.trim()}` : 'Ollama';
+		}
+		if (override.providerId === 'byok') {
+			return this.byokModel.trim() || (this.byokVendor === 'gemini' ? 'Gemini' : 'OpenAI');
+		}
+		return 'Mock OCR';
+	}
+
+	recognize(
+		input: OcrInput,
+		override: OcrModelSelection | null,
+		options?: OcrRecognizeOptions
+	): Promise<OcrResult> {
+		if (!override) {
+			return this.activeProvider.recognize(input, options);
+		}
+		if (override.providerId === 'onnx-worker') {
+			const preset =
+				ONNX_MODEL_PRESETS.find((p) => p.id === override.onnxPresetId) ?? this.selectedOnnxPreset;
+			return this.providers['onnx-worker'].recognize(input, {
+				...options,
+				preset
+			});
+		}
+		return this.providers[override.providerId].recognize(input, options);
+	}
 
 	constructor() {
 		const initial = loadStoredSettings();

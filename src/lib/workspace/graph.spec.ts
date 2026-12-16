@@ -16,6 +16,7 @@ function makeCapture(id: string, x: number, y: number, latex = '', comment = '')
 		id,
 		rect: { x, y, width: 120, height: 60 },
 		modelLabel: 'Mock',
+		modelOverride: null,
 		latex,
 		comment,
 		ocrNote: null,

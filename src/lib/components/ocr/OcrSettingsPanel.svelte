@@ -51,10 +51,14 @@
 		</button>
 	</div>
 
+	<p class="scope-hint">
+		Global default for new captures. You can override individual captures from their popup.
+	</p>
+
 	<label class="field">
-		<span>OCR Provider</span>
+		<span>Default OCR Provider</span>
 		<select
-			aria-label="OCR provider"
+			aria-label="Default OCR provider"
 			value={settings.activeProviderId}
 			onchange={(e) => {
 				settings.setProviderId(e.currentTarget.value as OcrProviderId);
@@ -200,6 +204,14 @@
 		font-weight: 600;
 		line-height: var(--leading-tight);
 		letter-spacing: -0.015em;
+	}
+
+	.scope-hint {
+		margin: 0;
+		font-size: var(--text-xs);
+		line-height: 1.45;
+		color: var(--color-fg-muted);
+		text-wrap: pretty;
 	}
 
 	.close-btn {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import CanvasHint from './CanvasHint.svelte';
@@ -12,9 +13,11 @@
 	interface Props {
 		controller: CanvasController;
 		activeProviderLabel: string;
+		globalModelSummary: string;
+		modelOptions: readonly OcrModelOption[];
 	}
 
-	let { controller, activeProviderLabel }: Props = $props();
+	let { controller, activeProviderLabel, globalModelSummary, modelOptions }: Props = $props();
 
 	const stageWidth = $derived(
 		controller.viewportWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
@@ -82,8 +85,12 @@
 				{stageHeight}
 				effectiveMode={controller.effectiveMode}
 				{activeProviderLabel}
+				{globalModelSummary}
+				{modelOptions}
 				isTransitioning={controller.transitioningCaptureId === group.id}
 				onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
+				onChangeModel={(override: OcrModelSelection | null) =>
+					controller.setCaptureModelOverride(group, override)}
 				onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
 				onRerun={() => controller.rerunCaptureGroup(group)}
 				onCopy={() => void controller.copyForLlm(group)}

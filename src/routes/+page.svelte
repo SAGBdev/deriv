@@ -9,6 +9,7 @@
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
 	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
 	import { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
+	import type { OcrModelSelection } from '#lib/ocr/types.ts';
 	import {
 		clearThemePreference,
 		loadThemePreference,
@@ -58,7 +59,9 @@
 	}
 
 	const controller = new CanvasController({
-		getActiveProvider: () => ocrSettings.activeProvider,
+		recognizeWithModel: (input, override, options) =>
+			ocrSettings.recognize(input, override, options),
+		getModelLabel: (override) => ocrSettings.getSelectionLabel(override),
 		getActiveModelSummary: () => ocrSettings.activeModelSummary,
 		getResolvedTheme: () => resolvedTheme,
 		isSettingsOpen: () => settingsOpen,
@@ -179,7 +182,12 @@
 	{/snippet}
 
 	{#snippet stage()}
-		<CanvasStage {controller} activeProviderLabel={ocrSettings.activeProvider.label} />
+		<CanvasStage
+			{controller}
+			activeProviderLabel={ocrSettings.activeProvider.label}
+			globalModelSummary={ocrSettings.activeModelSummary}
+			modelOptions={ocrSettings.modelOptions}
+		/>
 	{/snippet}
 
 	{#snippet overlays()}
@@ -204,8 +212,12 @@
 					{stageHeight}
 					effectiveMode={controller.effectiveMode}
 					activeProviderLabel={ocrSettings.activeProvider.label}
+					globalModelSummary={ocrSettings.activeModelSummary}
+					modelOptions={ocrSettings.modelOptions}
 					isTransitioning={controller.transitioningCaptureId === group.id}
 					onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
+					onChangeModel={(override: OcrModelSelection | null) =>
+						controller.setCaptureModelOverride(group, override)}
 					onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
 					onRerun={() => controller.rerunCaptureGroup(group)}
 					onCopy={() => void controller.copyForLlm(group)}

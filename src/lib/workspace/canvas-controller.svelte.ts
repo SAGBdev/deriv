@@ -27,7 +27,12 @@ import {
 } from '#lib/canvas/storage.ts';
 import type { Camera, CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import { formatForLlm } from '#lib/ocr/latex.ts';
-import type { OcrProvider } from '#lib/ocr/types.ts';
+import type {
+	OcrInput,
+	OcrModelSelection,
+	OcrRecognizeOptions,
+	OcrResult
+} from '#lib/ocr/types.ts';
 import {
 	composeChainOutput,
 	computeCaptureChains,
@@ -58,7 +63,12 @@ const MIN_STROKE_SCREEN_SPACING = 1.5;
 const MAX_UNDO_HISTORY = 50;
 
 export interface CanvasControllerHost {
-	getActiveProvider: () => OcrProvider;
+	recognizeWithModel: (
+		input: OcrInput,
+		override: OcrModelSelection | null,
+		options?: OcrRecognizeOptions
+	) => Promise<OcrResult>;
+	getModelLabel: (override: OcrModelSelection | null) => string;
 	getActiveModelSummary: () => string;
 	getResolvedTheme: () => 'light' | 'dark';
 	isSettingsOpen: () => boolean;
@@ -427,6 +437,7 @@ export class CanvasController {
 			id: item.id,
 			rect: { ...item.rect },
 			modelLabel: item.modelLabel,
+			modelOverride: item.modelOverride ? { ...item.modelOverride } : null,
 			latex: item.latex,
 			comment: item.comment ?? '',
 			ocrNote: item.ocrNote,
@@ -444,6 +455,7 @@ export class CanvasController {
 			id: g.id,
 			rect: { ...g.rect },
 			modelLabel: g.modelLabel,
+			modelOverride: g.modelOverride ? { ...g.modelOverride } : null,
 			latex: g.latex,
 			comment: g.comment,
 			ocrNote: g.ocrNote
@@ -533,7 +545,7 @@ export class CanvasController {
 			);
 			if (controller.signal.aborted) return;
 
-			const result = await this.host.getActiveProvider().recognize(region, {
+			const result = await this.host.recognizeWithModel(region, group.modelOverride, {
 				signal: controller.signal,
 				onProgress: (progress) => {
 					if (!controller.signal.aborted) {
@@ -621,8 +633,14 @@ export class CanvasController {
 		group.ocrError = null;
 		group.ocrNote = null;
 		group.ocrProgress = null;
-		group.modelLabel = this.host.getActiveModelSummary();
+		group.modelLabel = this.host.getModelLabel(group.modelOverride);
 		void this.runCaptureGroup(group);
+	};
+
+	setCaptureModelOverride = (group: CaptureGroup, override: OcrModelSelection | null): void => {
+		group.modelOverride = override;
+		this.schedulePersist();
+		this.rerunCaptureGroup(group);
 	};
 
 	deleteSelectedCaptureGroups = (): void => {
@@ -766,6 +784,7 @@ export class CanvasController {
 				sourceId: g.id,
 				rect: { ...g.rect },
 				modelLabel: g.modelLabel,
+				modelOverride: g.modelOverride ? { ...g.modelOverride } : null,
 				latex: g.latex,
 				comment: g.comment,
 				ocrNote: g.ocrNote
@@ -872,6 +891,7 @@ export class CanvasController {
 					height: item.rect.height
 				},
 				modelLabel: item.modelLabel,
+				modelOverride: item.modelOverride ? { ...item.modelOverride } : null,
 				latex: item.latex,
 				comment: item.comment,
 				ocrNote: item.ocrNote,
@@ -1628,6 +1648,7 @@ export class CanvasController {
 						id: crypto.randomUUID(),
 						rect: finalRect,
 						modelLabel: this.host.getActiveModelSummary(),
+						modelOverride: null,
 						latex: '',
 						comment: '',
 						ocrNote: null,
@@ -1658,6 +1679,7 @@ export class CanvasController {
 							id: crypto.randomUUID(),
 							rect: paddedRect,
 							modelLabel: this.host.getActiveModelSummary(),
+							modelOverride: null,
 							latex: '',
 							comment: '',
 							ocrNote: null,

@@ -102,7 +102,7 @@ describe('+page.svelte', () => {
 		await expect
 			.element(page.getByRole('heading', { level: 2, name: 'OCR Settings' }))
 			.toBeVisible();
-		const providerSelect = page.getByRole('combobox', { name: 'OCR provider' });
+		const providerSelect = page.getByRole('combobox', { name: 'Default OCR provider' });
 		expect(document.activeElement).toBe(providerSelect.element());
 		await expect.element(providerSelect).toHaveValue('onnx-worker');
 		const modelSelect = page.getByRole('combobox', { name: 'In-Browser ONNX model' });
@@ -177,7 +177,7 @@ describe('+page.svelte', () => {
 
 		// Select mock OCR provider for deterministic offline recognition
 		await page.getByRole('button', { name: 'OCR settings' }).click();
-		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		await pasteTestImage(320, 180, 'equation.png');
@@ -265,7 +265,7 @@ describe('+page.svelte', () => {
 		await render(Page);
 
 		await page.getByRole('button', { name: 'OCR settings' }).click();
-		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		await pasteTestImage(160, 80, 'eq.png');
@@ -491,7 +491,7 @@ describe('+page.svelte', () => {
 		await render(Page);
 
 		await page.getByRole('button', { name: 'OCR settings' }).click();
-		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		// 300x180 meets the 260x150 inline threshold but is shorter than intrinsic popover content (~249px)
@@ -558,7 +558,7 @@ describe('+page.svelte', () => {
 		const first = await render(Page);
 
 		await page.getByRole('button', { name: 'OCR settings' }).click();
-		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		await pasteTestImage(180, 110, 'persist.png');
@@ -596,7 +596,7 @@ describe('+page.svelte', () => {
 		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
 		await page.getByRole('button', { name: 'Theme: System' }).click();
 		await page.getByRole('button', { name: 'OCR settings' }).click();
-		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		await pasteTestImage(140, 90, 'wipe.png');
@@ -639,7 +639,7 @@ describe('+page.svelte', () => {
 		await render(Page);
 
 		await page.getByRole('button', { name: 'OCR settings' }).click();
-		await page.getByRole('combobox', { name: 'OCR provider' }).selectOptions('mock');
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		await pasteTestImage(320, 180, 'chain-test.png');

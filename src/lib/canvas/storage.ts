@@ -1,3 +1,4 @@
+import type { OcrModelSelection } from '#lib/ocr/types.ts';
 import type { Camera, Rect, Stroke } from './types';
 
 const DB_NAME = 'deriv-v1';
@@ -11,6 +12,7 @@ export interface PersistedCaptureGroup {
 	id: string;
 	rect: Rect;
 	modelLabel: string;
+	modelOverride?: OcrModelSelection | null;
 	latex: string;
 	comment?: string;
 	ocrNote: string | null;
@@ -125,6 +127,22 @@ function parsePersistedLink(value: unknown): PersistedCaptureLink | null {
 	};
 }
 
+function parseModelOverride(value: unknown): OcrModelSelection | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const raw = value as Record<string, unknown>;
+	if (
+		raw.providerId === 'onnx-worker' &&
+		typeof raw.onnxPresetId === 'string' &&
+		raw.onnxPresetId
+	) {
+		return { providerId: 'onnx-worker', onnxPresetId: raw.onnxPresetId };
+	}
+	if (raw.providerId === 'ollama' || raw.providerId === 'byok' || raw.providerId === 'mock') {
+		return { providerId: raw.providerId };
+	}
+	return null;
+}
+
 function parsePersistedCapture(
 	value: unknown
 ): { capture: PersistedCaptureGroup; legacyImage?: PersistedCanvasImage } | null {
@@ -140,6 +158,7 @@ function parsePersistedCapture(
 	}
 	const ocrNote = typeof item.ocrNote === 'string' ? item.ocrNote : null;
 	const comment = typeof item.comment === 'string' ? item.comment : '';
+	const modelOverride = parseModelOverride(item.modelOverride);
 	const rect: Rect = {
 		x: item.rect.x,
 		y: item.rect.y,
@@ -156,6 +175,7 @@ function parsePersistedCapture(
 			id: item.id,
 			rect,
 			modelLabel: item.modelLabel,
+			modelOverride,
 			latex: item.latex,
 			comment,
 			ocrNote

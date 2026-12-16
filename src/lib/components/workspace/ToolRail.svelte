@@ -324,8 +324,8 @@
 				aria-label="OCR settings"
 				aria-expanded={settingsOpen}
 				aria-controls="ocr-settings-panel"
-				data-tooltip="OCR model: {activeModelSummary}"
-				title={sidebarThin ? undefined : `OCR model: ${activeModelSummary}`}
+				data-tooltip="Global default OCR: {activeModelSummary}"
+				title={sidebarThin ? undefined : `Global default OCR: ${activeModelSummary}`}
 			>
 				<Icon name="sliders" />
 				<span class="btn-label model-trigger-label" aria-hidden={sidebarThin || undefined}>

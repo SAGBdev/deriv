@@ -80,9 +80,21 @@ export interface OnnxOcrOptions {
 	workerFactory?: () => WorkerLike;
 }
 
-function normalizeOptions(signalOrOptions?: AbortSignal | OcrRecognizeOptions): {
+export interface OnnxRecognizeOptions extends OcrRecognizeOptions {
+	preset?: Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype' | 'subfolder'>;
+}
+
+export interface OnnxOcrProvider extends OcrProvider {
+	recognize(
+		input: OcrInput,
+		signalOrOptions?: AbortSignal | OnnxRecognizeOptions
+	): Promise<OcrResult>;
+}
+
+function normalizeOptions(signalOrOptions?: AbortSignal | OnnxRecognizeOptions): {
 	signal?: AbortSignal;
 	onProgress?: (progress: OcrProgress) => void;
+	preset?: Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype' | 'subfolder'>;
 } {
 	if (!signalOrOptions) return {};
 	if (signalOrOptions instanceof AbortSignal) {
@@ -91,7 +103,7 @@ function normalizeOptions(signalOrOptions?: AbortSignal | OcrRecognizeOptions): 
 	return signalOrOptions;
 }
 
-export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider {
+export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OnnxOcrProvider {
 	const fallbackPreset: Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype' | 'subfolder'> = {
 		modelId: options.modelId ?? DEFAULT_ONNX_MODEL_ID,
 		runner: options.runner ?? ONNX_MODEL_PRESETS[0].runner,
@@ -118,14 +130,14 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 		label,
 		recognize(
 			input: OcrInput,
-			signalOrOptions?: AbortSignal | OcrRecognizeOptions
+			signalOrOptions?: AbortSignal | OnnxRecognizeOptions
 		): Promise<OcrResult> {
-			const { signal, onProgress } = normalizeOptions(signalOrOptions);
+			const { signal, onProgress, preset: presetOverride } = normalizeOptions(signalOrOptions);
 			if (signal?.aborted) {
 				return Promise.reject(new DOMException('OCR aborted', 'AbortError'));
 			}
 
-			const preset = options.getPreset ? options.getPreset() : fallbackPreset;
+			const preset = presetOverride ?? (options.getPreset ? options.getPreset() : fallbackPreset);
 			const activeWorker = getWorker();
 			const requestId = nextRequestId++;
 			const start = performance.now();
