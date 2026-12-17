@@ -2,6 +2,11 @@
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import {
+		fetchSampleMathBlob,
+		SAMPLE_MATH_IMAGES,
+		type SampleMathImage
+	} from '#lib/ocr/samples.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import CanvasHint from './CanvasHint.svelte';
@@ -58,6 +63,21 @@
 		}
 		return items;
 	});
+
+	let loadingSampleId = $state<string | null>(null);
+
+	async function handleTrySample(sample: SampleMathImage) {
+		if (loadingSampleId) return;
+		loadingSampleId = sample.id;
+		try {
+			const blob = await fetchSampleMathBlob(sample);
+			await controller.importImageBlob(blob);
+		} catch {
+			// Ignore sample load errors
+		} finally {
+			loadingSampleId = null;
+		}
+	}
 </script>
 
 <main
@@ -120,6 +140,29 @@
 
 	<ModeGuide mode={controller.effectiveMode} />
 	<CanvasHint mode={controller.effectiveMode} />
+
+	{#if !controller.hasContent}
+		<div
+			class="sample-dock"
+			role="group"
+			aria-label="Try a sample math image"
+			onpointerdown={(e) => e.stopPropagation()}
+		>
+			<span class="sample-dock-label">Try sample</span>
+			{#each SAMPLE_MATH_IMAGES as sample (sample.id)}
+				<button
+					type="button"
+					class="sample-dock-btn"
+					disabled={loadingSampleId !== null}
+					onclick={() => void handleTrySample(sample)}
+					aria-label="Insert sample: {sample.label}"
+				>
+					<Icon name="image-plus" size={13} />
+					<span>{sample.caption}</span>
+				</button>
+			{/each}
+		</div>
+	{/if}
 
 	<div
 		class="pan-controls"
@@ -445,5 +488,56 @@
 		font-size: var(--text-sm);
 		font-weight: 600;
 		box-shadow: var(--shadow-popover);
+	}
+
+	.sample-dock {
+		position: absolute;
+		inset-block-start: var(--space-2-5);
+		inset-inline-end: var(--space-2-5);
+		z-index: 16;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding-block: var(--space-1);
+		padding-inline: var(--space-2);
+		border-radius: var(--radius-pill);
+		border: 1px solid var(--color-border-subtle);
+		background: color-mix(in oklch, var(--color-bg-subtle) 92%, transparent);
+		box-shadow: var(--shadow-popover);
+		backdrop-filter: blur(8px);
+	}
+
+	.sample-dock-label {
+		font-size: var(--text-xs);
+		color: var(--color-fg-subtle);
+		padding-inline-end: var(--space-1);
+	}
+
+	.sample-dock-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding-block: var(--space-1);
+		padding-inline: var(--space-2);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-pill);
+		background: var(--color-bg);
+		color: var(--color-fg);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		cursor: pointer;
+		transition:
+			background-color var(--motion) ease,
+			border-color var(--motion) ease;
+	}
+
+	.sample-dock-btn:hover:not(:disabled) {
+		background: var(--color-bg-muted);
+		border-color: var(--color-border-strong);
+	}
+
+	.sample-dock-btn:disabled {
+		opacity: 0.5;
+		cursor: wait;
 	}
 </style>

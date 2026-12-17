@@ -117,4 +117,15 @@ describe('simple +page.svelte', () => {
 			.element(page.getByRole('heading', { level: 2, name: 'OCR Settings' }))
 			.not.toBeInTheDocument();
 	});
+
+	it('loads a bundled sample math image from the empty state into preview', async () => {
+		await page.viewport(390, 844);
+		await render(SimplePage);
+
+		const sampleBtn = page.getByRole('button', { name: /Try sample: Gaussian integral/i });
+		await expect.element(sampleBtn).toBeVisible();
+		await sampleBtn.click();
+
+		await expect.element(page.getByRole('button', { name: 'Recognize full image' })).toBeVisible();
+	});
 });

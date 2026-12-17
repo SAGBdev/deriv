@@ -1,6 +1,35 @@
 # deriv
 
-Client-side infinite math canvas with handwritten derivation capture, multi-provider math OCR (in-browser ONNX Web Worker, local Ollama, and BYOK Gemini/OpenAI), and KaTeX rendering.
+**Live:** [deriv.sagb.dev](https://deriv.sagb.dev)
+
+Client-side infinite math scratchpad and mobile-first quick OCR workspace with handwritten derivation capture, multi-provider math OCR (in-browser ONNX Web Worker, local Ollama, and BYOK Gemini/OpenAI), and live KaTeX rendering — zero accounts, zero backend round-trips.
+
+## Modes
+
+### Canvas Mode (`/app`)
+
+Infinite math scratchpad for desktop, tablet, and stylus: smooth pressure-sensitive handwriting, pasted/dropped screenshots, region capture boxes, linked multiline derivation chains (`aligned`, `gather`, `markdown`), docked/resizable inspector, and automatic IndexedDB persistence.
+
+![Deriv Canvas Mode](./docs/screenshots/canvas-mode.png)
+
+### Simplified Mode (`/simple`)
+
+Mobile-first, ephemeral conversation-style UX for fast one-off math recognition: native camera capture or upload, quick preview with optional drag-to-crop, live OCR progress with cancellation, KaTeX preview, inline LaTeX editing, and one-tap `$$…$$` copy. Installable as a standalone PWA.
+
+<p align="center">
+  <img src="./docs/screenshots/simple-mode.png" alt="Deriv Simplified Mode on mobile" width="320" />
+</p>
+
+## Architecture
+
+- **Static SPA (`@sveltejs/adapter-static`, `ssr = false`)**: Three isolated routes — `/` (bento landing page with build-time prerendered KaTeX), `/app` (infinite canvas workspace), and `/simple` (lightweight mobile OCR mode that never loads the Canvas2D render loop).
+- **Svelte 5 Runes**: Compiler-enforced runes mode (`$state`, `$derived`, `$effect`, `$props`) with strict TypeScript (`strict: true`) and type-checked ESLint.
+- **Canvas2D Render Loop**: World/screen camera transforms, stroke smoothing, dirty-rect rendering, undo/redo history, and IndexedDB persistence for strokes, images, captures, and derivation chains.
+- **Off-Main-Thread OCR**:
+  - **In-Browser ONNX (`onnx.worker.ts`)**: Runs small math OCR models (`Pix2Text MFR 1.5`, `Nougat LaTeX`) via `@huggingface/transformers` inside a dedicated Web Worker with browser cache persistence.
+  - **Local Ollama**: Direct browser-to-localhost requests against vision models (e.g., `qwen2.5vl`).
+  - **BYOK (Gemini / OpenAI)**: Client-side API calls using keys stored strictly in `localStorage`.
+- **KaTeX Rendering**: Lazily loaded with bounded `maxSize`/`maxExpand` and `trust: false` for safe rendering of OCR output.
 
 ## Quickstart (Fresh Machine / Laptop)
 
