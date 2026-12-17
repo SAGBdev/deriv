@@ -15,8 +15,8 @@ export interface OcrModelOption {
 
 export interface OcrInput {
 	blob: Blob;
-	base64: string;
-	dataUrl: string;
+	base64?: string;
+	dataUrl?: string;
 	width: number;
 	height: number;
 }
