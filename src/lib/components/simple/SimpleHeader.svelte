@@ -1,0 +1,234 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import Icon from '#lib/components/ui/Icon.svelte';
+	import BrandMark from '#lib/components/workspace/BrandMark.svelte';
+	import type { ThemePreference } from '#lib/theme.ts';
+
+	interface Props {
+		activeModelSummary: string;
+		settingsOpen: boolean;
+		themePref: ThemePreference;
+		themeLabel: string;
+		hasTurns: boolean;
+		onOpenSettings: () => void;
+		onCycleTheme: () => void;
+		onClear: () => void;
+	}
+
+	let {
+		activeModelSummary,
+		settingsOpen,
+		themePref,
+		themeLabel,
+		hasTurns,
+		onOpenSettings,
+		onCycleTheme,
+		onClear
+	}: Props = $props();
+
+	const themeIcon = $derived(
+		themePref === 'light' ? 'sun' : themePref === 'dark' ? 'moon' : 'sun-moon'
+	);
+</script>
+
+<header class="simple-header">
+	<div class="header-start">
+		<a class="brand-link" href={resolve('/')} aria-label="Deriv home">
+			<BrandMark />
+		</a>
+		<a class="canvas-link" href={resolve('/app')} aria-label="Open infinite canvas">
+			<Icon name="write" size={14} />
+			<span>Canvas</span>
+		</a>
+	</div>
+
+	<div class="header-end">
+		<button
+			type="button"
+			class={['model-pill', { active: settingsOpen }]}
+			onclick={onOpenSettings}
+			aria-label="OCR settings: {activeModelSummary}"
+			aria-expanded={settingsOpen}
+			aria-controls="ocr-settings-panel"
+			title="OCR settings ({activeModelSummary})"
+		>
+			<Icon name="sliders" size={14} />
+			<span class="model-pill-label">{activeModelSummary}</span>
+		</button>
+
+		<button
+			type="button"
+			class="icon-btn"
+			onclick={onCycleTheme}
+			aria-label="Theme: {themeLabel}"
+			title="Theme: {themeLabel} (click to switch)"
+		>
+			<Icon name={themeIcon} size={16} />
+		</button>
+
+		{#if hasTurns}
+			<button
+				type="button"
+				class="clear-btn"
+				onclick={onClear}
+				aria-label="Clear conversation"
+				title="Clear conversation"
+			>
+				<Icon name="trash-2" size={15} />
+				<span class="clear-label">Clear</span>
+			</button>
+		{/if}
+	</div>
+</header>
+
+<style>
+	.simple-header {
+		position: sticky;
+		inset-block-start: 0;
+		z-index: 20;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		padding-block: var(--space-2);
+		padding-inline: var(--space-3);
+		background: color-mix(in oklch, var(--color-shell) 92%, transparent);
+		backdrop-filter: blur(10px);
+		border-block-end: 1px solid var(--color-border-subtle);
+		flex-shrink: 0;
+	}
+
+	.header-start,
+	.header-end {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1-5);
+		min-inline-size: 0;
+	}
+
+	.brand-link {
+		display: inline-flex;
+		align-items: center;
+		text-decoration: none;
+		border-radius: var(--radius-sm);
+		flex-shrink: 0;
+	}
+
+	.brand-link :global(.brand-mark) {
+		padding-inline-start: 0;
+		inline-size: auto;
+	}
+
+	.canvas-link {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-block-size: 2rem;
+		padding-inline: var(--space-2-5);
+		border-radius: var(--radius-pill);
+		border: 1px solid var(--color-border-subtle);
+		background: var(--color-bg-subtle);
+		color: var(--color-fg-muted);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		text-decoration: none;
+		white-space: nowrap;
+		transition:
+			background-color var(--motion) ease,
+			color var(--motion) ease,
+			border-color var(--motion) ease;
+	}
+
+	.canvas-link:hover {
+		background: var(--color-bg);
+		color: var(--color-fg);
+		border-color: var(--color-border);
+	}
+
+	.model-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1-5);
+		min-block-size: 2rem;
+		max-inline-size: 11rem;
+		padding-inline: var(--space-2-5);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-pill);
+		background: var(--color-bg-subtle);
+		color: var(--color-fg);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		cursor: pointer;
+		transition:
+			background-color var(--motion) ease,
+			border-color var(--motion) ease,
+			color var(--motion) ease;
+	}
+
+	.model-pill:hover {
+		background: var(--color-bg);
+		border-color: var(--color-border-strong);
+	}
+
+	.model-pill.active {
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+		color: var(--color-accent-fg);
+	}
+
+	.model-pill-label {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.icon-btn,
+	.clear-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-1);
+		min-inline-size: 2rem;
+		min-block-size: 2rem;
+		padding-inline: var(--space-1-5);
+		border: 1px solid transparent;
+		border-radius: var(--radius-md);
+		background: transparent;
+		color: var(--color-fg-muted);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		cursor: pointer;
+		flex-shrink: 0;
+		transition:
+			background-color var(--motion) ease,
+			color var(--motion) ease;
+	}
+
+	.icon-btn:hover {
+		background: var(--color-accent-subtle);
+		color: var(--color-fg);
+	}
+
+	.clear-btn:hover {
+		background: var(--color-danger-subtle);
+		color: var(--color-danger);
+	}
+
+	.clear-label {
+		display: none;
+	}
+
+	@media (min-width: 30rem) {
+		.model-pill {
+			max-inline-size: 15rem;
+		}
+
+		.clear-btn {
+			padding-inline: var(--space-2-5);
+		}
+
+		.clear-label {
+			display: inline;
+		}
+	}
+</style>

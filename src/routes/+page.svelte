@@ -118,7 +118,10 @@
 						<Icon name="write" size={16} />
 						<span>Open canvas</span>
 					</a>
-					<span class="cta-hint">Opens straight to canvas</span>
+					<a class="cta-secondary" href={resolve('/simple')}>
+						<Icon name="message-square" size={16} />
+						<span>Simplified mode</span>
+					</a>
 				</div>
 
 				<ul class="input-strip" aria-label="Supported input methods">
@@ -400,10 +403,35 @@
 		transform: translateY(1px);
 	}
 
-	.cta-hint {
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
+	.cta-secondary {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-2);
+		min-block-size: 2.75rem;
+		padding-inline: var(--space-4);
+		padding-block: var(--space-2);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		background: var(--color-bg);
+		color: var(--color-fg);
+		font-size: var(--text-base);
+		font-weight: 500;
+		text-decoration: none;
+		white-space: nowrap;
+		transition:
+			background-color var(--motion) ease,
+			border-color var(--motion) ease,
+			transform var(--motion) ease;
+	}
+
+	.cta-secondary:hover {
+		background: var(--color-bg-muted);
+		border-color: var(--color-border-strong);
+	}
+
+	.cta-secondary:active {
+		transform: translateY(1px);
 	}
 
 	.input-strip {

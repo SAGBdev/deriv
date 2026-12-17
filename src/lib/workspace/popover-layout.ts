@@ -2,25 +2,17 @@ import { worldToScreen } from '#lib/canvas/camera.ts';
 import type { Camera, Rect } from '#lib/canvas/types.ts';
 import type { PopoverLayout } from './types.ts';
 
+export {
+	KATEX_MAX_EXPAND,
+	KATEX_MAX_SIZE,
+	KATEX_RENDER_OPTIONS,
+	loadKatex,
+	renderKatex,
+	renderKatexSync
+} from '#lib/ocr/katex.ts';
+
 export const INLINE_POPOVER_MIN_WIDTH = 260;
 export const INLINE_POPOVER_MIN_HEIGHT = 150;
-
-export const KATEX_MAX_SIZE = 20;
-export const KATEX_MAX_EXPAND = 1000;
-
-export const KATEX_RENDER_OPTIONS = {
-	displayMode: true,
-	throwOnError: false,
-	strict: 'ignore',
-	trust: false,
-	maxSize: KATEX_MAX_SIZE,
-	maxExpand: KATEX_MAX_EXPAND
-} as const;
-
-type KatexModule = (typeof import('katex'))['default'];
-
-let cachedKatex: KatexModule | null = null;
-let katexLoadPromise: Promise<KatexModule> | null = null;
 
 /**
  * Computes whether a capture popover fits inline inside the selection box
@@ -78,45 +70,4 @@ export function computePopoverLayout(
 	top = Math.max(margin, top);
 
 	return { inline: false, left, top, width: null, height: null };
-}
-
-/**
- * Lazily loads the KaTeX runtime and stylesheet on first use and caches the module.
- */
-export async function loadKatex(): Promise<KatexModule> {
-	if (cachedKatex) return cachedKatex;
-	if (!katexLoadPromise) {
-		katexLoadPromise = Promise.all([import('katex'), import('katex/dist/katex.min.css')])
-			.then(([mod]) => {
-				cachedKatex = mod.default;
-				return cachedKatex;
-			})
-			.catch((err) => {
-				katexLoadPromise = null;
-				throw err;
-			});
-	}
-	return katexLoadPromise;
-}
-
-/**
- * Renders a LaTeX string synchronously when KaTeX is already cached.
- * Returns '' for empty input or null if KaTeX has not finished loading yet.
- */
-export function renderKatexSync(source: string): string | null {
-	const trimmed = source.trim();
-	if (!trimmed) return '';
-	if (!cachedKatex) return null;
-	return cachedKatex.renderToString(trimmed, KATEX_RENDER_OPTIONS);
-}
-
-/**
- * Lazily loads KaTeX if needed and renders a LaTeX string to HTML in display mode
- * with bounded sizing, bounded macro expansion, and untrusted commands disabled.
- */
-export async function renderKatex(source: string): Promise<string> {
-	const trimmed = source.trim();
-	if (!trimmed) return '';
-	const katex = await loadKatex();
-	return katex.renderToString(trimmed, KATEX_RENDER_OPTIONS);
 }
