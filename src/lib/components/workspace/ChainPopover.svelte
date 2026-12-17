@@ -92,6 +92,30 @@
 
 	const katexHtml = $derived(combinedLatex ? renderKatex(combinedLatex) : '');
 
+	let prevStepKatex: Record<string, { latex: string; html: string } | undefined> = {};
+	const stepKatexById = $derived.by<Record<string, string>>(() => {
+		if (format !== 'markdown') return {};
+		const nextCache: Record<string, { latex: string; html: string } | undefined> = {};
+		const result: Record<string, string> = {};
+		for (const step of orderedGroups) {
+			if (!step.latex.trim()) {
+				result[step.id] = '';
+				continue;
+			}
+			const cached = prevStepKatex[step.id];
+			if (cached && cached.latex === step.latex) {
+				nextCache[step.id] = cached;
+				result[step.id] = cached.html;
+			} else {
+				const html = renderKatex(step.latex);
+				nextCache[step.id] = { latex: step.latex, html };
+				result[step.id] = html;
+			}
+		}
+		prevStepKatex = nextCache;
+		return result;
+	});
+
 	const anchorPos = $derived.by(() => {
 		const terminal = orderedGroups[orderedGroups.length - 1];
 		const targetRect = terminal ? terminal.rect : chain.bounds;
@@ -214,7 +238,7 @@
 									{#if step.latex.trim()}
 										<div class="md-math">
 											<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-											{@html renderKatex(step.latex)}
+											{@html stepKatexById[step.id] ?? ''}
 										</div>
 									{:else if !step.comment.trim()}
 										<span class="empty-step">Step {idx + 1} empty</span>
