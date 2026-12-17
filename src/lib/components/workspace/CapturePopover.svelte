@@ -1,9 +1,12 @@
 <script lang="ts">
-	import 'katex/dist/katex.min.css';
 	import type { Camera, CanvasMode } from '#lib/canvas/types.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
-	import { computePopoverLayout, renderKatex } from '#lib/workspace/popover-layout.ts';
+	import {
+		computePopoverLayout,
+		loadKatex,
+		renderKatexSync
+	} from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
@@ -50,8 +53,35 @@
 		onClose
 	}: Props = $props();
 
-	const layout = $derived(computePopoverLayout(group.rect, camera, stageWidth, stageHeight));
-	const katexHtml = $derived(renderKatex(group.latex));
+	let katexLoaded = $state(false);
+
+	$effect(() => {
+		const trimmed = group.latex.trim();
+		if (!trimmed) return;
+		if (renderKatexSync(trimmed) !== null) {
+			katexLoaded = true;
+			return;
+		}
+		let cancelled = false;
+		void loadKatex()
+			.then(() => {
+				if (!cancelled) katexLoaded = true;
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	const layout = $derived(
+		docked || group.zoomed
+			? null
+			: computePopoverLayout(group.rect, camera, stageWidth, stageHeight)
+	);
+	const katexHtml = $derived.by(() => {
+		void katexLoaded;
+		return renderKatexSync(group.latex);
+	});
 	const selectedModelValue = $derived(serializeModelSelection(group.modelOverride));
 	const isOverridden = $derived(group.modelOverride !== null);
 	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
@@ -169,6 +199,8 @@
 				{#if katexHtml}
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					{@html katexHtml}
+				{:else if group.latex.trim()}
+					<code class="katex-fallback">{group.latex}</code>
 				{:else}
 					<span class="placeholder">Type LaTeX below to preview…</span>
 				{/if}
@@ -240,15 +272,15 @@
 			'popover',
 			{
 				docked,
-				inline: !docked && layout.inline,
+				inline: !docked && Boolean(layout?.inline),
 				'select-passthrough': !docked && effectiveMode === 'select'
 			}
 		]}
 		style:view-transition-name={isTransitioning ? 'capture-popover-zoom' : undefined}
-		style:left={docked ? undefined : `${layout.left}px`}
-		style:top={docked ? undefined : `${layout.top}px`}
-		style:width={docked || layout.width === null ? undefined : `${layout.width}px`}
-		style:height={docked || layout.height === null ? undefined : `${layout.height}px`}
+		style:left={layout ? `${layout.left}px` : undefined}
+		style:top={layout ? `${layout.top}px` : undefined}
+		style:width={layout && layout.width !== null ? `${layout.width}px` : undefined}
+		style:height={layout && layout.height !== null ? `${layout.height}px` : undefined}
 		aria-label="Captured LaTeX result"
 		ondblclick={onDblClick}
 	>
@@ -420,6 +452,14 @@
 
 	.katex-box :global(.katex-display) {
 		margin: 0;
+	}
+
+	.katex-fallback {
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		color: var(--color-fg-muted);
+		background: transparent;
+		padding: 0;
 	}
 
 	.placeholder {

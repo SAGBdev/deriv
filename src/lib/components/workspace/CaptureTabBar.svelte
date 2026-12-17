@@ -8,6 +8,8 @@
 		groups: CaptureGroup[];
 		selectedIds: ReadonlySet<string>;
 		camera: Camera;
+		viewportWidth?: number;
+		viewportHeight?: number;
 		onSelect: (id: string) => void;
 		onStartDrag: (e: PointerEvent, group: CaptureGroup) => void;
 		onMoveDrag: (e: PointerEvent) => void;
@@ -22,10 +24,14 @@
 		onToggleOpen: (id: string) => void;
 	}
 
+	const OVERLAY_CULL_MARGIN = 120;
+
 	let {
 		groups,
 		selectedIds,
 		camera,
+		viewportWidth = 0,
+		viewportHeight = 0,
 		onSelect,
 		onStartDrag,
 		onMoveDrag,
@@ -39,16 +45,39 @@
 		onDelete,
 		onToggleOpen
 	}: Props = $props();
-</script>
 
-{#if groups.length > 0}
-	<div class="capture-tabs">
-		{#each groups as group (group.id)}
-			{@const anchor = worldToScreen(
+	const visibleGroups = $derived.by(() => {
+		const canCull = viewportWidth > 0 && viewportHeight > 0;
+		const items: { group: CaptureGroup; x: number; y: number }[] = [];
+		for (const group of groups) {
+			const anchor = worldToScreen(
 				group.rect.x + group.rect.width / 2,
 				group.rect.y + group.rect.height,
 				camera
-			)}
+			);
+			if (canCull) {
+				const screenLeft = (group.rect.x - camera.x) * camera.zoom;
+				const screenTop = (group.rect.y - camera.y) * camera.zoom;
+				const screenRight = screenLeft + group.rect.width * camera.zoom;
+				const screenBottom = screenTop + group.rect.height * camera.zoom;
+				if (
+					screenRight < -OVERLAY_CULL_MARGIN ||
+					screenLeft > viewportWidth + OVERLAY_CULL_MARGIN ||
+					screenBottom < -OVERLAY_CULL_MARGIN ||
+					screenTop > viewportHeight + OVERLAY_CULL_MARGIN
+				) {
+					continue;
+				}
+			}
+			items.push({ group, x: anchor.x, y: anchor.y });
+		}
+		return items;
+	});
+</script>
+
+{#if visibleGroups.length > 0}
+	<div class="capture-tabs">
+		{#each visibleGroups as { group, x, y } (group.id)}
 			<div
 				class={[
 					'capture-tab',
@@ -58,8 +87,7 @@
 						error: Boolean(group.ocrError)
 					}
 				]}
-				style:left="{anchor.x}px"
-				style:top="{anchor.y - 10}px"
+				style:transform="translate3d({x}px, {y - 10}px, 0) translate(-50%, -100%)"
 				role="group"
 				aria-label="Capture actions"
 				onpointerdown={(e) => {
@@ -161,8 +189,10 @@
 
 	.capture-tab {
 		position: absolute;
+		left: 0;
+		top: 0;
 		pointer-events: auto;
-		transform: translate(-50%, -100%);
+		will-change: transform;
 		display: inline-flex;
 		align-items: stretch;
 		background: var(--color-bg-subtle);

@@ -14,7 +14,7 @@ import type { OcrProgress } from './types';
 export type OnnxRunnerMode = 'formulanet' | 'pipeline';
 export type OnnxDtype = 'fp32' | 'fp16' | 'q8' | 'q4';
 
-export interface OnnxWorkerRequest {
+export interface OnnxRecognizeRequest {
 	type: 'recognize';
 	id: number;
 	modelId: string;
@@ -23,6 +23,13 @@ export interface OnnxWorkerRequest {
 	subfolder?: string;
 	blob: Blob;
 }
+
+export interface OnnxCancelRequest {
+	type: 'cancel';
+	id: number;
+}
+
+export type OnnxWorkerRequest = OnnxRecognizeRequest | OnnxCancelRequest;
 
 export type OnnxWorkerResponse =
 	| {
@@ -58,158 +65,270 @@ type LoadedRunner =
 			device: 'wasm';
 	  };
 
-let cachedKey: string | null = null;
-let cachedRunnerPromise: Promise<LoadedRunner> | null = null;
+export interface OnnxWorkerController {
+	handleMessage(data: OnnxWorkerRequest | null | undefined): void;
+}
 
-function createProgressCallback(requestId: number) {
-	return (info: { status?: string; file?: string; progress?: number }) => {
-		if (info.status === 'progress' && typeof info.progress === 'number') {
-			const msg: OnnxWorkerResponse = {
+async function disposeRunner(runnerPromise: Promise<LoadedRunner>): Promise<void> {
+	let loaded: LoadedRunner;
+	try {
+		loaded = await runnerPromise;
+	} catch {
+		return;
+	}
+
+	try {
+		if (loaded.kind === 'formulanet') {
+			await loaded.model.dispose();
+		} else {
+			await loaded.pipe.dispose();
+		}
+	} catch {
+		// Best-effort disposal so switching presets still succeeds.
+	}
+}
+
+export function createOnnxWorkerController(
+	postMessage: (msg: OnnxWorkerResponse) => void
+): OnnxWorkerController {
+	let cachedKey: string | null = null;
+	let cachedRunnerPromise: Promise<LoadedRunner> | null = null;
+
+	const queue: OnnxRecognizeRequest[] = [];
+	const cancelledIds = new Set<number>();
+	let activeRequestId: number | null = null;
+	let isProcessing = false;
+
+	function postIfNotCancelled(msg: OnnxWorkerResponse): void {
+		if (cancelledIds.has(msg.id)) return;
+		postMessage(msg);
+	}
+
+	function createProgressCallback(requestId: number) {
+		return (info: { status?: string; file?: string; progress?: number }) => {
+			if (info.status === 'progress' && typeof info.progress === 'number') {
+				postIfNotCancelled({
+					type: 'progress',
+					id: requestId,
+					progress: {
+						status: 'downloading',
+						file: info.file,
+						progress: Math.round(info.progress),
+						message: `Loading ${info.file ?? 'model'} (${Math.round(info.progress)}%)…`
+					}
+				});
+			} else if (info.status === 'ready') {
+				postIfNotCancelled({
+					type: 'progress',
+					id: requestId,
+					progress: {
+						status: 'ready',
+						message: 'Model ready.'
+					}
+				});
+			}
+		};
+	}
+
+	async function loadRunner(
+		modelId: string,
+		runner: OnnxRunnerMode,
+		dtype: OnnxDtype,
+		subfolder: string | undefined,
+		requestId: number
+	): Promise<LoadedRunner | null> {
+		const key = `${runner}:${modelId}:${dtype}:${subfolder ?? 'onnx'}`;
+		if (cachedRunnerPromise && cachedKey === key) {
+			return cachedRunnerPromise;
+		}
+
+		const previousRunnerPromise = cachedRunnerPromise;
+		cachedKey = null;
+		cachedRunnerPromise = null;
+
+		if (previousRunnerPromise) {
+			await disposeRunner(previousRunnerPromise);
+		}
+
+		if (cancelledIds.has(requestId)) {
+			return null;
+		}
+
+		const nextRunnerPromise = (async (): Promise<LoadedRunner> => {
+			postIfNotCancelled({
 				type: 'progress',
 				id: requestId,
 				progress: {
-					status: 'downloading',
-					file: info.file,
-					progress: Math.round(info.progress),
-					message: `Loading ${info.file ?? 'model'} (${Math.round(info.progress)}%)…`
+					status: 'loading',
+					message: `Loading ${modelId} (WASM)…`
 				}
-			};
-			self.postMessage(msg);
-		} else if (info.status === 'ready') {
-			const msg: OnnxWorkerResponse = {
+			});
+
+			const progress_callback = createProgressCallback(requestId);
+
+			try {
+				const subfolderOpt = subfolder !== undefined ? { subfolder } : {};
+
+				if (runner === 'formulanet') {
+					const [model, tokenizer] = await Promise.all([
+						VisionEncoderDecoderModel.from_pretrained(modelId, {
+							dtype,
+							...subfolderOpt,
+							progress_callback
+						}),
+						PreTrainedTokenizer.from_pretrained(modelId)
+					]);
+					return { kind: 'formulanet' as const, model, tokenizer, device: 'wasm' as const };
+				}
+
+				const pipe = await pipeline('image-to-text', modelId, {
+					device: 'wasm',
+					dtype,
+					...subfolderOpt,
+					progress_callback
+				});
+				return { kind: 'pipeline' as const, pipe, device: 'wasm' as const };
+			} catch (err) {
+				if (cachedKey === key) {
+					cachedRunnerPromise = null;
+					cachedKey = null;
+				}
+				throw err;
+			}
+		})();
+
+		cachedKey = key;
+		cachedRunnerPromise = nextRunnerPromise;
+		return nextRunnerPromise;
+	}
+
+	async function handleRecognize(data: OnnxRecognizeRequest): Promise<void> {
+		if (cancelledIds.has(data.id)) return;
+
+		try {
+			const loaded = await loadRunner(
+				data.modelId,
+				data.runner,
+				data.dtype,
+				data.subfolder,
+				data.id
+			);
+			if (!loaded || cancelledIds.has(data.id)) return;
+
+			postIfNotCancelled({
 				type: 'progress',
-				id: requestId,
+				id: data.id,
 				progress: {
-					status: 'ready',
-					message: 'Model ready.'
+					status: 'recognizing',
+					message: `Recognizing formula (${loaded.device.toUpperCase()})…`
 				}
-			};
-			self.postMessage(msg);
+			});
+
+			let rawText = '';
+
+			if (loaded.kind === 'formulanet') {
+				const normalized = await preprocessBlobForFormulaNet(data.blob);
+				if (cancelledIds.has(data.id)) return;
+
+				const singleChannel = new Tensor('float32', normalized, [
+					1,
+					1,
+					FORMULANET_SIZE,
+					FORMULANET_SIZE
+				]);
+				const pixelValues = cat([singleChannel, singleChannel, singleChannel], 1);
+
+				const outputs = await loaded.model.generate({
+					inputs: pixelValues,
+					max_new_tokens: 256
+				});
+				if (cancelledIds.has(data.id)) return;
+
+				const decoded = loaded.tokenizer.batch_decode(outputs as Tensor, {
+					skip_special_tokens: true
+				});
+				rawText = decoded[0] ?? '';
+			} else {
+				const image = await RawImage.fromBlob(data.blob);
+				if (cancelledIds.has(data.id)) return;
+
+				const output = await loaded.pipe(image, { max_new_tokens: 256 });
+				if (cancelledIds.has(data.id)) return;
+
+				const first = Array.isArray(output) ? output[0] : output;
+				rawText =
+					first && typeof first === 'object' && 'generated_text' in first
+						? String(first.generated_text ?? '')
+						: '';
+			}
+
+			postIfNotCancelled({
+				type: 'result',
+				id: data.id,
+				rawText,
+				device: loaded.device
+			});
+		} catch (err) {
+			postIfNotCancelled({
+				type: 'error',
+				id: data.id,
+				message: err instanceof Error ? err.message : 'ONNX inference failed.'
+			});
+		}
+	}
+
+	async function drainQueue(): Promise<void> {
+		if (isProcessing) return;
+		isProcessing = true;
+
+		try {
+			while (queue.length > 0) {
+				const next = queue.shift();
+				if (!next) continue;
+
+				activeRequestId = next.id;
+				try {
+					await handleRecognize(next);
+				} finally {
+					cancelledIds.delete(next.id);
+					activeRequestId = null;
+				}
+			}
+		} finally {
+			isProcessing = false;
+			if (queue.length > 0) {
+				void drainQueue();
+			}
+		}
+	}
+
+	return {
+		handleMessage(data: OnnxWorkerRequest | null | undefined): void {
+			if (!data) return;
+
+			if (data.type === 'cancel') {
+				const queuedIndex = queue.findIndex((item) => item.id === data.id);
+				if (queuedIndex >= 0) {
+					queue.splice(queuedIndex, 1);
+					return;
+				}
+				if (activeRequestId === data.id) {
+					cancelledIds.add(data.id);
+				}
+				return;
+			}
+
+			if (data.type === 'recognize') {
+				queue.push(data);
+				void drainQueue();
+			}
 		}
 	};
 }
 
-function loadRunner(
-	modelId: string,
-	runner: OnnxRunnerMode,
-	dtype: OnnxDtype,
-	subfolder: string | undefined,
-	requestId: number
-): Promise<LoadedRunner> {
-	const key = `${runner}:${modelId}:${dtype}:${subfolder ?? 'onnx'}`;
-	if (cachedRunnerPromise && cachedKey === key) {
-		return cachedRunnerPromise;
-	}
-
-	cachedKey = key;
-	cachedRunnerPromise = (async () => {
-		const loadingMsg: OnnxWorkerResponse = {
-			type: 'progress',
-			id: requestId,
-			progress: {
-				status: 'loading',
-				message: `Loading ${modelId} (WASM)…`
-			}
-		};
-		self.postMessage(loadingMsg);
-
-		const progress_callback = createProgressCallback(requestId);
-
-		try {
-			const subfolderOpt = subfolder !== undefined ? { subfolder } : {};
-
-			if (runner === 'formulanet') {
-				const [model, tokenizer] = await Promise.all([
-					VisionEncoderDecoderModel.from_pretrained(modelId, {
-						dtype,
-						...subfolderOpt,
-						progress_callback
-					}),
-					PreTrainedTokenizer.from_pretrained(modelId)
-				]);
-				return { kind: 'formulanet' as const, model, tokenizer, device: 'wasm' as const };
-			}
-
-			const pipe = await pipeline('image-to-text', modelId, {
-				device: 'wasm',
-				dtype,
-				...subfolderOpt,
-				progress_callback
-			});
-			return { kind: 'pipeline' as const, pipe, device: 'wasm' as const };
-		} catch (err) {
-			cachedRunnerPromise = null;
-			cachedKey = null;
-			throw err;
-		}
-	})();
-
-	return cachedRunnerPromise;
+if (typeof self !== 'undefined' && typeof self.addEventListener === 'function') {
+	const controller = createOnnxWorkerController((msg) => self.postMessage(msg));
+	self.addEventListener('message', (event: MessageEvent<OnnxWorkerRequest>) => {
+		controller.handleMessage(event.data);
+	});
 }
-
-async function handleRecognize(data: OnnxWorkerRequest): Promise<void> {
-	try {
-		const loaded = await loadRunner(data.modelId, data.runner, data.dtype, data.subfolder, data.id);
-
-		const recognizingMsg: OnnxWorkerResponse = {
-			type: 'progress',
-			id: data.id,
-			progress: {
-				status: 'recognizing',
-				message: `Recognizing formula (${loaded.device.toUpperCase()})…`
-			}
-		};
-		self.postMessage(recognizingMsg);
-
-		let rawText = '';
-
-		if (loaded.kind === 'formulanet') {
-			const normalized = await preprocessBlobForFormulaNet(data.blob);
-			const singleChannel = new Tensor('float32', normalized, [
-				1,
-				1,
-				FORMULANET_SIZE,
-				FORMULANET_SIZE
-			]);
-			const pixelValues = cat([singleChannel, singleChannel, singleChannel], 1);
-
-			const outputs = await loaded.model.generate({
-				inputs: pixelValues,
-				max_new_tokens: 256
-			});
-			const decoded = loaded.tokenizer.batch_decode(outputs as Tensor, {
-				skip_special_tokens: true
-			});
-			rawText = decoded[0] ?? '';
-		} else {
-			const image = await RawImage.fromBlob(data.blob);
-			const output = await loaded.pipe(image, { max_new_tokens: 256 });
-			const first = Array.isArray(output) ? output[0] : output;
-			rawText =
-				first && typeof first === 'object' && 'generated_text' in first
-					? String(first.generated_text ?? '')
-					: '';
-		}
-
-		const response: OnnxWorkerResponse = {
-			type: 'result',
-			id: data.id,
-			rawText,
-			device: loaded.device
-		};
-		self.postMessage(response);
-	} catch (err) {
-		const response: OnnxWorkerResponse = {
-			type: 'error',
-			id: data.id,
-			message: err instanceof Error ? err.message : 'ONNX inference failed.'
-		};
-		self.postMessage(response);
-	}
-}
-
-self.addEventListener('message', (event: MessageEvent<OnnxWorkerRequest>) => {
-	const data = event.data;
-	if (!data || data.type !== 'recognize') return;
-	void handleRecognize(data);
-});
