@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 
 	type EngineId = 'onnx' | 'ollama' | 'byok';
 
@@ -53,14 +54,29 @@
 		<span class="override-note">Override per capture</span>
 	</div>
 
-	<div class="engine-list" role="radiogroup" aria-label="OCR engine modes">
-		{#each ENGINES as engine (engine.id)}
+	<div
+		class="engine-list"
+		role="radiogroup"
+		aria-label="OCR engine modes"
+		aria-orientation="vertical"
+	>
+		{#each ENGINES as engine, index (engine.id)}
 			<button
 				type="button"
 				role="radio"
 				aria-checked={selectedId === engine.id}
+				tabindex={selectedId === engine.id ? 0 : -1}
 				class={['engine-row', { active: selectedId === engine.id }]}
 				onclick={() => (selectedId = engine.id)}
+				onkeydown={(e) =>
+					handleRovingKeydown(e, {
+						currentIndex: index,
+						count: ENGINES.length,
+						orientation: 'vertical',
+						onSelect: (next) => {
+							selectedId = ENGINES[next].id;
+						}
+					})}
 			>
 				<span class="radio-dot" aria-hidden="true"></span>
 				<span class="engine-name">{engine.label}</span>

@@ -58,4 +58,86 @@ describe('landing +page.svelte', () => {
 			.element(themeBtn)
 			.toHaveAttribute('aria-label', 'Theme: Dark. Click to switch theme.');
 	});
+
+	it('supports roving tabindex, arrow-key navigation, and focusable scrollable math on landing widgets', async () => {
+		await page.viewport(1440, 900);
+		await render(LandingPage);
+
+		// CanvasDemo tabs: roving tabindex + ArrowRight / End / Home
+		const integralTab = page.getByRole('tab', { name: /integral/i });
+		const quadraticTab = page.getByRole('tab', { name: /quadratic/i });
+		const chainRuleTab = page.getByRole('tab', { name: /chain rule/i });
+		await expect.element(integralTab).toHaveAttribute('tabindex', '0');
+		await expect.element(quadraticTab).toHaveAttribute('tabindex', '-1');
+
+		(integralTab.element() as HTMLElement).focus();
+		integralTab
+			.element()
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		await expect.element(quadraticTab).toHaveAttribute('aria-selected', 'true');
+		await expect.element(quadraticTab).toHaveAttribute('tabindex', '0');
+		expect(document.activeElement).toBe(quadraticTab.element());
+
+		quadraticTab
+			.element()
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+		await expect.element(chainRuleTab).toHaveAttribute('aria-selected', 'true');
+		expect(document.activeElement).toBe(chainRuleTab.element());
+
+		// ChainPreview horizontal radiogroup
+		const alignedRadio = page.getByRole('radio', { name: 'aligned' });
+		const gatherRadio = page.getByRole('radio', { name: 'gather' });
+		const markdownRadio = page.getByRole('radio', { name: 'markdown' });
+		await expect.element(alignedRadio).toHaveAttribute('tabindex', '0');
+		await expect.element(gatherRadio).toHaveAttribute('tabindex', '-1');
+
+		(alignedRadio.element() as HTMLElement).focus();
+		alignedRadio
+			.element()
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		await expect.element(gatherRadio).toHaveAttribute('aria-checked', 'true');
+		await expect.element(gatherRadio).toHaveAttribute('tabindex', '0');
+		expect(document.activeElement).toBe(gatherRadio.element());
+
+		gatherRadio
+			.element()
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		await expect.element(markdownRadio).toHaveAttribute('aria-checked', 'true');
+		expect(document.activeElement).toBe(markdownRadio.element());
+
+		// EnginePreview vertical radiogroup
+		const onnxRadio = page.getByRole('radio', { name: /in-browser onnx/i });
+		const ollamaRadio = page.getByRole('radio', { name: /local ollama/i });
+		const byokRadio = page.getByRole('radio', { name: /byok/i });
+		await expect.element(onnxRadio).toHaveAttribute('tabindex', '0');
+		await expect.element(ollamaRadio).toHaveAttribute('tabindex', '-1');
+
+		(onnxRadio.element() as HTMLElement).focus();
+		onnxRadio
+			.element()
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+		await expect.element(ollamaRadio).toHaveAttribute('aria-checked', 'true');
+		expect(document.activeElement).toBe(ollamaRadio.element());
+
+		ollamaRadio
+			.element()
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+		await expect.element(onnxRadio).toHaveAttribute('aria-checked', 'true');
+		expect(document.activeElement).toBe(onnxRadio.element());
+
+		onnxRadio.element().dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+		await expect.element(byokRadio).toHaveAttribute('aria-checked', 'true');
+		expect(document.activeElement).toBe(byokRadio.element());
+
+		// ScrollableMath regions are keyboard-focusable
+		await expect
+			.element(page.getByRole('region', { name: 'Rendered KaTeX preview' }))
+			.toHaveAttribute('tabindex', '0');
+		await expect
+			.element(page.getByRole('region', { name: 'Step 1 formula' }))
+			.toHaveAttribute('tabindex', '0');
+		await expect
+			.element(page.getByRole('region', { name: 'Combined LaTeX export snippet' }))
+			.toHaveAttribute('tabindex', '0');
+	});
 });

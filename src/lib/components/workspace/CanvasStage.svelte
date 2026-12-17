@@ -54,6 +54,8 @@
 >
 	<canvas
 		{@attach controller.attachCanvas}
+		tabindex="0"
+		aria-label="Math drawing canvas. Use arrow keys to pan, 0 to reset view."
 		class={[
 			'canvas',
 			{
@@ -97,10 +99,72 @@
 	<ModeGuide mode={controller.effectiveMode} />
 	<CanvasHint mode={controller.effectiveMode} />
 
+	<div
+		class="pan-controls"
+		role="group"
+		aria-label="Canvas pan controls"
+		onpointerdown={(e) => e.stopPropagation()}
+	>
+		<button
+			type="button"
+			class="pan-btn pan-up"
+			onclick={() => controller.panBy(0, -80)}
+			aria-label="Pan canvas up"
+			title="Pan up"
+		>
+			<Icon name="arrow-up" size={14} />
+		</button>
+		<button
+			type="button"
+			class="pan-btn pan-left"
+			onclick={() => controller.panBy(-80, 0)}
+			aria-label="Pan canvas left"
+			title="Pan left"
+		>
+			<Icon name="arrow-left" size={14} />
+		</button>
+		<button
+			type="button"
+			class="pan-btn pan-reset"
+			onclick={controller.resetView}
+			aria-label="Reset canvas view"
+			title="Reset view (0)"
+		>
+			<Icon name="rotate-ccw" size={13} />
+		</button>
+		<button
+			type="button"
+			class="pan-btn pan-right"
+			onclick={() => controller.panBy(80, 0)}
+			aria-label="Pan canvas right"
+			title="Pan right"
+		>
+			<Icon name="arrow-right" size={14} />
+		</button>
+		<button
+			type="button"
+			class="pan-btn pan-down"
+			onclick={() => controller.panBy(0, 80)}
+			aria-label="Pan canvas down"
+			title="Pan down"
+		>
+			<Icon name="arrow-down" size={14} />
+		</button>
+	</div>
+
+	<div class="sr-only" aria-live="polite">
+		{controller.statusAnnouncement}
+	</div>
+
 	<CaptureTabBar
 		groups={captureGroups}
 		selectedIds={controller.selectedCaptureSet}
 		camera={controller.camera}
+		movingCaptureId={controller.movingCaptureId}
+		linkingFromCaptureId={controller.linkingFromCaptureId}
+		eligibleLinkTargets={controller.linkingFromCaptureId
+			? controller.getEligibleLinkTargets(controller.linkingFromCaptureId)
+			: []}
 		viewportWidth={controller.viewportWidth}
 		viewportHeight={controller.viewportHeight}
 		onSelect={controller.selectCapture}
@@ -110,6 +174,20 @@
 		onStartLink={controller.startHandleLinkDrag}
 		onMoveLink={controller.moveHandleLinkDrag}
 		onFinishLink={controller.finishHandleLinkDrag}
+		onToggleMoveMode={(id: string) => {
+			if (!controller.consumeLastHandleDragMoved()) {
+				controller.toggleMoveMode(id);
+			}
+		}}
+		onNudgeCapture={controller.nudgeCapture}
+		onExitMoveMode={() => controller.exitMoveMode()}
+		onToggleLinkPicker={(id: string) => {
+			if (!controller.consumeLastLinkDragMoved()) {
+				controller.toggleLinkPicker(id);
+			}
+		}}
+		onCompleteLink={controller.completeLinkSelection}
+		onCancelLinkPicker={() => controller.cancelLinkPicker()}
 		onRerun={controller.rerunCaptureGroup}
 		onCopy={(group: CaptureGroup) => void controller.copyForLlm(group)}
 		onToggleZoom={controller.toggleCaptureZoom}
@@ -170,6 +248,86 @@
 		text-decoration-color: var(--color-selection-fill);
 		outline-color: var(--color-chain);
 		outline-style: none;
+	}
+
+	.canvas:focus-visible {
+		box-shadow: inset 0 0 0 2px var(--color-focus);
+	}
+
+	.pan-controls {
+		position: absolute;
+		inset-block-start: var(--space-2-5);
+		inset-inline-start: var(--space-2-5);
+		z-index: 16;
+		display: grid;
+		grid-template-areas:
+			'. up .'
+			'left reset right'
+			'. down .';
+		grid-template-columns: repeat(3, 1.625rem);
+		grid-template-rows: repeat(3, 1.625rem);
+		gap: var(--space-0-5);
+		padding: var(--space-1);
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-border-subtle);
+		background: color-mix(in oklch, var(--color-bg-subtle) 92%, transparent);
+		box-shadow: var(--shadow-popover);
+		backdrop-filter: blur(8px);
+	}
+
+	.pan-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: var(--radius-xs);
+		background: transparent;
+		color: var(--color-fg-muted);
+		cursor: pointer;
+		transition:
+			background-color var(--motion) ease,
+			color var(--motion) ease;
+	}
+
+	.pan-btn:hover {
+		background: var(--color-bg-muted);
+		color: var(--color-fg);
+	}
+
+	.pan-btn:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 1px;
+	}
+
+	.pan-up {
+		grid-area: up;
+	}
+
+	.pan-down {
+		grid-area: down;
+	}
+
+	.pan-left {
+		grid-area: left;
+	}
+
+	.pan-right {
+		grid-area: right;
+	}
+
+	.pan-reset {
+		grid-area: reset;
+		color: var(--color-fg-subtle);
+	}
+
+	.sr-only {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 
 	.canvas.pan-cursor {

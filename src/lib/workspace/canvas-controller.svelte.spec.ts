@@ -31,7 +31,7 @@ function makeController() {
 		getResolvedTheme: () => 'light',
 		isSettingsOpen: () => false,
 		closeSettings: vi.fn(),
-		isClearConfirmOpen: () => false,
+		isModalOpen: () => false,
 		requestClear: vi.fn(),
 		toggleSidebar: vi.fn()
 	});

@@ -52,12 +52,12 @@ describe('CaptureTabBar culling and transform positioning', () => {
 			...baseHandlers()
 		});
 
-		const tabs = document.querySelectorAll<HTMLElement>('.capture-tab');
-		expect(tabs).toHaveLength(1);
-		expect(tabs[0].style.transform).toContain('translate3d(');
-		expect(tabs[0].style.transform).toContain('translate(-50%, -100%)');
-		expect(tabs[0].style.left).toBe('');
-		expect(tabs[0].style.top).toBe('');
+		const anchors = document.querySelectorAll<HTMLElement>('.capture-tab-anchor');
+		expect(anchors).toHaveLength(1);
+		expect(anchors[0].style.transform).toContain('translate3d(');
+		expect(anchors[0].style.transform).toContain('translate(-50%, -100%)');
+		expect(anchors[0].style.left).toBe('');
+		expect(anchors[0].style.top).toBe('');
 	});
 
 	it('skips culling when viewport dimensions are 0 before initial ResizeObserver measurement', async () => {

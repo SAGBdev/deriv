@@ -1,0 +1,234 @@
+import { page } from 'vitest/browser';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { render } from 'vitest-browser-svelte';
+import { clearCanvasState } from '#lib/canvas/storage.ts';
+import '#lib/styles/tokens.css';
+import AppPage from '../../routes/app/+page.svelte';
+
+function drawStroke(x1: number, y1: number, x2: number, y2: number, pointerId = 10) {
+	const canvasEl = document.querySelector('canvas')!;
+	canvasEl.dispatchEvent(
+		new PointerEvent('pointerdown', {
+			clientX: x1,
+			clientY: y1,
+			button: 0,
+			pointerId,
+			bubbles: true
+		})
+	);
+	canvasEl.dispatchEvent(
+		new PointerEvent('pointermove', {
+			clientX: x2,
+			clientY: y2,
+			button: 0,
+			pointerId,
+			bubbles: true
+		})
+	);
+	canvasEl.dispatchEvent(
+		new PointerEvent('pointerup', {
+			clientX: x2,
+			clientY: y2,
+			button: 0,
+			pointerId,
+			bubbles: true
+		})
+	);
+}
+
+async function dragCaptureBox(x1: number, y1: number, x2: number, y2: number, pointerId = 50) {
+	await page.getByRole('button', { name: 'Capture' }).click();
+	const canvasEl = document.querySelector('canvas')!;
+	canvasEl.dispatchEvent(
+		new PointerEvent('pointerdown', {
+			clientX: x1,
+			clientY: y1,
+			button: 0,
+			pointerId,
+			bubbles: true
+		})
+	);
+	canvasEl.dispatchEvent(
+		new PointerEvent('pointermove', {
+			clientX: x2,
+			clientY: y2,
+			button: 0,
+			pointerId,
+			bubbles: true
+		})
+	);
+	canvasEl.dispatchEvent(
+		new PointerEvent('pointerup', {
+			clientX: x2,
+			clientY: y2,
+			button: 0,
+			pointerId,
+			bubbles: true
+		})
+	);
+}
+
+describe('Workspace keyboard accessibility', () => {
+	beforeEach(async () => {
+		localStorage.clear();
+		await clearCanvasState();
+	});
+
+	it('does not intercept Space on focused buttons and blocks shortcuts while CameraCaptureModal is open', async () => {
+		await page.viewport(1280, 800);
+		await render(AppPage);
+
+		const eraseBtn = page.getByRole('button', { name: 'Erase' });
+		const canvasEl = document.querySelector('canvas')!;
+		(eraseBtn.element() as HTMLButtonElement).focus();
+
+		const spaceEvent = new KeyboardEvent('keydown', {
+			key: ' ',
+			code: 'Space',
+			bubbles: true,
+			cancelable: true
+		});
+		eraseBtn.element().dispatchEvent(spaceEvent);
+		expect(spaceEvent.defaultPrevented).toBe(false);
+		expect(canvasEl.classList.contains('pan-cursor')).toBe(false);
+
+		// Open CameraCaptureModal and verify background shortcuts do not run
+		await page.getByRole('button', { name: 'Take photo with camera' }).click();
+		await expect.element(page.getByRole('dialog')).toBeVisible();
+
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', bubbles: true }));
+		await expect.element(eraseBtn).not.toHaveClass('active');
+
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
+		expect(canvasEl.classList.contains('pan-cursor')).toBe(false);
+	});
+
+	it('toggles single-character shortcuts in settings, persists across reload, and resets on clear all data', async () => {
+		await page.viewport(1280, 800);
+		const first = await render(AppPage);
+
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		const shortcutSwitch = page.getByRole('switch', { name: /single-key shortcuts/i });
+		await expect.element(shortcutSwitch).toHaveAttribute('aria-checked', 'true');
+
+		await shortcutSwitch.click();
+		await expect.element(shortcutSwitch).toHaveAttribute('aria-checked', 'false');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		// Single-character shortcuts should now be ignored
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', bubbles: true }));
+		await expect.element(page.getByRole('button', { name: 'Write' })).toHaveClass('active');
+
+		// Reload (remount) and confirm preference persisted
+		await first.unmount();
+		await render(AppPage);
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await expect
+			.element(page.getByRole('switch', { name: /single-key shortcuts/i }))
+			.toHaveAttribute('aria-checked', 'false');
+
+		// Clear all browser data resets single-key shortcuts back to enabled
+		await page.getByRole('button', { name: 'Clear all browser data' }).click();
+		await page.getByRole('button', { name: /Clear all data/i }).click();
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await expect
+			.element(page.getByRole('switch', { name: /single-key shortcuts/i }))
+			.toHaveAttribute('aria-checked', 'true');
+	});
+
+	it('supports keyboard/click move, inline link picker, canvas pan controls, scrollable math, and roving tabs/radios', async () => {
+		await page.viewport(1280, 800);
+		await render(AppPage);
+
+		// Switch to Mock OCR and verify BYOK roving radiogroup first
+		await page.getByRole('button', { name: 'OCR settings' }).click();
+		const providerSelect = page.getByRole('combobox', { name: 'Default OCR provider' });
+		await providerSelect.selectOptions('byok');
+		const geminiRadio = page.getByRole('radio', { name: 'Google Gemini' });
+		const openaiRadio = page.getByRole('radio', { name: 'OpenAI' });
+		await expect.element(geminiRadio).toHaveAttribute('tabindex', '0');
+		await expect.element(openaiRadio).toHaveAttribute('tabindex', '-1');
+		(geminiRadio.element() as HTMLElement).focus();
+		geminiRadio
+			.element()
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		await expect.element(openaiRadio).toHaveAttribute('aria-checked', 'true');
+		expect(document.activeElement).toBe(openaiRadio.element());
+
+		await providerSelect.selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		// Draw two strokes and capture them
+		drawStroke(360, 220, 440, 260, 11);
+		drawStroke(620, 220, 700, 260, 12);
+		await dragCaptureBox(340, 200, 460, 280, 51);
+		await dragCaptureBox(600, 200, 720, 280, 52);
+
+		// Open first capture to verify InspectorPanel roving tabs + tabpanel wiring + ScrollableMath
+		const openBtns = page.getByRole('button', { name: 'Open captured formula' });
+		await openBtns.first().click();
+
+		const inspectorTab = page.getByRole('tab', { name: 'Inspector' });
+		const outlineTab = page.getByRole('tab', { name: /Outline/i });
+		const tabpanel = page.getByRole('tabpanel');
+		await expect.element(inspectorTab).toHaveAttribute('tabindex', '0');
+		await expect.element(outlineTab).toHaveAttribute('tabindex', '-1');
+		const panelId = tabpanel.element().id;
+		expect(panelId).toBeTruthy();
+		await expect.element(inspectorTab).toHaveAttribute('aria-controls', panelId);
+		await expect.element(tabpanel).toHaveAttribute('aria-labelledby', inspectorTab.element().id);
+
+		// ScrollableMath in CapturePopover
+		await expect
+			.element(page.getByRole('region', { name: 'Rendered math formula' }).first())
+			.toHaveAttribute('tabindex', '0');
+
+		// ArrowRight switches Inspector -> Outline tab and updates aria-labelledby
+		(inspectorTab.element() as HTMLElement).focus();
+		inspectorTab
+			.element()
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		await expect.element(outlineTab).toHaveAttribute('aria-selected', 'true');
+		await expect.element(tabpanel).toHaveAttribute('aria-labelledby', outlineTab.element().id);
+		expect(document.activeElement).toBe(outlineTab.element());
+
+		// Inline Move mode via click + directional button + undo
+		const moveBtns = page.getByRole('button', { name: 'Move capture' });
+		const firstTabAnchor = moveBtns.first().element().closest('.capture-tab-anchor') as HTMLElement;
+		const leftBefore = firstTabAnchor.getBoundingClientRect().left;
+		await moveBtns.first().click();
+		await expect.element(page.getByRole('group', { name: 'Move capture controls' })).toBeVisible();
+		await page.getByRole('button', { name: 'Move capture right' }).click();
+		expect(firstTabAnchor.getBoundingClientRect().left).toBeGreaterThan(leftBefore);
+		await page.getByRole('button', { name: 'Finish moving capture' }).click();
+
+		// Undo reverts the nudge
+		await page.getByRole('button', { name: 'Undo' }).click();
+		expect(Math.round(firstTabAnchor.getBoundingClientRect().left)).toBe(Math.round(leftBefore));
+
+		// Inline Link picker links the two captures without dragging
+		const linkBtns = page.getByRole('button', { name: 'Link to another capture' });
+		await linkBtns.first().click();
+		const linkPicker = page.getByRole('group', { name: 'Select target capture to link' });
+		await expect.element(linkPicker).toBeVisible();
+		await linkPicker.getByRole('button', { name: /Capture 2/i }).click();
+		await expect
+			.element(page.getByRole('button', { name: /Toggle joined group of 2 captures/i }))
+			.toBeVisible();
+
+		// Canvas focusable + Arrow-key panning + pan button cluster
+		const canvasEl = document.querySelector('canvas')!;
+		expect(canvasEl.getAttribute('tabindex')).toBe('0');
+		const leftBeforePan = firstTabAnchor.getBoundingClientRect().left;
+		canvasEl.focus();
+		canvasEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		await expect
+			.poll(() => firstTabAnchor.getBoundingClientRect().left)
+			.toBeLessThan(leftBeforePan);
+
+		await page.getByRole('button', { name: 'Reset canvas view' }).click();
+		await expect
+			.poll(() => Math.round(firstTabAnchor.getBoundingClientRect().left))
+			.toBe(Math.round(leftBeforePan));
+	});
+});

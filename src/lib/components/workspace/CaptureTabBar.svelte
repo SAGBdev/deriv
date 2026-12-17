@@ -8,6 +8,9 @@
 		groups: CaptureGroup[];
 		selectedIds: ReadonlySet<string>;
 		camera: Camera;
+		movingCaptureId?: string | null;
+		linkingFromCaptureId?: string | null;
+		eligibleLinkTargets?: CaptureGroup[];
 		viewportWidth?: number;
 		viewportHeight?: number;
 		onSelect: (id: string) => void;
@@ -17,6 +20,12 @@
 		onStartLink: (e: PointerEvent, group: CaptureGroup) => void;
 		onMoveLink: (e: PointerEvent) => void;
 		onFinishLink: (e: PointerEvent) => void;
+		onToggleMoveMode?: (id: string) => void;
+		onNudgeCapture?: (id: string, dx: number, dy: number) => void;
+		onExitMoveMode?: () => void;
+		onToggleLinkPicker?: (id: string) => void;
+		onCompleteLink?: (toId: string) => boolean;
+		onCancelLinkPicker?: () => void;
 		onRerun: (group: CaptureGroup) => void;
 		onCopy: (group: CaptureGroup) => void;
 		onToggleZoom: (id: string) => void;
@@ -30,6 +39,9 @@
 		groups,
 		selectedIds,
 		camera,
+		movingCaptureId = null,
+		linkingFromCaptureId = null,
+		eligibleLinkTargets = [],
 		viewportWidth = 0,
 		viewportHeight = 0,
 		onSelect,
@@ -39,12 +51,28 @@
 		onStartLink,
 		onMoveLink,
 		onFinishLink,
+		onToggleMoveMode,
+		onNudgeCapture,
+		onExitMoveMode,
+		onToggleLinkPicker,
+		onCompleteLink,
+		onCancelLinkPicker,
 		onRerun,
 		onCopy,
 		onToggleZoom,
 		onDelete,
 		onToggleOpen
 	}: Props = $props();
+	function formatTargetLabel(target: CaptureGroup): string {
+		const idx = groups.findIndex((g) => g.id === target.id);
+		const num = idx >= 0 ? idx + 1 : 1;
+		const latex = target.latex.trim();
+		if (latex) {
+			const snippet = latex.length > 24 ? `${latex.slice(0, 24)}…` : latex;
+			return `Capture ${num}: ${snippet}`;
+		}
+		return `Capture ${num}`;
+	}
 
 	const visibleGroups = $derived.by(() => {
 		const canCull = viewportWidth > 0 && viewportHeight > 0;
@@ -78,101 +106,198 @@
 {#if visibleGroups.length > 0}
 	<div class="capture-tabs">
 		{#each visibleGroups as { group, x, y } (group.id)}
+			{@const isMoving = movingCaptureId === group.id}
+			{@const isLinking = linkingFromCaptureId === group.id}
 			<div
-				class={[
-					'capture-tab',
-					{
-						open: group.open,
-						selected: selectedIds.has(group.id),
-						error: Boolean(group.ocrError)
-					}
-				]}
+				class="capture-tab-anchor"
+				role="presentation"
 				style:transform="translate3d({x}px, {y - 10}px, 0) translate(-50%, -100%)"
-				role="group"
-				aria-label="Capture actions"
 				onpointerdown={(e) => {
 					e.stopPropagation();
 					onSelect(group.id);
 				}}
 			>
-				<button
-					type="button"
-					class="tab-btn tab-drag-handle"
-					onpointerdown={(e) => onStartDrag(e, group)}
-					onpointermove={onMoveDrag}
-					onpointerup={onFinishDrag}
-					onpointercancel={onFinishDrag}
-					aria-label="Move capture"
-					title="Drag to move"
+				<div
+					class={[
+						'capture-tab',
+						{
+							open: group.open,
+							selected: selectedIds.has(group.id) || isMoving || isLinking,
+							error: Boolean(group.ocrError)
+						}
+					]}
+					role="group"
+					aria-label="Capture actions"
 				>
-					<Icon name="grip-vertical" size={14} />
-				</button>
-				<button
-					type="button"
-					class="tab-btn tab-link-handle"
-					onpointerdown={(e) => onStartLink(e, group)}
-					onpointermove={onMoveLink}
-					onpointerup={onFinishLink}
-					onpointercancel={onFinishLink}
-					aria-label="Link to another capture"
-					title="Drag to link to another capture"
-				>
-					<Icon name="link-2" size={14} />
-				</button>
-				<button
-					type="button"
-					class="tab-btn"
-					onclick={() => onRerun(group)}
-					disabled={group.isRecognizing}
-					aria-label="Re-run OCR"
-					title="Re-run OCR"
-				>
-					<Icon name="refresh-cw" size={14} class={group.isRecognizing ? 'blob-spin' : ''} />
-				</button>
-				<button
-					type="button"
-					class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
-					onclick={() => onCopy(group)}
-					disabled={group.isRecognizing || !group.latex.trim()}
-					aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
-					title={group.copied ? 'Copied!' : 'Copy for LLM'}
-				>
-					<Icon name={group.copied ? 'check' : 'copy'} size={14} />
-				</button>
-				<button
-					type="button"
-					class="tab-btn"
-					onclick={() => onToggleZoom(group.id)}
-					aria-label={group.zoomed ? 'Exit zoomed view' : 'Zoom formula to modal'}
-					title={group.zoomed ? 'Exit zoomed view' : 'Zoom to modal'}
-				>
-					<Icon name="maximize-2" size={14} />
-				</button>
-				<button
-					type="button"
-					class="tab-btn delete-capture-btn"
-					onclick={() => onDelete(group.id)}
-					aria-label="Delete capture"
-					title="Delete capture"
-				>
-					<Icon name="trash" size={14} />
-				</button>
-				<button
-					type="button"
-					class={['tab-btn', 'toggle-capture-btn', { open: group.open }]}
-					onclick={() => onToggleOpen(group.id)}
-					aria-label={group.open ? 'Close captured formula' : 'Open captured formula'}
-					aria-expanded={group.open}
-					title={group.open ? 'Collapse' : 'Open captured formula'}
-				>
-					{#if group.open}
-						<Icon name="x" size={14} />
-					{:else if group.ocrError}
-						<Icon name="alert-circle" size={14} />
-					{:else}
-						<Icon name="sigma" size={14} />
-					{/if}
-				</button>
+					<button
+						type="button"
+						class={['tab-btn', 'tab-drag-handle', { active: isMoving }]}
+						onpointerdown={(e) => onStartDrag(e, group)}
+						onpointermove={onMoveDrag}
+						onpointerup={onFinishDrag}
+						onpointercancel={onFinishDrag}
+						onclick={() => onToggleMoveMode?.(group.id)}
+						aria-pressed={isMoving}
+						aria-label="Move capture"
+						title="Drag or click to move with keys"
+					>
+						<Icon name="grip-vertical" size={14} />
+					</button>
+					<button
+						type="button"
+						class={['tab-btn', 'tab-link-handle', { active: isLinking }]}
+						onpointerdown={(e) => onStartLink(e, group)}
+						onpointermove={onMoveLink}
+						onpointerup={onFinishLink}
+						onpointercancel={onFinishLink}
+						onclick={() => onToggleLinkPicker?.(group.id)}
+						aria-pressed={isLinking}
+						aria-label="Link to another capture"
+						title="Drag or click to link to another capture"
+					>
+						<Icon name="link-2" size={14} />
+					</button>
+					<button
+						type="button"
+						class="tab-btn"
+						onclick={() => onRerun(group)}
+						disabled={group.isRecognizing}
+						aria-label="Re-run OCR"
+						title="Re-run OCR"
+					>
+						<Icon name="refresh-cw" size={14} class={group.isRecognizing ? 'blob-spin' : ''} />
+					</button>
+					<button
+						type="button"
+						class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
+						onclick={() => onCopy(group)}
+						disabled={group.isRecognizing || !group.latex.trim()}
+						aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
+						title={group.copied ? 'Copied!' : 'Copy for LLM'}
+					>
+						<Icon name={group.copied ? 'check' : 'copy'} size={14} />
+					</button>
+					<button
+						type="button"
+						class="tab-btn"
+						onclick={() => onToggleZoom(group.id)}
+						aria-label={group.zoomed ? 'Exit zoomed view' : 'Zoom formula to modal'}
+						title={group.zoomed ? 'Exit zoomed view' : 'Zoom to modal'}
+					>
+						<Icon name="maximize-2" size={14} />
+					</button>
+					<button
+						type="button"
+						class="tab-btn delete-capture-btn"
+						onclick={() => onDelete(group.id)}
+						aria-label="Delete capture"
+						title="Delete capture"
+					>
+						<Icon name="trash" size={14} />
+					</button>
+					<button
+						type="button"
+						class={['tab-btn', 'toggle-capture-btn', { open: group.open }]}
+						onclick={() => onToggleOpen(group.id)}
+						aria-label={group.open ? 'Close captured formula' : 'Open captured formula'}
+						aria-expanded={group.open}
+						title={group.open ? 'Collapse' : 'Open captured formula'}
+					>
+						{#if group.open}
+							<Icon name="x" size={14} />
+						{:else if group.ocrError}
+							<Icon name="alert-circle" size={14} />
+						{:else}
+							<Icon name="sigma" size={14} />
+						{/if}
+					</button>
+				</div>
+
+				{#if isMoving}
+					<div class="inline-panel move-panel" role="group" aria-label="Move capture controls">
+						<button
+							type="button"
+							class="inline-btn"
+							data-move-nudge
+							onclick={() => onNudgeCapture?.(group.id, 0, -24)}
+							aria-label="Move capture up"
+							title="Move up (ArrowUp)"
+						>
+							<Icon name="arrow-up" size={13} />
+						</button>
+						<button
+							type="button"
+							class="inline-btn"
+							data-move-nudge
+							onclick={() => onNudgeCapture?.(group.id, 0, 24)}
+							aria-label="Move capture down"
+							title="Move down (ArrowDown)"
+						>
+							<Icon name="arrow-down" size={13} />
+						</button>
+						<button
+							type="button"
+							class="inline-btn"
+							data-move-nudge
+							onclick={() => onNudgeCapture?.(group.id, -24, 0)}
+							aria-label="Move capture left"
+							title="Move left (ArrowLeft)"
+						>
+							<Icon name="arrow-left" size={13} />
+						</button>
+						<button
+							type="button"
+							class="inline-btn"
+							data-move-nudge
+							onclick={() => onNudgeCapture?.(group.id, 24, 0)}
+							aria-label="Move capture right"
+							title="Move right (ArrowRight)"
+						>
+							<Icon name="arrow-right" size={13} />
+						</button>
+						<button
+							type="button"
+							class="inline-done-btn"
+							onclick={() => onExitMoveMode?.()}
+							aria-label="Finish moving capture"
+						>
+							Done
+						</button>
+					</div>
+				{/if}
+
+				{#if isLinking}
+					<div
+						class="inline-panel link-panel"
+						role="group"
+						aria-label="Select target capture to link"
+					>
+						<span class="link-panel-title">Link to:</span>
+						{#if eligibleLinkTargets.length === 0}
+							<span class="link-empty">No other captures available</span>
+						{:else}
+							<div class="link-target-list">
+								{#each eligibleLinkTargets as target (target.id)}
+									<button
+										type="button"
+										class="link-target-btn"
+										onclick={() => onCompleteLink?.(target.id)}
+									>
+										{formatTargetLabel(target)}
+									</button>
+								{/each}
+							</div>
+						{/if}
+						<button
+							type="button"
+							class="inline-done-btn"
+							onclick={() => onCancelLinkPicker?.()}
+							aria-label="Cancel linking"
+						>
+							Cancel
+						</button>
+					</div>
+				{/if}
 			</div>
 		{/each}
 	</div>
@@ -187,12 +312,19 @@
 		overflow: hidden;
 	}
 
-	.capture-tab {
+	.capture-tab-anchor {
 		position: absolute;
 		left: 0;
 		top: 0;
 		pointer-events: auto;
 		will-change: transform;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-1);
+	}
+
+	.capture-tab {
 		display: inline-flex;
 		align-items: stretch;
 		background: var(--color-bg-subtle);
@@ -263,6 +395,11 @@
 		color: var(--color-fg);
 	}
 
+	.tab-btn.active {
+		background: var(--color-info-subtle);
+		color: var(--color-info);
+	}
+
 	.tab-btn:disabled {
 		opacity: 0.38;
 		cursor: not-allowed;
@@ -293,6 +430,111 @@
 	.delete-capture-btn:hover:not(:disabled) {
 		color: var(--color-danger);
 		background: var(--color-danger-subtle);
+	}
+
+	.inline-panel {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding: var(--space-1);
+		background: var(--color-bg-subtle);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		box-shadow: var(--shadow-popover);
+		font-size: var(--text-xs);
+		color: var(--color-fg);
+	}
+
+	.link-panel {
+		flex-direction: column;
+		align-items: stretch;
+		min-inline-size: 11rem;
+		max-inline-size: 16rem;
+		padding: var(--space-1-5);
+		gap: var(--space-1-5);
+	}
+
+	.link-panel-title {
+		font-size: var(--text-xs);
+		font-weight: 600;
+		color: var(--color-fg-muted);
+	}
+
+	.link-target-list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		max-block-size: 9rem;
+		overflow-y: auto;
+	}
+
+	.link-target-btn {
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-xs);
+		background: var(--color-bg);
+		color: var(--color-fg);
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		text-align: start;
+		padding-block: var(--space-1);
+		padding-inline: var(--space-2);
+		cursor: pointer;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.link-target-btn:hover {
+		background: var(--color-chain-subtle);
+		border-color: var(--color-chain);
+		color: var(--color-chain);
+	}
+
+	.link-empty {
+		font-size: var(--text-xs);
+		color: var(--color-fg-subtle);
+	}
+
+	.inline-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		inline-size: 1.625rem;
+		block-size: 1.625rem;
+		padding: 0;
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-xs);
+		background: var(--color-bg);
+		color: var(--color-fg-muted);
+		cursor: pointer;
+	}
+
+	.inline-btn:hover {
+		background: var(--color-bg-muted);
+		color: var(--color-fg);
+	}
+
+	.inline-done-btn {
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-xs);
+		background: var(--color-bg-muted);
+		color: var(--color-fg);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		padding-block: var(--space-0-5);
+		padding-inline: var(--space-2);
+		cursor: pointer;
+	}
+
+	.inline-done-btn:hover {
+		background: var(--color-bg);
+	}
+
+	.inline-btn:focus-visible,
+	.inline-done-btn:focus-visible,
+	.link-target-btn:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 1px;
 	}
 
 	:global(.blob-spin) {
