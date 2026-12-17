@@ -1,6 +1,6 @@
 import { render } from 'vitest-browser-svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { renderKatex } from '#lib/workspace/popover-layout.ts';
+import { loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
 import type { CaptureChain } from '#lib/workspace/graph.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import ChainPopover from './ChainPopover.svelte';
@@ -27,7 +27,8 @@ function makeGroup(id: string, latex: string, comment = ''): CaptureGroup {
 
 describe('ChainPopover KaTeX memoization', () => {
 	it('does not re-render unchanged step LaTeX in markdown mode on unrelated updates', async () => {
-		const renderKatexSpy = vi.mocked(renderKatex);
+		await loadKatex();
+		const renderKatexSpy = vi.mocked(renderKatexSync);
 		renderKatexSpy.mockClear();
 		const g1 = makeGroup('g1', 'x^2 + 1', 'first');
 		const g2 = makeGroup('g2', '2x = 4', 'second');
@@ -64,9 +65,10 @@ describe('ChainPopover KaTeX memoization', () => {
 		};
 
 		const view = await render(ChainPopover, props);
-		expect(renderKatexSpy).toHaveBeenCalledTimes(2);
+		expect(renderKatexSpy).toHaveBeenCalledWith('x^2 + 1');
+		expect(renderKatexSpy).toHaveBeenCalledWith('2x = 4');
 
-		// Unrelated prop update (copied toggles) should not re-run renderKatex
+		// Unrelated prop update (copied toggles) should not re-run renderKatexSync
 		renderKatexSpy.mockClear();
 		await view.rerender({ ...props, copied: true });
 		expect(renderKatexSpy).not.toHaveBeenCalled();

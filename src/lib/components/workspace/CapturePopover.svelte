@@ -1,9 +1,12 @@
 <script lang="ts">
-	import 'katex/dist/katex.min.css';
 	import type { Camera, CanvasMode } from '#lib/canvas/types.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
-	import { computePopoverLayout, renderKatex } from '#lib/workspace/popover-layout.ts';
+	import {
+		computePopoverLayout,
+		loadKatex,
+		renderKatexSync
+	} from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 
@@ -49,12 +52,35 @@
 		onClose
 	}: Props = $props();
 
+	let katexLoaded = $state(false);
+
+	$effect(() => {
+		const trimmed = group.latex.trim();
+		if (!trimmed) return;
+		if (renderKatexSync(trimmed) !== null) {
+			katexLoaded = true;
+			return;
+		}
+		let cancelled = false;
+		void loadKatex()
+			.then(() => {
+				if (!cancelled) katexLoaded = true;
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	});
+
 	const layout = $derived(
 		docked || group.zoomed
 			? null
 			: computePopoverLayout(group.rect, camera, stageWidth, stageHeight)
 	);
-	const katexHtml = $derived(renderKatex(group.latex));
+	const katexHtml = $derived.by(() => {
+		void katexLoaded;
+		return renderKatexSync(group.latex);
+	});
 	const selectedModelValue = $derived(serializeModelSelection(group.modelOverride));
 	const isOverridden = $derived(group.modelOverride !== null);
 	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
@@ -193,6 +219,8 @@
 				{#if katexHtml}
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					{@html katexHtml}
+				{:else if group.latex.trim()}
+					<code class="katex-fallback">{group.latex}</code>
 				{:else}
 					<span class="placeholder">Type LaTeX below to preview…</span>
 				{/if}
@@ -402,6 +430,14 @@
 
 	.katex-box :global(.katex-display) {
 		margin: 0;
+	}
+
+	.katex-fallback {
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		color: var(--color-fg-muted);
+		background: transparent;
+		padding: 0;
 	}
 
 	.placeholder {
