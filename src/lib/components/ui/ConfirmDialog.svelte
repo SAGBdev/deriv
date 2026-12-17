@@ -68,7 +68,7 @@
 	.confirm-dialog {
 		margin: auto;
 		padding: 0;
-		width: min(380px, calc(100vw - 32px));
+		inline-size: min(23.75rem, calc(100vw - var(--space-4) * 2));
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-lg);
 		background: var(--color-bg-subtle);
@@ -78,35 +78,37 @@
 
 	.confirm-dialog::backdrop {
 		background: var(--color-backdrop);
+		backdrop-filter: blur(4px);
 	}
 
 	.confirm-dialog-body {
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
-		padding: 18px;
+		gap: var(--space-2-5);
+		padding: var(--space-4);
 	}
 
 	.confirm-dialog-body h2 {
 		margin: 0;
 		font-size: var(--text-base);
 		font-weight: 600;
-		line-height: 1.3;
+		line-height: var(--leading-tight);
+		text-wrap: balance;
 	}
 
 	.confirm-dialog-body p {
 		margin: 0;
 		font-size: var(--text-sm);
 		color: var(--color-fg-muted);
-		line-height: 1.45;
+		line-height: var(--leading-normal);
 		text-wrap: pretty;
 	}
 
 	.confirm-dialog-actions {
 		display: flex;
 		justify-content: flex-end;
-		gap: 8px;
-		margin-top: 6px;
+		gap: var(--space-2);
+		margin-block-start: var(--space-1-5);
 	}
 
 	.confirm-cancel-btn,
@@ -114,14 +116,18 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 6px;
-		height: 34px;
-		padding: 0 12px;
+		gap: var(--space-1-5);
+		block-size: 2.125rem;
+		padding-block: 0;
+		padding-inline: var(--space-3);
 		border-radius: var(--radius-md);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		line-height: 1;
 		cursor: pointer;
+		transition:
+			background-color var(--motion) ease,
+			border-color var(--motion) ease;
 	}
 
 	.confirm-cancel-btn:focus-visible,
@@ -149,7 +155,7 @@
 	}
 
 	.confirm-danger-btn:hover {
-		filter: brightness(1.06);
+		background: color-mix(in oklch, var(--color-danger) 88%, var(--color-fg));
 	}
 
 	.confirm-dialog-actions kbd {

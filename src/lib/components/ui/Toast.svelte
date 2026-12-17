@@ -7,22 +7,43 @@
 </script>
 
 {#if message}
-	<div class="toast" role="status">{message}</div>
+	<div class="toast" role="status" aria-live="polite">{message}</div>
 {/if}
 
 <style>
 	.toast {
 		position: fixed;
-		top: 14px;
-		left: 50%;
+		inset-block-start: var(--space-3-5);
+		inset-inline-start: 50%;
 		transform: translateX(-50%);
-		z-index: 30;
+		z-index: 60;
 		font-size: var(--text-sm);
 		font-weight: 500;
+		line-height: var(--leading-tight);
 		color: var(--color-accent-fg);
 		background: var(--color-accent);
-		padding: 7px 14px;
+		border: 1px solid color-mix(in oklch, var(--color-accent-fg) 14%, transparent);
+		padding-block: var(--space-1-5);
+		padding-inline: var(--space-3-5);
 		border-radius: var(--radius-pill);
 		box-shadow: var(--shadow-popover);
+		animation: toast-in var(--motion) ease-out;
+	}
+
+	@keyframes toast-in {
+		from {
+			opacity: 0;
+			transform: translate(-50%, -6px);
+		}
+		to {
+			opacity: 1;
+			transform: translate(-50%, 0);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.toast {
+			animation: none;
+		}
 	}
 </style>

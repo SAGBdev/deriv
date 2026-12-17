@@ -168,8 +168,21 @@
 		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-sm);
+		box-shadow: var(--shadow-popover);
+		opacity: 0.68;
 		overflow: hidden;
+		transition:
+			opacity var(--motion) ease,
+			border-color var(--motion) ease,
+			box-shadow var(--motion) ease;
+	}
+
+	.capture-tab:hover,
+	.capture-tab:focus-within,
+	.capture-tab.selected,
+	.capture-tab.open,
+	.capture-tab.error {
+		opacity: 1;
 	}
 
 	.capture-tab.selected {

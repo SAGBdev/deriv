@@ -5,13 +5,15 @@
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import CanvasHint from './CanvasHint.svelte';
 	import CaptureTabBar from './CaptureTabBar.svelte';
+	import EmptyCanvasPrompt from './EmptyCanvasPrompt.svelte';
 	import ModeGuide from './ModeGuide.svelte';
 
 	interface Props {
 		controller: CanvasController;
+		onOpenSettings?: () => void;
 	}
 
-	let { controller }: Props = $props();
+	let { controller, onOpenSettings }: Props = $props();
 
 	const captureGroups = $derived(controller.captureGroups);
 	const chains = $derived(controller.chains);
@@ -55,6 +57,21 @@
 	></canvas>
 
 	<div class="paper-grain" aria-hidden="true"></div>
+
+	{#if controller.isDragOver}
+		<div class="drop-overlay" aria-live="polite">
+			<div class="drop-badge">
+				<Icon name="image-plus" size={16} />
+				<span>Drop image to place on canvas</span>
+			</div>
+		</div>
+	{:else if !controller.hasContent}
+		<EmptyCanvasPrompt
+			onStartWrite={() => controller.setMode('write')}
+			onImportImage={controller.openScreenshotPicker}
+			onOpenSettings={() => onOpenSettings?.()}
+		/>
+	{/if}
 
 	<ModeGuide mode={controller.effectiveMode} />
 	<CanvasHint mode={controller.effectiveMode} />
@@ -209,5 +226,31 @@
 			margin: 12px 12px 12px 0;
 			border-radius: var(--radius-sheet);
 		}
+	}
+
+	.drop-overlay {
+		position: absolute;
+		inset: 0;
+		z-index: 20;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		pointer-events: none;
+		background: color-mix(in oklch, var(--color-info) 6%, transparent);
+	}
+
+	.drop-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding-block: var(--space-2);
+		padding-inline: var(--space-3-5);
+		border-radius: var(--radius-pill);
+		border: 1px solid color-mix(in oklch, var(--color-info) 45%, transparent);
+		background: var(--color-bg-subtle);
+		color: var(--color-info);
+		font-size: var(--text-sm);
+		font-weight: 600;
+		box-shadow: var(--shadow-popover);
 	}
 </style>
