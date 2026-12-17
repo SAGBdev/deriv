@@ -49,8 +49,11 @@ export type OnnxWorkerResponse =
 			message: string;
 	  };
 
+const baseUrl = import.meta.env.BASE_URL.endsWith('/')
+	? import.meta.env.BASE_URL
+	: `${import.meta.env.BASE_URL}/`;
 env.allowLocalModels = import.meta.env.DEV;
-env.localModelPath = '/models/';
+env.localModelPath = `${baseUrl}models/`;
 
 type LoadedRunner =
 	| {

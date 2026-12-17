@@ -1,3 +1,5 @@
+import { asset } from '$app/paths';
+
 export interface SampleMathImage {
 	id: string;
 	label: string;
@@ -11,14 +13,14 @@ export const SAMPLE_MATH_IMAGES: readonly SampleMathImage[] = [
 		id: 'integral',
 		label: 'Gaussian integral',
 		caption: 'Integral',
-		src: '/samples/integral.png',
+		src: asset('samples/integral.png'),
 		fileName: 'sample-integral.png'
 	},
 	{
 		id: 'matrix',
 		label: '2×2 determinant',
 		caption: 'Matrix',
-		src: '/samples/matrix.png',
+		src: asset('samples/matrix.png'),
 		fileName: 'sample-matrix.png'
 	}
 ];
