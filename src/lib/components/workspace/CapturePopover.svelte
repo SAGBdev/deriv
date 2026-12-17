@@ -6,6 +6,7 @@
 	import { computePopoverLayout, renderKatex } from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
 
 	interface Props {
 		group: CaptureGroup;
@@ -185,14 +186,14 @@
 		{:else if group.ocrError}
 			<p class="error">{group.ocrError}</p>
 		{:else}
-			<div class="katex-box">
+			<ScrollableMath class="katex-box" label="Rendered math formula">
 				{#if katexHtml}
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					{@html katexHtml}
 				{:else}
 					<span class="placeholder">Type LaTeX below to preview…</span>
 				{/if}
-			</div>
+			</ScrollableMath>
 
 			<textarea
 				class="latex-input"
@@ -385,19 +386,14 @@
 		border-radius: var(--radius-sm);
 	}
 
-	.katex-box {
+	.popover-body :global(.katex-box) {
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		border-radius: var(--radius-md);
 		padding: 12px;
 		min-height: 56px;
-		overflow-x: auto;
 		background: var(--color-bg);
-	}
-
-	.katex-box :global(.katex-display) {
-		margin: 0;
 	}
 
 	.placeholder {

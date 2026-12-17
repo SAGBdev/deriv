@@ -2,6 +2,8 @@
 	import katex from 'katex';
 	import 'katex/dist/katex.min.css';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
+	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 
 	type OutputFormat = 'aligned' | 'gather' | 'markdown';
 
@@ -66,16 +68,27 @@ $$`
 		</div>
 
 		<div class="format-group" role="radiogroup" aria-label="Chain export format">
-			{#each FORMATS as fmt (fmt)}
+			{#each FORMATS as fmt, index (fmt)}
 				<button
 					type="button"
 					role="radio"
 					aria-checked={format === fmt}
+					tabindex={format === fmt ? 0 : -1}
 					class={['fmt-btn', { active: format === fmt }]}
 					onclick={() => {
 						format = fmt;
 						copied = false;
 					}}
+					onkeydown={(e) =>
+						handleRovingKeydown(e, {
+							currentIndex: index,
+							count: FORMATS.length,
+							orientation: 'horizontal',
+							onSelect: (next) => {
+								format = FORMATS[next];
+								copied = false;
+							}
+						})}
 				>
 					{fmt}
 				</button>
@@ -87,8 +100,10 @@ $$`
 		<div class="chain-nodes">
 			<div class="step-card">
 				<span class="step-tag">Step 1</span>
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-				<div class="step-math">{@html step1Html}</div>
+				<ScrollableMath class="step-math" label="Step 1 formula">
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+					{@html step1Html}
+				</ScrollableMath>
 			</div>
 
 			<div class="chain-connector" aria-hidden="true">
@@ -106,8 +121,10 @@ $$`
 
 			<div class="step-card">
 				<span class="step-tag">Step 2</span>
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-				<div class="step-math">{@html step2Html}</div>
+				<ScrollableMath class="step-math" label="Step 2 formula">
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+					{@html step2Html}
+				</ScrollableMath>
 			</div>
 		</div>
 
@@ -124,7 +141,9 @@ $$`
 					<span>{copied ? 'Copied' : 'Copy'}</span>
 				</button>
 			</div>
-			<pre class="snippet"><code>{SNIPPETS[format]}</code></pre>
+			<ScrollableMath class="snippet-scroll" label="Combined LaTeX export snippet">
+				<pre class="snippet"><code>{SNIPPETS[format]}</code></pre>
+			</ScrollableMath>
 		</div>
 	</div>
 </section>
@@ -254,10 +273,9 @@ $$`
 		color: var(--color-chain);
 	}
 
-	.step-math {
+	.step-card :global(.step-math) {
 		color: var(--color-fg);
 		font-size: var(--text-sm);
-		overflow-x: auto;
 	}
 
 	.chain-connector {
@@ -334,16 +352,18 @@ $$`
 		color: var(--color-success);
 	}
 
+	.chain-export :global(.snippet-scroll) {
+		flex: 1 1 auto;
+		max-inline-size: 100%;
+	}
+
 	.snippet {
 		box-sizing: border-box;
 		margin: 0;
-		flex: 1 1 auto;
-		max-inline-size: 100%;
 		font-size: var(--text-xs);
 		line-height: 1.55;
 		color: var(--color-fg-muted);
 		white-space: pre-wrap;
-		overflow-x: auto;
 	}
 
 	.snippet code {

@@ -4,11 +4,14 @@
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrProviderId } from '#lib/ocr/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 
 	interface Props {
 		settings: OcrSettingsStore;
 		sidebarThin?: boolean;
 		docked?: boolean;
+		singleKeyShortcuts?: boolean;
+		onToggleSingleKeyShortcuts?: () => void;
 		onClose: () => void;
 		onProviderChange?: () => void;
 		onRequestClearAllData?: () => void;
@@ -18,6 +21,8 @@
 		settings,
 		sidebarThin = false,
 		docked = false,
+		singleKeyShortcuts = true,
+		onToggleSingleKeyShortcuts,
 		onClose,
 		onProviderChange,
 		onRequestClearAllData
@@ -131,13 +136,23 @@
 			<div class="field">
 				<span id="byok-vendor-label">Provider</span>
 				<div class="segmented-group" role="radiogroup" aria-labelledby="byok-vendor-label">
-					{#each BYOK_VENDORS as vendor (vendor.id)}
+					{#each BYOK_VENDORS as vendor, index (vendor.id)}
 						<button
 							type="button"
 							role="radio"
 							aria-checked={settings.byokVendor === vendor.id}
+							tabindex={settings.byokVendor === vendor.id ? 0 : -1}
 							class={['segmented-btn', { active: settings.byokVendor === vendor.id }]}
 							onclick={() => settings.setByokVendor(vendor.id)}
+							onkeydown={(e) =>
+								handleRovingKeydown(e, {
+									currentIndex: index,
+									count: BYOK_VENDORS.length,
+									orientation: 'horizontal',
+									onSelect: (next) => {
+										settings.setByokVendor(BYOK_VENDORS[next].id);
+									}
+								})}
 						>
 							{vendor.label}
 						</button>
@@ -164,6 +179,32 @@
 			</label>
 		{:else}
 			<p class="note">Mock OCR returns a sample integral for UI testing without any model.</p>
+		{/if}
+
+		{#if onToggleSingleKeyShortcuts}
+			<section class="shortcuts-section" aria-labelledby="keyboard-shortcuts-heading">
+				<div class="shortcut-row">
+					<div class="shortcut-copy">
+						<span id="keyboard-shortcuts-heading" class="shortcut-label">
+							Single-key shortcuts
+						</span>
+						<p class="shortcut-desc">
+							Allow unmodified keys (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>C</kbd>, <kbd>S</kbd>,
+							<kbd>X</kbd>) on the canvas. <kbd>Ctrl+Z</kbd> and <kbd>Del</kbd> stay enabled.
+						</p>
+					</div>
+					<button
+						type="button"
+						role="switch"
+						aria-checked={singleKeyShortcuts}
+						aria-labelledby="keyboard-shortcuts-heading"
+						class={['toggle-switch', { on: singleKeyShortcuts }]}
+						onclick={onToggleSingleKeyShortcuts}
+					>
+						<span class="toggle-thumb" aria-hidden="true"></span>
+					</button>
+				</div>
+			</section>
 		{/if}
 	</div>
 
@@ -386,6 +427,80 @@
 		color: var(--color-danger);
 		background: var(--color-danger-subtle);
 		border-color: color-mix(in oklch, var(--color-danger) 35%, transparent);
+	}
+
+	.shortcuts-section {
+		border-block-start: 1px solid var(--color-border-subtle);
+		padding-block-start: var(--space-3);
+	}
+
+	.shortcut-row {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+
+	.shortcut-copy {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		min-inline-size: 0;
+	}
+
+	.shortcut-label {
+		font-size: var(--text-sm);
+		font-weight: 500;
+		color: var(--color-fg);
+	}
+
+	.shortcut-desc {
+		margin: 0;
+		font-size: var(--text-xs);
+		line-height: 1.45;
+		color: var(--color-fg-muted);
+		text-wrap: pretty;
+	}
+
+	.toggle-switch {
+		position: relative;
+		flex-shrink: 0;
+		inline-size: 2.25rem;
+		block-size: 1.375rem;
+		padding: 2px;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-pill);
+		background: var(--color-bg-muted);
+		cursor: pointer;
+		display: inline-flex;
+		align-items: center;
+		transition:
+			background-color var(--motion) ease,
+			border-color var(--motion) ease;
+	}
+
+	.toggle-switch.on {
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+	}
+
+	.toggle-switch:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 2px;
+	}
+
+	.toggle-thumb {
+		inline-size: 0.9375rem;
+		block-size: 0.9375rem;
+		border-radius: var(--radius-pill);
+		background: var(--color-bg-subtle);
+		transform: translateX(0);
+		transition: transform var(--motion) ease;
+	}
+
+	.toggle-switch.on .toggle-thumb {
+		background: var(--color-accent-fg);
+		transform: translateX(0.875rem);
 	}
 
 	@media (min-width: 48rem) {

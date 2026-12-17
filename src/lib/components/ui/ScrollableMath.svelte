@@ -1,0 +1,33 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	interface Props {
+		label: string;
+		class?: string;
+		children: Snippet;
+	}
+
+	let { label, class: className = '', children }: Props = $props();
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class={['scrollable-math', className]} role="region" aria-label={label} tabindex="0">
+	{@render children()}
+</div>
+
+<style>
+	.scrollable-math {
+		overflow-x: auto;
+		max-inline-size: 100%;
+		min-inline-size: 0;
+	}
+
+	.scrollable-math:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 2px;
+	}
+
+	.scrollable-math :global(.katex-display) {
+		margin: 0;
+	}
+</style>

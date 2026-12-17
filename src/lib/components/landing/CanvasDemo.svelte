@@ -2,6 +2,8 @@
 	import katex from 'katex';
 	import 'katex/dist/katex.min.css';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
+	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 
 	interface MathExample {
 		id: string;
@@ -120,17 +122,19 @@
 	);
 
 	function handleTabKeydown(e: KeyboardEvent, index: number): void {
-		let next: number;
-		if (e.key === 'ArrowRight') next = (index + 1) % EXAMPLES.length;
-		else if (e.key === 'ArrowLeft') next = (index - 1 + EXAMPLES.length) % EXAMPLES.length;
-		else if (e.key === 'Home') next = 0;
-		else if (e.key === 'End') next = EXAMPLES.length - 1;
-		else return;
-
-		e.preventDefault();
-		activeIndex = next;
-		const tabEl = document.getElementById(`demo-tab-${EXAMPLES[next].id}`);
-		tabEl?.focus();
+		handleRovingKeydown(e, {
+			currentIndex: index,
+			count: EXAMPLES.length,
+			orientation: 'horizontal',
+			onSelect: (next) => {
+				activeIndex = next;
+				copied = false;
+			},
+			focusItem: (next) => {
+				const tabEl = document.getElementById(`demo-tab-${EXAMPLES[next].id}`);
+				tabEl?.focus();
+			}
+		});
 	}
 
 	async function copyLatex(): Promise<void> {
@@ -231,10 +235,10 @@
 				<span class="popover-meta">Editable inline</span>
 			</div>
 
-			<div class="katex-preview">
+			<ScrollableMath class="katex-preview" label="Rendered KaTeX preview">
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 				{@html renderedKatex}
-			</div>
+			</ScrollableMath>
 
 			<div class="latex-bar">
 				<code class="latex-code">{current.latex}</code>
@@ -486,7 +490,7 @@
 		color: var(--color-fg-subtle);
 	}
 
-	.katex-preview {
+	.popover-card :global(.katex-preview) {
 		box-sizing: border-box;
 		flex: 1 1 auto;
 		display: grid;
@@ -497,11 +501,6 @@
 		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-sm);
 		color: var(--color-fg);
-		overflow-x: auto;
-	}
-
-	.katex-preview :global(.katex-display) {
-		margin: 0;
 	}
 
 	.latex-bar {

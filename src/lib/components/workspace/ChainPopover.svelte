@@ -7,6 +7,7 @@
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
 	import {
 		composeChainLatex,
 		composeChainOutput,
@@ -197,7 +198,7 @@
 	</header>
 
 	<div class="chain-body" {@attach attachChainScroll}>
-		<section class="chain-preview" aria-label="Rendered joined output">
+		<ScrollableMath class="chain-preview" label="Rendered joined output">
 			{#if isRecognizingAny}
 				<p class="preview-status">Updating linked captures…</p>
 			{/if}
@@ -212,10 +213,10 @@
 										<p class="md-comment">{step.comment}</p>
 									{/if}
 									{#if step.latex.trim()}
-										<div class="md-math">
+										<ScrollableMath class="md-math" label={`Step ${idx + 1} formula`}>
 											<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 											{@html renderKatex(step.latex)}
-										</div>
+										</ScrollableMath>
 									{:else if !step.comment.trim()}
 										<span class="empty-step">Step {idx + 1} empty</span>
 									{/if}
@@ -234,7 +235,7 @@
 			{:else}
 				<p class="empty-preview">No LaTeX recognized yet.</p>
 			{/if}
-		</section>
+		</ScrollableMath>
 
 		<section class="chain-steps" aria-label="Linked capture steps">
 			{#each orderedGroups as step, idx (step.id)}
@@ -436,11 +437,10 @@
 		overflow-y: auto;
 	}
 
-	.chain-preview {
+	.chain-body :global(.chain-preview) {
 		padding: var(--space-3);
 		border-block-end: 1px solid var(--color-border-subtle);
 		background: var(--color-bg);
-		overflow-x: auto;
 	}
 
 	.preview-status {
@@ -474,7 +474,7 @@
 		text-wrap: pretty;
 	}
 
-	.md-math {
+	.md-step :global(.md-math) {
 		overflow-x: auto;
 	}
 
