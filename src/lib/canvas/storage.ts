@@ -6,6 +6,25 @@ const DB_VERSION = 1;
 const STORE_NAME = 'scratchpad';
 const DEFAULT_KEY = 'default';
 
+export type StorageSlice = 'camera' | 'strokes' | 'captures' | 'links' | 'images';
+
+const SLICE_KEYS = {
+	camera: 'camera',
+	strokes: 'strokes',
+	captures: 'captures',
+	links: 'links',
+	images: 'images',
+	meta: 'meta'
+} as const;
+
+export interface SaveCanvasSlicesInput {
+	camera?: Camera;
+	strokes?: readonly Stroke[];
+	captures?: readonly PersistedCaptureGroup[];
+	links?: readonly PersistedCaptureLink[];
+	images?: readonly PersistedCanvasImage[];
+}
+
 export const MAX_PERSISTED_SCREENSHOT_BYTES = 10 * 1024 * 1024;
 
 export interface PersistedCaptureGroup {
@@ -271,12 +290,33 @@ export function applyImageStorageBudget(
 	return kept;
 }
 
+let cachedDb: IDBDatabase | null = null;
+let openDbPromise: Promise<IDBDatabase | null> | null = null;
+
+function clearCachedDb(): void {
+	if (cachedDb) {
+		try {
+			cachedDb.close();
+		} catch {
+			// Ignore close errors
+		}
+		cachedDb = null;
+	}
+	openDbPromise = null;
+}
+
 function openDb(): Promise<IDBDatabase | null> {
 	if (typeof indexedDB === 'undefined') {
 		return Promise.resolve(null);
 	}
+	if (cachedDb) {
+		return Promise.resolve(cachedDb);
+	}
+	if (openDbPromise) {
+		return openDbPromise;
+	}
 
-	return new Promise((resolve) => {
+	openDbPromise = new Promise((resolve) => {
 		try {
 			const request = indexedDB.open(DB_NAME, DB_VERSION);
 
@@ -287,19 +327,47 @@ function openDb(): Promise<IDBDatabase | null> {
 				}
 			};
 
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => resolve(null);
+			request.onsuccess = () => {
+				const db = request.result;
+				db.onclose = () => {
+					if (cachedDb === db) {
+						cachedDb = null;
+					}
+				};
+				db.onversionchange = () => {
+					db.close();
+					if (cachedDb === db) {
+						cachedDb = null;
+					}
+				};
+				cachedDb = db;
+				openDbPromise = null;
+				resolve(db);
+			};
+			request.onerror = () => {
+				openDbPromise = null;
+				resolve(null);
+			};
 		} catch {
+			openDbPromise = null;
 			resolve(null);
 		}
 	});
+
+	return openDbPromise;
 }
 
-function putPayload(db: IDBDatabase, payload: PersistedCanvasState): Promise<boolean> {
+function putEntries(
+	db: IDBDatabase,
+	entries: readonly (readonly [string, unknown])[]
+): Promise<boolean> {
 	return new Promise((resolve) => {
 		try {
 			const tx = db.transaction(STORE_NAME, 'readwrite');
-			tx.objectStore(STORE_NAME).put(payload, DEFAULT_KEY);
+			const store = tx.objectStore(STORE_NAME);
+			for (const [key, value] of entries) {
+				store.put(value, key);
+			}
 			tx.oncomplete = () => resolve(true);
 			tx.onerror = () => resolve(false);
 			tx.onabort = () => resolve(false);
@@ -309,25 +377,148 @@ function putPayload(db: IDBDatabase, payload: PersistedCanvasState): Promise<boo
 	});
 }
 
+function readRequest(store: IDBObjectStore, key: string): Promise<unknown> {
+	return new Promise((resolve) => {
+		try {
+			const req = store.get(key);
+			req.onsuccess = () => resolve(req.result);
+			req.onerror = () => resolve(undefined);
+		} catch {
+			resolve(undefined);
+		}
+	});
+}
+
 export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 	const db = await openDb();
 	if (!db) return null;
 
-	return new Promise((resolve) => {
-		try {
-			const tx = db.transaction(STORE_NAME, 'readonly');
-			const req = tx.objectStore(STORE_NAME).get(DEFAULT_KEY);
-			req.onsuccess = () => {
-				resolve(parsePersistedCanvasState(req.result));
-			};
-			req.onerror = () => resolve(null);
-			tx.oncomplete = () => db.close();
-			tx.onerror = () => db.close();
-		} catch {
-			db.close();
-			resolve(null);
+	try {
+		const tx = db.transaction(STORE_NAME, 'readonly');
+		const store = tx.objectStore(STORE_NAME);
+		const [meta, camera, strokes, captures, links, images, legacyDefault] = await Promise.all([
+			readRequest(store, SLICE_KEYS.meta),
+			readRequest(store, SLICE_KEYS.camera),
+			readRequest(store, SLICE_KEYS.strokes),
+			readRequest(store, SLICE_KEYS.captures),
+			readRequest(store, SLICE_KEYS.links),
+			readRequest(store, SLICE_KEYS.images),
+			readRequest(store, DEFAULT_KEY)
+		]);
+
+		const hasSplitKeys =
+			meta !== undefined ||
+			camera !== undefined ||
+			strokes !== undefined ||
+			captures !== undefined ||
+			links !== undefined ||
+			images !== undefined;
+
+		if (!hasSplitKeys) {
+			return parsePersistedCanvasState(legacyDefault);
 		}
-	});
+
+		const legacyRecord =
+			typeof legacyDefault === 'object' && legacyDefault !== null
+				? (legacyDefault as Record<string, unknown>)
+				: null;
+		const metaRecord =
+			typeof meta === 'object' && meta !== null ? (meta as Record<string, unknown>) : null;
+
+		return parsePersistedCanvasState({
+			strokes: strokes !== undefined ? strokes : (legacyRecord?.strokes ?? []),
+			camera: camera !== undefined ? camera : (legacyRecord?.camera ?? { x: 0, y: 0, zoom: 1 }),
+			captures: captures !== undefined ? captures : (legacyRecord?.captures ?? []),
+			links: links !== undefined ? links : (legacyRecord?.links ?? []),
+			images: images !== undefined ? images : (legacyRecord?.images ?? []),
+			updatedAt:
+				metaRecord && isFiniteNumber(metaRecord.updatedAt)
+					? metaRecord.updatedAt
+					: legacyRecord?.updatedAt
+		});
+	} catch {
+		return null;
+	}
+}
+
+export async function saveCanvasSlices(input: SaveCanvasSlicesInput): Promise<void> {
+	const hasAnySlice =
+		input.camera !== undefined ||
+		input.strokes !== undefined ||
+		input.captures !== undefined ||
+		input.links !== undefined ||
+		input.images !== undefined;
+	if (!hasAnySlice) return;
+
+	const db = await openDb();
+	if (!db) return;
+
+	const entries: [string, unknown][] = [];
+
+	if (input.camera !== undefined) {
+		entries.push([
+			SLICE_KEYS.camera,
+			{ x: input.camera.x, y: input.camera.y, zoom: input.camera.zoom }
+		]);
+	}
+
+	if (input.strokes !== undefined) {
+		entries.push([
+			SLICE_KEYS.strokes,
+			input.strokes.map((s) => ({
+				id: s.id,
+				color: s.color,
+				baseWidth: s.baseWidth,
+				bounds: { ...s.bounds },
+				points: s.points.map((p) => ({ x: p.x, y: p.y, pressure: p.pressure }))
+			}))
+		]);
+	}
+
+	if (input.captures !== undefined) {
+		entries.push([
+			SLICE_KEYS.captures,
+			input.captures.map((c) => ({
+				id: c.id,
+				rect: { x: c.rect.x, y: c.rect.y, width: c.rect.width, height: c.rect.height },
+				modelLabel: c.modelLabel,
+				modelOverride: c.modelOverride ? { ...c.modelOverride } : null,
+				latex: c.latex,
+				comment: c.comment ?? '',
+				ocrNote: c.ocrNote
+			}))
+		]);
+	}
+
+	if (input.links !== undefined) {
+		entries.push([
+			SLICE_KEYS.links,
+			input.links.map((l) => ({
+				id: l.id,
+				fromId: l.fromId,
+				toId: l.toId,
+				label: l.label
+			}))
+		]);
+	}
+
+	let budgetedImages: PersistedCanvasImage[] | null = null;
+	let imagesEntryIndex = -1;
+	if (input.images !== undefined) {
+		budgetedImages = applyImageStorageBudget(input.images);
+		imagesEntryIndex = entries.length;
+		entries.push([SLICE_KEYS.images, budgetedImages]);
+	}
+
+	entries.push([SLICE_KEYS.meta, { updatedAt: Date.now() }]);
+
+	const saved = await putEntries(db, entries);
+	if (!saved && imagesEntryIndex >= 0 && budgetedImages && budgetedImages.length > 0) {
+		// Quota fallback: preserve non-image slices without image blobs
+		const fallbackEntries = entries.slice();
+		fallbackEntries[imagesEntryIndex] = [SLICE_KEYS.images, []];
+		await putEntries(db, fallbackEntries);
+	}
 }
 
 export async function saveCanvasState(
@@ -337,54 +528,7 @@ export async function saveCanvasState(
 	images: readonly PersistedCanvasImage[] = [],
 	links: readonly PersistedCaptureLink[] = []
 ): Promise<void> {
-	const db = await openDb();
-	if (!db) return;
-
-	const serializedStrokes = strokes.map((s) => ({
-		id: s.id,
-		color: s.color,
-		baseWidth: s.baseWidth,
-		bounds: { ...s.bounds },
-		points: s.points.map((p) => ({ x: p.x, y: p.y, pressure: p.pressure }))
-	}));
-	const serializedCamera: Camera = { x: camera.x, y: camera.y, zoom: camera.zoom };
-	const serializedCaptures: PersistedCaptureGroup[] = captures.map((c) => ({
-		id: c.id,
-		rect: { x: c.rect.x, y: c.rect.y, width: c.rect.width, height: c.rect.height },
-		modelLabel: c.modelLabel,
-		latex: c.latex,
-		comment: c.comment ?? '',
-		ocrNote: c.ocrNote
-	}));
-	const serializedLinks: PersistedCaptureLink[] = links.map((l) => ({
-		id: l.id,
-		fromId: l.fromId,
-		toId: l.toId,
-		label: l.label
-	}));
-	const budgetedImages = applyImageStorageBudget(images);
-
-	const payload: PersistedCanvasState = {
-		strokes: serializedStrokes,
-		camera: serializedCamera,
-		captures: serializedCaptures,
-		links: serializedLinks,
-		images: budgetedImages,
-		updatedAt: Date.now()
-	};
-
-	try {
-		const saved = await putPayload(db, payload);
-		if (!saved && budgetedImages.length > 0) {
-			// Quota fallback: preserve strokes and LaTeX metadata without image blobs
-			await putPayload(db, {
-				...payload,
-				images: []
-			});
-		}
-	} finally {
-		db.close();
-	}
+	await saveCanvasSlices({ strokes, camera, captures, images, links });
 }
 
 export async function clearCanvasState(): Promise<void> {
@@ -394,23 +538,22 @@ export async function clearCanvasState(): Promise<void> {
 	await new Promise<void>((resolve) => {
 		try {
 			const tx = db.transaction(STORE_NAME, 'readwrite');
-			tx.objectStore(STORE_NAME).delete(DEFAULT_KEY);
-			tx.oncomplete = () => {
-				db.close();
-				resolve();
-			};
-			tx.onerror = () => {
-				db.close();
-				resolve();
-			};
+			const store = tx.objectStore(STORE_NAME);
+			store.delete(DEFAULT_KEY);
+			for (const key of Object.values(SLICE_KEYS)) {
+				store.delete(key);
+			}
+			tx.oncomplete = () => resolve();
+			tx.onerror = () => resolve();
+			tx.onabort = () => resolve();
 		} catch {
-			db.close();
 			resolve();
 		}
 	});
 }
 
 export async function deleteCanvasDatabase(): Promise<void> {
+	clearCachedDb();
 	if (typeof indexedDB === 'undefined') return;
 
 	await new Promise<void>((resolve) => {

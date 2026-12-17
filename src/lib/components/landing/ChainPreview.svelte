@@ -1,7 +1,7 @@
 <script lang="ts">
-	import katex from 'katex';
 	import 'katex/dist/katex.min.css';
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
+	import { CHAIN_PREVIEW_KATEX_HTML } from 'virtual:landing-katex';
 	import Icon from '#lib/components/ui/Icon.svelte';
 
 	type OutputFormat = 'aligned' | 'gather' | 'markdown';
@@ -30,16 +30,8 @@ $$`
 	let copied = $state(false);
 	let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
-	const step1Html = katex.renderToString('f(x) = x^3 - 3x + 2', {
-		displayMode: false,
-		throwOnError: false,
-		strict: false
-	});
-	const step2Html = katex.renderToString("f'(x) = 3x^2 - 3", {
-		displayMode: false,
-		throwOnError: false,
-		strict: false
-	});
+	const step1Html = CHAIN_PREVIEW_KATEX_HTML.step1;
+	const step2Html = CHAIN_PREVIEW_KATEX_HTML.step2;
 
 	async function copyChain(): Promise<void> {
 		try {

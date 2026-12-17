@@ -1,5 +1,5 @@
 import { flushSync } from 'svelte';
-import { SvelteSet } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 import {
 	computeBounds,
@@ -21,8 +21,10 @@ import { StrokeSmoother } from '#lib/canvas/smoother.ts';
 import {
 	deleteCanvasDatabase,
 	loadCanvasState,
-	saveCanvasState,
-	type PersistedCanvasImage
+	saveCanvasSlices,
+	type PersistedCanvasImage,
+	type SaveCanvasSlicesInput,
+	type StorageSlice
 } from '#lib/canvas/storage.ts';
 import type { Camera, CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import { formatForLlm } from '#lib/ocr/latex.ts';
@@ -38,6 +40,7 @@ import {
 	computeLinkCurve,
 	distanceToLinkCurve,
 	hasDirectLink,
+	isPointWithinCurveBounds,
 	wouldCreateCycle,
 	type CaptureChain
 } from './graph.ts';
@@ -123,10 +126,21 @@ export class CanvasController {
 	viewportWidth = $state(0);
 	viewportHeight = $state(0);
 
+	private isDraggingGroup = $state(false);
+	private cachedChains: CaptureChain[] = [];
+
 	readonly effectiveMode = $derived<CanvasMode>(this.ctrlPressed ? 'select' : this.mode);
 	readonly selectedImageSet = $derived(new SvelteSet(this.selectedImageIds));
 	readonly selectedCaptureSet = $derived(new SvelteSet(this.selectedCaptureIds));
-	readonly chains = $derived<CaptureChain[]>(computeCaptureChains(this.captureGroups, this.links));
+	readonly captureById = $derived(new SvelteMap(this.captureGroups.map((g) => [g.id, g])));
+	readonly chains = $derived.by<CaptureChain[]>(() => {
+		if (this.isDraggingGroup) {
+			return this.cachedChains;
+		}
+		const next = computeCaptureChains(this.captureGroups, this.links);
+		this.cachedChains = next;
+		return next;
+	});
 	readonly hasSelection = $derived(
 		this.selectedCaptureIds.length > 0 ||
 			this.selectedImageIds.length > 0 ||
@@ -157,6 +171,7 @@ export class CanvasController {
 	private activePointerId: number | null = null;
 	private panLastScreen: { x: number; y: number } | null = null;
 	private saveTimer: ReturnType<typeof setTimeout> | null = null;
+	private dirtySlices: Partial<Record<StorageSlice, true>> = {};
 	private dpr = 1;
 	private rafPending = false;
 	private draggingGroup: GroupDragState | null = null;
@@ -187,18 +202,18 @@ export class CanvasController {
 	};
 
 	updateCaptureLatex = (id: string, latex: string): void => {
-		const group = this.captureGroups.find((g) => g.id === id);
+		const group = this.captureById.get(id);
 		if (group) {
 			group.latex = latex;
-			this.schedulePersist();
+			this.schedulePersist('captures');
 		}
 	};
 
 	updateCaptureComment = (id: string, comment: string): void => {
-		const group = this.captureGroups.find((g) => g.id === id);
+		const group = this.captureById.get(id);
 		if (group) {
 			group.comment = comment;
-			this.schedulePersist();
+			this.schedulePersist('captures');
 		}
 	};
 
@@ -226,7 +241,7 @@ export class CanvasController {
 		}
 		this.selectedLinkId = null;
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('links');
 		return true;
 	};
 
@@ -239,7 +254,7 @@ export class CanvasController {
 		}
 		this.syncOpenChainState();
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('links');
 	};
 
 	unlinkCapture = (captureId: string): void => {
@@ -251,7 +266,7 @@ export class CanvasController {
 		}
 		this.syncOpenChainState();
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('links');
 	};
 
 	private syncOpenChainState(): void {
@@ -463,17 +478,44 @@ export class CanvasController {
 		return serializeImages(this.images);
 	}
 
-	private schedulePersist(): void {
+	private schedulePersist(...slices: StorageSlice[]): void {
+		if (slices.length === 0) {
+			this.dirtySlices.camera = true;
+			this.dirtySlices.strokes = true;
+			this.dirtySlices.captures = true;
+			this.dirtySlices.links = true;
+			this.dirtySlices.images = true;
+		} else {
+			for (const slice of slices) {
+				this.dirtySlices[slice] = true;
+			}
+		}
 		if (this.saveTimer !== null) clearTimeout(this.saveTimer);
 		this.saveTimer = setTimeout(() => {
 			this.saveTimer = null;
-			void saveCanvasState(
-				this.strokes,
-				this.camera,
-				this.buildPersistedCaptures(),
-				this.buildPersistedImages(),
-				this.buildPersistedLinks()
-			);
+			const toSave = Object.keys(this.dirtySlices) as StorageSlice[];
+			this.dirtySlices = {};
+			const payload: SaveCanvasSlicesInput = {};
+			for (const slice of toSave) {
+				switch (slice) {
+					case 'camera':
+						payload.camera = this.camera;
+						break;
+					case 'strokes':
+						payload.strokes = this.strokes;
+						break;
+					case 'captures':
+						payload.captures = this.buildPersistedCaptures();
+						break;
+					case 'links':
+						payload.links = this.buildPersistedLinks();
+						break;
+					case 'images':
+						payload.images = this.buildPersistedImages();
+						break;
+				}
+			}
+			void saveCanvasSlices(payload);
 		}, 350);
 	}
 
@@ -489,7 +531,7 @@ export class CanvasController {
 		this.strokes = remaining;
 		this.strokeCount = this.strokes.length;
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('strokes');
 	}
 
 	private getCanvasPoint(e: MouseEvent): { sx: number; sy: number; wx: number; wy: number } {
@@ -549,7 +591,7 @@ export class CanvasController {
 				if (this.captureGroups.some((g) => g.id === group.id)) {
 					group.open = true;
 					this.scheduleRender();
-					this.schedulePersist();
+					this.schedulePersist('captures');
 				}
 			}
 		}
@@ -618,7 +660,7 @@ export class CanvasController {
 
 	setCaptureModelOverride = (group: CaptureGroup, override: OcrModelSelection | null): void => {
 		group.modelOverride = override;
-		this.schedulePersist();
+		this.schedulePersist('captures');
 		this.rerunCaptureGroup(group);
 	};
 
@@ -661,6 +703,7 @@ export class CanvasController {
 			delete this.captureAbortControllers[g.id];
 			delete this.shrinkAnims[g.id];
 		}
+		const prevLinkCount = this.links.length;
 		this.captureGroups = this.captureGroups.filter((g) => !deleteCaptureIds[g.id]);
 		this.links = this.links.filter(
 			(l) =>
@@ -672,13 +715,19 @@ export class CanvasController {
 		this.selectedLinkId = null;
 		this.syncOpenChainState();
 		this.scheduleRender();
-		this.schedulePersist();
+		const dirty: StorageSlice[] = [];
+		if (removeStrokes.length > 0) dirty.push('strokes');
+		if (selectedCaptures.length > 0) dirty.push('captures');
+		if (selectedImages.length > 0) dirty.push('images');
+		if (this.links.length !== prevLinkCount) dirty.push('links');
+		if (dirty.length > 0) this.schedulePersist(...dirty);
 	};
 
 	deleteCaptureGroup = (id: string): void => {
 		this.captureAbortControllers[id]?.abort();
 		delete this.captureAbortControllers[id];
 		delete this.shrinkAnims[id];
+		const prevLinkCount = this.links.length;
 		this.selectedCaptureIds = this.selectedCaptureIds.filter((selectedId) => selectedId !== id);
 		this.captureGroups = this.captureGroups.filter((g) => g.id !== id);
 		this.links = this.links.filter((l) => l.fromId !== id && l.toId !== id);
@@ -687,7 +736,11 @@ export class CanvasController {
 		}
 		this.syncOpenChainState();
 		this.scheduleRender();
-		this.schedulePersist();
+		if (this.links.length !== prevLinkCount) {
+			this.schedulePersist('captures', 'links');
+		} else {
+			this.schedulePersist('captures');
+		}
 	};
 
 	private collectCapturesForImages(images: readonly CanvasImage[]): CaptureGroup[] {
@@ -756,7 +809,12 @@ export class CanvasController {
 		this.selectedCaptureIds = pasted.captureGroups.map((g) => g.id);
 		this.selectedLinkId = null;
 		this.scheduleRender();
-		this.schedulePersist();
+		const dirty: StorageSlice[] = [];
+		if (pasted.strokes.length > 0) dirty.push('strokes');
+		if (pasted.images.length > 0) dirty.push('images');
+		if (pasted.captureGroups.length > 0) dirty.push('captures');
+		if (pasted.links.length > 0) dirty.push('links');
+		if (dirty.length > 0) this.schedulePersist(...dirty);
 	}
 
 	private async addCanvasImage(
@@ -810,7 +868,7 @@ export class CanvasController {
 		this.selectedImageIds = [image.id];
 		this.selectedCaptureIds = [];
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('images');
 	}
 
 	private extractImageFile(dataTransfer: DataTransfer | null): File | null {
@@ -956,10 +1014,12 @@ export class CanvasController {
 			origPoints: s.points.map((p) => ({ ...p })),
 			origBounds: { ...s.bounds }
 		}));
+		this.cachedChains = this.chains;
+		this.isDraggingGroup = true;
 		return {
 			startWorld,
-			items: movingGroups.map((g) => ({ id: g.id, origRect: { ...g.rect } })),
-			imageItems: images.map((img) => ({ id: img.id, origRect: { ...img.rect } })),
+			items: movingGroups.map((g) => ({ id: g.id, group: g, origRect: { ...g.rect } })),
+			imageItems: images.map((img) => ({ id: img.id, image: img, origRect: { ...img.rect } })),
 			origStrokes,
 			toggleOnClick,
 			undoTaken: false,
@@ -980,11 +1040,28 @@ export class CanvasController {
 		) {
 			this.pushUndoSnapshot();
 			state.undoTaken = true;
+			// Detach dragged strokes from the undo snapshot once so subsequent moves mutate points in place safely
+			if (state.origStrokes.length > 0) {
+				const replacements: Record<string, Stroke | undefined> = {};
+				for (const item of state.origStrokes) {
+					const cloned: Stroke = {
+						...item.stroke,
+						points: item.origPoints.map((p) => ({ x: p.x, y: p.y, pressure: p.pressure })),
+						bounds: { ...item.origBounds }
+					};
+					replacements[item.stroke.id] = cloned;
+					item.stroke = cloned;
+				}
+				for (let i = 0; i < this.strokes.length; i++) {
+					const replacement = replacements[this.strokes[i].id];
+					if (replacement) {
+						this.strokes[i] = replacement;
+					}
+				}
+			}
 		}
 		for (const item of state.imageItems) {
-			const image = this.images.find((img) => img.id === item.id);
-			if (!image) continue;
-			image.rect = {
+			item.image.rect = {
 				x: item.origRect.x + dx,
 				y: item.origRect.y + dy,
 				width: item.origRect.width,
@@ -992,9 +1069,7 @@ export class CanvasController {
 			};
 		}
 		for (const item of state.items) {
-			const group = this.captureGroups.find((g) => g.id === item.id);
-			if (!group) continue;
-			group.rect = {
+			item.group.rect = {
 				x: item.origRect.x + dx,
 				y: item.origRect.y + dy,
 				width: item.origRect.width,
@@ -1003,23 +1078,21 @@ export class CanvasController {
 		}
 		if (state.origStrokes.length > 0 && state.moved) {
 			for (const item of state.origStrokes) {
-				item.stroke.points = item.origPoints.map((p) => ({
-					x: p.x + dx,
-					y: p.y + dy,
-					pressure: p.pressure
-				}));
-				item.stroke.bounds = {
-					x: item.origBounds.x + dx,
-					y: item.origBounds.y + dy,
-					width: item.origBounds.width,
-					height: item.origBounds.height
-				};
+				const pts = item.stroke.points;
+				const origPts = item.origPoints;
+				for (let i = 0; i < origPts.length; i++) {
+					pts[i].x = origPts[i].x + dx;
+					pts[i].y = origPts[i].y + dy;
+				}
+				item.stroke.bounds.x = item.origBounds.x + dx;
+				item.stroke.bounds.y = item.origBounds.y + dy;
 			}
 		}
 		this.scheduleRender();
 	}
 
 	private finishGroupDragState(state: GroupDragState): void {
+		this.isDraggingGroup = false;
 		if (!state.moved && state.toggleOnClick) {
 			const { kind, id: removeId } = state.toggleOnClick;
 			if (kind === 'capture') {
@@ -1029,7 +1102,11 @@ export class CanvasController {
 			}
 			this.scheduleRender();
 		} else if (state.moved) {
-			this.schedulePersist();
+			const dirty: StorageSlice[] = [];
+			if (state.items.length > 0) dirty.push('captures');
+			if (state.imageItems.length > 0) dirty.push('images');
+			if (state.origStrokes.length > 0) dirty.push('strokes');
+			if (dirty.length > 0) this.schedulePersist(...dirty);
 		}
 	}
 
@@ -1056,11 +1133,13 @@ export class CanvasController {
 		const edgePad = 5 / this.camera.zoom;
 		let closest: CaptureLink | undefined;
 		let closestDist = threshold;
+		const captureById = this.captureById;
 		for (const link of this.links) {
-			const fromGroup = this.captureGroups.find((g) => g.id === link.fromId);
-			const toGroup = this.captureGroups.find((g) => g.id === link.toId);
+			const fromGroup = captureById.get(link.fromId);
+			const toGroup = captureById.get(link.toId);
 			if (!fromGroup || !toGroup) continue;
 			const curve = computeLinkCurve(fromGroup.rect, toGroup.rect, edgePad);
+			if (!isPointWithinCurveBounds(wx, wy, curve, closestDist)) continue;
 			const dist = distanceToLinkCurve(wx, wy, curve);
 			if (dist <= closestDist) {
 				closestDist = dist;
@@ -1440,7 +1519,7 @@ export class CanvasController {
 		if (this.isPanning) {
 			this.isPanning = false;
 			this.panLastScreen = null;
-			this.schedulePersist();
+			this.schedulePersist('camera');
 			return;
 		}
 
@@ -1467,7 +1546,7 @@ export class CanvasController {
 			this.activeStroke = null;
 			this.strokeCount = this.strokes.length;
 			this.scheduleRender();
-			this.schedulePersist();
+			this.schedulePersist('strokes');
 			return;
 		}
 
@@ -1501,7 +1580,7 @@ export class CanvasController {
 					this.selectedImageIds = [];
 					const reactiveGroup = this.captureGroups[this.captureGroups.length - 1];
 					this.scheduleRender();
-					this.schedulePersist();
+					this.schedulePersist('captures');
 					void this.runCaptureGroup(reactiveGroup);
 				} else {
 					const tightRect = shrinkRectToStrokes(this.strokes, finalRect);
@@ -1543,7 +1622,7 @@ export class CanvasController {
 							};
 						}
 						this.scheduleRender();
-						this.schedulePersist();
+						this.schedulePersist('captures');
 						void this.runCaptureGroup(reactiveGroup);
 					}
 				}
@@ -1571,7 +1650,7 @@ export class CanvasController {
 		const zoomFactor = Math.exp(-e.deltaY * 0.0015);
 		this.camera = zoomAtPoint(this.camera, sx, sy, zoomFactor);
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('camera');
 	};
 
 	private restoreSnapshot(snapshot: HistorySnapshot): void {
@@ -1593,7 +1672,7 @@ export class CanvasController {
 		this.undoCount = this.undoStack.length;
 		this.redoCount = this.redoStack.length;
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('strokes', 'images', 'captures', 'links');
 	}
 
 	undo = (): void => {
@@ -1639,7 +1718,7 @@ export class CanvasController {
 		this.linkDrag = null;
 		this.hiddenCaptureIds = [];
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('strokes', 'images', 'captures', 'links');
 	};
 
 	clearAllData = async (): Promise<void> => {
@@ -1647,6 +1726,7 @@ export class CanvasController {
 			clearTimeout(this.saveTimer);
 			this.saveTimer = null;
 		}
+		this.dirtySlices = {};
 		for (const id of Object.keys(this.captureAbortControllers)) {
 			this.captureAbortControllers[id]?.abort();
 			delete this.captureAbortControllers[id];
@@ -1683,7 +1763,7 @@ export class CanvasController {
 	resetView = (): void => {
 		this.camera = { x: 0, y: 0, zoom: 1 };
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('camera');
 	};
 
 	fitAllContent = (): void => {
@@ -1699,11 +1779,11 @@ export class CanvasController {
 		}
 		this.camera = fitCameraToRects(rects, this.canvasEl.clientWidth, this.canvasEl.clientHeight);
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('camera');
 	};
 
 	focusCapture = (id: string): void => {
-		const group = this.captureGroups.find((g) => g.id === id);
+		const group = this.captureById.get(id);
 		if (!group || !this.canvasEl) return;
 		this.selectedCaptureIds = [group.id];
 		this.selectedImageIds = [];
@@ -1716,7 +1796,7 @@ export class CanvasController {
 			this.canvasEl.clientHeight
 		);
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('camera');
 	};
 
 	focusChain = (chainId: string): void => {
@@ -1732,7 +1812,7 @@ export class CanvasController {
 			this.canvasEl.clientHeight
 		);
 		this.scheduleRender();
-		this.schedulePersist();
+		this.schedulePersist('camera');
 	};
 
 	closePopover = (id?: string): void => {

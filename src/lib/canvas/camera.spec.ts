@@ -223,6 +223,110 @@ describe('drawStroke', () => {
 		expect(arcFn).toHaveBeenCalledTimes(2);
 		expect(fillFn).toHaveBeenCalledTimes(3);
 	});
+
+	it('caches Path2D geometry across repeated frames and invalidates on point mutation or uniformWidth', () => {
+		const pathInstances: MockPath2D[] = [];
+		class MockPath2D {
+			moveToCalls = 0;
+			lineToCalls = 0;
+			arcCalls = 0;
+			closePathCalls = 0;
+			constructor() {
+				pathInstances.push(this);
+			}
+			moveTo() {
+				this.moveToCalls++;
+			}
+			lineTo() {
+				this.lineToCalls++;
+			}
+			arc() {
+				this.arcCalls++;
+			}
+			closePath() {
+				this.closePathCalls++;
+			}
+		}
+
+		vi.stubGlobal('Path2D', MockPath2D);
+		try {
+			const points = [
+				{ x: 0, y: 0, pressure: 0.3 },
+				{ x: 20, y: 10, pressure: 0.6 },
+				{ x: 40, y: 20, pressure: 0.8 },
+				{ x: 60, y: 15, pressure: 0.5 }
+			];
+			const stroke = {
+				id: 's-cached',
+				points,
+				bounds: computeBounds(points, 4),
+				color: '#171614',
+				baseWidth: 4.5
+			};
+
+			const lineToFn = vi.fn();
+			const fillFn = vi.fn();
+			const strokeFn = vi.fn();
+			const mockCtx = {
+				save: vi.fn(),
+				restore: vi.fn(),
+				beginPath: vi.fn(),
+				moveTo: vi.fn(),
+				lineTo: lineToFn,
+				closePath: vi.fn(),
+				quadraticCurveTo: vi.fn(),
+				stroke: strokeFn,
+				arc: vi.fn(),
+				fill: fillFn,
+				lineCap: 'butt',
+				lineJoin: 'miter',
+				lineWidth: 1,
+				strokeStyle: '',
+				fillStyle: ''
+			} as unknown as CanvasRenderingContext2D;
+
+			// Frame 1: builds Path2D and fills once
+			drawStroke(mockCtx, stroke);
+			expect(pathInstances).toHaveLength(1);
+			expect(fillFn).toHaveBeenCalledTimes(1);
+			expect(fillFn).toHaveBeenLastCalledWith(pathInstances[0]);
+			expect(lineToFn).not.toHaveBeenCalled();
+
+			// Frame 2: reuses exact cached Path2D with 1 fill and 0 lineTo calls
+			fillFn.mockClear();
+			lineToFn.mockClear();
+			drawStroke(mockCtx, stroke, '#e8e6e2');
+			expect(pathInstances).toHaveLength(1);
+			expect(fillFn).toHaveBeenCalledTimes(1);
+			expect(fillFn).toHaveBeenLastCalledWith(pathInstances[0]);
+			expect(lineToFn).not.toHaveBeenCalled();
+			expect(mockCtx.fillStyle).toBe('#e8e6e2');
+
+			// Appending a point invalidates the cache and builds a new Path2D
+			stroke.points.push({ x: 80, y: 25, pressure: 0.4 });
+			drawStroke(mockCtx, stroke);
+			expect(pathInstances).toHaveLength(2);
+			expect(fillFn).toHaveBeenLastCalledWith(pathInstances[1]);
+
+			// Translating coordinates in place invalidates the cache
+			for (const p of stroke.points) {
+				p.x += 50;
+				p.y += 20;
+			}
+			drawStroke(mockCtx, stroke);
+			expect(pathInstances).toHaveLength(3);
+
+			// uniformWidth bypasses the variable-width Path2D cache
+			fillFn.mockClear();
+			strokeFn.mockClear();
+			drawStroke(mockCtx, stroke, '#000000', { uniformWidth: 3 });
+			expect(pathInstances).toHaveLength(3);
+			expect(fillFn).not.toHaveBeenCalled();
+			expect(strokeFn).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 });
 
 describe('shrinkRectToStrokes', () => {
