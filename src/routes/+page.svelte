@@ -4,6 +4,7 @@
 	import CanvasDemo from '#lib/components/landing/CanvasDemo.svelte';
 	import ChainPreview from '#lib/components/landing/ChainPreview.svelte';
 	import EnginePreview from '#lib/components/landing/EnginePreview.svelte';
+	import SimplePreview from '#lib/components/landing/SimplePreview.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import BrandMark from '#lib/components/workspace/BrandMark.svelte';
 	import {
@@ -116,7 +117,7 @@
 				<div class="hero-cta-row">
 					<a class="cta-primary" href={resolve('/app')}>
 						<Icon name="write" size={16} />
-						<span>Open canvas</span>
+						<span>Open scratchpad</span>
 					</a>
 					<a class="cta-secondary" href={resolve('/simple')}>
 						<Icon name="message-square" size={16} />
@@ -140,6 +141,10 @@
 
 			<div class="tile-slot chain-slot">
 				<ChainPreview />
+			</div>
+
+			<div class="tile-slot simple-slot">
+				<SimplePreview />
 			</div>
 
 			<div class="tile-slot engine-slot">
@@ -554,7 +559,7 @@
 
 		.bento-grid {
 			grid-template-columns: repeat(12, minmax(0, 1fr));
-			grid-template-rows: minmax(0, 1.08fr) minmax(0, 0.92fr);
+			grid-template-rows: minmax(0, 1.05fr) minmax(0, 0.95fr) auto;
 		}
 
 		.hero-tile {
@@ -566,7 +571,11 @@
 		}
 
 		.chain-slot {
-			grid-column: span 5;
+			grid-column: span 4;
+		}
+
+		.simple-slot {
+			grid-column: span 4;
 		}
 
 		.engine-slot {
@@ -574,7 +583,31 @@
 		}
 
 		.shortcuts-tile {
-			grid-column: span 3;
+			grid-column: span 12;
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			gap: var(--space-3);
+			padding-block: var(--space-2-5);
+			padding-inline: var(--space-3-5);
+		}
+
+		.shortcuts-tile .shortcuts-head {
+			flex-shrink: 0;
+		}
+
+		.shortcuts-tile .shortcut-list {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--space-1-5);
+		}
+
+		.shortcuts-tile .shortcuts-foot {
+			margin-block-start: 0;
+			padding-block-start: 0;
+			border-block-start: 0;
+			flex-shrink: 0;
 		}
 	}
 </style>

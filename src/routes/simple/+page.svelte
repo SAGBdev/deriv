@@ -9,6 +9,7 @@
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import Toast from '#lib/components/ui/Toast.svelte';
 	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
+	import { fetchSampleMathBlob, type SampleMathImage } from '#lib/ocr/samples.ts';
 	import { OcrSettingsStore, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelSelection } from '#lib/ocr/types.ts';
 	import { SimpleOcrController } from '#lib/simple/controller.svelte.ts';
@@ -143,6 +144,15 @@
 		inspectedTurn = null;
 		controller.clear();
 	}
+
+	async function handleTrySample(sample: SampleMathImage) {
+		try {
+			const blob = await fetchSampleMathBlob(sample);
+			await controller.stageBlob(blob, sample.fileName);
+		} catch {
+			// Ignore fetch failure; user can still pick or paste an image
+		}
+	}
 </script>
 
 <svelte:window
@@ -186,6 +196,7 @@
 		onRerun={controller.rerunTurn}
 		onDelete={handleDeleteTurn}
 		onOpenSettings={() => (settingsOpen = true)}
+		onTrySample={(sample: SampleMathImage) => void handleTrySample(sample)}
 	/>
 
 	<SimpleComposer

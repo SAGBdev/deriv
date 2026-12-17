@@ -15,7 +15,7 @@ describe('landing +page.svelte', () => {
 		const heading = page.getByRole('heading', { level: 1 });
 		await expect.element(heading).toBeVisible();
 
-		const cta = main.getByRole('link', { name: /open canvas/i });
+		const cta = main.getByRole('link', { name: /open scratchpad/i });
 		await expect.element(cta).toBeVisible();
 		await expect.element(cta).toHaveAttribute('href', '/app');
 

@@ -1,0 +1,30 @@
+{
+	"name": "Deriv — Math Scratchpad & Quick OCR",
+	"short_name": "Deriv",
+	"description": "Infinite math scratchpad and mobile-first quick OCR with in-browser ONNX, Ollama, BYOK, and live KaTeX.",
+	"start_url": "/simple",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#f4f2ee",
+	"theme_color": "#ece9e3",
+	"icons": [
+		{
+			"src": "/icons/icon-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/icons/icon-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/icons/icon-maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	]
+}

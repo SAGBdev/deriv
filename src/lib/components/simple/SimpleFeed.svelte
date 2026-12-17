@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import { SAMPLE_MATH_IMAGES, type SampleMathImage } from '#lib/ocr/samples.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
 	import SimpleTurnCard from './SimpleTurnCard.svelte';
@@ -15,6 +16,7 @@
 		onRerun: (turnId: string, modelOverride?: OcrModelSelection | null) => void;
 		onDelete: (turnId: string) => void;
 		onOpenSettings: () => void;
+		onTrySample: (sample: SampleMathImage) => void;
 	}
 
 	let {
@@ -27,7 +29,8 @@
 		onCopy,
 		onRerun,
 		onDelete,
-		onOpenSettings
+		onOpenSettings,
+		onTrySample
 	}: Props = $props();
 
 	let feedEl = $state<HTMLElement | null>(null);
@@ -70,6 +73,29 @@
 					<span>1-tap <code>$$…$$</code> copy</span>
 				</li>
 			</ul>
+			<div class="sample-section" aria-label="Sample math images">
+				<span class="sample-heading">Try a sample</span>
+				<div class="sample-grid">
+					{#each SAMPLE_MATH_IMAGES as sample (sample.id)}
+						<button
+							type="button"
+							class="sample-card"
+							onclick={() => onTrySample(sample)}
+							aria-label="Try sample: {sample.label}"
+						>
+							<img
+								class="sample-thumb"
+								src={sample.src}
+								alt={sample.label}
+								width="320"
+								height="110"
+								loading="lazy"
+							/>
+							<span class="sample-caption">{sample.label}</span>
+						</button>
+					{/each}
+				</div>
+			</div>
 			<p class="ephemeral-note">In-memory only — clears automatically when you reload.</p>
 		</section>
 	{:else}
@@ -179,6 +205,71 @@
 		margin: 0;
 		font-size: var(--text-xs);
 		color: var(--color-fg-subtle);
+	}
+
+	.sample-section {
+		inline-size: 100%;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding-block-start: var(--space-2);
+		border-block-start: 1px solid var(--color-border-subtle);
+	}
+
+	.sample-heading {
+		font-size: var(--text-xs);
+		font-weight: 600;
+		color: var(--color-fg-subtle);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+
+	.sample-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-2);
+	}
+
+	.sample-card {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-1-5);
+		padding: var(--space-2);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-subtle);
+		color: var(--color-fg);
+		cursor: pointer;
+		transition:
+			border-color var(--motion) ease,
+			background-color var(--motion) ease,
+			transform var(--motion) ease;
+	}
+
+	.sample-card:hover {
+		border-color: var(--color-border-strong);
+		background: var(--color-bg);
+	}
+
+	.sample-card:active {
+		transform: scale(0.985);
+	}
+
+	.sample-thumb {
+		display: block;
+		inline-size: 100%;
+		block-size: auto;
+		aspect-ratio: 640 / 220;
+		object-fit: contain;
+		border-radius: var(--radius-xs);
+		border: 1px solid var(--color-border-subtle);
+	}
+
+	.sample-caption {
+		font-size: var(--text-xs);
+		font-weight: 500;
+		color: var(--color-fg-muted);
 	}
 
 	.sr-only {
