@@ -5,15 +5,13 @@
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import CanvasHint from './CanvasHint.svelte';
 	import CaptureTabBar from './CaptureTabBar.svelte';
-	import EmptyCanvasPrompt from './EmptyCanvasPrompt.svelte';
 	import ModeGuide from './ModeGuide.svelte';
 
 	interface Props {
 		controller: CanvasController;
-		onOpenSettings?: () => void;
 	}
 
-	let { controller, onOpenSettings }: Props = $props();
+	let { controller }: Props = $props();
 
 	const captureGroups = $derived(controller.captureGroups);
 	const chains = $derived(controller.chains);
@@ -65,12 +63,6 @@
 				<span>Drop image to place on canvas</span>
 			</div>
 		</div>
-	{:else if !controller.hasContent}
-		<EmptyCanvasPrompt
-			onStartWrite={() => controller.setMode('write')}
-			onImportImage={controller.openScreenshotPicker}
-			onOpenSettings={() => onOpenSettings?.()}
-		/>
 	{/if}
 
 	<ModeGuide mode={controller.effectiveMode} />

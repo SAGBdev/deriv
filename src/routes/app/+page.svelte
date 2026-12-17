@@ -212,7 +212,7 @@
 	{/snippet}
 
 	{#snippet stage()}
-		<CanvasStage {controller} onOpenSettings={() => (settingsOpen = true)} />
+		<CanvasStage {controller} />
 	{/snippet}
 
 	{#snippet inspector()}
