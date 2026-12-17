@@ -4,14 +4,14 @@ This document describes the app as it works today. It is a client-side math scra
 
 ## App shape
 
-- The app has one view at `/`, implemented in `src/routes/+page.svelte`. It has no route-based navigation; the toolbar, settings, confirmation dialog, canvas, and capture result surfaces all live in this view.
+- The canvas workspace lives at `/app`, implemented in `src/routes/app/+page.svelte`. The toolbar, settings, confirmation dialog, canvas, and capture result surfaces all live in this view, while `/` (`src/routes/+page.svelte`) serves the marketing landing page governed by `LANDING_SPEC.md`.
 - It runs as a browser-only static SPA. There is no account, server-side workspace, or multi-page navigation.
 - The main work surface is an effectively infinite canvas. A tool rail sits beside it on desktop and above it on narrow screens; settings and OCR results appear as panels over the workspace.
 - Handwriting, camera position, capture groups, editable OCR results, and compressed imported screenshots (bounded to a 10 MB total storage cap) are saved locally in IndexedDB. OCR settings, theme preference, and sidebar width are saved in localStorage. Selection, the in-app copy buffer, and undo/redo history are temporary and disappear on reload.
 
 ## Agent-oriented architecture
 
-- `+page.svelte` is the application composition root. It owns page-level UI state such as settings visibility, clear-confirmation visibility, theme, sidebar width, and the provider store, then wires the controller and composable components together.
+- `src/routes/app/+page.svelte` is the workspace composition root. It owns page-level UI state such as settings visibility, clear-confirmation visibility, theme, sidebar width, and the provider store, then wires the controller and composable components together.
 - `src/lib/workspace/canvas-controller.svelte.ts` owns the canvas runtime: Svelte runes state, pointer and keyboard event flow, capture groups and selection/movement/copy behavior, undo/redo history, persistence scheduling, OCR lifecycle, and temporary interaction state.
 - `src/lib/components/layout/WorkspaceShell.svelte` provides the responsive application shell. `CanvasStage`, `ToolRail`, `OcrSettingsPanel`, `CapturePopover`, `ConfirmDialog`, and `Toast` consume callbacks and state from the page/controller rather than coordinating the application globally.
 - `src/lib/workspace/renderer.ts` owns Canvas2D workspace rendering (dot grid, strokes, capture rectangles, screenshots, selection, hover, and shrink animations). `popover-layout.ts` owns inline-versus-floating capture-popover layout.
@@ -156,7 +156,8 @@ Shortcuts other than Escape are ignored while focus is in a text input, select, 
 
 ## Where to look in the code
 
-- `src/routes/+page.svelte` — application composition root; provider/theme/sidebar state, settings and clear-dialog visibility, and wiring of the controller to layout, rail, stage, and overlays.
+- `src/routes/+page.svelte` — marketing landing page at `/` linking to `/app` (governed by `LANDING_SPEC.md`).
+- `src/routes/app/+page.svelte` — workspace composition root at `/app`; provider/theme/sidebar state, settings and clear-dialog visibility, and wiring of the controller to layout, rail, stage, and overlays.
 - `src/routes/+layout.svelte` — global token stylesheet and app shell; `src/routes/+layout.ts` — static SPA/prerender settings.
 - `src/lib/components/layout/WorkspaceShell.svelte` — responsive rail/stage/overlay shell.
 - `src/lib/components/workspace/` — tool rail, canvas stage, mode and canvas hints, capture tabs/popovers, and brand mark.
@@ -184,7 +185,8 @@ Shortcuts other than Escape are ignored while focus is in a text input, select, 
 
 ## Tests and verification
 
-- `src/routes/page.svelte.spec.ts` — browser/component coverage for the composed toolbar, canvas shell, theme, settings, sidebar, screenshot paste, capture copy/paste, and clear behavior.
+- `src/routes/page.svelte.spec.ts` — browser/component coverage for the landing page at `/`.
+- `src/routes/app/page.svelte.spec.ts` — browser/component coverage for the composed toolbar, canvas shell, theme, settings, sidebar, screenshot paste, capture copy/paste, and clear behavior.
 - `src/lib/canvas/*.spec.ts` — world/screen transforms, rectangle operations, stroke hit testing and drawing, smoothing, and screenshot tiling behavior.
 - `src/lib/workspace/popover-layout.spec.ts` — inline/floating popover layout behavior.
 - `src/lib/ocr/*.spec.ts` — provider request shapes and failures, OCR output cleanup, FormulaNet preprocessing, cache management, and in-browser provider behavior.

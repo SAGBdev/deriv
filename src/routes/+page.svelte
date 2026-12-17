@@ -1,307 +1,109 @@
 <script lang="ts">
-	import WorkspaceShell from '#lib/components/layout/WorkspaceShell.svelte';
-	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
-	import Toast from '#lib/components/ui/Toast.svelte';
-	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
-	import CapturePopover from '#lib/components/workspace/CapturePopover.svelte';
-	import ChainPopover from '#lib/components/workspace/ChainPopover.svelte';
-	import InspectorPanel from '#lib/components/workspace/InspectorPanel.svelte';
-	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
-	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
-	import { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
-	import type { OcrModelSelection } from '#lib/ocr/types.ts';
-	import {
-		clearThemePreference,
-		loadThemePreference,
-		nextThemePreference,
-		resolveTheme,
-		saveThemePreference,
-		type ThemePreference
-	} from '#lib/theme.ts';
-	import { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
-
-	const SIDEBAR_STORAGE_KEY = 'deriv:sidebar-thin:v1';
-	const INSPECTOR_WIDTH_KEY = 'deriv:inspector-width:v1';
-	const MODE_GUIDE_KEY = 'deriv:mode-guide-collapsed:v1';
-	const DEFAULT_INSPECTOR_WIDTH = 352;
-
-	function loadSidebarThin(): boolean {
-		if (typeof localStorage === 'undefined') return false;
-		try {
-			return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
-		} catch {
-			return false;
-		}
-	}
-
-	function loadInspectorWidth(): number {
-		if (typeof localStorage === 'undefined') return DEFAULT_INSPECTOR_WIDTH;
-		try {
-			const raw = Number(localStorage.getItem(INSPECTOR_WIDTH_KEY));
-			if (Number.isFinite(raw) && raw >= 280 && raw <= 560) {
-				return Math.round(raw);
-			}
-		} catch {
-			// Ignore storage errors
-		}
-		return DEFAULT_INSPECTOR_WIDTH;
-	}
-
-	const ocrSettings = new OcrSettingsStore();
-
-	let sidebarThin = $state<boolean>(loadSidebarThin());
-	let inspectorWidth = $state<number>(loadInspectorWidth());
-	let themePref = $state<ThemePreference>(loadThemePreference());
-	let systemPrefersDark = $state(
-		typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
-	);
-	let settingsOpen = $state(false);
-	let clearConfirmOpen = $state(false);
-	let clearAllConfirmOpen = $state(false);
-	let cameraOpen = $state(false);
-
-	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
-	const themeLabel = $derived(
-		themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'
-	);
-
-	function toggleSidebar() {
-		sidebarThin = !sidebarThin;
-		if (typeof localStorage === 'undefined') return;
-		try {
-			localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarThin ? '1' : '0');
-		} catch {
-			// Ignore storage quota errors
-		}
-	}
-
-	function setInspectorWidth(nextWidth: number) {
-		inspectorWidth = nextWidth;
-		if (typeof localStorage === 'undefined') return;
-		try {
-			localStorage.setItem(INSPECTOR_WIDTH_KEY, String(nextWidth));
-		} catch {
-			// Ignore storage quota errors
-		}
-	}
-
-	const controller = new CanvasController({
-		recognizeWithModel: (input, override, options) =>
-			ocrSettings.recognize(input, override, options),
-		getModelLabel: (override) => ocrSettings.getSelectionLabel(override),
-		getActiveModelSummary: () => ocrSettings.activeModelSummary,
-		getResolvedTheme: () => resolvedTheme,
-		isSettingsOpen: () => settingsOpen,
-		closeSettings: () => {
-			settingsOpen = false;
-		},
-		isClearConfirmOpen: () => clearConfirmOpen || clearAllConfirmOpen,
-		requestClear: () => {
-			if (controller.hasContent) {
-				clearConfirmOpen = true;
-			}
-		},
-		toggleSidebar
-	});
-
-	$effect(() => {
-		if (typeof document !== 'undefined') {
-			document.documentElement.dataset.theme = resolvedTheme;
-		}
-	});
-
-	$effect(() => {
-		if (typeof window === 'undefined') return;
-		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-		const onThemeChange = (e: MediaQueryListEvent) => {
-			systemPrefersDark = e.matches;
-			controller.scheduleRender();
-		};
-		mediaQuery.addEventListener('change', onThemeChange);
-		return () => mediaQuery.removeEventListener('change', onThemeChange);
-	});
-
-	function cycleTheme() {
-		themePref = nextThemePreference(themePref);
-		saveThemePreference(themePref);
-		controller.scheduleRender();
-	}
-
-	function confirmClearCanvas() {
-		clearConfirmOpen = false;
-		controller.clearCanvas();
-	}
-
-	async function confirmClearAllData() {
-		clearAllConfirmOpen = false;
-		settingsOpen = false;
-		await controller.clearAllData();
-		await ocrSettings.resetAll();
-		clearThemePreference();
-		themePref = 'system';
-		sidebarThin = false;
-		inspectorWidth = DEFAULT_INSPECTOR_WIDTH;
-		if (typeof localStorage !== 'undefined') {
-			try {
-				localStorage.removeItem(SIDEBAR_STORAGE_KEY);
-				localStorage.removeItem(INSPECTOR_WIDTH_KEY);
-				localStorage.removeItem(MODE_GUIDE_KEY);
-			} catch {
-				// Ignore storage errors
-			}
-		}
-		controller.scheduleRender();
-	}
-
-	const stageWidth = $derived(
-		controller.viewportWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
-	);
-	const stageHeight = $derived(
-		controller.viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 0)
-	);
-	const captureGroups = $derived(controller.captureGroups);
-	const zoomedChain = $derived(
-		controller.zoomedChainId
-			? (controller.chains.find((c) => c.id === controller.zoomedChainId) ?? null)
-			: null
-	);
+	import { resolve } from '$app/paths';
+	import BrandMark from '#lib/components/workspace/BrandMark.svelte';
 </script>
 
-<svelte:window
-	onkeydown={controller.handleKeyDown}
-	onkeyup={controller.handleKeyUp}
-	onblur={controller.handleWindowBlur}
-	onpaste={controller.handlePaste}
-/>
-
 <svelte:head>
-	<title>Deriv — Math Scratchpad</title>
+	<title>Deriv — Infinite Math Scratchpad</title>
+	<meta
+		name="description"
+		content="Client-side infinite math canvas with handwritten derivation capture, multi-provider math OCR, and KaTeX rendering."
+	/>
 </svelte:head>
 
-<WorkspaceShell {sidebarThin} theme={resolvedTheme}>
-	{#snippet rail()}
-		<ToolRail
-			effectiveMode={controller.effectiveMode}
-			penWidth={controller.penWidth}
-			zoomPercent={controller.zoomPercent}
-			undoCount={controller.undoCount}
-			redoCount={controller.redoCount}
-			hasContent={controller.hasContent}
-			hasSelection={controller.hasSelection}
-			{settingsOpen}
-			activeModelSummary={ocrSettings.activeModelSummary}
-			{themePref}
-			{themeLabel}
-			{sidebarThin}
-			onSetMode={controller.setMode}
-			onSetPenWidth={controller.setPenWidth}
-			onDeleteSelected={controller.deleteSelectedCaptureGroups}
-			onImportScreenshot={controller.openScreenshotPicker}
-			onCaptureCamera={() => (cameraOpen = true)}
-			onUndo={controller.undo}
-			onRedo={controller.redo}
-			onRequestClear={() => {
-				if (controller.hasContent) clearConfirmOpen = true;
-			}}
-			onFitAll={controller.fitAllContent}
-			onResetView={controller.resetView}
-			onToggleSettings={() => (settingsOpen = !settingsOpen)}
-			onCycleTheme={cycleTheme}
-			onToggleSidebar={toggleSidebar}
-		/>
-	{/snippet}
+<main class="landing">
+	<section class="hero" aria-labelledby="landing-title">
+		<div class="brand">
+			<BrandMark />
+		</div>
+		<h1 id="landing-title">Write math freely. Turn ink into LaTeX locally.</h1>
+		<p class="lead">
+			Deriv is a client-side infinite math canvas with handwritten derivation capture, in-browser
+			ONNX, local Ollama, and BYOK math OCR, plus instant KaTeX rendering.
+		</p>
+		<div class="actions">
+			<a class="cta" href={resolve('/app')}>Open canvas</a>
+		</div>
+	</section>
+</main>
 
-	{#snippet stage()}
-		<CanvasStage {controller} onOpenSettings={() => (settingsOpen = true)} />
-	{/snippet}
+<style>
+	.landing {
+		min-block-size: 100dvb;
+		display: grid;
+		place-items: center;
+		padding-inline: var(--space-4);
+		padding-block: calc(var(--space-4) * 3);
+		background-color: var(--color-bg);
+		background-image: radial-gradient(var(--color-canvas-dot) 1px, transparent 1px);
+		background-size: calc(var(--space-4) * 1.5) calc(var(--space-4) * 1.5);
+	}
 
-	{#snippet inspector()}
-		<InspectorPanel
-			{controller}
-			{ocrSettings}
-			{settingsOpen}
-			{sidebarThin}
-			width={inspectorWidth}
-			activeProviderLabel={ocrSettings.activeProvider.label}
-			globalModelSummary={ocrSettings.activeModelSummary}
-			modelOptions={ocrSettings.modelOptions}
-			onResize={setInspectorWidth}
-			onCloseSettings={() => (settingsOpen = false)}
-			onRequestClearAllData={() => (clearAllConfirmOpen = true)}
-		/>
-	{/snippet}
+	.hero {
+		inline-size: min(100%, 42rem);
+		display: grid;
+		gap: var(--space-4);
+		padding: calc(var(--space-4) * 2);
+		background-color: var(--color-bg-subtle);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sheet);
+		box-shadow: var(--shadow-sheet);
+	}
 
-	{#snippet overlays()}
-		<Toast message={ocrSettings.cacheToast} />
+	.brand {
+		display: flex;
+		align-items: center;
+	}
 
-		{#each captureGroups as group (group.id)}
-			{#if group.open && group.zoomed}
-				<CapturePopover
-					{group}
-					camera={controller.camera}
-					{stageWidth}
-					{stageHeight}
-					effectiveMode={controller.effectiveMode}
-					activeProviderLabel={ocrSettings.activeProvider.label}
-					globalModelSummary={ocrSettings.activeModelSummary}
-					modelOptions={ocrSettings.modelOptions}
-					isTransitioning={controller.transitioningCaptureId === group.id}
-					onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
-					onChangeModel={(override: OcrModelSelection | null) =>
-						controller.setCaptureModelOverride(group, override)}
-					onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
-					onRerun={() => controller.rerunCaptureGroup(group)}
-					onCopy={() => void controller.copyForLlm(group)}
-					onToggleZoom={() => controller.toggleCaptureZoom(group.id)}
-					onDelete={() => controller.deleteCaptureGroup(group.id)}
-					onClose={() => controller.closePopover(group.id)}
-				/>
-			{/if}
-		{/each}
+	h1 {
+		margin: 0;
+		font-size: clamp(1.75rem, 1.25rem + 2.2vw, 2.75rem);
+		line-height: var(--leading-tight);
+		letter-spacing: -0.02em;
+		color: var(--color-fg);
+		text-wrap: balance;
+	}
 
-		{#if zoomedChain}
-			<ChainPopover
-				chain={zoomedChain}
-				groups={captureGroups}
-				camera={controller.camera}
-				{stageWidth}
-				{stageHeight}
-				format={controller.chainFormat}
-				zoomed={true}
-				copied={controller.copiedChainId === zoomedChain.id}
-				onSetFormat={controller.setChainFormat}
-				onLatexChange={controller.updateCaptureLatex}
-				onCommentChange={controller.updateCaptureComment}
-				onRerunCapture={controller.rerunCaptureGroup}
-				onUnlinkCapture={controller.unlinkCapture}
-				onCopy={() => void controller.copyChainOutput(zoomedChain)}
-				onToggleZoom={() => controller.toggleChainZoom(zoomedChain.id)}
-				onClose={controller.closeChainPopover}
-			/>
-		{/if}
+	.lead {
+		margin: 0;
+		max-inline-size: 56ch;
+		font-size: var(--text-base);
+		line-height: var(--leading-normal);
+		color: var(--color-fg-muted);
+		text-wrap: pretty;
+	}
 
-		<ConfirmDialog
-			open={clearConfirmOpen}
-			title="Clear canvas?"
-			description="This removes all drawn strokes and capture groups from the current scratchpad."
-			confirmLabel="Clear canvas"
-			onConfirm={confirmClearCanvas}
-			onCancel={() => (clearConfirmOpen = false)}
-		/>
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3);
+		padding-block-start: var(--space-2);
+	}
 
-		<ConfirmDialog
-			open={clearAllConfirmOpen}
-			title="Clear all browser data?"
-			description="This deletes your saved canvas, captures, screenshots, cached OCR models, API keys, and preferences from this browser."
-			confirmLabel="Clear all data"
-			onConfirm={() => void confirmClearAllData()}
-			onCancel={() => (clearAllConfirmOpen = false)}
-		/>
+	.cta {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-block-size: 2.75rem;
+		padding-inline: calc(var(--space-4) * 1.25);
+		padding-block: var(--space-2-5);
+		border: 1px solid var(--color-accent);
+		border-radius: var(--radius-md);
+		background-color: var(--color-accent);
+		color: var(--color-accent-fg);
+		font-size: var(--text-base);
+		font-weight: 500;
+		text-decoration: none;
+		transition:
+			opacity var(--motion) ease,
+			transform var(--motion) ease;
+	}
 
-		<CameraCaptureModal
-			open={cameraOpen}
-			onClose={() => (cameraOpen = false)}
-			onCapture={controller.importImageBlob}
-		/>
-	{/snippet}
-</WorkspaceShell>
+	.cta:hover {
+		opacity: 0.9;
+	}
+
+	.cta:active {
+		transform: translateY(1px);
+	}
+</style>
