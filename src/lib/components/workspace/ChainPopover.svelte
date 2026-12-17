@@ -7,6 +7,7 @@
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import {
 		composeChainLatex,
 		composeChainOutput,
@@ -132,17 +133,7 @@
 	];
 </script>
 
-{#if zoomed}
-	<div class="chain-backdrop" role="presentation" onclick={onToggleZoom}></div>
-{/if}
-
-<aside
-	class={['chain-popover', { zoomed, docked: docked && !zoomed }]}
-	style:left={docked || zoomed ? undefined : `${anchorPos.left}px`}
-	style:top={docked || zoomed ? undefined : `${anchorPos.top}px`}
-	aria-label="Joined capture group"
-	onpointerdown={(e) => e.stopPropagation()}
->
+{#snippet chainContent()}
 	<header class="chain-header">
 		<div class="chain-title-row">
 			<span class="chain-badge">
@@ -284,17 +275,31 @@
 			{/each}
 		</section>
 	</div>
-</aside>
+{/snippet}
+
+{#if zoomed}
+	<ModalDialog
+		open={true}
+		onClose={onToggleZoom}
+		ariaLabel="Joined capture group"
+		class="chain-popover zoomed"
+		onpointerdown={(e: PointerEvent) => e.stopPropagation()}
+	>
+		{@render chainContent()}
+	</ModalDialog>
+{:else}
+	<aside
+		class={['chain-popover', { docked }]}
+		style:left={docked ? undefined : `${anchorPos.left}px`}
+		style:top={docked ? undefined : `${anchorPos.top}px`}
+		aria-label="Joined capture group"
+		onpointerdown={(e) => e.stopPropagation()}
+	>
+		{@render chainContent()}
+	</aside>
+{/if}
 
 <style>
-	.chain-backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 45;
-		background: color-mix(in oklch, var(--color-bg) 72%, transparent);
-		backdrop-filter: blur(4px);
-	}
-
 	.chain-popover {
 		position: absolute;
 		z-index: 32;
@@ -310,15 +315,17 @@
 		color: var(--color-fg);
 	}
 
-	.chain-popover.zoomed {
-		position: fixed;
-		inset-block-start: 50%;
-		inset-inline-start: 50%;
-		transform: translate(-50%, -50%);
-		z-index: 50;
+	:global(dialog.chain-popover.zoomed) {
 		width: min(760px, calc(100vw - 32px));
 		max-height: min(84dvh, 720px);
+		display: flex;
+		flex-direction: column;
 		border-radius: var(--radius-sheet);
+		border: 1.5px solid color-mix(in oklch, var(--color-chain) 48%, transparent);
+		background: var(--color-bg-subtle);
+		box-shadow: var(--shadow-popover);
+		overflow: hidden;
+		color: var(--color-fg);
 	}
 
 	.chain-header {
@@ -360,6 +367,11 @@
 	}
 
 	.format-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-block-size: 24px;
+		min-inline-size: 24px;
 		border: 0;
 		background: transparent;
 		color: var(--color-fg-muted);
@@ -524,12 +536,18 @@
 	.step-latex,
 	.step-comment {
 		width: 100%;
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-sm);
 		background: var(--color-bg);
 		color: var(--color-fg);
 		padding-block: 5px;
 		padding-inline: 8px;
+		transition: border-color var(--motion) ease;
+	}
+
+	.step-latex:hover,
+	.step-comment:hover {
+		border-color: var(--color-border-control-strong);
 	}
 
 	.step-latex {
