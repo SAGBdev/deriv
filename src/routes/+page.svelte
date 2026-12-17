@@ -1,11 +1,11 @@
 <script lang="ts">
 	import WorkspaceShell from '#lib/components/layout/WorkspaceShell.svelte';
-	import OcrSettingsPanel from '#lib/components/ocr/OcrSettingsPanel.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Toast from '#lib/components/ui/Toast.svelte';
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
 	import CapturePopover from '#lib/components/workspace/CapturePopover.svelte';
 	import ChainPopover from '#lib/components/workspace/ChainPopover.svelte';
+	import InspectorPanel from '#lib/components/workspace/InspectorPanel.svelte';
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
 	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
 	import { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
@@ -21,6 +21,9 @@
 	import { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 
 	const SIDEBAR_STORAGE_KEY = 'deriv:sidebar-thin:v1';
+	const INSPECTOR_WIDTH_KEY = 'deriv:inspector-width:v1';
+	const MODE_GUIDE_KEY = 'deriv:mode-guide-collapsed:v1';
+	const DEFAULT_INSPECTOR_WIDTH = 352;
 
 	function loadSidebarThin(): boolean {
 		if (typeof localStorage === 'undefined') return false;
@@ -31,9 +34,23 @@
 		}
 	}
 
+	function loadInspectorWidth(): number {
+		if (typeof localStorage === 'undefined') return DEFAULT_INSPECTOR_WIDTH;
+		try {
+			const raw = Number(localStorage.getItem(INSPECTOR_WIDTH_KEY));
+			if (Number.isFinite(raw) && raw >= 280 && raw <= 560) {
+				return Math.round(raw);
+			}
+		} catch {
+			// Ignore storage errors
+		}
+		return DEFAULT_INSPECTOR_WIDTH;
+	}
+
 	const ocrSettings = new OcrSettingsStore();
 
 	let sidebarThin = $state<boolean>(loadSidebarThin());
+	let inspectorWidth = $state<number>(loadInspectorWidth());
 	let themePref = $state<ThemePreference>(loadThemePreference());
 	let systemPrefersDark = $state(
 		typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -53,6 +70,16 @@
 		if (typeof localStorage === 'undefined') return;
 		try {
 			localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarThin ? '1' : '0');
+		} catch {
+			// Ignore storage quota errors
+		}
+	}
+
+	function setInspectorWidth(nextWidth: number) {
+		inspectorWidth = nextWidth;
+		if (typeof localStorage === 'undefined') return;
+		try {
+			localStorage.setItem(INSPECTOR_WIDTH_KEY, String(nextWidth));
 		} catch {
 			// Ignore storage quota errors
 		}
@@ -113,9 +140,12 @@
 		clearThemePreference();
 		themePref = 'system';
 		sidebarThin = false;
+		inspectorWidth = DEFAULT_INSPECTOR_WIDTH;
 		if (typeof localStorage !== 'undefined') {
 			try {
 				localStorage.removeItem(SIDEBAR_STORAGE_KEY);
+				localStorage.removeItem(INSPECTOR_WIDTH_KEY);
+				localStorage.removeItem(MODE_GUIDE_KEY);
 			} catch {
 				// Ignore storage errors
 			}
@@ -182,26 +212,27 @@
 	{/snippet}
 
 	{#snippet stage()}
-		<CanvasStage
+		<CanvasStage {controller} />
+	{/snippet}
+
+	{#snippet inspector()}
+		<InspectorPanel
 			{controller}
+			{ocrSettings}
+			{settingsOpen}
+			{sidebarThin}
+			width={inspectorWidth}
 			activeProviderLabel={ocrSettings.activeProvider.label}
 			globalModelSummary={ocrSettings.activeModelSummary}
 			modelOptions={ocrSettings.modelOptions}
+			onResize={setInspectorWidth}
+			onCloseSettings={() => (settingsOpen = false)}
+			onRequestClearAllData={() => (clearAllConfirmOpen = true)}
 		/>
 	{/snippet}
 
 	{#snippet overlays()}
 		<Toast message={ocrSettings.cacheToast} />
-
-		{#if settingsOpen}
-			<OcrSettingsPanel
-				settings={ocrSettings}
-				{sidebarThin}
-				onClose={() => (settingsOpen = false)}
-				onProviderChange={() => controller.closePopover()}
-				onRequestClearAllData={() => (clearAllConfirmOpen = true)}
-			/>
-		{/if}
 
 		{#each captureGroups as group (group.id)}
 			{#if group.open && group.zoomed}
@@ -257,27 +288,6 @@
 			onConfirm={confirmClearCanvas}
 			onCancel={() => (clearConfirmOpen = false)}
 		/>
-
-		{#if zoomedChain}
-			<ChainPopover
-				chain={zoomedChain}
-				groups={captureGroups}
-				camera={controller.camera}
-				{stageWidth}
-				{stageHeight}
-				format={controller.chainFormat}
-				zoomed={true}
-				copied={controller.copiedChainId === zoomedChain.id}
-				onSetFormat={controller.setChainFormat}
-				onLatexChange={controller.updateCaptureLatex}
-				onCommentChange={controller.updateCaptureComment}
-				onRerunCapture={controller.rerunCaptureGroup}
-				onUnlinkCapture={controller.unlinkCapture}
-				onCopy={() => void controller.copyChainOutput(zoomedChain)}
-				onToggleZoom={() => controller.toggleChainZoom(zoomedChain.id)}
-				onClose={controller.closeChainPopover}
-			/>
-		{/if}
 
 		<ConfirmDialog
 			open={clearAllConfirmOpen}

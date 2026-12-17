@@ -1,37 +1,20 @@
 <script lang="ts">
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import CanvasHint from './CanvasHint.svelte';
-	import CapturePopover from './CapturePopover.svelte';
 	import CaptureTabBar from './CaptureTabBar.svelte';
-	import ChainPopover from './ChainPopover.svelte';
 	import ModeGuide from './ModeGuide.svelte';
 
 	interface Props {
 		controller: CanvasController;
-		activeProviderLabel: string;
-		globalModelSummary: string;
-		modelOptions: readonly OcrModelOption[];
 	}
 
-	let { controller, activeProviderLabel, globalModelSummary, modelOptions }: Props = $props();
+	let { controller }: Props = $props();
 
-	const stageWidth = $derived(
-		controller.viewportWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
-	);
-	const stageHeight = $derived(
-		controller.viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 0)
-	);
 	const captureGroups = $derived(controller.captureGroups);
 	const chains = $derived(controller.chains);
-	const openChain = $derived(
-		controller.openChainId && controller.zoomedChainId !== controller.openChainId
-			? (chains.find((c) => c.id === controller.openChainId) ?? null)
-			: null
-	);
 </script>
 
 <main
@@ -76,31 +59,6 @@
 	<ModeGuide mode={controller.effectiveMode} />
 	<CanvasHint mode={controller.effectiveMode} />
 
-	{#each captureGroups as group (group.id)}
-		{#if group.open && !group.zoomed}
-			<CapturePopover
-				{group}
-				camera={controller.camera}
-				{stageWidth}
-				{stageHeight}
-				effectiveMode={controller.effectiveMode}
-				{activeProviderLabel}
-				{globalModelSummary}
-				{modelOptions}
-				isTransitioning={controller.transitioningCaptureId === group.id}
-				onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
-				onChangeModel={(override: OcrModelSelection | null) =>
-					controller.setCaptureModelOverride(group, override)}
-				onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
-				onRerun={() => controller.rerunCaptureGroup(group)}
-				onCopy={() => void controller.copyForLlm(group)}
-				onToggleZoom={() => controller.toggleCaptureZoom(group.id)}
-				onDelete={() => controller.deleteCaptureGroup(group.id)}
-				onClose={() => controller.closePopover(group.id)}
-			/>
-		{/if}
-	{/each}
-
 	<CaptureTabBar
 		groups={captureGroups}
 		selectedIds={controller.selectedCaptureSet}
@@ -142,27 +100,6 @@
 			<span>{chain.orderedIds.length}</span>
 		</button>
 	{/each}
-
-	{#if openChain}
-		<ChainPopover
-			chain={openChain}
-			groups={captureGroups}
-			camera={controller.camera}
-			{stageWidth}
-			{stageHeight}
-			format={controller.chainFormat}
-			zoomed={false}
-			copied={controller.copiedChainId === openChain.id}
-			onSetFormat={controller.setChainFormat}
-			onLatexChange={controller.updateCaptureLatex}
-			onCommentChange={controller.updateCaptureComment}
-			onRerunCapture={controller.rerunCaptureGroup}
-			onUnlinkCapture={controller.unlinkCapture}
-			onCopy={() => void controller.copyChainOutput(openChain)}
-			onToggleZoom={() => controller.toggleChainZoom(openChain.id)}
-			onClose={controller.closeChainPopover}
-		/>
-	{/if}
 </main>
 
 <style>

@@ -1,3 +1,7 @@
+<script module lang="ts">
+	const scrollOffsets: Record<string, number> = {};
+</script>
+
 <script lang="ts">
 	import 'katex/dist/katex.min.css';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
@@ -19,6 +23,7 @@
 		stageHeight: number;
 		format: ChainFormat;
 		zoomed: boolean;
+		docked?: boolean;
 		copied: boolean;
 		onSetFormat: (format: ChainFormat) => void;
 		onLatexChange: (id: string, latex: string) => void;
@@ -38,6 +43,7 @@
 		stageHeight,
 		format,
 		zoomed,
+		docked = false,
 		copied,
 		onSetFormat,
 		onLatexChange,
@@ -48,6 +54,21 @@
 		onToggleZoom,
 		onClose
 	}: Props = $props();
+
+	function attachChainScroll(el: HTMLElement) {
+		const saved = scrollOffsets[chain.id];
+		if (typeof saved === 'number') {
+			el.scrollTop = saved;
+		}
+		const onScroll = () => {
+			scrollOffsets[chain.id] = el.scrollTop;
+		};
+		el.addEventListener('scroll', onScroll, { passive: true });
+		return () => {
+			scrollOffsets[chain.id] = el.scrollTop;
+			el.removeEventListener('scroll', onScroll);
+		};
+	}
 
 	const orderedGroups = $derived.by(() => {
 		const byId = new Map(groups.map((g) => [g.id, g]));
@@ -116,9 +137,9 @@
 {/if}
 
 <aside
-	class={['chain-popover', { zoomed }]}
-	style:left={zoomed ? undefined : `${anchorPos.left}px`}
-	style:top={zoomed ? undefined : `${anchorPos.top}px`}
+	class={['chain-popover', { zoomed, docked: docked && !zoomed }]}
+	style:left={docked || zoomed ? undefined : `${anchorPos.left}px`}
+	style:top={docked || zoomed ? undefined : `${anchorPos.top}px`}
 	aria-label="Joined capture group"
 	onpointerdown={(e) => e.stopPropagation()}
 >
@@ -175,7 +196,7 @@
 		</div>
 	</header>
 
-	<div class="chain-body">
+	<div class="chain-body" {@attach attachChainScroll}>
 		<section class="chain-preview" aria-label="Rendered joined output">
 			{#if isRecognizingAny}
 				<p class="preview-status">Updating linked captures…</p>
@@ -571,5 +592,15 @@
 		.step-btn :global(.spin) {
 			animation: none;
 		}
+	}
+
+	.chain-popover.docked {
+		position: static;
+		z-index: auto;
+		width: 100%;
+		max-height: none;
+		box-shadow: none;
+		border-radius: var(--radius-md);
+		background: var(--color-bg);
 	}
 </style>

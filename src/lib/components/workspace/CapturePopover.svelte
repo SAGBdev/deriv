@@ -17,6 +17,7 @@
 		globalModelSummary: string;
 		modelOptions: readonly OcrModelOption[];
 		isTransitioning: boolean;
+		docked?: boolean;
 		onLatexChange: (latex: string) => void;
 		onChangeModel: (override: OcrModelSelection | null) => void;
 		onDblClick: (e: MouseEvent) => void;
@@ -37,6 +38,7 @@
 		globalModelSummary,
 		modelOptions,
 		isTransitioning,
+		docked = false,
 		onLatexChange,
 		onChangeModel,
 		onDblClick,
@@ -63,16 +65,17 @@
 	class={[
 		'popover',
 		{
-			inline: !group.zoomed && layout.inline,
+			docked: docked && !group.zoomed,
+			inline: !docked && !group.zoomed && layout.inline,
 			zoomed: group.zoomed,
-			'select-passthrough': !group.zoomed && effectiveMode === 'select'
+			'select-passthrough': !docked && !group.zoomed && effectiveMode === 'select'
 		}
 	]}
 	style:view-transition-name={isTransitioning ? 'capture-popover-zoom' : undefined}
-	style:left={group.zoomed ? undefined : `${layout.left}px`}
-	style:top={group.zoomed ? undefined : `${layout.top}px`}
-	style:width={group.zoomed || layout.width === null ? undefined : `${layout.width}px`}
-	style:height={group.zoomed || layout.height === null ? undefined : `${layout.height}px`}
+	style:left={docked || group.zoomed ? undefined : `${layout.left}px`}
+	style:top={docked || group.zoomed ? undefined : `${layout.top}px`}
+	style:width={docked || group.zoomed || layout.width === null ? undefined : `${layout.width}px`}
+	style:height={docked || group.zoomed || layout.height === null ? undefined : `${layout.height}px`}
 	aria-label="Captured LaTeX result"
 	ondblclick={onDblClick}
 >
@@ -119,6 +122,54 @@
 			<button type="button" class="tab-btn" onclick={onClose} aria-label="Close" title="Close">
 				<Icon name="x" size={14} />
 			</button>
+		</div>
+	{/if}
+	{#if docked && !group.zoomed}
+		<div class="docked-header">
+			<span class="docked-title">Capture</span>
+			<div class="docked-actions" role="group" aria-label="Capture actions">
+				<button
+					type="button"
+					class="tab-btn"
+					onclick={onRerun}
+					disabled={group.isRecognizing}
+					aria-label="Re-run OCR"
+					title="Re-run OCR"
+				>
+					<Icon name="refresh-cw" size={14} class={group.isRecognizing ? 'blob-spin' : ''} />
+				</button>
+				<button
+					type="button"
+					class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
+					onclick={onCopy}
+					disabled={group.isRecognizing || !group.latex.trim()}
+					aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
+					title={group.copied ? 'Copied!' : 'Copy for LLM'}
+				>
+					<Icon name={group.copied ? 'check' : 'copy'} size={14} />
+				</button>
+				<button
+					type="button"
+					class="tab-btn"
+					onclick={onToggleZoom}
+					aria-label="Expand capture view"
+					title="Expand capture view"
+				>
+					<Icon name="maximize-2" size={14} />
+				</button>
+				<button
+					type="button"
+					class="tab-btn delete-capture-btn"
+					onclick={onDelete}
+					aria-label="Delete capture"
+					title="Delete capture"
+				>
+					<Icon name="trash" size={14} />
+				</button>
+				<button type="button" class="tab-btn" onclick={onClose} aria-label="Close" title="Close">
+					<Icon name="x" size={14} />
+				</button>
+			</div>
 		</div>
 	{/if}
 	<div class="popover-body">
@@ -456,5 +507,42 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.popover.docked {
+		position: static;
+		z-index: auto;
+		width: 100%;
+		max-width: none;
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-border-subtle);
+		box-shadow: none;
+		background: var(--color-bg);
+		overflow: hidden;
+	}
+
+	.docked-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		padding-block: var(--space-1-5);
+		padding-inline: var(--space-2-5);
+		border-block-end: 1px solid var(--color-border-subtle);
+		background: var(--color-bg-subtle);
+	}
+
+	.docked-title {
+		font-size: var(--text-xs);
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--color-fg-muted);
+	}
+
+	.docked-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
 	}
 </style>

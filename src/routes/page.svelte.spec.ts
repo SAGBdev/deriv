@@ -362,17 +362,12 @@ describe('+page.svelte', () => {
 			.toBeGreaterThan(beforeRect.left + 60);
 		expect(tabs[0].getBoundingClientRect().top).toBeGreaterThan(beforeRect.top + 20);
 
-		// Holding Ctrl makes open popovers pass pointer events through to the canvas
-		window.dispatchEvent(
-			new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true })
-		);
-		const popoverEl = document.querySelector('.popover')!;
-		await expect.poll(() => popoverEl.classList.contains('select-passthrough')).toBe(true);
-		expect(getComputedStyle(popoverEl).pointerEvents).toBe('none');
-		window.dispatchEvent(
-			new KeyboardEvent('keyup', { key: 'Control', ctrlKey: false, bubbles: true })
-		);
-		await expect.poll(() => popoverEl.classList.contains('select-passthrough')).toBe(false);
+		// Docked capture inspector stays beside the canvas instead of overlapping it
+		const inspectorEl = document.querySelector('.inspector-shell')!;
+		const stageRectNow = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const inspectorRect = inspectorEl.getBoundingClientRect();
+		expect(inspectorRect.left).toBeGreaterThanOrEqual(stageRectNow.right - 2);
+		expect(document.querySelector('.popover.docked')).not.toBeNull();
 
 		// Ctrl+click adds the second capture box to the selection without deselecting the first
 		const secondTabRect = tabs[1].getBoundingClientRect();
@@ -486,71 +481,60 @@ describe('+page.svelte', () => {
 		await expect.poll(() => document.querySelectorAll('.popover').length).toBeGreaterThan(0);
 	});
 
-	it('keeps inline popovers locked to selection height and clamps floating popovers to the canvas stage', async () => {
+	it('docks captures and settings in a resizable side inspector with outline switching and BYOK radio toggle', async () => {
 		await page.viewport(1280, 800);
 		await render(Page);
 
+		// Settings panel docks beside canvas and uses radio buttons for the 2-option BYOK vendor picker
 		await page.getByRole('button', { name: 'OCR settings' }).click();
+		const settingsEl = document.querySelector('.settings-panel.docked')!;
+		expect(settingsEl).not.toBeNull();
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('byok');
+		const geminiRadio = page.getByRole('radio', { name: 'Google Gemini' });
+		const openaiRadio = page.getByRole('radio', { name: 'OpenAI' });
+		await expect.element(geminiRadio).toHaveAttribute('aria-checked', 'true');
+		await openaiRadio.click();
+		await expect.element(openaiRadio).toHaveAttribute('aria-checked', 'true');
+
+		// Switch back to mock OCR and close settings
 		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
-		// 300x180 meets the 260x150 inline threshold but is shorter than intrinsic popover content (~249px)
-		await pasteTestImage(320, 200, 'inline.png');
+		// Capture a sub-region and verify the inspector docks cleanly beside the stage
+		await pasteTestImage(320, 200, 'docked.png');
 		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
 
 		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
 		const centerX = stageRect.left + stageRect.width / 2;
 		const centerY = stageRect.top + stageRect.height / 2;
-		await dragCaptureBox(centerX - 150, centerY - 90, centerX + 150, centerY + 90, 61);
+		await dragCaptureBox(centerX - 100, centerY - 60, centerX + 100, centerY + 60, 61);
 
-		await expect.poll(() => document.querySelector('.popover.inline')).not.toBeNull();
+		await expect.poll(() => document.querySelector('.popover.docked')).not.toBeNull();
+		const separator = page.getByRole('separator', { name: 'Resize inspector panel' });
+		await expect.element(separator).toBeVisible();
+		const widthBefore = Number(separator.element().getAttribute('aria-valuenow'));
+		(separator.element() as HTMLElement).focus();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+		separator
+			.element()
+			.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
 		await expect
-			.poll(() => (page.getByRole('textbox').element() as HTMLTextAreaElement).value)
-			.toContain('\\int');
+			.poll(() => Number(separator.element().getAttribute('aria-valuenow')))
+			.toBeGreaterThan(widthBefore);
 
-		const inlineRect = document.querySelector('.popover.inline')!.getBoundingClientRect();
-		// Inline height must stay locked inside the 180px selection (180 - 8px inset = 172px)
-		expect(inlineRect.height).toBeLessThanOrEqual(174);
-		expect(inlineRect.left).toBeGreaterThanOrEqual(stageRect.left);
-		expect(inlineRect.right).toBeLessThanOrEqual(stageRect.right);
+		// Outline tab lists captures and jumps focus back to the capture when clicked
+		await page.getByRole('tab', { name: /Outline/ }).click();
+		const outlineItem = page.getByRole('button', { name: /\\int/ });
+		await expect.element(outlineItem).toBeVisible();
+		await outlineItem.click();
+		await expect.poll(() => document.querySelector('.popover.docked')).not.toBeNull();
 
-		// Drag the capture near the left edge of the stage so it switches to floating mode
-		const moveHandle = document.querySelector('[aria-label="Move capture"]')!;
-		const handleRect = moveHandle.getBoundingClientRect();
-		moveHandle.dispatchEvent(
-			new PointerEvent('pointerdown', {
-				clientX: handleRect.left + 10,
-				clientY: handleRect.top + 10,
-				button: 0,
-				pointerId: 10,
-				bubbles: true
-			})
-		);
-		moveHandle.dispatchEvent(
-			new PointerEvent('pointermove', {
-				clientX: stageRect.left + 20,
-				clientY: handleRect.top + 10,
-				button: 0,
-				pointerId: 10,
-				bubbles: true
-			})
-		);
-		moveHandle.dispatchEvent(
-			new PointerEvent('pointerup', {
-				clientX: stageRect.left + 20,
-				clientY: handleRect.top + 10,
-				button: 0,
-				pointerId: 10,
-				bubbles: true
-			})
-		);
-
-		await expect
-			.poll(() => document.querySelector('.popover')?.classList.contains('inline'))
-			.toBe(false);
-		const floatingRect = document.querySelector('.popover')!.getBoundingClientRect();
-		expect(floatingRect.left).toBeGreaterThanOrEqual(stageRect.left + 15);
-		expect(floatingRect.right).toBeLessThanOrEqual(stageRect.right - 15);
+		// ModeGuide footer is collapsible
+		const modeGuide = document.querySelector('.mode-guide')!;
+		await page.getByRole('button', { name: 'Hide mode shortcuts' }).click();
+		expect(modeGuide.classList.contains('collapsed')).toBe(true);
+		await page.getByRole('button', { name: 'Show mode shortcuts' }).click();
+		expect(modeGuide.classList.contains('collapsed')).toBe(false);
 	});
 
 	it('persists screenshot captures and edited LaTeX across remounts', async () => {

@@ -8,6 +8,7 @@
 	interface Props {
 		settings: OcrSettingsStore;
 		sidebarThin?: boolean;
+		docked?: boolean;
 		onClose: () => void;
 		onProviderChange?: () => void;
 		onRequestClearAllData?: () => void;
@@ -16,10 +17,16 @@
 	let {
 		settings,
 		sidebarThin = false,
+		docked = false,
 		onClose,
 		onProviderChange,
 		onRequestClearAllData
 	}: Props = $props();
+
+	const BYOK_VENDORS: { id: ByokVendor; label: string }[] = [
+		{ id: 'gemini', label: 'Google Gemini' },
+		{ id: 'openai', label: 'OpenAI' }
+	];
 
 	function attachPanel(panel: HTMLElement) {
 		const previousFocus =
@@ -38,122 +45,130 @@
 
 <aside
 	id="ocr-settings-panel"
-	class="settings-panel"
+	class={['settings-panel', { docked }]}
 	data-sidebar-thin={sidebarThin || undefined}
 	aria-labelledby="ocr-settings-title"
 	tabindex="-1"
 	{@attach attachPanel}
 >
-	<div class="popover-header">
-		<h2 id="ocr-settings-title" class="popover-title">OCR Settings</h2>
-		<button type="button" class="close-btn" onclick={onClose} aria-label="Close settings">
-			<Icon name="x" />
-		</button>
-	</div>
-
-	<p class="scope-hint">
-		Global default for new captures. You can override individual captures from their popup.
-	</p>
-
-	<label class="field">
-		<span>Default OCR Provider</span>
-		<select
-			aria-label="Default OCR provider"
-			value={settings.activeProviderId}
-			onchange={(e) => {
-				settings.setProviderId(e.currentTarget.value as OcrProviderId);
-				onProviderChange?.();
-			}}
-		>
-			<option value="onnx-worker">{settings.providers['onnx-worker'].label}</option>
-			<option value="ollama">{settings.providers.ollama.label}</option>
-			<option value="byok">{settings.providers.byok.label}</option>
-			<option value="mock">{settings.providers.mock.label}</option>
-		</select>
-	</label>
-
-	{#if settings.activeProviderId === 'onnx-worker'}
-		<label class="field">
-			<span>In-Browser ONNX Model</span>
-			<select
-				aria-label="In-Browser ONNX model"
-				value={settings.onnxPresetId}
-				onchange={(e) => settings.setOnnxPresetId(e.currentTarget.value)}
-			>
-				{#each ONNX_MODEL_PRESETS as preset (preset.id)}
-					<option value={preset.id}>{preset.label}</option>
-				{/each}
-			</select>
-		</label>
-		<div class="cache-row">
-			<p class="note">Models download once to your browser cache.</p>
-			<button
-				type="button"
-				class="flush-cache-btn"
-				onclick={() => void settings.flushCache()}
-				aria-label="Flush cached models"
-			>
-				<Icon name="trash-2" size={14} />
-				<span>Flush cache</span>
+	<div class="settings-body">
+		<div class="popover-header">
+			<h2 id="ocr-settings-title" class="popover-title">OCR Settings</h2>
+			<button type="button" class="close-btn" onclick={onClose} aria-label="Close settings">
+				<Icon name="x" />
 			</button>
 		</div>
-	{:else if settings.activeProviderId === 'ollama'}
-		<label class="field">
-			<span>Ollama Base URL</span>
-			<input
-				type="url"
-				value={settings.ollamaUrl}
-				oninput={(e) => settings.setOllamaUrl(e.currentTarget.value)}
-				placeholder="http://localhost:11434"
-			/>
-		</label>
-		<label class="field">
-			<span>Model Name</span>
-			<input
-				type="text"
-				value={settings.ollamaModel}
-				oninput={(e) => settings.setOllamaModel(e.currentTarget.value)}
-				placeholder="qwen2.5vl"
-			/>
-		</label>
-		<p class="note">
-			Start Ollama with <code>OLLAMA_ORIGINS="*"</code> so your browser can call localhost.
+
+		<p class="scope-hint">
+			Global default for new captures. You can override individual captures from the inspector.
 		</p>
-	{:else if settings.activeProviderId === 'byok'}
+
 		<label class="field">
-			<span>Provider</span>
+			<span>Default OCR Provider</span>
 			<select
-				value={settings.byokVendor}
-				onchange={(e) => settings.setByokVendor(e.currentTarget.value as ByokVendor)}
+				aria-label="Default OCR provider"
+				value={settings.activeProviderId}
+				onchange={(e) => {
+					settings.setProviderId(e.currentTarget.value as OcrProviderId);
+					onProviderChange?.();
+				}}
 			>
-				<option value="gemini">Google Gemini</option>
-				<option value="openai">OpenAI</option>
+				<option value="onnx-worker">{settings.providers['onnx-worker'].label}</option>
+				<option value="ollama">{settings.providers.ollama.label}</option>
+				<option value="byok">{settings.providers.byok.label}</option>
+				<option value="mock">{settings.providers.mock.label}</option>
 			</select>
 		</label>
-		<label class="field">
-			<span>API Key (stored locally in your browser)</span>
-			<input
-				type="password"
-				value={settings.byokApiKey}
-				oninput={(e) => settings.setByokApiKey(e.currentTarget.value)}
-				placeholder={settings.byokVendor === 'gemini' ? 'AIza…' : 'sk-…'}
-				autocomplete="off"
-			/>
-		</label>
-		<label class="field">
-			<span>Model</span>
-			<input
-				type="text"
-				value={settings.byokModel}
-				oninput={(e) => settings.setByokModel(e.currentTarget.value)}
-			/>
-		</label>
-	{:else}
-		<p class="note">Mock OCR returns a sample integral for UI testing without any model.</p>
-	{/if}
+
+		{#if settings.activeProviderId === 'onnx-worker'}
+			<label class="field">
+				<span>In-Browser ONNX Model</span>
+				<select
+					aria-label="In-Browser ONNX model"
+					value={settings.onnxPresetId}
+					onchange={(e) => settings.setOnnxPresetId(e.currentTarget.value)}
+				>
+					{#each ONNX_MODEL_PRESETS as preset (preset.id)}
+						<option value={preset.id}>{preset.label}</option>
+					{/each}
+				</select>
+			</label>
+			<div class="cache-row">
+				<p class="note">Models download once to your browser cache.</p>
+				<button
+					type="button"
+					class="flush-cache-btn"
+					onclick={() => void settings.flushCache()}
+					aria-label="Flush cached models"
+				>
+					<Icon name="trash-2" size={14} />
+					<span>Flush cache</span>
+				</button>
+			</div>
+		{:else if settings.activeProviderId === 'ollama'}
+			<label class="field">
+				<span>Ollama Base URL</span>
+				<input
+					type="url"
+					value={settings.ollamaUrl}
+					oninput={(e) => settings.setOllamaUrl(e.currentTarget.value)}
+					placeholder="http://localhost:11434"
+				/>
+			</label>
+			<label class="field">
+				<span>Model Name</span>
+				<input
+					type="text"
+					value={settings.ollamaModel}
+					oninput={(e) => settings.setOllamaModel(e.currentTarget.value)}
+					placeholder="qwen2.5vl"
+				/>
+			</label>
+			<p class="note">
+				Start Ollama with <code>OLLAMA_ORIGINS="*"</code> so your browser can call localhost.
+			</p>
+		{:else if settings.activeProviderId === 'byok'}
+			<div class="field">
+				<span id="byok-vendor-label">Provider</span>
+				<div class="segmented-group" role="radiogroup" aria-labelledby="byok-vendor-label">
+					{#each BYOK_VENDORS as vendor (vendor.id)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={settings.byokVendor === vendor.id}
+							class={['segmented-btn', { active: settings.byokVendor === vendor.id }]}
+							onclick={() => settings.setByokVendor(vendor.id)}
+						>
+							{vendor.label}
+						</button>
+					{/each}
+				</div>
+			</div>
+			<label class="field">
+				<span>API Key (stored locally in your browser)</span>
+				<input
+					type="password"
+					value={settings.byokApiKey}
+					oninput={(e) => settings.setByokApiKey(e.currentTarget.value)}
+					placeholder={settings.byokVendor === 'gemini' ? 'AIza…' : 'sk-…'}
+					autocomplete="off"
+				/>
+			</label>
+			<label class="field">
+				<span>Model</span>
+				<input
+					type="text"
+					value={settings.byokModel}
+					oninput={(e) => settings.setByokModel(e.currentTarget.value)}
+				/>
+			</label>
+		{:else}
+			<p class="note">Mock OCR returns a sample integral for UI testing without any model.</p>
+		{/if}
+	</div>
 
 	{#if onRequestClearAllData}
-		<div class="storage-section">
+		<footer class="settings-footer">
 			<div class="cache-row">
 				<p class="note">
 					All canvas data, screenshots (10 MB cap), and settings stay in this browser.
@@ -168,7 +183,7 @@
 					<span>Clear all data</span>
 				</button>
 			</div>
-		</div>
+		</footer>
 	{/if}
 </aside>
 
@@ -185,11 +200,34 @@
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-popover);
+		display: flex;
+		flex-direction: column;
+		user-select: text;
+		overflow: hidden;
+	}
+
+	.settings-panel.docked {
+		position: static;
+		transform: none;
+		z-index: auto;
+		inline-size: 100%;
+		max-inline-size: none;
+		flex: 1;
+		min-block-size: 0;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+		background: transparent;
+	}
+
+	.settings-body {
+		flex: 1;
+		min-block-size: 0;
+		overflow-y: auto;
 		padding: var(--space-3-5);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		user-select: text;
 	}
 
 	.popover-header {
@@ -258,6 +296,45 @@
 		border-color: var(--color-border-strong);
 	}
 
+	.segmented-group {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-0-5);
+		padding: var(--space-0-5);
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-border-subtle);
+		background: var(--color-bg-muted);
+	}
+
+	.segmented-btn {
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-fg-muted);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		padding-block: var(--space-1-5);
+		padding-inline: var(--space-2);
+		cursor: pointer;
+		transition:
+			background-color var(--motion) ease,
+			color var(--motion) ease;
+	}
+
+	.segmented-btn:hover:not(.active) {
+		color: var(--color-fg);
+	}
+
+	.segmented-btn.active {
+		background: var(--color-accent);
+		color: var(--color-accent-fg);
+	}
+
+	.segmented-btn:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 1px;
+	}
+
 	.cache-row {
 		display: flex;
 		align-items: center;
@@ -265,9 +342,12 @@
 		gap: var(--space-2);
 	}
 
-	.storage-section {
-		padding-block-start: var(--space-3);
+	.settings-footer {
+		flex-shrink: 0;
+		padding-block: var(--space-2-5);
+		padding-inline: var(--space-3-5);
 		border-block-start: 1px solid var(--color-border-subtle);
+		background: var(--color-bg);
 	}
 
 	.cache-row .note {
@@ -276,7 +356,8 @@
 
 	.note {
 		margin: 0;
-		font-size: var(--text-sm);
+		font-size: var(--text-xs);
+		line-height: 1.4;
 		color: var(--color-fg-muted);
 		background: var(--color-bg-muted);
 		padding-block: var(--space-2);
@@ -308,7 +389,7 @@
 	}
 
 	@media (min-width: 48rem) {
-		.settings-panel {
+		.settings-panel:not(.docked) {
 			inset-block-start: 50%;
 			inset-inline-start: calc(var(--sidebar-width, var(--sidebar-width-wide)) + var(--space-4));
 			transform: translateY(-50%);

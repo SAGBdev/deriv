@@ -1875,6 +1875,39 @@ export class CanvasController {
 		this.schedulePersist();
 	};
 
+	focusCapture = (id: string): void => {
+		const group = this.captureGroups.find((g) => g.id === id);
+		if (!group || !this.canvasEl) return;
+		this.selectedCaptureIds = [group.id];
+		this.selectedImageIds = [];
+		this.selectedLinkId = null;
+		this.openChainId = null;
+		group.open = true;
+		this.camera = fitCameraToRects(
+			[group.rect],
+			this.canvasEl.clientWidth,
+			this.canvasEl.clientHeight
+		);
+		this.scheduleRender();
+		this.schedulePersist();
+	};
+
+	focusChain = (chainId: string): void => {
+		const chain = this.chains.find((c) => c.id === chainId);
+		if (!chain || !this.canvasEl) return;
+		this.openChainId = chain.id;
+		this.selectedCaptureIds = [...chain.orderedIds];
+		this.selectedImageIds = [];
+		this.selectedLinkId = null;
+		this.camera = fitCameraToRects(
+			[chain.bounds],
+			this.canvasEl.clientWidth,
+			this.canvasEl.clientHeight
+		);
+		this.scheduleRender();
+		this.schedulePersist();
+	};
+
 	closePopover = (id?: string): void => {
 		let changed = false;
 		for (const group of this.captureGroups) {

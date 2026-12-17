@@ -6,15 +6,17 @@
 		theme: 'light' | 'dark';
 		rail: Snippet;
 		stage: Snippet;
+		inspector?: Snippet;
 		overlays?: Snippet;
 	}
 
-	let { sidebarThin, theme, rail, stage, overlays }: Props = $props();
+	let { sidebarThin, theme, rail, stage, inspector, overlays }: Props = $props();
 </script>
 
 <div class={['workspace', { 'sidebar-thin': sidebarThin }]} data-theme={theme}>
 	{@render rail()}
 	{@render stage()}
+	{@render inspector?.()}
 	{@render overlays?.()}
 </div>
 

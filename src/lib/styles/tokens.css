@@ -147,9 +147,13 @@
 	--space-3-5: 0.875rem; /* 14px */
 	--space-4: 1rem; /* 16px */
 
-	/* Sidebar geometry */
+	/* Sidebar & docked inspector geometry */
 	--sidebar-width-wide: 14rem; /* 224px */
 	--sidebar-width-thin: 4.25rem; /* 68px */
+	--inspector-width-default: 22rem; /* 352px */
+	--inspector-width-min: 17.5rem; /* 280px */
+	--inspector-width-max: 35rem; /* 560px */
+	--scrollbar-size: 8px;
 	--sidebar-pad-inline: var(--space-2-5); /* 10px */
 	--sidebar-pad-block: var(--space-3); /* 12px */
 	--sidebar-icon-inset: 0.9375rem; /* 15px — shared vertical icon axis */
@@ -215,4 +219,30 @@ code {
 	:root {
 		--motion: 0s;
 	}
+}
+
+/* Theme-matched thin scrollbars across panels, editors, and lists */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--color-border-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+	width: var(--scrollbar-size);
+	height: var(--scrollbar-size);
+}
+
+*::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+	background-color: var(--color-border);
+	border-radius: var(--radius-pill);
+	border: 2px solid transparent;
+	background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+	background-color: var(--color-border-strong);
 }
