@@ -21,9 +21,7 @@ import {
 	deleteCanvasDatabase,
 	loadCanvasState,
 	saveCanvasState,
-	type PersistedCanvasImage,
-	type PersistedCaptureGroup,
-	type PersistedCaptureLink
+	type PersistedCanvasImage
 } from '#lib/canvas/storage.ts';
 import type { Camera, CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import { formatForLlm } from '#lib/ocr/latex.ts';
@@ -42,6 +40,24 @@ import {
 	wouldCreateCycle,
 	type CaptureChain
 } from './graph.ts';
+import {
+	buildCopiedCaptureBundle,
+	collectCapturesForImages as collectCapturesForImagesPure,
+	collectStrokesForGroups as collectStrokesForGroupsPure,
+	materializePastedBundle
+} from './clipboard.ts';
+import {
+	createHistorySnapshot as createSnapshotFromState,
+	pruneSelectionToSnapshot,
+	pushBoundedSnapshot
+} from './history.ts';
+import { resolveWorkspaceCommand } from './keyboard.ts';
+import {
+	hydratePersistedCapture as hydrateCaptureRecord,
+	serializeCaptures,
+	serializeImages,
+	serializeLinks
+} from './persistence-codec.ts';
 import { renderWorkspaceCanvas } from './renderer.ts';
 import type {
 	CanvasImage,
@@ -60,7 +76,6 @@ const MIN_CAPTURE_SIZE = 8;
 const CAPTURE_PADDING = 16;
 const ERASER_SCREEN_RADIUS = 12;
 const MIN_STROKE_SCREEN_SPACING = 1.5;
-const MAX_UNDO_HISTORY = 50;
 
 export interface CanvasControllerHost {
 	recognizeWithModel: (
@@ -400,19 +415,16 @@ export class CanvasController {
 	};
 
 	private createHistorySnapshot(): HistorySnapshot {
-		return {
-			strokes: this.strokes.slice(),
-			images: this.images.map((img) => ({ ...img, rect: { ...img.rect } })),
-			captureGroups: this.captureGroups.map((g) => ({ ...g, rect: { ...g.rect } })),
-			links: this.links.map((l) => ({ ...l }))
-		};
+		return createSnapshotFromState({
+			strokes: this.strokes,
+			images: this.images,
+			captureGroups: this.captureGroups,
+			links: this.links
+		});
 	}
 
 	private pushUndoSnapshot(): void {
-		this.undoStack.push(this.createHistorySnapshot());
-		if (this.undoStack.length > MAX_UNDO_HISTORY) {
-			this.undoStack.shift();
-		}
+		pushBoundedSnapshot(this.undoStack, this.createHistorySnapshot());
 		this.redoStack = [];
 		this.undoCount = this.undoStack.length;
 		this.redoCount = 0;
@@ -432,56 +444,20 @@ export class CanvasController {
 		}
 	}
 
-	private hydratePersistedCapture(item: PersistedCaptureGroup): CaptureGroup {
-		return {
-			id: item.id,
-			rect: { ...item.rect },
-			modelLabel: item.modelLabel,
-			modelOverride: item.modelOverride ? { ...item.modelOverride } : null,
-			latex: item.latex,
-			comment: item.comment ?? '',
-			ocrNote: item.ocrNote,
-			ocrError: null,
-			ocrProgress: null,
-			isRecognizing: false,
-			open: false,
-			zoomed: false,
-			copied: false
-		};
+	private hydratePersistedCapture(item: Parameters<typeof hydrateCaptureRecord>[0]): CaptureGroup {
+		return hydrateCaptureRecord(item);
 	}
 
-	private buildPersistedCaptures(): PersistedCaptureGroup[] {
-		return this.captureGroups.map((g) => ({
-			id: g.id,
-			rect: { ...g.rect },
-			modelLabel: g.modelLabel,
-			modelOverride: g.modelOverride ? { ...g.modelOverride } : null,
-			latex: g.latex,
-			comment: g.comment,
-			ocrNote: g.ocrNote
-		}));
+	private buildPersistedCaptures() {
+		return serializeCaptures(this.captureGroups);
 	}
 
-	private buildPersistedLinks(): PersistedCaptureLink[] {
-		return this.links.map((l) => ({
-			id: l.id,
-			fromId: l.fromId,
-			toId: l.toId,
-			label: l.label
-		}));
+	private buildPersistedLinks() {
+		return serializeLinks(this.links);
 	}
 
-	private buildPersistedImages(): PersistedCanvasImage[] {
-		const persisted: PersistedCanvasImage[] = [];
-		for (const img of this.images) {
-			if (!img.persistedBlob) continue;
-			persisted.push({
-				id: img.id,
-				rect: { ...img.rect },
-				blob: img.persistedBlob
-			});
-		}
-		return persisted;
+	private buildPersistedImages() {
+		return serializeImages(this.images);
 	}
 
 	private schedulePersist(): void {
@@ -712,93 +688,25 @@ export class CanvasController {
 	};
 
 	private collectCapturesForImages(images: readonly CanvasImage[]): CaptureGroup[] {
-		if (images.length === 0) return [];
-		const seen: Record<string, true> = {};
-		const result: CaptureGroup[] = [];
-		for (const img of images) {
-			for (const g of this.captureGroups) {
-				if (!seen[g.id] && rectsIntersect(g.rect, img.rect)) {
-					seen[g.id] = true;
-					result.push(g);
-				}
-			}
-		}
-		return result;
+		return collectCapturesForImagesPure(images, this.captureGroups);
 	}
 
 	private collectStrokesForGroups(groups: readonly CaptureGroup[]): Stroke[] {
-		const seen: Record<string, true> = {};
-		const result: Stroke[] = [];
-		for (const g of groups) {
-			for (const s of this.strokes) {
-				if (!seen[s.id] && rectsIntersect(s.bounds, g.rect)) {
-					seen[s.id] = true;
-					result.push(s);
-				}
-			}
-		}
-		return result;
+		return collectStrokesForGroupsPure(groups, this.strokes);
 	}
 
 	private copySelectedCaptureGroups(): void {
-		const selectedImages = this.images.filter((img) => this.selectedImageSet.has(img.id));
-		const attachedCaptures = this.collectCapturesForImages(selectedImages);
-		const captureIds: Record<string, true> = {};
-		for (const id of this.selectedCaptureIds) {
-			captureIds[id] = true;
-		}
-		for (const g of attachedCaptures) {
-			captureIds[g.id] = true;
-		}
-		const selectedCaptures = this.captureGroups.filter((g) => captureIds[g.id]);
-		if (selectedCaptures.length === 0 && selectedImages.length === 0) return;
-
-		let minX = Infinity;
-		let minY = Infinity;
-		let maxX = -Infinity;
-		let maxY = -Infinity;
-		for (const img of selectedImages) {
-			minX = Math.min(minX, img.rect.x);
-			minY = Math.min(minY, img.rect.y);
-			maxX = Math.max(maxX, img.rect.x + img.rect.width);
-			maxY = Math.max(maxY, img.rect.y + img.rect.height);
-		}
-		for (const g of selectedCaptures) {
-			minX = Math.min(minX, g.rect.x);
-			minY = Math.min(minY, g.rect.y);
-			maxX = Math.max(maxX, g.rect.x + g.rect.width);
-			maxY = Math.max(maxY, g.rect.y + g.rect.height);
-		}
-
-		const capturedStrokes = this.collectStrokesForGroups(selectedCaptures).map((s) => ({
-			id: s.id,
-			color: s.color,
-			baseWidth: s.baseWidth,
-			bounds: { ...s.bounds },
-			points: s.points.map((p) => ({ ...p }))
-		}));
-
-		this.copiedCaptures = {
-			bounds: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
-			items: selectedCaptures.map((g) => ({
-				sourceId: g.id,
-				rect: { ...g.rect },
-				modelLabel: g.modelLabel,
-				modelOverride: g.modelOverride ? { ...g.modelOverride } : null,
-				latex: g.latex,
-				comment: g.comment,
-				ocrNote: g.ocrNote
-			})),
-			images: selectedImages.map((img) => ({
-				rect: { ...img.rect },
-				canvas: img.canvas,
-				persistedBlob: img.persistedBlob
-			})),
-			strokes: capturedStrokes,
+		const bundle = buildCopiedCaptureBundle({
+			images: this.images,
+			selectedImageIds: this.selectedImageSet,
+			captureGroups: this.captureGroups,
+			selectedCaptureIds: this.selectedCaptureIds,
+			strokes: this.strokes,
 			links: this.links
-				.filter((l) => captureIds[l.fromId] && captureIds[l.toId])
-				.map((l) => ({ ...l }))
-		};
+		});
+		if (bundle) {
+			this.copiedCaptures = bundle;
+		}
 	}
 
 	private pasteCopiedCaptures(): void {
@@ -831,92 +739,18 @@ export class CanvasController {
 			24 / this.camera.zoom
 		);
 
-		const dx = targetBundleRect.x - this.copiedCaptures.bounds.x;
-		const dy = targetBundleRect.y - this.copiedCaptures.bounds.y;
-
 		this.pushUndoSnapshot();
+		const pasted = materializePastedBundle(this.copiedCaptures, targetBundleRect);
 
-		if (this.copiedCaptures.strokes.length > 0) {
-			for (const s of this.copiedCaptures.strokes) {
-				const movedPoints = s.points.map((p) => ({
-					x: p.x + dx,
-					y: p.y + dy,
-					pressure: p.pressure
-				}));
-				this.strokes.push({
-					id: crypto.randomUUID(),
-					color: s.color,
-					baseWidth: s.baseWidth,
-					bounds: {
-						x: s.bounds.x + dx,
-						y: s.bounds.y + dy,
-						width: s.bounds.width,
-						height: s.bounds.height
-					},
-					points: movedPoints
-				});
-			}
+		if (pasted.strokes.length > 0) {
+			this.strokes.push(...pasted.strokes);
 			this.strokeCount = this.strokes.length;
 		}
-
-		const newImageIds: string[] = [];
-		for (const item of this.copiedCaptures.images) {
-			const id = crypto.randomUUID();
-			newImageIds.push(id);
-			this.images.push({
-				id,
-				rect: {
-					x: item.rect.x + dx,
-					y: item.rect.y + dy,
-					width: item.rect.width,
-					height: item.rect.height
-				},
-				canvas: item.canvas,
-				persistedBlob: item.persistedBlob
-			});
-		}
-
-		const newCaptureIds: string[] = [];
-		const remappedIds: Record<string, string> = {};
-		for (const item of this.copiedCaptures.items) {
-			const id = crypto.randomUUID();
-			newCaptureIds.push(id);
-			remappedIds[item.sourceId] = id;
-			this.captureGroups.push({
-				id,
-				rect: {
-					x: item.rect.x + dx,
-					y: item.rect.y + dy,
-					width: item.rect.width,
-					height: item.rect.height
-				},
-				modelLabel: item.modelLabel,
-				modelOverride: item.modelOverride ? { ...item.modelOverride } : null,
-				latex: item.latex,
-				comment: item.comment,
-				ocrNote: item.ocrNote,
-				ocrError: null,
-				ocrProgress: null,
-				isRecognizing: false,
-				open: false,
-				zoomed: false,
-				copied: false
-			});
-		}
-		for (const link of this.copiedCaptures.links) {
-			const nextFrom = remappedIds[link.fromId];
-			const nextTo = remappedIds[link.toId];
-			if (nextFrom && nextTo) {
-				this.links.push({
-					id: crypto.randomUUID(),
-					fromId: nextFrom,
-					toId: nextTo,
-					label: link.label
-				});
-			}
-		}
-		this.selectedImageIds = newImageIds;
-		this.selectedCaptureIds = newCaptureIds;
+		this.images.push(...pasted.images);
+		this.captureGroups.push(...pasted.captureGroups);
+		this.links.push(...pasted.links);
+		this.selectedImageIds = pasted.images.map((img) => img.id);
+		this.selectedCaptureIds = pasted.captureGroups.map((g) => g.id);
 		this.selectedLinkId = null;
 		this.scheduleRender();
 		this.schedulePersist();
@@ -1743,19 +1577,15 @@ export class CanvasController {
 		this.images = snapshot.images;
 		this.captureGroups = snapshot.captureGroups;
 		this.links = snapshot.links;
-		const validCaptureIds: Record<string, true> = {};
-		for (const g of this.captureGroups) {
-			validCaptureIds[g.id] = true;
-		}
-		const validImageIds: Record<string, true> = {};
-		for (const img of this.images) {
-			validImageIds[img.id] = true;
-		}
-		this.selectedCaptureIds = this.selectedCaptureIds.filter((id) => validCaptureIds[id]);
-		this.selectedImageIds = this.selectedImageIds.filter((id) => validImageIds[id]);
-		if (this.selectedLinkId && !this.links.some((l) => l.id === this.selectedLinkId)) {
-			this.selectedLinkId = null;
-		}
+		const pruned = pruneSelectionToSnapshot(
+			snapshot,
+			this.selectedCaptureIds,
+			this.selectedImageIds,
+			this.selectedLinkId
+		);
+		this.selectedCaptureIds = pruned.selectedCaptureIds;
+		this.selectedImageIds = pruned.selectedImageIds;
+		this.selectedLinkId = pruned.selectedLinkId;
 		this.syncOpenChainState();
 		this.undoCount = this.undoStack.length;
 		this.redoCount = this.redoStack.length;
@@ -1766,20 +1596,14 @@ export class CanvasController {
 	undo = (): void => {
 		const previous = this.undoStack.pop();
 		if (!previous) return;
-		this.redoStack.push(this.createHistorySnapshot());
-		if (this.redoStack.length > MAX_UNDO_HISTORY) {
-			this.redoStack.shift();
-		}
+		pushBoundedSnapshot(this.redoStack, this.createHistorySnapshot());
 		this.restoreSnapshot(previous);
 	};
 
 	redo = (): void => {
 		const next = this.redoStack.pop();
 		if (!next) return;
-		this.undoStack.push(this.createHistorySnapshot());
-		if (this.undoStack.length > MAX_UNDO_HISTORY) {
-			this.undoStack.shift();
-		}
+		pushBoundedSnapshot(this.undoStack, this.createHistorySnapshot());
 		this.restoreSnapshot(next);
 	};
 
@@ -2006,47 +1830,50 @@ export class CanvasController {
 
 		if (this.isTypingTarget(e.target)) return;
 
-		if (e.code === 'Space') {
-			e.preventDefault();
-			this.spacePressed = true;
-		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-			e.preventDefault();
-			if (e.shiftKey) {
-				this.redo();
-			} else {
+		const command = resolveWorkspaceCommand(e);
+		if (!command) return;
+
+		switch (command.type) {
+			case 'pan-hold':
+				e.preventDefault();
+				this.spacePressed = true;
+				break;
+			case 'undo':
+				e.preventDefault();
 				this.undo();
-			}
-		} else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'y') {
-			e.preventDefault();
-			this.redo();
-		} else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
-			if (window.getSelection()?.toString()) return;
-			if (!this.hasSelection) return;
-			e.preventDefault();
-			this.copySelectedCaptureGroups();
-		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 's') {
-			this.mode = 'select';
-		} else if (e.key.toLowerCase() === 'w') {
-			this.mode = 'write';
-		} else if (e.key.toLowerCase() === 'e') {
-			this.mode = 'erase';
-		} else if (e.key.toLowerCase() === 'c') {
-			this.mode = 'capture';
-		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'l') {
-			this.mode = 'link';
-		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'x') {
-			e.preventDefault();
-			this.host.requestClear();
-		} else if ((e.key === 'Delete' || e.key === 'Backspace') && this.hasSelection) {
-			e.preventDefault();
-			this.deleteSelectedCaptureGroups();
-		} else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') {
-			e.preventDefault();
-			this.fitAllContent();
-		} else if (e.key === '0') {
-			this.resetView();
-		} else if (e.key === '[') {
-			this.host.toggleSidebar();
+				break;
+			case 'redo':
+				e.preventDefault();
+				this.redo();
+				break;
+			case 'copy':
+				if (window.getSelection()?.toString()) return;
+				if (!this.hasSelection) return;
+				e.preventDefault();
+				this.copySelectedCaptureGroups();
+				break;
+			case 'mode':
+				this.mode = command.mode;
+				break;
+			case 'request-clear':
+				e.preventDefault();
+				this.host.requestClear();
+				break;
+			case 'delete-selected':
+				if (!this.hasSelection) return;
+				e.preventDefault();
+				this.deleteSelectedCaptureGroups();
+				break;
+			case 'fit-all':
+				e.preventDefault();
+				this.fitAllContent();
+				break;
+			case 'reset-view':
+				this.resetView();
+				break;
+			case 'toggle-sidebar':
+				this.host.toggleSidebar();
+				break;
 		}
 	};
 
