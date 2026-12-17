@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 
 	interface Props {
 		open: boolean;
@@ -118,27 +119,13 @@
 		await onCapture(file);
 		onClose();
 	}
-
-	function handleKeyDown(event: KeyboardEvent) {
-		if (open && event.key === 'Escape') {
-			event.preventDefault();
-			onClose();
-		}
-	}
 </script>
 
-<svelte:window onkeydown={handleKeyDown} />
-
-{#if open}
-	<div class="camera-backdrop" role="presentation">
-		<div
-			class="camera-dialog"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="camera-dialog-title"
-		>
+<ModalDialog {open} {onClose} class="camera-dialog">
+	{#snippet children({ titleId })}
+		<div class="camera-dialog-body">
 			<header class="camera-header">
-				<h2 id="camera-dialog-title">Capture formula photo</h2>
+				<h2 id={titleId}>Capture formula photo</h2>
 				<button
 					type="button"
 					class="icon-btn"
@@ -171,6 +158,8 @@
 					accept="image/*"
 					capture="environment"
 					class="sr-only"
+					tabindex="-1"
+					aria-hidden="true"
 					onchange={handleNativeCameraChange}
 				/>
 				<button type="button" class="secondary-btn" onclick={() => fileInputEl?.click()}>
@@ -187,32 +176,24 @@
 				</button>
 			</footer>
 		</div>
-	</div>
-{/if}
+	{/snippet}
+</ModalDialog>
 
 <style>
-	.camera-backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 60;
-		display: grid;
-		place-items: center;
-		padding: var(--space-4);
-		background: color-mix(in oklch, var(--color-bg) 35%, oklch(0% 0 0 / 0.65));
-		backdrop-filter: blur(4px);
+	:global(dialog.camera-dialog) {
+		width: min(100%, 34rem);
+		border-radius: var(--radius-lg);
+		background: var(--color-bg-subtle);
+		border: 1px solid var(--color-border);
+		box-shadow: var(--shadow-popover);
+		color: var(--color-fg);
 	}
 
-	.camera-dialog {
-		width: min(100%, 34rem);
+	.camera-dialog-body {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
 		padding: var(--space-4);
-		border-radius: var(--radius-xl);
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		box-shadow: var(--shadow-lg);
-		color: var(--color-fg);
 	}
 
 	.camera-header {
@@ -242,7 +223,7 @@
 	}
 
 	.icon-btn:hover {
-		background: var(--color-surface-hover);
+		background: var(--color-bg-muted);
 		color: var(--color-fg);
 	}
 
@@ -259,7 +240,7 @@
 		width: 100%;
 		overflow: hidden;
 		border-radius: var(--radius-lg);
-		background: var(--color-bg-subtle);
+		background: var(--color-bg);
 		border: 1px solid var(--color-border);
 		display: grid;
 		place-items: center;
@@ -309,12 +290,12 @@
 	}
 
 	.secondary-btn {
-		background: var(--color-surface);
+		background: var(--color-bg-muted);
 		color: var(--color-fg);
 	}
 
 	.secondary-btn:hover {
-		background: var(--color-surface-hover);
+		background: var(--color-bg);
 	}
 
 	.primary-btn {

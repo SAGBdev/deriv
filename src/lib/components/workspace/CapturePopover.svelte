@@ -9,6 +9,7 @@
 	} from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 
 	interface Props {
 		group: CaptureGroup;
@@ -87,28 +88,7 @@
 	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
 </script>
 
-{#if group.zoomed}
-	<div class="modal-backdrop" role="presentation" onclick={onToggleZoom}></div>
-{/if}
-
-<aside
-	class={[
-		'popover',
-		{
-			docked: docked && !group.zoomed,
-			inline: !docked && !group.zoomed && Boolean(layout?.inline),
-			zoomed: group.zoomed,
-			'select-passthrough': !docked && !group.zoomed && effectiveMode === 'select'
-		}
-	]}
-	style:view-transition-name={isTransitioning ? 'capture-popover-zoom' : undefined}
-	style:left={layout ? `${layout.left}px` : undefined}
-	style:top={layout ? `${layout.top}px` : undefined}
-	style:width={layout && layout.width !== null ? `${layout.width}px` : undefined}
-	style:height={layout && layout.height !== null ? `${layout.height}px` : undefined}
-	aria-label="Captured LaTeX result"
-	ondblclick={onDblClick}
->
+{#snippet popoverContent()}
 	{#if group.zoomed}
 		<div class="modal-actions" role="group" aria-label="Capture actions">
 			<button
@@ -273,7 +253,40 @@
 			{/if}
 		</div>
 	</div>
-</aside>
+{/snippet}
+
+{#if group.zoomed}
+	<ModalDialog
+		open={true}
+		onClose={onToggleZoom}
+		ariaLabel="Captured LaTeX result"
+		class="popover zoomed"
+		viewTransitionName={isTransitioning ? 'capture-popover-zoom' : undefined}
+		ondblclick={onDblClick}
+	>
+		{@render popoverContent()}
+	</ModalDialog>
+{:else}
+	<aside
+		class={[
+			'popover',
+			{
+				docked,
+				inline: !docked && Boolean(layout?.inline),
+				'select-passthrough': !docked && effectiveMode === 'select'
+			}
+		]}
+		style:view-transition-name={isTransitioning ? 'capture-popover-zoom' : undefined}
+		style:left={layout ? `${layout.left}px` : undefined}
+		style:top={layout ? `${layout.top}px` : undefined}
+		style:width={layout && layout.width !== null ? `${layout.width}px` : undefined}
+		style:height={layout && layout.height !== null ? `${layout.height}px` : undefined}
+		aria-label="Captured LaTeX result"
+		ondblclick={onDblClick}
+	>
+		{@render popoverContent()}
+	</aside>
+{/if}
 
 <style>
 	.popover {
@@ -301,21 +314,16 @@
 		pointer-events: none;
 	}
 
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 38;
-		background: var(--color-backdrop);
-	}
-
-	.popover.zoomed {
-		position: fixed;
-		z-index: 39;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%) scale(1.35);
+	:global(dialog.popover.zoomed) {
+		box-sizing: border-box;
+		width: 380px;
 		max-width: calc(74vw - 32px);
 		max-height: calc(74dvh - 32px);
+		display: flex;
+		flex-direction: column;
+		user-select: text;
+		transform: scale(1.35);
+		overflow: visible;
 	}
 
 	.modal-actions {
@@ -327,7 +335,6 @@
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-md);
 		box-shadow: var(--shadow-sm);
-		overflow: hidden;
 		background: var(--color-bg-subtle);
 	}
 
@@ -343,6 +350,21 @@
 		background: transparent;
 		color: var(--color-fg-muted);
 		cursor: pointer;
+	}
+
+	.modal-actions .tab-btn:first-child {
+		border-start-start-radius: calc(var(--radius-md) - 1px);
+		border-end-start-radius: calc(var(--radius-md) - 1px);
+	}
+
+	.modal-actions .tab-btn:last-child {
+		border-start-end-radius: calc(var(--radius-md) - 1px);
+		border-end-end-radius: calc(var(--radius-md) - 1px);
+	}
+
+	.tab-btn:focus-visible {
+		position: relative;
+		z-index: 1;
 	}
 
 	.tab-btn + .tab-btn {
@@ -380,7 +402,7 @@
 	}
 
 	.popover.inline .popover-body,
-	.popover.zoomed .popover-body {
+	:global(dialog.popover.zoomed) .popover-body {
 		padding: 14px 14px 50px;
 	}
 
@@ -454,7 +476,7 @@
 		font-size: var(--text-xs);
 		line-height: 1.5;
 		padding: 8px 10px;
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-sm);
 		background: var(--color-bg-muted);
 		color: var(--color-fg);
@@ -465,11 +487,10 @@
 	}
 
 	.latex-input:hover {
-		border-color: var(--color-border);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.latex-input:focus {
-		outline: none;
 		border-color: var(--color-focus);
 		background: var(--color-bg-subtle);
 	}
@@ -515,7 +536,7 @@
 		font-size: var(--text-xs);
 		padding-block: 4px;
 		padding-inline: var(--space-2);
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-sm);
 		background: var(--color-bg-muted);
 		color: var(--color-fg);
@@ -527,7 +548,7 @@
 	}
 
 	.model-select:hover {
-		border-color: var(--color-border);
+		border-color: var(--color-border-control-strong);
 		background: var(--color-bg-subtle);
 	}
 

@@ -120,6 +120,60 @@ describe('CapturePopover model selector', () => {
 		expect(onChangeModel).toHaveBeenCalledWith(null);
 	});
 
+	it('renders zoomed view as a native modal dialog, moves focus inside, and restores focus on close', async () => {
+		const trigger = document.createElement('button');
+		trigger.type = 'button';
+		trigger.textContent = 'Zoom capture';
+		document.body.appendChild(trigger);
+		trigger.focus();
+
+		const onToggleZoom = vi.fn();
+		const baseProps = {
+			camera: { x: 0, y: 0, zoom: 1 },
+			stageWidth: 1000,
+			stageHeight: 700,
+			effectiveMode: 'write' as const,
+			activeProviderLabel: 'In-Browser ONNX',
+			globalModelSummary: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
+			modelOptions: SAMPLE_OPTIONS,
+			isTransitioning: false,
+			onLatexChange: vi.fn(),
+			onChangeModel: vi.fn(),
+			onDblClick: vi.fn(),
+			onRerun: vi.fn(),
+			onCopy: vi.fn(),
+			onToggleZoom,
+			onDelete: vi.fn(),
+			onClose: vi.fn()
+		};
+
+		const rendered = await render(CapturePopover, {
+			...baseProps,
+			group: makeGroup({ zoomed: true })
+		});
+
+		const dialog = page.getByRole('dialog', { name: 'Captured LaTeX result' });
+		await expect.element(dialog).toBeVisible();
+		const dialogEl = dialog.element();
+		expect(dialogEl.tagName).toBe('DIALOG');
+		expect((dialogEl as HTMLDialogElement).open).toBe(true);
+		expect(dialogEl.contains(document.activeElement)).toBe(true);
+
+		await page.getByRole('button', { name: 'Exit zoomed view' }).click();
+		expect(onToggleZoom).toHaveBeenCalledTimes(1);
+
+		await rendered.rerender({
+			...baseProps,
+			group: makeGroup({ zoomed: false })
+		});
+		expect(document.activeElement).toBe(trigger);
+		await expect
+			.element(page.getByRole('complementary', { name: 'Captured LaTeX result' }))
+			.toBeVisible();
+
+		trigger.remove();
+	});
+
 	it('skips computePopoverLayout when docked or zoomed across camera updates', async () => {
 		const layoutSpy = vi.mocked(computePopoverLayout);
 		layoutSpy.mockClear();

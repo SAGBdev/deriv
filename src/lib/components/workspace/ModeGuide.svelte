@@ -158,6 +158,11 @@
 	}
 
 	.guide-toggle {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-block-size: 24px;
+		min-inline-size: 24px;
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--color-fg-subtle);

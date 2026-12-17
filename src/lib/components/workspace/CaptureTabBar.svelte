@@ -200,7 +200,6 @@
 		border-radius: var(--radius-md);
 		box-shadow: var(--shadow-popover);
 		opacity: 0.68;
-		overflow: hidden;
 		transition:
 			opacity var(--motion) ease,
 			border-color var(--motion) ease,
@@ -238,6 +237,21 @@
 		background: transparent;
 		color: var(--color-fg-muted);
 		cursor: pointer;
+	}
+
+	.tab-btn:first-child {
+		border-start-start-radius: calc(var(--radius-md) - 1px);
+		border-end-start-radius: calc(var(--radius-md) - 1px);
+	}
+
+	.tab-btn:last-child {
+		border-start-end-radius: calc(var(--radius-md) - 1px);
+		border-end-end-radius: calc(var(--radius-md) - 1px);
+	}
+
+	.tab-btn:focus-visible {
+		position: relative;
+		z-index: 1;
 	}
 
 	.tab-btn + .tab-btn {
