@@ -117,6 +117,10 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OnnxOcrProv
 
 	let worker: WorkerLike | null = null;
 	let nextRequestId = 1;
+	const pendingRequests = new Map<
+		number,
+		{ cleanup: () => void; reject: (reason?: unknown) => void }
+	>();
 
 	function getWorker(): WorkerLike {
 		if (!worker) {
@@ -144,6 +148,7 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OnnxOcrProv
 
 			return new Promise<OcrResult>((resolve, reject) => {
 				const cleanup = () => {
+					pendingRequests.delete(requestId);
 					activeWorker.removeEventListener('message', onMessage);
 					activeWorker.removeEventListener('error', onError);
 					signal?.removeEventListener('abort', onAbort);
@@ -151,6 +156,9 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OnnxOcrProv
 
 				const onAbort = () => {
 					cleanup();
+					if (worker === activeWorker) {
+						activeWorker.postMessage({ type: 'cancel', id: requestId });
+					}
 					reject(new DOMException('OCR aborted', 'AbortError'));
 				};
 
@@ -185,6 +193,7 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OnnxOcrProv
 					});
 				};
 
+				pendingRequests.set(requestId, { cleanup, reject });
 				activeWorker.addEventListener('message', onMessage);
 				activeWorker.addEventListener('error', onError);
 				signal?.addEventListener('abort', onAbort, { once: true });
@@ -203,6 +212,10 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OnnxOcrProv
 		dispose() {
 			worker?.terminate();
 			worker = null;
+			for (const entry of [...pendingRequests.values()]) {
+				entry.cleanup();
+				entry.reject(new Error('ONNX worker disposed.'));
+			}
 		}
 	};
 }

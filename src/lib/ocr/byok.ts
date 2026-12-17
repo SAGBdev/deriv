@@ -1,3 +1,4 @@
+import { resolveOcrImageBase64, resolveOcrImageDataUrl } from './image-encoding';
 import { cleanLatexOutput } from './latex';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
@@ -25,11 +26,16 @@ async function recognizeWithGemini(
 	signal?: AbortSignal
 ): Promise<string> {
 	const base = (config.baseUrl || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
-	const url = `${base}/v1beta/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
+	const url = `${base}/v1beta/models/${encodeURIComponent(config.model)}:generateContent`;
+	const apiKey = config.apiKey.trim();
+	const base64 = await resolveOcrImageBase64(input, signal);
 
 	const response = await fetchImpl(url, {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
+		headers: {
+			'Content-Type': 'application/json',
+			'x-goog-api-key': apiKey
+		},
 		signal,
 		body: JSON.stringify({
 			contents: [
@@ -39,7 +45,7 @@ async function recognizeWithGemini(
 						{
 							inlineData: {
 								mimeType: 'image/png',
-								data: input.base64
+								data: base64
 							}
 						}
 					]
@@ -72,12 +78,14 @@ async function recognizeWithOpenAi(
 ): Promise<string> {
 	const base = (config.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
 	const url = `${base}/chat/completions`;
+	const apiKey = config.apiKey.trim();
+	const dataUrl = await resolveOcrImageDataUrl(input, signal);
 
 	const response = await fetchImpl(url, {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
-			Authorization: `Bearer ${config.apiKey}`
+			Authorization: `Bearer ${apiKey}`
 		},
 		signal,
 		body: JSON.stringify({
@@ -87,7 +95,7 @@ async function recognizeWithOpenAi(
 					role: 'user',
 					content: [
 						{ type: 'text', text: PROMPT },
-						{ type: 'image_url', image_url: { url: input.dataUrl } }
+						{ type: 'image_url', image_url: { url: dataUrl } }
 					]
 				}
 			]

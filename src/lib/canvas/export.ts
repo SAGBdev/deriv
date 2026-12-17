@@ -178,15 +178,10 @@ export async function exportRegionToPng(
 		}
 	}
 
-	const dataUrl = canvas.toDataURL('image/png');
-	const commaIndex = dataUrl.indexOf(',');
-	const base64 = commaIndex >= 0 ? dataUrl.slice(commaIndex + 1) : dataUrl;
-	const blob = await canvasToBlob(canvas);
+	const blob = await canvasToBlob(canvas, 'image/png');
 
 	return {
 		blob,
-		base64,
-		dataUrl,
 		width,
 		height
 	};
@@ -228,17 +223,12 @@ export interface LoadedScreenshot {
 
 export async function loadImageBlobAsRegion(sourceBlob: Blob): Promise<LoadedScreenshot> {
 	const canvas = await decodeImageBlobToCanvas(sourceBlob);
-	const dataUrl = canvas.toDataURL('image/png');
-	const commaIndex = dataUrl.indexOf(',');
-	const base64 = commaIndex >= 0 ? dataUrl.slice(commaIndex + 1) : dataUrl;
-	const blob = await canvasToBlob(canvas);
+	const blob = await canvasToBlob(canvas, 'image/png');
 
 	return {
 		canvas,
 		region: {
 			blob,
-			base64,
-			dataUrl,
 			width: canvas.width,
 			height: canvas.height
 		}
