@@ -72,7 +72,11 @@
 		};
 	});
 
-	const layout = $derived(computePopoverLayout(group.rect, camera, stageWidth, stageHeight));
+	const layout = $derived(
+		docked || group.zoomed
+			? null
+			: computePopoverLayout(group.rect, camera, stageWidth, stageHeight)
+	);
 	const katexHtml = $derived.by(() => {
 		void katexLoaded;
 		return renderKatexSync(group.latex);
@@ -92,16 +96,16 @@
 		'popover',
 		{
 			docked: docked && !group.zoomed,
-			inline: !docked && !group.zoomed && layout.inline,
+			inline: !docked && !group.zoomed && Boolean(layout?.inline),
 			zoomed: group.zoomed,
 			'select-passthrough': !docked && !group.zoomed && effectiveMode === 'select'
 		}
 	]}
 	style:view-transition-name={isTransitioning ? 'capture-popover-zoom' : undefined}
-	style:left={docked || group.zoomed ? undefined : `${layout.left}px`}
-	style:top={docked || group.zoomed ? undefined : `${layout.top}px`}
-	style:width={docked || group.zoomed || layout.width === null ? undefined : `${layout.width}px`}
-	style:height={docked || group.zoomed || layout.height === null ? undefined : `${layout.height}px`}
+	style:left={layout ? `${layout.left}px` : undefined}
+	style:top={layout ? `${layout.top}px` : undefined}
+	style:width={layout && layout.width !== null ? `${layout.width}px` : undefined}
+	style:height={layout && layout.height !== null ? `${layout.height}px` : undefined}
 	aria-label="Captured LaTeX result"
 	ondblclick={onDblClick}
 >

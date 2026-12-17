@@ -13,8 +13,37 @@
 
 	let { controller }: Props = $props();
 
+	const OVERLAY_CULL_MARGIN = 120;
+
 	const captureGroups = $derived(controller.captureGroups);
+	const captureById = $derived(new Map(captureGroups.map((g) => [g.id, g])));
 	const chains = $derived(controller.chains);
+	const visibleChains = $derived.by(() => {
+		const canCull = controller.viewportWidth > 0 && controller.viewportHeight > 0;
+		const items: { chain: (typeof chains)[number]; x: number; y: number }[] = [];
+		for (const chain of chains) {
+			const terminalGroup = captureById.get(chain.terminalId);
+			const anchorRect = terminalGroup ? terminalGroup.rect : chain.bounds;
+			const pillAnchor = worldToScreen(
+				anchorRect.x + anchorRect.width,
+				anchorRect.y,
+				controller.camera
+			);
+			const x = pillAnchor.x + 8;
+			const y = pillAnchor.y;
+			if (
+				canCull &&
+				(x < -OVERLAY_CULL_MARGIN ||
+					x > controller.viewportWidth + OVERLAY_CULL_MARGIN ||
+					y < -OVERLAY_CULL_MARGIN ||
+					y > controller.viewportHeight + OVERLAY_CULL_MARGIN)
+			) {
+				continue;
+			}
+			items.push({ chain, x, y });
+		}
+		return items;
+	});
 </script>
 
 <main
@@ -72,6 +101,8 @@
 		groups={captureGroups}
 		selectedIds={controller.selectedCaptureSet}
 		camera={controller.camera}
+		viewportWidth={controller.viewportWidth}
+		viewportHeight={controller.viewportHeight}
 		onSelect={controller.selectCapture}
 		onStartDrag={controller.startHandleDrag}
 		onMoveDrag={controller.moveHandleDrag}
@@ -86,19 +117,11 @@
 		onToggleOpen={controller.toggleCapturePopover}
 	/>
 
-	{#each chains as chain (chain.id)}
-		{@const terminalGroup = captureGroups.find((g) => g.id === chain.terminalId)}
-		{@const anchorRect = terminalGroup ? terminalGroup.rect : chain.bounds}
-		{@const pillAnchor = worldToScreen(
-			anchorRect.x + anchorRect.width,
-			anchorRect.y,
-			controller.camera
-		)}
+	{#each visibleChains as { chain, x, y } (chain.id)}
 		<button
 			type="button"
 			class={['chain-pill', { active: controller.openChainId === chain.id }]}
-			style:left="{pillAnchor.x + 8}px"
-			style:top="{pillAnchor.y}px"
+			style:transform="translate3d({x}px, {y}px, 0)"
 			aria-pressed={controller.openChainId === chain.id}
 			aria-label={`Toggle joined group of ${chain.orderedIds.length} captures`}
 			title="Open joined multiline output"
@@ -171,7 +194,10 @@
 
 	.chain-pill {
 		position: absolute;
+		left: 0;
+		top: 0;
 		z-index: 26;
+		will-change: transform;
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
@@ -188,8 +214,7 @@
 		box-shadow: var(--shadow-sm);
 		transition:
 			background-color var(--motion) ease,
-			color var(--motion) ease,
-			transform var(--motion) ease;
+			color var(--motion) ease;
 	}
 
 	.chain-pill:hover,

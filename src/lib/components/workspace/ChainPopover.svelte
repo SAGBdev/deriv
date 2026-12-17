@@ -112,14 +112,36 @@
 		};
 	});
 
-	function renderStepKatex(latex: string): string | null {
-		void katexLoaded;
-		return renderKatexSync(latex);
-	}
-
 	const katexHtml = $derived.by(() => {
 		void katexLoaded;
 		return combinedLatex ? renderKatexSync(combinedLatex) : '';
+	});
+
+	let prevStepKatex: Record<string, { latex: string; html: string } | undefined> = {};
+	const stepKatexById = $derived.by<Record<string, string | null>>(() => {
+		void katexLoaded;
+		if (format !== 'markdown') return {};
+		const nextCache: Record<string, { latex: string; html: string } | undefined> = {};
+		const result: Record<string, string | null> = {};
+		for (const step of orderedGroups) {
+			if (!step.latex.trim()) {
+				result[step.id] = '';
+				continue;
+			}
+			const cached = prevStepKatex[step.id];
+			if (cached && cached.latex === step.latex) {
+				nextCache[step.id] = cached;
+				result[step.id] = cached.html;
+			} else {
+				const html = renderKatexSync(step.latex);
+				if (html !== null) {
+					nextCache[step.id] = { latex: step.latex, html };
+				}
+				result[step.id] = html;
+			}
+		}
+		prevStepKatex = nextCache;
+		return result;
 	});
 
 	const anchorPos = $derived.by(() => {
@@ -242,7 +264,7 @@
 										<p class="md-comment">{step.comment}</p>
 									{/if}
 									{#if step.latex.trim()}
-										{@const stepHtml = renderStepKatex(step.latex)}
+										{@const stepHtml = stepKatexById[step.id] ?? null}
 										<div class="md-math">
 											{#if stepHtml}
 												<!-- eslint-disable-next-line svelte/no-at-html-tags -->

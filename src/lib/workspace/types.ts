@@ -68,10 +68,18 @@ export interface DragGroupItem {
 	origRect: Rect;
 }
 
+export interface DragCaptureItem extends DragGroupItem {
+	group: CaptureGroup;
+}
+
+export interface DragImageItem extends DragGroupItem {
+	image: CanvasImage;
+}
+
 export interface GroupDragState {
 	startWorld: { x: number; y: number };
-	items: DragGroupItem[];
-	imageItems: DragGroupItem[];
+	items: DragCaptureItem[];
+	imageItems: DragImageItem[];
 	origStrokes: { stroke: Stroke; origPoints: Point[]; origBounds: Rect }[];
 	toggleOnClick: { kind: 'capture' | 'image'; id: string } | null;
 	undoTaken: boolean;

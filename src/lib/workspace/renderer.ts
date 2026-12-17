@@ -1,4 +1,9 @@
-import { applyCameraTransform, drawStroke, screenToWorld } from '#lib/canvas/camera.ts';
+import {
+	applyCameraTransform,
+	drawStroke,
+	rectsIntersect,
+	screenToWorld
+} from '#lib/canvas/camera.ts';
 import type { Camera, Rect, Stroke } from '#lib/canvas/types.ts';
 import {
 	clipRayToRectEdge,
@@ -7,6 +12,155 @@ import {
 	type LinkCurveGeometry
 } from './graph.ts';
 import type { CanvasImage, CaptureGroup, CaptureLink, LinkDragState, ShrinkAnim } from './types.ts';
+
+interface CachedCanvasTheme {
+	resolvedTheme: 'light' | 'dark';
+	bgColor: string;
+	fgColor: string;
+	dotColor: string;
+	selectionStroke: string;
+	selectionFill: string;
+	chainColor: string;
+	chainBadgeText: string;
+	invalidColor: string;
+	captureRadiusPx: number;
+	inkOverride: string | undefined;
+}
+
+const canvasThemeCache = new WeakMap<HTMLCanvasElement, CachedCanvasTheme>();
+
+function resolveCanvasTheme(
+	canvasEl: HTMLCanvasElement,
+	resolvedTheme: 'light' | 'dark'
+): CachedCanvasTheme {
+	const cached = canvasThemeCache.get(canvasEl);
+	if (cached && cached.resolvedTheme === resolvedTheme) {
+		return cached;
+	}
+
+	const isDark = resolvedTheme === 'dark';
+	// Read resolved CSS color properties (Canvas2D cannot parse raw light-dark() custom properties)
+	const styles = getComputedStyle(canvasEl);
+	const bgColor = styles.backgroundColor || (isDark ? '#111110' : '#f4f3f1');
+	const fgColor = styles.color || (isDark ? '#e8e6e2' : '#171614');
+	const dotColor =
+		styles.caretColor || (isDark ? 'rgba(193, 190, 184, 0.2)' : 'rgba(69, 67, 63, 0.24)');
+	const selectionStroke = styles.accentColor || (isDark ? '#6dcce0' : '#0b6884');
+	const selectionFill = styles.textDecorationColor || 'rgba(109, 204, 224, 0.12)';
+	const chainColor =
+		styles.outlineColor && styles.outlineColor !== 'rgb(0, 0, 0)'
+			? styles.outlineColor
+			: isDark
+				? '#b594f6'
+				: '#5d3fb8';
+	const chainBadgeText = isDark ? '#17151f' : '#ffffff';
+	const invalidColor = isDark ? '#f28b82' : '#b83227';
+	const captureRadiusPx = parseFloat(styles.getPropertyValue('--radius-lg')) || 12;
+	const inkOverride = isDark ? fgColor : undefined;
+
+	const entry: CachedCanvasTheme = {
+		resolvedTheme,
+		bgColor,
+		fgColor,
+		dotColor,
+		selectionStroke,
+		selectionFill,
+		chainColor,
+		chainBadgeText,
+		invalidColor,
+		captureRadiusPx,
+		inkOverride
+	};
+	canvasThemeCache.set(canvasEl, entry);
+	return entry;
+}
+
+interface CachedDotTile {
+	dotColor: string;
+	tilePx: number;
+	radiusPx: number;
+	canvas: HTMLCanvasElement | OffscreenCanvas;
+}
+
+interface CachedDotPattern {
+	dotColor: string;
+	tilePx: number;
+	radiusPx: number;
+	pattern: CanvasPattern;
+}
+
+let cachedDotTile: CachedDotTile | null = null;
+const dotPatternCache = new WeakMap<CanvasRenderingContext2D, CachedDotPattern>();
+
+function getOrCreateDotTile(
+	dotColor: string,
+	tilePx: number,
+	radiusPx: number
+): HTMLCanvasElement | OffscreenCanvas | null {
+	if (
+		cachedDotTile &&
+		cachedDotTile.dotColor === dotColor &&
+		cachedDotTile.tilePx === tilePx &&
+		cachedDotTile.radiusPx === radiusPx
+	) {
+		return cachedDotTile.canvas;
+	}
+
+	let tileCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
+	if (typeof OffscreenCanvas !== 'undefined') {
+		tileCanvas = new OffscreenCanvas(tilePx, tilePx);
+	} else if (typeof document !== 'undefined') {
+		const el = document.createElement('canvas');
+		el.width = tilePx;
+		el.height = tilePx;
+		tileCanvas = el;
+	}
+	if (!tileCanvas) return null;
+
+	const tileCtx = tileCanvas.getContext('2d');
+	if (!tileCtx) return null;
+
+	tileCtx.clearRect(0, 0, tilePx, tilePx);
+	tileCtx.fillStyle = dotColor;
+	tileCtx.beginPath();
+	tileCtx.arc(tilePx / 2, tilePx / 2, radiusPx, 0, Math.PI * 2);
+	tileCtx.fill();
+
+	cachedDotTile = { dotColor, tilePx, radiusPx, canvas: tileCanvas };
+	return tileCanvas;
+}
+
+function getOrCreateDotPattern(
+	ctx: CanvasRenderingContext2D,
+	dotColor: string,
+	tilePx: number,
+	radiusPx: number
+): CanvasPattern | null {
+	if (typeof ctx.createPattern !== 'function' || typeof DOMMatrix === 'undefined') {
+		return null;
+	}
+
+	const cached = dotPatternCache.get(ctx);
+	if (
+		cached &&
+		cached.dotColor === dotColor &&
+		cached.tilePx === tilePx &&
+		cached.radiusPx === radiusPx
+	) {
+		return cached.pattern;
+	}
+
+	const tileCanvas = getOrCreateDotTile(dotColor, tilePx, radiusPx);
+	if (!tileCanvas) return null;
+
+	const pattern = ctx.createPattern(tileCanvas, 'repeat');
+	if (!pattern || typeof pattern.setTransform !== 'function') {
+		return null;
+	}
+
+	dotPatternCache.set(ctx, { dotColor, tilePx, radiusPx, pattern });
+	return pattern;
+}
 
 export interface RenderWorkspaceParams {
 	camera: Camera;
@@ -96,7 +250,8 @@ export function drawDotGrid(
 	camera: Camera,
 	viewportWidth: number,
 	viewportHeight: number,
-	dotColor: string
+	dotColor: string,
+	dpr?: number
 ): void {
 	const spacing = 28;
 	const scaledSpacing = spacing * camera.zoom;
@@ -105,6 +260,27 @@ export function drawDotGrid(
 	const topLeft = screenToWorld(0, 0, camera);
 	const bottomRight = screenToWorld(viewportWidth, viewportHeight, camera);
 
+	let effectiveDpr = dpr;
+	if (effectiveDpr === undefined) {
+		const transformScale =
+			typeof ctx.getTransform === 'function' ? ctx.getTransform().a : camera.zoom;
+		const derived = camera.zoom > 0 ? transformScale / camera.zoom : 1;
+		effectiveDpr = Number.isFinite(derived) && derived > 0 ? derived : 1;
+	}
+
+	const tilePx = Math.max(1, Math.round(scaledSpacing * effectiveDpr));
+	const radiusPx = 1.05 * effectiveDpr;
+	const pattern = getOrCreateDotPattern(ctx, dotColor, tilePx, radiusPx);
+
+	if (pattern) {
+		const scale = spacing / tilePx;
+		pattern.setTransform(new DOMMatrix().translate(-spacing / 2, -spacing / 2).scale(scale));
+		ctx.fillStyle = pattern;
+		ctx.fillRect(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y);
+		return;
+	}
+
+	// Fallback for headless test mocks without OffscreenCanvas/createPattern/DOMMatrix
 	const startX = Math.floor(topLeft.x / spacing) * spacing;
 	const endX = Math.ceil(bottomRight.x / spacing) * spacing;
 	const startY = Math.floor(topLeft.y / spacing) * spacing;
@@ -113,13 +289,14 @@ export function drawDotGrid(
 	ctx.fillStyle = dotColor;
 	const radius = 1.05 / camera.zoom;
 
+	ctx.beginPath();
 	for (let x = startX; x <= endX; x += spacing) {
 		for (let y = startY; y <= endY; y += spacing) {
-			ctx.beginPath();
+			ctx.moveTo(x + radius, y);
 			ctx.arc(x, y, radius, 0, Math.PI * 2);
-			ctx.fill();
 		}
 	}
+	ctx.fill();
 }
 
 /**
@@ -155,25 +332,19 @@ export function renderWorkspaceCanvas(
 	} = params;
 
 	const isDark = resolvedTheme === 'dark';
-	// Read resolved CSS color properties (Canvas2D cannot parse raw light-dark() custom properties)
-	const styles = getComputedStyle(canvasEl);
-	const bgColor = styles.backgroundColor || (isDark ? '#111110' : '#f4f3f1');
-	const fgColor = styles.color || (isDark ? '#e8e6e2' : '#171614');
-	const dotColor =
-		styles.caretColor || (isDark ? 'rgba(193, 190, 184, 0.2)' : 'rgba(69, 67, 63, 0.24)');
-	const selectionStroke = styles.accentColor || (isDark ? '#6dcce0' : '#0b6884');
-	const selectionFill = styles.textDecorationColor || 'rgba(109, 204, 224, 0.12)';
-	const chainColor =
-		styles.outlineColor && styles.outlineColor !== 'rgb(0, 0, 0)'
-			? styles.outlineColor
-			: isDark
-				? '#b594f6'
-				: '#5d3fb8';
-	const chainBadgeText = isDark ? '#17151f' : '#ffffff';
-	const invalidColor = isDark ? '#f28b82' : '#b83227';
-	const captureRadiusPx = parseFloat(styles.getPropertyValue('--radius-lg')) || 12;
+	const theme = resolveCanvasTheme(canvasEl, resolvedTheme);
+	const {
+		bgColor,
+		dotColor,
+		selectionStroke,
+		selectionFill,
+		chainColor,
+		chainBadgeText,
+		invalidColor,
+		captureRadiusPx,
+		inkOverride
+	} = theme;
 	const captureRadiusWorld = captureRadiusPx / camera.zoom;
-	const inkOverride = isDark ? fgColor : undefined;
 
 	const stepNumberByCaptureId = new Map<string, number>();
 	for (const chain of chains) {
@@ -187,12 +358,26 @@ export function renderWorkspaceCanvas(
 	ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
 
 	applyCameraTransform(ctx, camera, dpr);
-	drawDotGrid(ctx, camera, viewportWidth, viewportHeight, dotColor);
+	drawDotGrid(ctx, camera, viewportWidth, viewportHeight, dotColor, dpr);
+
+	const canCull = viewportWidth > 0 && viewportHeight > 0;
+	let viewportWorldRect: Rect | null = null;
+	if (canCull) {
+		const topLeft = screenToWorld(0, 0, camera);
+		const bottomRight = screenToWorld(viewportWidth, viewportHeight, camera);
+		viewportWorldRect = {
+			x: topLeft.x,
+			y: topLeft.y,
+			width: bottomRight.x - topLeft.x,
+			height: bottomRight.y - topLeft.y
+		};
+	}
 
 	const imageBorderColor = isDark ? 'rgba(232, 230, 226, 0.16)' : 'rgba(23, 22, 20, 0.14)';
 	for (const img of images) {
 		const { rect } = img;
 		if (rect.width <= 0 || rect.height <= 0) continue;
+		if (viewportWorldRect && !rectsIntersect(rect, viewportWorldRect)) continue;
 		const isSelected = selectedImageSet.has(img.id);
 		const isHovered = img.id === hoveredImageId && !isSelected;
 		const r = Math.min(captureRadiusWorld, rect.width / 2, rect.height / 2);
@@ -214,10 +399,11 @@ export function renderWorkspaceCanvas(
 	}
 
 	for (const stroke of strokes) {
+		if (viewportWorldRect && !rectsIntersect(stroke.bounds, viewportWorldRect)) continue;
 		drawStroke(ctx, stroke, inkOverride);
 	}
 	if (activeStroke) {
-		drawStroke(ctx, activeStroke, inkOverride);
+		drawStroke(ctx, activeStroke, inkOverride, { skipCache: true });
 	}
 
 	let needsAnotherFrame = false;

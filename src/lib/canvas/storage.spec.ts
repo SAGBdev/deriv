@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	applyImageStorageBudget,
+	clearCanvasState,
+	deleteCanvasDatabase,
+	loadCanvasState,
 	parsePersistedCanvasState,
+	saveCanvasSlices,
 	type PersistedCanvasImage
 } from './storage';
 
@@ -185,6 +189,219 @@ describe('storage', () => {
 			expect(parsed?.captures[1].modelOverride).toEqual({ providerId: 'ollama' });
 			expect(parsed?.captures[2].modelOverride).toBeNull();
 			expect(parsed?.captures[3].modelOverride).toBeNull();
+		});
+	});
+
+	describe('split-slice IndexedDB persistence', () => {
+		function installMockIndexedDb(options: { failFirstImageWrite?: boolean } = {}) {
+			const data = new Map<string, unknown>();
+			const putLog: string[][] = [];
+			let openCalls = 0;
+			let failNextImageWrite = options.failFirstImageWrite ?? false;
+
+			const mockDb = {
+				objectStoreNames: { contains: () => true },
+				createObjectStore: vi.fn(),
+				close: vi.fn(),
+				onclose: null as (() => void) | null,
+				onversionchange: null as (() => void) | null,
+				transaction(_storeName: string, mode: string) {
+					const writtenKeys: string[] = [];
+					const pendingWrites: [string, unknown][] = [];
+					let shouldFail = false;
+
+					const tx = {
+						oncomplete: null as (() => void) | null,
+						onerror: null as (() => void) | null,
+						onabort: null as (() => void) | null,
+						objectStore() {
+							return {
+								get(key: string) {
+									const req = {
+										result: data.get(key),
+										onsuccess: null as (() => void) | null,
+										onerror: null as (() => void) | null
+									};
+									queueMicrotask(() => req.onsuccess?.());
+									return req;
+								},
+								put(value: unknown, key: string) {
+									writtenKeys.push(key);
+									pendingWrites.push([key, value]);
+									if (
+										key === 'images' &&
+										Array.isArray(value) &&
+										value.length > 0 &&
+										failNextImageWrite
+									) {
+										shouldFail = true;
+										failNextImageWrite = false;
+									}
+								},
+								delete(key: string) {
+									data.delete(key);
+								}
+							};
+						}
+					};
+
+					if (mode === 'readwrite') {
+						queueMicrotask(() => {
+							putLog.push(writtenKeys);
+							if (shouldFail) {
+								tx.onerror?.();
+							} else {
+								for (const [k, v] of pendingWrites) {
+									data.set(k, v);
+								}
+								tx.oncomplete?.();
+							}
+						});
+					}
+					return tx;
+				}
+			};
+
+			const mockIdb = {
+				open: vi.fn(() => {
+					openCalls++;
+					const req = {
+						result: mockDb,
+						onupgradeneeded: null as (() => void) | null,
+						onsuccess: null as (() => void) | null,
+						onerror: null as (() => void) | null
+					};
+					queueMicrotask(() => req.onsuccess?.());
+					return req;
+				}),
+				deleteDatabase: vi.fn(() => {
+					data.clear();
+					const req = {
+						onsuccess: null as (() => void) | null,
+						onerror: null as (() => void) | null,
+						onblocked: null as (() => void) | null
+					};
+					queueMicrotask(() => req.onsuccess?.());
+					return req;
+				})
+			};
+
+			vi.stubGlobal('indexedDB', mockIdb);
+			return {
+				data,
+				putLog,
+				mockDb,
+				getOpenCalls: () => openCalls
+			};
+		}
+
+		afterEach(async () => {
+			await deleteCanvasDatabase();
+			vi.unstubAllGlobals();
+		});
+
+		it('reuses a single IndexedDB connection across repeated saves and writes only dirty slices', async () => {
+			const mock = installMockIndexedDb();
+
+			await saveCanvasSlices({
+				strokes: [
+					{
+						id: 's1',
+						color: '#171614',
+						baseWidth: 4,
+						bounds: { x: 0, y: 0, width: 10, height: 10 },
+						points: [{ x: 0, y: 0, pressure: 0.5 }]
+					}
+				],
+				camera: { x: 10, y: 20, zoom: 1.5 },
+				images: [makeImage('img-1', 128)]
+			});
+
+			// Camera-only save should only write camera + meta and leave strokes & images untouched
+			await saveCanvasSlices({
+				camera: { x: 250, y: -40, zoom: 2 }
+			});
+
+			expect(mock.getOpenCalls()).toBe(1);
+			expect(mock.putLog).toHaveLength(2);
+			expect(mock.putLog[1]).toEqual(['camera', 'meta']);
+
+			const loaded = await loadCanvasState();
+			expect(mock.getOpenCalls()).toBe(1);
+			expect(loaded?.camera).toEqual({ x: 250, y: -40, zoom: 2 });
+			expect(loaded?.strokes).toHaveLength(1);
+			expect(loaded?.images).toHaveLength(1);
+
+			await clearCanvasState();
+			expect(mock.data.size).toBe(0);
+		});
+
+		it('restores legacy monolithic default records with screenshotBlob and preserves slices on partial update', async () => {
+			const mock = installMockIndexedDb();
+			const legacyBlob = new Blob([new Uint8Array(32)], { type: 'image/webp' });
+			mock.data.set('default', {
+				strokes: [
+					{
+						id: 'legacy-s1',
+						color: '#171614',
+						baseWidth: 4,
+						bounds: { x: 0, y: 0, width: 20, height: 20 },
+						points: [{ x: 5, y: 5, pressure: 0.5 }]
+					}
+				],
+				camera: { x: 5, y: 10, zoom: 1 },
+				captures: [
+					{
+						id: 'c1',
+						rect: { x: 0, y: 0, width: 80, height: 40 },
+						modelLabel: 'Mock',
+						latex: 'x = 2',
+						ocrNote: null,
+						screenshotBlob: legacyBlob
+					}
+				],
+				links: [],
+				images: [],
+				updatedAt: 1700000000000
+			});
+
+			const restored = await loadCanvasState();
+			expect(restored?.strokes).toHaveLength(1);
+			expect(restored?.captures).toHaveLength(1);
+			expect(restored?.images).toHaveLength(1);
+			expect(restored?.images[0].blob).toBe(legacyBlob);
+
+			// Panning after upgrade writes only camera+meta; reloading still preserves legacy strokes/captures/images
+			await saveCanvasSlices({ camera: { x: 99, y: 88, zoom: 1.25 } });
+			const afterPan = await loadCanvasState();
+			expect(afterPan?.camera).toEqual({ x: 99, y: 88, zoom: 1.25 });
+			expect(afterPan?.strokes).toHaveLength(1);
+			expect(afterPan?.captures).toHaveLength(1);
+			expect(afterPan?.images).toHaveLength(1);
+		});
+
+		it('retries without image blobs on quota failure while preserving non-image slices', async () => {
+			const mock = installMockIndexedDb({ failFirstImageWrite: true });
+
+			await saveCanvasSlices({
+				camera: { x: 1, y: 2, zoom: 1 },
+				strokes: [
+					{
+						id: 's-quota',
+						color: '#171614',
+						baseWidth: 4,
+						bounds: { x: 0, y: 0, width: 10, height: 10 },
+						points: [{ x: 1, y: 1, pressure: 0.5 }]
+					}
+				],
+				images: [makeImage('huge', 512)]
+			});
+
+			expect(mock.putLog).toHaveLength(2);
+			const loaded = await loadCanvasState();
+			expect(loaded?.strokes).toHaveLength(1);
+			expect(loaded?.strokes[0].id).toBe('s-quota');
+			expect(loaded?.images).toEqual([]);
 		});
 	});
 });

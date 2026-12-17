@@ -255,6 +255,8 @@ export function pointNearStroke(wx: number, wy: number, stroke: Stroke, radius: 
 export interface DrawStrokeOptions {
 	/** Render with a single uniform line width (used for normalized OCR export). */
 	uniformWidth?: number;
+	/** Skip reading/writing the geometry cache (used for actively drawn strokes). */
+	skipCache?: boolean;
 }
 
 interface RibbonSample {
@@ -262,6 +264,29 @@ interface RibbonSample {
 	y: number;
 	r: number;
 }
+
+interface CachedStrokeGeometry {
+	pointCount: number;
+	baseWidth: number;
+	firstX: number;
+	firstY: number;
+	lastX: number;
+	lastY: number;
+	path: Path2D | null;
+	leftX: Float64Array;
+	leftY: Float64Array;
+	rightX: Float64Array;
+	rightY: Float64Array;
+	startX: number;
+	startY: number;
+	startR: number;
+	endX: number;
+	endY: number;
+	endR: number;
+	singleDot: boolean;
+}
+
+const strokeGeometryCache = new WeakMap<Stroke, CachedStrokeGeometry>();
 
 const RIBBON_CURVE_STEPS = 4;
 
@@ -413,6 +438,176 @@ function drawVariableRibbon(ctx: CanvasRenderingContext2D, samples: readonly Rib
 	ctx.fill();
 }
 
+function buildStrokeGeometry(points: readonly Point[], baseWidth: number): CachedStrokeGeometry {
+	const firstPressure = points[0].pressure;
+	let uniformPressure = true;
+	for (let i = 1; i < points.length; i++) {
+		if (Math.abs(points[i].pressure - firstPressure) > 0.005) {
+			uniformPressure = false;
+			break;
+		}
+	}
+
+	const radii = computePointRadii(points, baseWidth, uniformPressure);
+	const samples = buildRibbonSamples(points, radii);
+	const count = samples.length;
+	const firstPt = points[0];
+	const lastPt = points[points.length - 1];
+
+	if (count === 0) {
+		return {
+			pointCount: points.length,
+			baseWidth,
+			firstX: firstPt.x,
+			firstY: firstPt.y,
+			lastX: lastPt.x,
+			lastY: lastPt.y,
+			path: null,
+			leftX: new Float64Array(0),
+			leftY: new Float64Array(0),
+			rightX: new Float64Array(0),
+			rightY: new Float64Array(0),
+			startX: 0,
+			startY: 0,
+			startR: 0,
+			endX: 0,
+			endY: 0,
+			endR: 0,
+			singleDot: false
+		};
+	}
+
+	if (count === 1) {
+		const s = samples[0];
+		let path: Path2D | null = null;
+		if (typeof Path2D !== 'undefined') {
+			path = new Path2D();
+			path.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+		}
+		return {
+			pointCount: points.length,
+			baseWidth,
+			firstX: firstPt.x,
+			firstY: firstPt.y,
+			lastX: lastPt.x,
+			lastY: lastPt.y,
+			path,
+			leftX: new Float64Array(0),
+			leftY: new Float64Array(0),
+			rightX: new Float64Array(0),
+			rightY: new Float64Array(0),
+			startX: s.x,
+			startY: s.y,
+			startR: s.r,
+			endX: s.x,
+			endY: s.y,
+			endR: s.r,
+			singleDot: true
+		};
+	}
+
+	const leftX = new Float64Array(count);
+	const leftY = new Float64Array(count);
+	const rightX = new Float64Array(count);
+	const rightY = new Float64Array(count);
+
+	for (let i = 0; i < count; i++) {
+		const prev = samples[Math.max(0, i - 1)];
+		const next = samples[Math.min(count - 1, i + 1)];
+		const dx = next.x - prev.x;
+		const dy = next.y - prev.y;
+		const len = Math.hypot(dx, dy);
+		const nx = len > 1e-6 ? -dy / len : 0;
+		const ny = len > 1e-6 ? dx / len : 1;
+		const r = samples[i].r;
+		leftX[i] = samples[i].x + nx * r;
+		leftY[i] = samples[i].y + ny * r;
+		rightX[i] = samples[i].x - nx * r;
+		rightY[i] = samples[i].y - ny * r;
+	}
+
+	const first = samples[0];
+	const last = samples[count - 1];
+
+	let path: Path2D | null = null;
+	if (typeof Path2D !== 'undefined') {
+		path = new Path2D();
+		path.moveTo(leftX[0], leftY[0]);
+		for (let i = 1; i < count; i++) {
+			path.lineTo(leftX[i], leftY[i]);
+		}
+		for (let i = count - 1; i >= 0; i--) {
+			path.lineTo(rightX[i], rightY[i]);
+		}
+		path.closePath();
+
+		// Round start and end caps for seamless gel-pen ends
+		path.moveTo(first.x + first.r, first.y);
+		path.arc(first.x, first.y, first.r, 0, Math.PI * 2);
+
+		path.moveTo(last.x + last.r, last.y);
+		path.arc(last.x, last.y, last.r, 0, Math.PI * 2);
+	}
+
+	return {
+		pointCount: points.length,
+		baseWidth,
+		firstX: firstPt.x,
+		firstY: firstPt.y,
+		lastX: lastPt.x,
+		lastY: lastPt.y,
+		path,
+		leftX,
+		leftY,
+		rightX,
+		rightY,
+		startX: first.x,
+		startY: first.y,
+		startR: first.r,
+		endX: last.x,
+		endY: last.y,
+		endR: last.r,
+		singleDot: false
+	};
+}
+
+function drawCachedStrokeGeometry(ctx: CanvasRenderingContext2D, geom: CachedStrokeGeometry): void {
+	if (geom.path !== null) {
+		ctx.fill(geom.path);
+		return;
+	}
+
+	if (geom.singleDot) {
+		ctx.beginPath();
+		ctx.arc(geom.startX, geom.startY, geom.startR, 0, Math.PI * 2);
+		ctx.fill();
+		return;
+	}
+
+	const count = geom.leftX.length;
+	if (count === 0) return;
+
+	ctx.beginPath();
+	ctx.moveTo(geom.leftX[0], geom.leftY[0]);
+	for (let i = 1; i < count; i++) {
+		ctx.lineTo(geom.leftX[i], geom.leftY[i]);
+	}
+	for (let i = count - 1; i >= 0; i--) {
+		ctx.lineTo(geom.rightX[i], geom.rightY[i]);
+	}
+	ctx.closePath();
+	ctx.fill();
+
+	// Round start and end caps for seamless gel-pen ends
+	ctx.beginPath();
+	ctx.arc(geom.startX, geom.startY, geom.startR, 0, Math.PI * 2);
+	ctx.fill();
+
+	ctx.beginPath();
+	ctx.arc(geom.endX, geom.endY, geom.endR, 0, Math.PI * 2);
+	ctx.fill();
+}
+
 export function drawStroke(
 	ctx: CanvasRenderingContext2D,
 	stroke: Stroke,
@@ -471,18 +666,39 @@ export function drawStroke(
 		return;
 	}
 
-	const firstPressure = points[0].pressure;
-	let uniformPressure = true;
-	for (let i = 1; i < points.length; i++) {
-		if (Math.abs(points[i].pressure - firstPressure) > 0.005) {
-			uniformPressure = false;
-			break;
+	if (options?.skipCache) {
+		const firstPressure = points[0].pressure;
+		let uniformPressure = true;
+		for (let i = 1; i < points.length; i++) {
+			if (Math.abs(points[i].pressure - firstPressure) > 0.005) {
+				uniformPressure = false;
+				break;
+			}
 		}
+		const radii = computePointRadii(points, baseWidth, uniformPressure);
+		const samples = buildRibbonSamples(points, radii);
+		drawVariableRibbon(ctx, samples);
+		ctx.restore();
+		return;
 	}
 
-	const radii = computePointRadii(points, baseWidth, uniformPressure);
-	const samples = buildRibbonSamples(points, radii);
-	drawVariableRibbon(ctx, samples);
+	const firstPt = points[0];
+	const lastPt = points[points.length - 1];
+	let geom = strokeGeometryCache.get(stroke);
+	if (
+		!geom ||
+		geom.pointCount !== points.length ||
+		geom.baseWidth !== baseWidth ||
+		geom.firstX !== firstPt.x ||
+		geom.firstY !== firstPt.y ||
+		geom.lastX !== lastPt.x ||
+		geom.lastY !== lastPt.y
+	) {
+		geom = buildStrokeGeometry(points, baseWidth);
+		strokeGeometryCache.set(stroke, geom);
+	}
+
+	drawCachedStrokeGeometry(ctx, geom);
 
 	ctx.restore();
 }
