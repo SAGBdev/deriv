@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import 'katex/dist/katex.min.css';
+	import { announcePolite, clearAnnouncerThrottle } from '#lib/a11y/announcer.svelte.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -24,6 +25,7 @@
 		format: ChainFormat;
 		zoomed: boolean;
 		docked?: boolean;
+		groupIndex?: number;
 		copied: boolean;
 		onSetFormat: (format: ChainFormat) => void;
 		onLatexChange: (id: string, latex: string) => void;
@@ -44,6 +46,7 @@
 		format,
 		zoomed,
 		docked = false,
+		groupIndex,
 		copied,
 		onSetFormat,
 		onLatexChange,
@@ -76,6 +79,23 @@
 	});
 
 	const isRecognizingAny = $derived(orderedGroups.some((g) => g.isRecognizing));
+	const isDockedView = $derived(docked && !zoomed);
+	const undockedLabel = $derived(
+		groupIndex !== undefined ? `Joined capture group ${groupIndex}` : 'Joined capture group'
+	);
+
+	let wasRecognizingAny = false;
+	$effect(() => {
+		const recognizing = isRecognizingAny;
+		const throttleKey = `chain-progress:${chain.id}`;
+		if (recognizing && !wasRecognizingAny) {
+			announcePolite('Updating linked captures…', { throttleKey, minIntervalMs: 1500 });
+		} else if (!recognizing && wasRecognizingAny) {
+			clearAnnouncerThrottle(throttleKey);
+			announcePolite('Linked captures updated.');
+		}
+		wasRecognizingAny = recognizing;
+	});
 
 	const chainNodes = $derived(
 		orderedGroups.map((g) => ({
@@ -136,12 +156,14 @@
 	<div class="chain-backdrop" role="presentation" onclick={onToggleZoom}></div>
 {/if}
 
-<aside
-	class={['chain-popover', { zoomed, docked: docked && !zoomed }]}
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<svelte:element
+	this={isDockedView ? 'div' : 'aside'}
+	class={['chain-popover', { zoomed, docked: isDockedView }]}
 	style:left={docked || zoomed ? undefined : `${anchorPos.left}px`}
 	style:top={docked || zoomed ? undefined : `${anchorPos.top}px`}
-	aria-label="Joined capture group"
-	onpointerdown={(e) => e.stopPropagation()}
+	aria-label={isDockedView ? undefined : undockedLabel}
+	onpointerdown={(e: PointerEvent) => e.stopPropagation()}
 >
 	<header class="chain-header">
 		<div class="chain-title-row">
@@ -284,7 +306,7 @@
 			{/each}
 		</section>
 	</div>
-</aside>
+</svelte:element>
 
 <style>
 	.chain-backdrop {

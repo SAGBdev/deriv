@@ -1,9 +1,14 @@
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import CameraCaptureModal from './CameraCaptureModal.svelte';
 
 describe('CameraCaptureModal', () => {
+	beforeEach(() => {
+		resetAnnouncer();
+	});
+
 	it('renders dialog when open and closes on close button click', async () => {
 		const onClose = vi.fn();
 		const onCapture = vi.fn();
@@ -33,6 +38,13 @@ describe('CameraCaptureModal', () => {
 			'input[type="file"][capture="environment"]'
 		) as HTMLInputElement;
 		expect(input).not.toBeNull();
+		expect(input.getAttribute('tabindex')).toBe('-1');
+		expect(input.getAttribute('aria-hidden')).toBe('true');
+
+		const video = container.querySelector('video');
+		if (video) {
+			expect(video.getAttribute('aria-label')).toBe('Live camera preview');
+		}
 
 		const file = new File(['fake-image'], 'formula.png', { type: 'image/png' });
 		const dt = new DataTransfer();
@@ -45,5 +57,23 @@ describe('CameraCaptureModal', () => {
 		});
 		expect(onCapture).toHaveBeenCalledWith(file);
 		expect(onClose).toHaveBeenCalledTimes(1);
+	});
+
+	it('announces camera permission errors assertively and exposes inline role="alert"', async () => {
+		const getUserMedia = vi.fn().mockRejectedValue(new Error('Camera permission denied'));
+		vi.spyOn(navigator, 'mediaDevices', 'get').mockReturnValue({
+			getUserMedia
+		} as unknown as MediaDevices);
+
+		await render(CameraCaptureModal, {
+			open: true,
+			onClose: vi.fn(),
+			onCapture: vi.fn()
+		});
+
+		const alertEl = page.getByRole('alert');
+		await expect.element(alertEl).toHaveTextContent('Camera permission denied');
+		await expect.poll(() => announcer.assertiveMessage).toBe('Camera permission denied');
+		vi.restoreAllMocks();
 	});
 });

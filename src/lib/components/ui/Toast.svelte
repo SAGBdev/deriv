@@ -1,13 +1,23 @@
 <script lang="ts">
+	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
+
 	interface Props {
 		message: string | null;
 	}
 
 	let { message }: Props = $props();
+
+	let lastMessage: string | null = null;
+	$effect(() => {
+		if (message && message !== lastMessage) {
+			announcePolite(message);
+		}
+		lastMessage = message;
+	});
 </script>
 
 {#if message}
-	<div class="toast" role="status" aria-live="polite">{message}</div>
+	<div class="toast">{message}</div>
 {/if}
 
 <style>

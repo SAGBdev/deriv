@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
@@ -15,16 +16,34 @@
 
 	const captureGroups = $derived(controller.captureGroups);
 	const chains = $derived(controller.chains);
+	const canvasLabel = $derived(
+		`Math scratchpad canvas, ${controller.effectiveMode} mode, ${controller.strokeCount} ${controller.strokeCount === 1 ? 'stroke' : 'strokes'}, ${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}`
+	);
+
+	let wasDragOver = false;
+	$effect(() => {
+		const isDragOver = controller.isDragOver;
+		if (isDragOver && !wasDragOver) {
+			announcePolite('Drop image to place on canvas');
+		}
+		wasDragOver = isDragOver;
+	});
 </script>
 
 <main
+	id="workspace-main"
+	tabindex="-1"
+	aria-label="Math canvas workspace"
 	class={['canvas-stage', { 'drag-over': controller.isDragOver }]}
 	ondragover={controller.handleDragOver}
 	ondragleave={controller.handleDragLeave}
 	ondrop={controller.handleDrop}
 >
+	<!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
 	<canvas
 		{@attach controller.attachCanvas}
+		role="img"
+		aria-label={canvasLabel}
 		class={[
 			'canvas',
 			{
@@ -52,12 +71,15 @@
 		onpointercancel={controller.finishPointer}
 		ondblclick={controller.handleCanvasDblClick}
 		onwheel={controller.handleWheel}
-	></canvas>
+	>
+		Interactive math scratchpad canvas. Use the toolbar controls or keyboard shortcuts to draw,
+		capture regions, and edit recognized LaTeX.
+	</canvas>
 
 	<div class="paper-grain" aria-hidden="true"></div>
 
 	{#if controller.isDragOver}
-		<div class="drop-overlay" aria-live="polite">
+		<div class="drop-overlay">
 			<div class="drop-badge">
 				<Icon name="image-plus" size={16} />
 				<span>Drop image to place on canvas</span>
@@ -125,6 +147,15 @@
 		background: var(--color-bg);
 		box-shadow: var(--shadow-sheet);
 		overflow: hidden;
+	}
+
+	.canvas-stage:focus {
+		outline: none;
+	}
+
+	.canvas-stage:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: -2px;
 	}
 
 	.canvas-stage.drag-over {

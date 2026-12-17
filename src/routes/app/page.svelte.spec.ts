@@ -1,7 +1,9 @@
 import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { clearCanvasState } from '#lib/canvas/storage.ts';
+import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import '#lib/styles/tokens.css';
 import Page from './+page.svelte';
 
@@ -9,9 +11,11 @@ describe('+page.svelte', () => {
 	beforeEach(async () => {
 		localStorage.clear();
 		await clearCanvasState();
+		resetAnnouncer();
 	});
 	it('renders the Deriv toolbar, bottom brand mark, theme switcher, and settings', async () => {
 		await page.viewport(1280, 800);
+		await render(LiveAnnouncer);
 		await render(Page);
 
 		const brandMark = page.getByLabelText('Deriv logo');
@@ -76,9 +80,16 @@ describe('+page.svelte', () => {
 			.getBoundingClientRect();
 		expect(thinSizeRect.height).toBeGreaterThanOrEqual(24);
 
-		// Focusing a thin-mode button reveals a keyboard-accessible tooltip
+		// Focusing a thin-mode button reveals a keyboard-accessible tooltip linked with aria-describedby
 		(writeBtn.element() as HTMLButtonElement).focus();
-		await expect.element(page.getByRole('tooltip')).toHaveTextContent('Write (W)');
+		const tooltip = page.getByRole('tooltip');
+		await expect.element(tooltip).toHaveTextContent('Write (W)');
+		expect(writeBtn.element().getAttribute('aria-describedby')).toBe(tooltip.element().id);
+		window.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+		);
+		await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
+		expect(document.activeElement).toBe(writeBtn.element());
 
 		const expandBtn = page.getByRole('button', { name: 'Expand sidebar' });
 		expect(expandBtn.element().getAttribute('aria-expanded')).toBe('false');
@@ -93,7 +104,7 @@ describe('+page.svelte', () => {
 		await expect.element(page.getByRole('button', { name: 'Theme: Light' })).toBeInTheDocument();
 		expect(document.documentElement.dataset.theme).toBe('light');
 
-		const settingsTrigger = page.getByRole('button', { name: 'OCR settings' });
+		const settingsTrigger = page.getByRole('button', { name: /^OCR settings:/ });
 		expect(settingsTrigger.element().getAttribute('aria-expanded')).toBe('false');
 		expect(settingsTrigger.element().hasAttribute('aria-pressed')).toBe(false);
 		expect(settingsTrigger.element().getAttribute('aria-controls')).toBe('ocr-settings-panel');
@@ -109,7 +120,7 @@ describe('+page.svelte', () => {
 		await expect.element(modelSelect).toHaveValue('pix2text-mfr-1.5');
 		await modelSelect.selectOptions('nougat-latex');
 		await expect.element(modelSelect).toHaveValue('nougat-latex');
-		await page.getByRole('button', { name: 'Flush cached models' }).click();
+		await page.getByRole('button', { name: 'Flush cache' }).click();
 		await expect.element(page.getByRole('status')).toBeInTheDocument();
 		await page.getByRole('button', { name: 'Close settings' }).click();
 		expect(document.activeElement).toBe(settingsTrigger.element());
@@ -176,7 +187,7 @@ describe('+page.svelte', () => {
 		await render(Page);
 
 		// Select mock OCR provider for deterministic offline recognition
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
@@ -264,7 +275,7 @@ describe('+page.svelte', () => {
 		await page.viewport(1280, 800);
 		await render(Page);
 
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
@@ -486,7 +497,7 @@ describe('+page.svelte', () => {
 		await render(Page);
 
 		// Settings panel docks beside canvas and uses radio buttons for the 2-option BYOK vendor picker
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		const settingsEl = document.querySelector('.settings-panel.docked')!;
 		expect(settingsEl).not.toBeNull();
 		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('byok');
@@ -533,7 +544,7 @@ describe('+page.svelte', () => {
 		const modeGuide = document.querySelector('.mode-guide')!;
 		await page.getByRole('button', { name: 'Hide mode shortcuts' }).click();
 		expect(modeGuide.classList.contains('collapsed')).toBe(true);
-		await page.getByRole('button', { name: 'Show mode shortcuts' }).click();
+		await page.getByRole('button', { name: 'Keys: show mode shortcuts' }).click();
 		expect(modeGuide.classList.contains('collapsed')).toBe(false);
 	});
 
@@ -541,7 +552,7 @@ describe('+page.svelte', () => {
 		await page.viewport(1280, 800);
 		const first = await render(Page);
 
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
@@ -574,12 +585,13 @@ describe('+page.svelte', () => {
 
 	it('clears all saved browser data (IndexedDB, settings, theme, sidebar) on confirmation', async () => {
 		await page.viewport(1280, 800);
+		await render(LiveAnnouncer);
 		const first = await render(Page);
 
 		// Populate settings, theme, sidebar width, and a persisted screenshot capture
 		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
 		await page.getByRole('button', { name: 'Theme: System' }).click();
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
@@ -594,13 +606,16 @@ describe('+page.svelte', () => {
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
 		await new Promise((resolve) => setTimeout(resolve, 450));
 
-		// Trigger "Clear all browser data" from Settings and confirm
-		await page.getByRole('button', { name: 'OCR settings' }).click();
-		await page.getByRole('button', { name: 'Clear all browser data' }).click();
+		// Trigger "Clear all data" from Settings and confirm
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await page.getByRole('button', { name: 'Clear all data' }).click();
 		await expect
 			.element(page.getByRole('heading', { level: 2, name: 'Clear all browser data?' }))
 			.toBeVisible();
-		await page.getByRole('button', { name: /Clear all data/ }).click();
+		await page
+			.getByRole('dialog')
+			.getByRole('button', { name: /Clear all data/ })
+			.click();
 
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(0);
 		await expect
@@ -622,7 +637,7 @@ describe('+page.svelte', () => {
 		await page.viewport(1280, 800);
 		await render(Page);
 
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
@@ -672,19 +687,49 @@ describe('+page.svelte', () => {
 			})
 		);
 
-		// Joined group popover opens automatically
-		const chainPopover = page.getByRole('complementary', { name: 'Joined capture group' });
-		await expect.element(chainPopover).toBeVisible();
-		await expect.element(chainPopover.getByText('2 linked')).toBeVisible();
+		// Joined group popover opens automatically docked inside the inspector without nested <aside>
+		const inspector = page.getByRole('complementary', { name: 'Workspace inspector' });
+		await expect.element(inspector).toBeVisible();
+		expect(inspector.element().querySelector('aside')).toBeNull();
+		await expect.element(inspector.getByText('2 linked')).toBeVisible();
 
 		// Edit step 1 comment and switch to Markdown format to verify comment renders
 		const commentInput = page.getByRole('textbox', { name: 'Step 1 comment' });
 		await commentInput.fill('apply product rule');
 		await page.getByRole('button', { name: 'Markdown' }).click();
-		await expect.element(chainPopover.getByText('apply product rule')).toBeVisible();
+		await expect.element(inspector.getByText('apply product rule')).toBeVisible();
 
 		// Unlinking step 1 dissolves the 2-node chain and closes the group popover
 		await page.getByRole('button', { name: 'Unlink step 1' }).click();
 		await expect.poll(() => document.querySelector('.chain-popover')).toBeNull();
+	});
+
+	it('exposes skip link, h1, labeled main/canvas, clean landmarks, and mobile mode announcements', async () => {
+		await page.viewport(390, 844);
+		await render(LiveAnnouncer);
+		await render(Page);
+
+		// Single level-one heading and skip link targeting #workspace-main
+		await expect
+			.element(page.getByRole('heading', { level: 1, name: 'Deriv math workspace' }))
+			.toBeInTheDocument();
+		const skipLink = page.getByRole('link', { name: 'Skip to main canvas' });
+		await expect.element(skipLink).toHaveAttribute('href', '#workspace-main');
+
+		const main = page.getByRole('main', { name: 'Math canvas workspace' });
+		await expect.element(main).toHaveAttribute('id', 'workspace-main');
+		await expect.element(main).toHaveAttribute('tabindex', '-1');
+		expect(main.element().querySelector('footer')).toBeNull();
+
+		// Canvas has role="img" and dynamic accessible label
+		const canvas = page.getByRole('img', { name: /Math scratchpad canvas/i });
+		await expect.element(canvas).toBeInTheDocument();
+
+		// ModeGuide does not put aria-live on its interactive container, and mode changes announce on mobile
+		const modeGuide = document.querySelector('.mode-guide')!;
+		expect(modeGuide.hasAttribute('aria-live')).toBe(false);
+		await page.getByRole('button', { name: 'Erase' }).click();
+		await expect.poll(() => announcer.politeMessage).toBe('Erase mode');
+		await expect.element(page.getByRole('status')).toHaveTextContent('Erase mode');
 	});
 });

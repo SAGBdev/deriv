@@ -1,5 +1,10 @@
 <script lang="ts">
 	import 'katex/dist/katex.min.css';
+	import {
+		announceAssertive,
+		announcePolite,
+		clearAnnouncerThrottle
+	} from '#lib/a11y/announcer.svelte.ts';
 	import type { Camera, CanvasMode } from '#lib/canvas/types.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
@@ -18,6 +23,7 @@
 		modelOptions: readonly OcrModelOption[];
 		isTransitioning: boolean;
 		docked?: boolean;
+		captureIndex?: number;
 		onLatexChange: (latex: string) => void;
 		onChangeModel: (override: OcrModelSelection | null) => void;
 		onDblClick: (e: MouseEvent) => void;
@@ -39,6 +45,7 @@
 		modelOptions,
 		isTransitioning,
 		docked = false,
+		captureIndex,
 		onLatexChange,
 		onChangeModel,
 		onDblClick,
@@ -49,23 +56,56 @@
 		onClose
 	}: Props = $props();
 
+	const statusId = $props.id();
 	const layout = $derived(computePopoverLayout(group.rect, camera, stageWidth, stageHeight));
 	const katexHtml = $derived(renderKatex(group.latex));
 	const selectedModelValue = $derived(serializeModelSelection(group.modelOverride));
 	const isOverridden = $derived(group.modelOverride !== null);
 	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
 	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
+	const isDockedView = $derived(docked && !group.zoomed);
+	const undockedLabel = $derived(
+		captureIndex !== undefined ? `Captured LaTeX result ${captureIndex}` : 'Captured LaTeX result'
+	);
+	const progressMessage = $derived(group.ocrProgress?.message ?? `Running ${activeProviderLabel}…`);
+
+	let wasRecognizing = false;
+	let lastAnnouncedError: string | null = null;
+
+	$effect(() => {
+		const recognizing = group.isRecognizing;
+		const throttleKey = `ocr-progress:${group.id}`;
+		if (recognizing) {
+			announcePolite(progressMessage, { throttleKey, minIntervalMs: 1500 });
+		} else if (wasRecognizing) {
+			clearAnnouncerThrottle(throttleKey);
+			if (!group.ocrError && group.latex.trim()) {
+				announcePolite('OCR complete.');
+			}
+		}
+		wasRecognizing = recognizing;
+	});
+
+	$effect(() => {
+		const error = group.ocrError;
+		if (error && error !== lastAnnouncedError) {
+			announceAssertive(`OCR error: ${error}`);
+		}
+		lastAnnouncedError = error;
+	});
 </script>
 
 {#if group.zoomed}
 	<div class="modal-backdrop" role="presentation" onclick={onToggleZoom}></div>
 {/if}
 
-<aside
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<svelte:element
+	this={isDockedView ? 'div' : 'aside'}
 	class={[
 		'popover',
 		{
-			docked: docked && !group.zoomed,
+			docked: isDockedView,
 			inline: !docked && !group.zoomed && layout.inline,
 			zoomed: group.zoomed,
 			'select-passthrough': !docked && !group.zoomed && effectiveMode === 'select'
@@ -76,7 +116,7 @@
 	style:top={docked || group.zoomed ? undefined : `${layout.top}px`}
 	style:width={docked || group.zoomed || layout.width === null ? undefined : `${layout.width}px`}
 	style:height={docked || group.zoomed || layout.height === null ? undefined : `${layout.height}px`}
-	aria-label="Captured LaTeX result"
+	aria-label={isDockedView ? undefined : undockedLabel}
 	ondblclick={onDblClick}
 >
 	{#if group.zoomed}
@@ -175,15 +215,16 @@
 	<div class="popover-body">
 		{#if group.isRecognizing}
 			<div class="progress-wrap">
-				<p class="status">
-					{group.ocrProgress?.message ?? `Running ${activeProviderLabel}…`}
+				<p id={statusId} class="status">
+					{progressMessage}
 				</p>
 				{#if typeof group.ocrProgress?.progress === 'number'}
-					<progress value={group.ocrProgress.progress} max="100"></progress>
+					<progress value={group.ocrProgress.progress} max="100" aria-labelledby={statusId}
+					></progress>
 				{/if}
 			</div>
 		{:else if group.ocrError}
-			<p class="error">{group.ocrError}</p>
+			<p class="error" role="alert" aria-live="off">{group.ocrError}</p>
 		{:else}
 			<div class="katex-box">
 				{#if katexHtml}
@@ -241,7 +282,7 @@
 			{/if}
 		</div>
 	</div>
-</aside>
+</svelte:element>
 
 <style>
 	.popover {

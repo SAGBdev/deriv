@@ -44,6 +44,11 @@ describe('landing +page.svelte', () => {
 		await ollamaRadio.click();
 		await expect.element(ollamaRadio).toHaveAttribute('aria-checked', 'true');
 		await expect.element(page.getByText(/localhost:11434/i)).toBeVisible();
+
+		// Derivation connector label "differentiate" must be exposed (not inside aria-hidden)
+		const diffLabel = page.getByText('differentiate', { exact: true });
+		await expect.element(diffLabel).toBeVisible();
+		expect(diffLabel.element().closest('[aria-hidden="true"]')).toBeNull();
 	});
 
 	it('cycles theme preference from the top bar', async () => {

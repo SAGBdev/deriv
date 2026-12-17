@@ -1,6 +1,7 @@
 <script lang="ts">
 	import katex from 'katex';
 	import 'katex/dist/katex.min.css';
+	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 
 	type OutputFormat = 'aligned' | 'gather' | 'markdown';
@@ -44,6 +45,7 @@ $$`
 		try {
 			await navigator.clipboard.writeText(SNIPPETS[format]);
 			copied = true;
+			announcePolite(`Copied ${format} chain snippet to clipboard.`);
 			if (copyTimer) clearTimeout(copyTimer);
 			copyTimer = setTimeout(() => {
 				copied = false;
@@ -91,8 +93,8 @@ $$`
 				<div class="step-math">{@html step1Html}</div>
 			</div>
 
-			<div class="chain-connector" aria-hidden="true">
-				<svg class="arrow-svg" viewBox="0 0 16 24" fill="none">
+			<div class="chain-connector">
+				<svg class="arrow-svg" viewBox="0 0 16 24" fill="none" aria-hidden="true">
 					<path
 						d="M8 1v19M4 16l4 5 4-5"
 						stroke="currentColor"

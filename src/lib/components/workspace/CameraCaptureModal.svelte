@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { announceAssertive, announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 
 	interface Props {
@@ -84,6 +85,22 @@
 		}
 	});
 
+	let wasStarting = false;
+	$effect(() => {
+		if (isStarting && !wasStarting) {
+			announcePolite('Starting camera…');
+		}
+		wasStarting = isStarting;
+	});
+
+	let lastAnnouncedError: string | null = null;
+	$effect(() => {
+		if (errorMessage && errorMessage !== lastAnnouncedError) {
+			announceAssertive(errorMessage);
+		}
+		lastAnnouncedError = errorMessage;
+	});
+
 	async function handleTakePhoto() {
 		if (!videoEl || !stream || isCapturing) return;
 		const width = videoEl.videoWidth;
@@ -154,10 +171,17 @@
 				{#if errorMessage}
 					<div class="camera-fallback">
 						<Icon name="camera" size={28} />
-						<p>{errorMessage}</p>
+						<p role="alert" aria-live="off">{errorMessage}</p>
 					</div>
 				{:else}
-					<video bind:this={videoEl} class="camera-video" autoplay playsinline muted></video>
+					<video
+						bind:this={videoEl}
+						class="camera-video"
+						aria-label="Live camera preview"
+						autoplay
+						playsinline
+						muted
+					></video>
 					{#if isStarting}
 						<div class="camera-status">Starting camera…</div>
 					{/if}
@@ -171,6 +195,8 @@
 					accept="image/*"
 					capture="environment"
 					class="sr-only"
+					tabindex="-1"
+					aria-hidden="true"
 					onchange={handleNativeCameraChange}
 				/>
 				<button type="button" class="secondary-btn" onclick={() => fileInputEl?.click()}>

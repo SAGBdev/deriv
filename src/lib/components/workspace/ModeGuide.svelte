@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import type { CanvasMode } from '#lib/canvas/types.ts';
+	import Tooltip from '#lib/components/ui/Tooltip.svelte';
 
 	interface Props {
 		mode: CanvasMode;
@@ -36,9 +38,18 @@
 		capture: 'Capture',
 		link: 'Link'
 	};
+
+	let previousMode: CanvasMode | null = null;
+	$effect(() => {
+		const currentMode = mode;
+		if (previousMode !== null && previousMode !== currentMode) {
+			announcePolite(`${MODE_LABELS[currentMode]} mode`);
+		}
+		previousMode = currentMode;
+	});
 </script>
 
-<div class={['mode-guide', { collapsed }]} data-mode={mode} aria-live="polite">
+<div class={['mode-guide', { collapsed }]} data-mode={mode}>
 	<span class="guide-title">{MODE_LABELS[mode]}</span>
 
 	{#if !collapsed}
@@ -67,15 +78,19 @@
 		</div>
 	{/if}
 
-	<button
-		type="button"
-		class="guide-toggle"
-		onclick={toggleCollapsed}
-		aria-label={collapsed ? 'Show mode shortcuts' : 'Hide mode shortcuts'}
-		title={collapsed ? 'Show shortcuts' : 'Hide shortcuts'}
-	>
-		{collapsed ? 'Keys' : 'Hide'}
-	</button>
+	<Tooltip text={collapsed ? 'Show shortcuts' : 'Hide shortcuts'} placement="top">
+		{#snippet trigger(tooltipProps)}
+			<button
+				type="button"
+				class="guide-toggle"
+				onclick={toggleCollapsed}
+				aria-label={collapsed ? 'Keys: show mode shortcuts' : 'Hide mode shortcuts'}
+				{...tooltipProps}
+			>
+				{collapsed ? 'Keys' : 'Hide'}
+			</button>
+		{/snippet}
+	</Tooltip>
 </div>
 
 <style>

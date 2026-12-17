@@ -3,6 +3,7 @@
 	import type { ThemePreference } from '#lib/theme.ts';
 	import { PEN_SIZES } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import Tooltip from '#lib/components/ui/Tooltip.svelte';
 	import BrandMark from './BrandMark.svelte';
 
 	interface Props {
@@ -61,14 +62,7 @@
 		onToggleSidebar
 	}: Props = $props();
 
-	interface FloatingTooltip {
-		text: string;
-		top: number;
-	}
-
 	let hasOverflowEnd = $state(false);
-	let tooltip = $state<FloatingTooltip | null>(null);
-	const activeTooltip = $derived(sidebarThin ? tooltip : null);
 
 	function attachScrollObserver(el: HTMLElement) {
 		const update = () => {
@@ -83,35 +77,9 @@
 			observer.disconnect();
 		};
 	}
-
-	function showTooltip(target: EventTarget | null) {
-		if (!sidebarThin || !(target instanceof HTMLElement)) {
-			tooltip = null;
-			return;
-		}
-		const btn = target.closest<HTMLButtonElement>('button[data-tooltip]');
-		const text = btn?.dataset.tooltip;
-		if (!btn || !text) {
-			tooltip = null;
-			return;
-		}
-		const rect = btn.getBoundingClientRect();
-		tooltip = { text, top: rect.top + rect.height / 2 };
-	}
-
-	function hideTooltip() {
-		tooltip = null;
-	}
 </script>
 
-<aside
-	class={['tool-rail', { thin: sidebarThin }]}
-	aria-label="Deriv toolbar"
-	onfocusin={(e) => showTooltip(e.target)}
-	onfocusout={hideTooltip}
-	onpointerover={(e) => showTooltip(e.target)}
-	onpointerleave={hideTooltip}
->
+<aside class={['tool-rail', { thin: sidebarThin }]} aria-label="Deriv toolbar">
 	<div
 		class={['rail-main', { 'has-overflow-end': hasOverflowEnd }]}
 		role="toolbar"
@@ -119,264 +87,344 @@
 		{@attach attachScrollObserver}
 	>
 		<div class="rail-group mode-group" role="group" aria-label="Canvas mode">
-			<button
-				type="button"
-				class={['tool-btn', 'mode-select', { active: effectiveMode === 'select' }]}
-				onclick={() => onSetMode('select')}
-				aria-label="Select"
-				aria-pressed={effectiveMode === 'select'}
-				data-tooltip="Select (S)"
-				title={sidebarThin ? undefined : 'Select mode (S) or hold Ctrl'}
-			>
-				<Icon name="select" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Select</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>S</kbd>
-			</button>
-			<button
-				type="button"
-				class={['tool-btn', 'mode-write', { active: effectiveMode === 'write' }]}
-				onclick={() => onSetMode('write')}
-				aria-label="Write"
-				aria-pressed={effectiveMode === 'write'}
-				data-tooltip="Write (W)"
-				title={sidebarThin ? undefined : 'Write mode (W)'}
-			>
-				<Icon name="write" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Write</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>W</kbd>
-			</button>
-			<button
-				type="button"
-				class={['tool-btn', 'mode-erase', { active: effectiveMode === 'erase' }]}
-				onclick={() => onSetMode('erase')}
-				aria-label="Erase"
-				aria-pressed={effectiveMode === 'erase'}
-				data-tooltip="Erase (E)"
-				title={sidebarThin ? undefined : 'Erase strokes (E)'}
-			>
-				<Icon name="erase" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Erase</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>E</kbd>
-			</button>
-			<button
-				type="button"
-				class={['tool-btn', 'mode-capture', { active: effectiveMode === 'capture' }]}
-				onclick={() => onSetMode('capture')}
-				aria-label="Capture"
-				aria-pressed={effectiveMode === 'capture'}
-				data-tooltip="Capture (C)"
-				title={sidebarThin ? undefined : 'Capture region for OCR (C)'}
-			>
-				<Icon name="capture" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Capture</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>C</kbd>
-			</button>
-			<button
-				type="button"
-				class={['tool-btn', 'mode-link', { active: effectiveMode === 'link' }]}
-				onclick={() => onSetMode('link')}
-				aria-label="Link"
-				aria-pressed={effectiveMode === 'link'}
-				data-tooltip="Link captures (L)"
-				title={sidebarThin ? undefined : 'Link captures into a multiline group (L)'}
-			>
-				<Icon name="link-2" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Link</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>L</kbd>
-			</button>
+			<Tooltip text="Select (S)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class={['tool-btn', 'mode-select', { active: effectiveMode === 'select' }]}
+						onclick={() => onSetMode('select')}
+						aria-label="Select"
+						aria-keyshortcuts="S"
+						aria-pressed={effectiveMode === 'select'}
+						title={sidebarThin ? undefined : 'Select mode (S) or hold Ctrl'}
+						{...tooltipProps}
+					>
+						<Icon name="select" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Select</span>
+						<kbd class="btn-shortcut" aria-hidden="true">S</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
+			<Tooltip text="Write (W)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class={['tool-btn', 'mode-write', { active: effectiveMode === 'write' }]}
+						onclick={() => onSetMode('write')}
+						aria-label="Write"
+						aria-keyshortcuts="W"
+						aria-pressed={effectiveMode === 'write'}
+						title={sidebarThin ? undefined : 'Write mode (W)'}
+						{...tooltipProps}
+					>
+						<Icon name="write" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Write</span>
+						<kbd class="btn-shortcut" aria-hidden="true">W</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
+			<Tooltip text="Erase (E)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class={['tool-btn', 'mode-erase', { active: effectiveMode === 'erase' }]}
+						onclick={() => onSetMode('erase')}
+						aria-label="Erase"
+						aria-keyshortcuts="E"
+						aria-pressed={effectiveMode === 'erase'}
+						title={sidebarThin ? undefined : 'Erase strokes (E)'}
+						{...tooltipProps}
+					>
+						<Icon name="erase" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Erase</span>
+						<kbd class="btn-shortcut" aria-hidden="true">E</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
+			<Tooltip text="Capture (C)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class={['tool-btn', 'mode-capture', { active: effectiveMode === 'capture' }]}
+						onclick={() => onSetMode('capture')}
+						aria-label="Capture"
+						aria-keyshortcuts="C"
+						aria-pressed={effectiveMode === 'capture'}
+						title={sidebarThin ? undefined : 'Capture region for OCR (C)'}
+						{...tooltipProps}
+					>
+						<Icon name="capture" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Capture</span>
+						<kbd class="btn-shortcut" aria-hidden="true">C</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
+			<Tooltip text="Link captures (L)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class={['tool-btn', 'mode-link', { active: effectiveMode === 'link' }]}
+						onclick={() => onSetMode('link')}
+						aria-label="Link"
+						aria-keyshortcuts="L"
+						aria-pressed={effectiveMode === 'link'}
+						title={sidebarThin ? undefined : 'Link captures into a multiline group (L)'}
+						{...tooltipProps}
+					>
+						<Icon name="link-2" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Link</span>
+						<kbd class="btn-shortcut" aria-hidden="true">L</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
 		</div>
 
 		<div class="rail-group size-group" role="group" aria-label="Pen size">
 			{#each PEN_SIZES as size (size.label)}
-				<button
-					type="button"
-					class={['size-btn', { active: penWidth === size.width }]}
-					onclick={() => onSetPenWidth(size.width)}
-					aria-pressed={penWidth === size.width}
-					data-tooltip="Pen size {size.label}"
-					title={sidebarThin ? undefined : `Pen size ${size.label}`}
-				>
-					{size.label}
-				</button>
+				<Tooltip text="Pen size {size.label}" enabled={sidebarThin} tooltipClass="rail-tooltip">
+					{#snippet trigger(tooltipProps)}
+						<button
+							type="button"
+							class={['size-btn', { active: penWidth === size.width }]}
+							onclick={() => onSetPenWidth(size.width)}
+							aria-pressed={penWidth === size.width}
+							title={sidebarThin ? undefined : `Pen size ${size.label}`}
+							{...tooltipProps}
+						>
+							{size.label}
+						</button>
+					{/snippet}
+				</Tooltip>
 			{/each}
 		</div>
 
 		<div class="rail-divider" aria-hidden="true"></div>
 
 		<div class="rail-group" role="group" aria-label="Insert content">
-			<button
-				type="button"
-				class="tool-btn"
-				onclick={onImportScreenshot}
-				aria-label="Import screenshot"
-				data-tooltip="Import screenshot"
-				title={sidebarThin ? undefined : 'Import screenshot (or Ctrl+V to paste)'}
-			>
-				<Icon name="image-plus" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Import</span>
-			</button>
-			<button
-				type="button"
-				class="tool-btn"
-				onclick={onCaptureCamera}
-				aria-label="Take photo with camera"
-				data-tooltip="Take photo with camera"
-				title={sidebarThin ? undefined : 'Take photo with camera'}
-			>
-				<Icon name="camera" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Camera</span>
-			</button>
+			<Tooltip text="Import screenshot" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class="tool-btn"
+						onclick={onImportScreenshot}
+						aria-label="Import screenshot"
+						title={sidebarThin ? undefined : 'Import screenshot (or Ctrl+V to paste)'}
+						{...tooltipProps}
+					>
+						<Icon name="image-plus" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Import</span>
+					</button>
+				{/snippet}
+			</Tooltip>
+			<Tooltip text="Take photo with camera" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class="tool-btn"
+						onclick={onCaptureCamera}
+						aria-label="Take photo with camera"
+						title={sidebarThin ? undefined : 'Take photo with camera'}
+						{...tooltipProps}
+					>
+						<Icon name="camera" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Camera</span>
+					</button>
+				{/snippet}
+			</Tooltip>
 		</div>
 
 		<div class="rail-divider" aria-hidden="true"></div>
 
 		<div class="rail-group" role="group" aria-label="Canvas actions">
-			<button
-				type="button"
-				class="tool-btn"
-				onclick={onUndo}
-				disabled={undoCount === 0}
-				aria-label="Undo"
-				data-tooltip="Undo (Ctrl+Z)"
-				title={sidebarThin ? undefined : 'Undo (Ctrl+Z)'}
-			>
-				<Icon name="undo" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Undo</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>Ctrl+Z</kbd>
-			</button>
-			<button
-				type="button"
-				class="tool-btn"
-				onclick={onRedo}
-				disabled={redoCount === 0}
-				aria-label="Redo"
-				data-tooltip="Redo (Ctrl+Y)"
-				title={sidebarThin ? undefined : 'Redo (Ctrl+Y or Ctrl+Shift+Z)'}
-			>
-				<Icon name="redo" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Redo</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>Ctrl+Y</kbd>
-			</button>
-			<button
-				type="button"
-				class="tool-btn action-danger"
-				onclick={onDeleteSelected}
-				disabled={!hasSelection}
-				aria-label="Delete selected"
-				data-tooltip="Delete selected (Del)"
-				title={sidebarThin ? undefined : 'Delete selected capture and strokes (Del)'}
-			>
-				<Icon name="trash" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Delete</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>Del</kbd>
-			</button>
-			<button
-				type="button"
-				class="tool-btn action-danger"
-				onclick={onRequestClear}
-				disabled={!hasContent}
-				aria-label="Clear"
-				data-tooltip="Clear canvas (X)"
-				title={sidebarThin ? undefined : 'Clear canvas (X)'}
-			>
-				<Icon name="x-circle" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Clear</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>X</kbd>
-			</button>
+			<Tooltip text="Undo (Ctrl+Z)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class="tool-btn"
+						onclick={onUndo}
+						disabled={undoCount === 0}
+						aria-label="Undo"
+						aria-keyshortcuts="Control+Z"
+						title={sidebarThin ? undefined : 'Undo (Ctrl+Z)'}
+						{...tooltipProps}
+					>
+						<Icon name="undo" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Undo</span>
+						<kbd class="btn-shortcut" aria-hidden="true">Ctrl+Z</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
+			<Tooltip text="Redo (Ctrl+Y)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class="tool-btn"
+						onclick={onRedo}
+						disabled={redoCount === 0}
+						aria-label="Redo"
+						aria-keyshortcuts="Control+Y Control+Shift+Z"
+						title={sidebarThin ? undefined : 'Redo (Ctrl+Y or Ctrl+Shift+Z)'}
+						{...tooltipProps}
+					>
+						<Icon name="redo" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Redo</span>
+						<kbd class="btn-shortcut" aria-hidden="true">Ctrl+Y</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
+			<Tooltip text="Delete selected (Del)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class="tool-btn action-danger"
+						onclick={onDeleteSelected}
+						disabled={!hasSelection}
+						aria-label="Delete selected"
+						aria-keyshortcuts="Delete"
+						title={sidebarThin ? undefined : 'Delete selected capture and strokes (Del)'}
+						{...tooltipProps}
+					>
+						<Icon name="trash" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Delete</span>
+						<kbd class="btn-shortcut" aria-hidden="true">Del</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
+			<Tooltip text="Clear canvas (X)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class="tool-btn action-danger"
+						onclick={onRequestClear}
+						disabled={!hasContent}
+						aria-label="Clear"
+						aria-keyshortcuts="X"
+						title={sidebarThin ? undefined : 'Clear canvas (X)'}
+						{...tooltipProps}
+					>
+						<Icon name="x-circle" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Clear</span>
+						<kbd class="btn-shortcut" aria-hidden="true">X</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
 		</div>
 
 		<div class="rail-divider" aria-hidden="true"></div>
 
 		<div class="rail-group" role="group" aria-label="Canvas view">
-			<button
-				type="button"
-				class="tool-btn"
-				onclick={onFitAll}
-				disabled={!hasContent}
-				aria-label="Center on content"
-				data-tooltip="Center on content (F)"
-				title={sidebarThin ? undefined : 'Center on everything (F)'}
-			>
-				<Icon name="crosshair" />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Center</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>F</kbd>
-			</button>
-			<button
-				type="button"
-				class="zoom-btn"
-				onclick={onResetView}
-				aria-label="Reset zoom ({zoomPercent}%)"
-				data-tooltip="Reset view (0)"
-				title={sidebarThin ? undefined : 'Reset view (0)'}
-			>
-				<span class="zoom-value">{zoomPercent}%</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>0</kbd>
-			</button>
+			<Tooltip text="Center on content (F)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class="tool-btn"
+						onclick={onFitAll}
+						disabled={!hasContent}
+						aria-label="Center on content"
+						aria-keyshortcuts="F"
+						title={sidebarThin ? undefined : 'Center on everything (F)'}
+						{...tooltipProps}
+					>
+						<Icon name="crosshair" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Center</span>
+						<kbd class="btn-shortcut" aria-hidden="true">F</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
+			<Tooltip text="Reset view (0)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class="zoom-btn"
+						onclick={onResetView}
+						aria-label="Reset zoom ({zoomPercent}%)"
+						aria-keyshortcuts="0"
+						title={sidebarThin ? undefined : 'Reset view (0)'}
+						{...tooltipProps}
+					>
+						<span class="zoom-value">{zoomPercent}%</span>
+						<kbd class="btn-shortcut" aria-hidden="true">0</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
 		</div>
 
 		<div class="rail-divider" aria-hidden="true"></div>
 
 		<div class="rail-group provider-group" role="group" aria-label="OCR model">
-			<button
-				type="button"
-				class={['tool-btn', 'model-trigger', { active: settingsOpen }]}
-				onclick={onToggleSettings}
-				aria-label="OCR settings"
-				aria-expanded={settingsOpen}
-				aria-controls="ocr-settings-panel"
-				data-tooltip="Global default OCR: {activeModelSummary}"
-				title={sidebarThin ? undefined : `Global default OCR: ${activeModelSummary}`}
+			<Tooltip
+				text="Global default OCR: {activeModelSummary}"
+				enabled={sidebarThin}
+				tooltipClass="rail-tooltip"
 			>
-				<Icon name="sliders" />
-				<span class="btn-label model-trigger-label" aria-hidden={sidebarThin || undefined}>
-					{activeModelSummary}
-				</span>
-			</button>
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class={['tool-btn', 'model-trigger', { active: settingsOpen }]}
+						onclick={onToggleSettings}
+						aria-label="OCR settings: {activeModelSummary}"
+						aria-expanded={settingsOpen}
+						aria-controls="ocr-settings-panel"
+						title={sidebarThin ? undefined : `Global default OCR: ${activeModelSummary}`}
+						{...tooltipProps}
+					>
+						<Icon name="sliders" />
+						<span class="btn-label model-trigger-label" aria-hidden={sidebarThin || undefined}>
+							{activeModelSummary}
+						</span>
+					</button>
+				{/snippet}
+			</Tooltip>
 		</div>
 	</div>
 
 	<div class="rail-footer">
 		<div class="rail-group" role="group" aria-label="Workspace preferences">
-			<button
-				type="button"
-				class="tool-btn theme-btn"
-				onclick={onCycleTheme}
-				aria-label="Theme: {themeLabel}"
-				data-tooltip="Theme: {themeLabel}"
-				title={sidebarThin ? undefined : `Theme: ${themeLabel} (click to switch)`}
-			>
-				{#if themePref === 'light'}
-					<Icon name="sun" />
-				{:else if themePref === 'dark'}
-					<Icon name="moon" />
-				{:else}
-					<Icon name="sun-moon" />
-				{/if}
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Theme: {themeLabel}</span>
-			</button>
-			<button
-				type="button"
-				class="tool-btn sidebar-toggle"
-				onclick={onToggleSidebar}
-				aria-label={sidebarThin ? 'Expand sidebar' : 'Collapse sidebar'}
-				aria-expanded={!sidebarThin}
-				data-tooltip="Expand sidebar ([)"
-				title={sidebarThin ? undefined : 'Thin sidebar ([)'}
-			>
-				<Icon name={sidebarThin ? 'panel-left-open' : 'panel-left-close'} />
-				<span class="btn-label" aria-hidden={sidebarThin || undefined}>Collapse</span>
-				<kbd class="btn-shortcut" aria-hidden={sidebarThin || undefined}>[</kbd>
-			</button>
+			<Tooltip text="Theme: {themeLabel}" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class="tool-btn theme-btn"
+						onclick={onCycleTheme}
+						aria-label="Theme: {themeLabel}"
+						title={sidebarThin ? undefined : `Theme: ${themeLabel} (click to switch)`}
+						{...tooltipProps}
+					>
+						{#if themePref === 'light'}
+							<Icon name="sun" />
+						{:else if themePref === 'dark'}
+							<Icon name="moon" />
+						{:else}
+							<Icon name="sun-moon" />
+						{/if}
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>
+							Theme: {themeLabel}
+						</span>
+					</button>
+				{/snippet}
+			</Tooltip>
+			<Tooltip text="Expand sidebar ([)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<button
+						type="button"
+						class="tool-btn sidebar-toggle"
+						onclick={onToggleSidebar}
+						aria-label={sidebarThin ? 'Expand sidebar' : 'Collapse sidebar'}
+						aria-keyshortcuts="["
+						aria-expanded={!sidebarThin}
+						title={sidebarThin ? undefined : 'Thin sidebar ([)'}
+						{...tooltipProps}
+					>
+						<Icon name={sidebarThin ? 'panel-left-open' : 'panel-left-close'} />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Collapse</span>
+						<kbd class="btn-shortcut" aria-hidden="true">[</kbd>
+					</button>
+				{/snippet}
+			</Tooltip>
 		</div>
 
 		<BrandMark thin={sidebarThin} />
 	</div>
-
-	{#if activeTooltip}
-		<div class="rail-tooltip" role="tooltip" style:inset-block-start="{activeTooltip.top}px">
-			{activeTooltip.text}
-		</div>
-	{/if}
 </aside>
 
 <style>
@@ -590,7 +638,7 @@
 		color: var(--color-fg);
 	}
 
-	.rail-tooltip {
+	.tool-rail :global(.rail-tooltip) {
 		display: none;
 	}
 
@@ -717,24 +765,8 @@
 			display: none;
 		}
 
-		.rail-tooltip {
+		.tool-rail :global(.rail-tooltip) {
 			display: block;
-			position: fixed;
-			inset-inline-start: calc(var(--sidebar-width-thin) + var(--space-2));
-			transform: translateY(-50%);
-			z-index: 30;
-			padding-block: var(--space-1);
-			padding-inline: var(--space-2);
-			border-radius: var(--radius-sm);
-			border: 1px solid var(--color-border);
-			background: var(--color-bg-subtle);
-			color: var(--color-fg);
-			font-size: var(--text-xs);
-			font-weight: 500;
-			line-height: var(--leading-tight);
-			white-space: nowrap;
-			box-shadow: var(--shadow-popover);
-			pointer-events: none;
 		}
 	}
 </style>
