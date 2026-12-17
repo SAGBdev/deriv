@@ -31,6 +31,7 @@ export interface ExportOptions {
 	padding?: number;
 	scale?: number;
 	background?: string;
+	normalizeForOcr?: boolean;
 }
 
 export interface ExportedRegion {

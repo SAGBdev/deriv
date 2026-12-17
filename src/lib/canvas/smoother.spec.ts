@@ -57,4 +57,24 @@ describe('StrokeSmoother', () => {
 			expect(Number.isFinite(p.pressure)).toBe(true);
 		}
 	});
+
+	it('tracks sharp corners tighter with default adaptive stiffness than low fixed omega', () => {
+		const runCorner = (omega?: number) => {
+			const smoother = new StrokeSmoother(omega ? { omega } : {});
+			const pts = smoother.start({ x: 0, y: 0, pressure: 0.5 }, 0);
+			for (let i = 1; i <= 5; i++) {
+				pts.push(...smoother.update({ x: i * 10, y: 0, pressure: 0.5 }, i * 8, 1));
+			}
+			for (let i = 1; i <= 5; i++) {
+				pts.push(...smoother.update({ x: 50, y: i * 10, pressure: 0.5 }, (5 + i) * 8, 1));
+			}
+			pts.push(...smoother.finish(1));
+			// Minimum distance from the true 90-degree corner at (50, 0)
+			return Math.min(...pts.map((pt) => Math.hypot(pt.x - 50, pt.y)));
+		};
+
+		const adaptiveDist = runCorner();
+		const slowDist = runCorner(45);
+		expect(adaptiveDist).toBeLessThan(slowDist);
+	});
 });

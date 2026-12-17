@@ -252,15 +252,172 @@ export function pointNearStroke(wx: number, wy: number, stroke: Stroke, radius: 
 	return false;
 }
 
-function strokeWidthForPressure(baseWidth: number, pressure: number): number {
+export interface DrawStrokeOptions {
+	/** Render with a single uniform line width (used for normalized OCR export). */
+	uniformWidth?: number;
+}
+
+interface RibbonSample {
+	x: number;
+	y: number;
+	r: number;
+}
+
+const RIBBON_CURVE_STEPS = 4;
+
+export function strokeWidthForPressure(baseWidth: number, pressure: number): number {
 	const clamped = Math.min(1, Math.max(0.05, pressure));
 	return baseWidth * (0.4 + 0.9 * clamped);
+}
+
+function smoothstep(t: number): number {
+	const c = Math.min(1, Math.max(0, t));
+	return c * c * (3 - 2 * c);
+}
+
+function computePointRadii(
+	points: readonly Point[],
+	baseWidth: number,
+	uniformPressure: boolean
+): number[] {
+	const n = points.length;
+	const cumLen = new Float64Array(n);
+	const segLens = new Float64Array(n);
+	let totalLen = 0;
+
+	for (let i = 1; i < n; i++) {
+		const seg = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+		segLens[i] = seg;
+		totalLen += seg;
+		cumLen[i] = totalLen;
+	}
+
+	const applyTaper = totalLen >= Math.max(12, baseWidth * 3);
+	const taperLen = Math.min(totalLen * 0.22, Math.max(8, baseWidth * 2.5));
+	const radii = new Array<number>(n);
+
+	let prevVelocityFactor = 1;
+	for (let i = 0; i < n; i++) {
+		let width = strokeWidthForPressure(baseWidth, points[i].pressure);
+
+		if (uniformPressure && i > 0) {
+			// Smoother emits points proportional to speed; fast strokes thin subtly.
+			const normalizedDist = segLens[i] / Math.max(1.5, baseWidth * 1.4);
+			const targetFactor = Math.max(0.84, Math.min(1.04, 1.04 - normalizedDist * 0.08));
+			prevVelocityFactor += (targetFactor - prevVelocityFactor) * 0.35;
+			width *= prevVelocityFactor;
+		}
+
+		if (applyTaper && taperLen > 0) {
+			const startFactor = 0.72 + 0.28 * smoothstep(cumLen[i] / taperLen);
+			const endFactor = 0.66 + 0.34 * smoothstep((totalLen - cumLen[i]) / taperLen);
+			width *= Math.min(startFactor, endFactor);
+		}
+
+		radii[i] = Math.max(0.35, width / 2);
+	}
+
+	return radii;
+}
+
+function buildRibbonSamples(points: readonly Point[], radii: readonly number[]): RibbonSample[] {
+	const samples: RibbonSample[] = [{ x: points[0].x, y: points[0].y, r: radii[0] }];
+	let prevX = points[0].x;
+	let prevY = points[0].y;
+	let prevR = radii[0];
+
+	for (let i = 1; i < points.length - 1; i++) {
+		const curr = points[i];
+		const next = points[i + 1];
+		const midX = (curr.x + next.x) / 2;
+		const midY = (curr.y + next.y) / 2;
+		const midR = (radii[i] + radii[i + 1]) / 2;
+
+		for (let s = 1; s <= RIBBON_CURVE_STEPS; s++) {
+			const t = s / RIBBON_CURVE_STEPS;
+			const inv = 1 - t;
+			const x = inv * inv * prevX + 2 * inv * t * curr.x + t * t * midX;
+			const y = inv * inv * prevY + 2 * inv * t * curr.y + t * t * midY;
+			const r = prevR + (midR - prevR) * t;
+			const last = samples[samples.length - 1];
+			if (Math.hypot(x - last.x, y - last.y) > 0.01) {
+				samples.push({ x, y, r });
+			}
+		}
+
+		prevX = midX;
+		prevY = midY;
+		prevR = midR;
+	}
+
+	const endPt = points[points.length - 1];
+	const endR = radii[points.length - 1];
+	const last = samples[samples.length - 1];
+	if (Math.hypot(endPt.x - last.x, endPt.y - last.y) > 0.01) {
+		samples.push({ x: endPt.x, y: endPt.y, r: endR });
+	}
+
+	return samples;
+}
+
+function drawVariableRibbon(ctx: CanvasRenderingContext2D, samples: readonly RibbonSample[]): void {
+	if (samples.length === 0) return;
+	if (samples.length === 1) {
+		ctx.beginPath();
+		ctx.arc(samples[0].x, samples[0].y, samples[0].r, 0, Math.PI * 2);
+		ctx.fill();
+		return;
+	}
+
+	const count = samples.length;
+	const leftX = new Float64Array(count);
+	const leftY = new Float64Array(count);
+	const rightX = new Float64Array(count);
+	const rightY = new Float64Array(count);
+
+	for (let i = 0; i < count; i++) {
+		const prev = samples[Math.max(0, i - 1)];
+		const next = samples[Math.min(count - 1, i + 1)];
+		const dx = next.x - prev.x;
+		const dy = next.y - prev.y;
+		const len = Math.hypot(dx, dy);
+		const nx = len > 1e-6 ? -dy / len : 0;
+		const ny = len > 1e-6 ? dx / len : 1;
+		const r = samples[i].r;
+		leftX[i] = samples[i].x + nx * r;
+		leftY[i] = samples[i].y + ny * r;
+		rightX[i] = samples[i].x - nx * r;
+		rightY[i] = samples[i].y - ny * r;
+	}
+
+	ctx.beginPath();
+	ctx.moveTo(leftX[0], leftY[0]);
+	for (let i = 1; i < count; i++) {
+		ctx.lineTo(leftX[i], leftY[i]);
+	}
+	for (let i = count - 1; i >= 0; i--) {
+		ctx.lineTo(rightX[i], rightY[i]);
+	}
+	ctx.closePath();
+	ctx.fill();
+
+	// Round start and end caps for seamless gel-pen ends
+	const first = samples[0];
+	ctx.beginPath();
+	ctx.arc(first.x, first.y, first.r, 0, Math.PI * 2);
+	ctx.fill();
+
+	const last = samples[count - 1];
+	ctx.beginPath();
+	ctx.arc(last.x, last.y, last.r, 0, Math.PI * 2);
+	ctx.fill();
 }
 
 export function drawStroke(
 	ctx: CanvasRenderingContext2D,
 	stroke: Stroke,
-	colorOverride?: string
+	colorOverride?: string,
+	options?: DrawStrokeOptions
 ): void {
 	const { points, baseWidth } = stroke;
 	const color = colorOverride ?? stroke.color;
@@ -272,9 +429,13 @@ export function drawStroke(
 	ctx.strokeStyle = color;
 	ctx.fillStyle = color;
 
+	const uniformWidth = options?.uniformWidth;
+
 	if (points.length === 1) {
 		const pt = points[0];
-		const radius = strokeWidthForPressure(baseWidth, pt.pressure) / 2;
+		const radius =
+			(uniformWidth !== undefined ? uniformWidth : strokeWidthForPressure(baseWidth, pt.pressure)) /
+			2;
 		ctx.beginPath();
 		ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
 		ctx.fill();
@@ -285,9 +446,26 @@ export function drawStroke(
 	if (points.length === 2) {
 		const avgPressure = (points[0].pressure + points[1].pressure) / 2;
 		ctx.beginPath();
-		ctx.lineWidth = strokeWidthForPressure(baseWidth, avgPressure);
+		ctx.lineWidth =
+			uniformWidth !== undefined ? uniformWidth : strokeWidthForPressure(baseWidth, avgPressure);
 		ctx.moveTo(points[0].x, points[0].y);
 		ctx.lineTo(points[1].x, points[1].y);
+		ctx.stroke();
+		ctx.restore();
+		return;
+	}
+
+	if (uniformWidth !== undefined) {
+		ctx.beginPath();
+		ctx.lineWidth = uniformWidth;
+		ctx.moveTo(points[0].x, points[0].y);
+		for (let i = 1; i < points.length - 1; i++) {
+			const curr = points[i];
+			const next = points[i + 1];
+			ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) / 2, (curr.y + next.y) / 2);
+		}
+		const last = points[points.length - 1];
+		ctx.lineTo(last.x, last.y);
 		ctx.stroke();
 		ctx.restore();
 		return;
@@ -302,46 +480,9 @@ export function drawStroke(
 		}
 	}
 
-	if (uniformPressure) {
-		ctx.beginPath();
-		ctx.lineWidth = strokeWidthForPressure(baseWidth, firstPressure);
-		ctx.moveTo(points[0].x, points[0].y);
-		for (let i = 1; i < points.length - 1; i++) {
-			const curr = points[i];
-			const next = points[i + 1];
-			ctx.quadraticCurveTo(curr.x, curr.y, (curr.x + next.x) / 2, (curr.y + next.y) / 2);
-		}
-		const last = points[points.length - 1];
-		ctx.lineTo(last.x, last.y);
-		ctx.stroke();
-		ctx.restore();
-		return;
-	}
-
-	let prevMidX = points[0].x;
-	let prevMidY = points[0].y;
-	for (let i = 1; i < points.length - 1; i++) {
-		const curr = points[i];
-		const next = points[i + 1];
-		const midX = (curr.x + next.x) / 2;
-		const midY = (curr.y + next.y) / 2;
-
-		ctx.beginPath();
-		ctx.lineWidth = strokeWidthForPressure(baseWidth, curr.pressure);
-		ctx.moveTo(prevMidX, prevMidY);
-		ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
-		ctx.stroke();
-
-		prevMidX = midX;
-		prevMidY = midY;
-	}
-
-	const last = points[points.length - 1];
-	ctx.beginPath();
-	ctx.lineWidth = strokeWidthForPressure(baseWidth, last.pressure);
-	ctx.moveTo(prevMidX, prevMidY);
-	ctx.lineTo(last.x, last.y);
-	ctx.stroke();
+	const radii = computePointRadii(points, baseWidth, uniformPressure);
+	const samples = buildRibbonSamples(points, radii);
+	drawVariableRibbon(ctx, samples);
 
 	ctx.restore();
 }

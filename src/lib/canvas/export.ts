@@ -79,6 +79,18 @@ export async function compressCanvasForStorage(
 
 const MAX_EXPORT_EDGE = 2048;
 
+/**
+ * Computes a normalized OCR stroke width (in world units) proportional to the
+ * captured region's height so thin S strokes don't break up and thick L strokes
+ * don't bleed together in vision/OCR models.
+ */
+export function computeOcrStrokeWidth(worldRectHeight: number, fallbackWidth = 3.5): number {
+	if (!Number.isFinite(worldRectHeight) || worldRectHeight <= 0) {
+		return fallbackWidth;
+	}
+	return Math.min(6, Math.max(2, worldRectHeight * 0.035));
+}
+
 export interface ExportImageSource {
 	rect: Rect;
 	canvas: HTMLCanvasElement;
@@ -151,9 +163,18 @@ export async function exportRegionToPng(
 		ctx.restore();
 	}
 
+	const normalizeForOcr = options.normalizeForOcr ?? true;
+	const ocrWidth = normalizeForOcr ? computeOcrStrokeWidth(worldRect.height) : undefined;
+	const ocrColor = normalizeForOcr ? '#000000' : undefined;
+
 	for (const stroke of strokes) {
 		if (rectsIntersect(stroke.bounds, worldRect)) {
-			drawStroke(ctx, stroke);
+			drawStroke(
+				ctx,
+				stroke,
+				ocrColor,
+				ocrWidth !== undefined ? { uniformWidth: ocrWidth } : undefined
+			);
 		}
 	}
 

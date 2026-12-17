@@ -7,7 +7,10 @@ export interface StrokeSmootherOptions {
 	maxSubstep?: number;
 }
 
-const DEFAULT_OMEGA = 80;
+const DEFAULT_OMEGA = 105;
+const ADAPTIVE_LAG_THRESHOLD = 2;
+const ADAPTIVE_LAG_SPAN = 20;
+const ADAPTIVE_MAX_BOOST = 0.8;
 const DEFAULT_MAX_SUBSTEP = 1 / 120;
 const MIN_DT = 1 / 240;
 const MAX_DT = 0.05;
@@ -149,7 +152,13 @@ export class StrokeSmoother {
 	private stepSpring(tx: number, ty: number, tp: number, dt: number): void {
 		// Exact analytical solution for a critically damped spring (zeta = 1):
 		// p'' + 2*w*p' + w^2*(p - T) = 0
-		const w = this.omega;
+		// Boost stiffness smoothly when lag grows so fast strokes & sharp corners stay crisp.
+		const lag = Math.hypot(tx - this.x, ty - this.y);
+		const boost =
+			lag > ADAPTIVE_LAG_THRESHOLD
+				? Math.min(ADAPTIVE_MAX_BOOST, (lag - ADAPTIVE_LAG_THRESHOLD) / ADAPTIVE_LAG_SPAN)
+				: 0;
+		const w = this.omega * (1 + boost);
 		const e = Math.exp(-w * dt);
 
 		const dx = this.x - tx;

@@ -2,9 +2,9 @@ import type { Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import type { OcrModelSelection, OcrProgress } from '#lib/ocr/types.ts';
 
 export const PEN_SIZES = [
-	{ label: 'S', width: 2.5 },
-	{ label: 'M', width: 4 },
-	{ label: 'L', width: 6 }
+	{ label: 'S', width: 2 },
+	{ label: 'M', width: 4.5 },
+	{ label: 'L', width: 9 }
 ] as const;
 
 export type PenSize = (typeof PEN_SIZES)[number];

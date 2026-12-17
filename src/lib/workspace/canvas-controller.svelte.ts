@@ -70,6 +70,7 @@ import type {
 	LinkDragState,
 	ShrinkAnim
 } from './types.ts';
+import { PEN_SIZES } from './types.ts';
 
 const STROKE_COLOR = '#171614';
 const MIN_CAPTURE_SIZE = 8;
@@ -95,7 +96,7 @@ export interface CanvasControllerHost {
 
 export class CanvasController {
 	mode = $state<CanvasMode>('write');
-	penWidth = $state<number>(4);
+	penWidth = $state<number>(PEN_SIZES[1].width);
 	camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
 	strokeCount = $state(0);
 	undoCount = $state(0);

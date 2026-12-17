@@ -138,19 +138,19 @@ describe('drawStroke', () => {
 		expect(mockCtx.strokeStyle).toBe('#f1f5f9');
 	});
 
-	it('renders multi-point strokes as batched quadratic curves when pressure is uniform', () => {
+	it('renders batched constant-width quadratic curves when uniformWidth is set', () => {
 		const points = [
-			{ x: 0, y: 0, pressure: 0.5 },
-			{ x: 10, y: 20, pressure: 0.5 },
-			{ x: 30, y: 10, pressure: 0.5 },
-			{ x: 40, y: 30, pressure: 0.5 }
+			{ x: 0, y: 0, pressure: 0.2 },
+			{ x: 10, y: 20, pressure: 0.6 },
+			{ x: 30, y: 10, pressure: 0.9 },
+			{ x: 40, y: 30, pressure: 0.3 }
 		];
 		const stroke = {
-			id: 's-curve-uniform',
+			id: 's-curve-uniform-override',
 			points,
 			bounds: computeBounds(points, 2),
-			color: '#111827',
-			baseWidth: 4
+			color: '#171614',
+			baseWidth: 9
 		};
 
 		const quadraticCurveTo = vi.fn();
@@ -172,28 +172,32 @@ describe('drawStroke', () => {
 			fillStyle: ''
 		} as unknown as CanvasRenderingContext2D;
 
-		drawStroke(mockCtx, stroke);
+		drawStroke(mockCtx, stroke, '#000000', { uniformWidth: 3.5 });
+		expect(mockCtx.strokeStyle).toBe('#000000');
+		expect(mockCtx.lineWidth).toBe(3.5);
 		expect(quadraticCurveTo).toHaveBeenCalledTimes(2);
 		expect(quadraticCurveTo).toHaveBeenNthCalledWith(1, 10, 20, 20, 15);
 		expect(quadraticCurveTo).toHaveBeenNthCalledWith(2, 30, 10, 35, 20);
 		expect(strokeFn).toHaveBeenCalledTimes(1);
 	});
 
-	it('renders variable-pressure multi-point strokes with per-segment quadratic curves', () => {
+	it('renders multi-point strokes as a filled variable-width ribbon with round caps', () => {
 		const points = [
 			{ x: 0, y: 0, pressure: 0.2 },
 			{ x: 10, y: 20, pressure: 0.6 },
 			{ x: 30, y: 10, pressure: 0.9 }
 		];
 		const stroke = {
-			id: 's-curve-pressure',
+			id: 's-curve-ribbon',
 			points,
 			bounds: computeBounds(points, 2),
-			color: '#111827',
-			baseWidth: 4
+			color: '#171614',
+			baseWidth: 4.5
 		};
 
-		const quadraticCurveTo = vi.fn();
+		const fillFn = vi.fn();
+		const closePathFn = vi.fn();
+		const arcFn = vi.fn();
 		const strokeFn = vi.fn();
 		const mockCtx = {
 			save: vi.fn(),
@@ -201,10 +205,11 @@ describe('drawStroke', () => {
 			beginPath: vi.fn(),
 			moveTo: vi.fn(),
 			lineTo: vi.fn(),
-			quadraticCurveTo,
+			closePath: closePathFn,
+			quadraticCurveTo: vi.fn(),
 			stroke: strokeFn,
-			arc: vi.fn(),
-			fill: vi.fn(),
+			arc: arcFn,
+			fill: fillFn,
 			lineCap: 'butt',
 			lineJoin: 'miter',
 			lineWidth: 1,
@@ -213,9 +218,10 @@ describe('drawStroke', () => {
 		} as unknown as CanvasRenderingContext2D;
 
 		drawStroke(mockCtx, stroke);
-		expect(quadraticCurveTo).toHaveBeenCalledTimes(1);
-		expect(quadraticCurveTo).toHaveBeenCalledWith(10, 20, 20, 15);
-		expect(strokeFn).toHaveBeenCalledTimes(2);
+		expect(strokeFn).not.toHaveBeenCalled();
+		expect(closePathFn).toHaveBeenCalledTimes(1);
+		expect(arcFn).toHaveBeenCalledTimes(2);
+		expect(fillFn).toHaveBeenCalledTimes(3);
 	});
 });
 
