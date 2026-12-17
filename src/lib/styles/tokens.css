@@ -165,6 +165,8 @@
 
 html,
 body {
+	margin: 0;
+	padding: 0;
 	background-color: var(--color-shell);
 	color: var(--color-fg);
 	font-family: var(--font-sans);

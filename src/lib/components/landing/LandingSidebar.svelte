@@ -40,6 +40,21 @@
 		<a class="brand-link" href="#overview" aria-label="Deriv home">
 			<BrandMark thin={collapsed} />
 		</a>
+		<div class="mobile-actions">
+			<button
+				type="button"
+				class="icon-btn mobile-theme-btn"
+				onclick={onCycleTheme}
+				aria-label={`${themeLabel}. Click to switch theme.`}
+				title={themeLabel}
+			>
+				<Icon name={themeIcon} size={16} />
+			</button>
+			<a class="mobile-cta" href={resolve('/app')}>
+				<Icon name="write" size={14} />
+				<span>Open canvas</span>
+			</a>
+		</div>
 		<button
 			type="button"
 			class="icon-btn collapse-btn"
@@ -63,6 +78,7 @@
 						class={['outline-link', { active: activeId === item.id }]}
 						href={`#${item.id}`}
 						aria-current={activeId === item.id ? 'location' : undefined}
+						aria-label={collapsed ? item.label : undefined}
 						title={collapsed ? item.label : undefined}
 					>
 						<span class="outline-icon"><Icon name={item.icon} size={16} /></span>
@@ -89,7 +105,12 @@
 			{/if}
 		</button>
 
-		<a class="sidebar-cta" href={resolve('/app')} title={collapsed ? 'Open canvas' : undefined}>
+		<a
+			class="sidebar-cta"
+			href={resolve('/app')}
+			aria-label={collapsed ? 'Open canvas' : undefined}
+			title={collapsed ? 'Open canvas' : undefined}
+		>
 			<span class="outline-icon"><Icon name="write" size={16} /></span>
 			{#if !collapsed}
 				<span class="outline-label">Open canvas</span>
@@ -103,11 +124,10 @@
 		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
-		padding-inline: var(--sidebar-pad-inline);
-		padding-block: var(--sidebar-pad-block);
+		gap: var(--space-2);
+		padding-inline: var(--space-3);
+		padding-block: var(--space-2-5);
 		background: var(--color-shell);
-		border-block-end: 1px solid var(--color-border-subtle);
 		z-index: 10;
 	}
 
@@ -116,7 +136,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
-		min-block-size: 2rem;
+		min-block-size: 2.25rem;
 	}
 
 	.brand-link {
@@ -128,12 +148,47 @@
 		padding: var(--space-0-5);
 	}
 
-	.icon-btn {
+	/* Show full Deriv wordmark in mobile top bar instead of clipped 22px rail mark */
+	.brand-link :global(.brand-mark) {
+		inline-size: auto;
+		padding-inline-start: 0;
+	}
+
+	.mobile-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.mobile-cta {
+		box-sizing: border-box;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		inline-size: 2rem;
-		block-size: 2rem;
+		gap: var(--space-1-5);
+		min-block-size: 2.25rem;
+		padding-inline: var(--space-3);
+		border-radius: var(--radius-sm);
+		background: var(--color-accent);
+		color: var(--color-accent-fg);
+		font-size: var(--text-sm);
+		font-weight: 500;
+		text-decoration: none;
+		white-space: nowrap;
+		transition: opacity var(--motion) ease;
+	}
+
+	.mobile-cta:hover {
+		opacity: 0.9;
+	}
+
+	.icon-btn {
+		box-sizing: border-box;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		inline-size: 2.25rem;
+		block-size: 2.25rem;
 		padding: 0;
 		border: 1px solid transparent;
 		border-radius: var(--radius-sm);
@@ -159,11 +214,16 @@
 		flex-direction: column;
 		gap: var(--space-1-5);
 		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
+	.outline-nav::-webkit-scrollbar {
+		display: none;
 	}
 
 	.nav-heading {
 		display: none;
-		padding-inline: var(--space-2);
+		padding-inline: var(--space-2-5);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		letter-spacing: 0.04em;
@@ -173,7 +233,7 @@
 
 	.outline-list {
 		margin: 0;
-		padding: 0;
+		padding: var(--space-0-5);
 		list-style: none;
 		display: flex;
 		flex-direction: row;
@@ -181,6 +241,7 @@
 	}
 
 	.outline-link {
+		box-sizing: border-box;
 		display: flex;
 		align-items: center;
 		gap: var(--space-2-5);
@@ -217,16 +278,11 @@
 	}
 
 	.sidebar-footer {
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
-		padding-block-start: var(--space-2);
-		border-block-start: 1px solid var(--color-border-subtle);
+		display: none;
 	}
 
 	.footer-btn {
+		box-sizing: border-box;
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2-5);
@@ -251,6 +307,7 @@
 	}
 
 	.sidebar-cta {
+		box-sizing: border-box;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -279,8 +336,9 @@
 			block-size: 100dvh;
 			inline-size: var(--sidebar-width-wide);
 			flex-shrink: 0;
-			border-block-end: none;
-			border-inline-end: 1px solid var(--color-border-subtle);
+			gap: var(--space-3);
+			padding-inline: var(--sidebar-pad-inline);
+			padding-block: var(--sidebar-pad-block);
 			transition: inline-size var(--motion) ease;
 		}
 
@@ -289,8 +347,22 @@
 			align-items: center;
 		}
 
+		.mobile-actions {
+			display: none;
+		}
+
 		.collapse-btn {
 			display: inline-flex;
+		}
+
+		.brand-link :global(.brand-mark) {
+			inline-size: 5rem;
+			padding-inline-start: var(--space-1-5);
+		}
+
+		.landing-sidebar.collapsed .brand-link :global(.brand-mark) {
+			inline-size: 1.34375rem;
+			padding-inline-start: 0;
 		}
 
 		.landing-sidebar.collapsed .sidebar-top {
@@ -311,6 +383,7 @@
 
 		.outline-list {
 			flex-direction: column;
+			padding: var(--space-0-5) 0;
 			inline-size: 100%;
 		}
 
@@ -324,15 +397,16 @@
 		}
 
 		.sidebar-footer {
+			display: flex;
 			flex-direction: column;
 			align-items: stretch;
+			gap: var(--space-2);
+			padding-block-start: var(--space-2-5);
+			border-block-start: 1px solid var(--color-border-subtle);
 			inline-size: 100%;
 		}
 
-		.footer-btn {
-			inline-size: 100%;
-		}
-
+		.footer-btn,
 		.sidebar-cta {
 			inline-size: 100%;
 		}

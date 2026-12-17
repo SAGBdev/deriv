@@ -312,8 +312,13 @@
 	}
 
 	.canvas-surface {
+		box-sizing: border-box;
 		flex: 1 1 auto;
 		min-inline-size: 0;
+		margin: 0 var(--space-2) var(--space-2);
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-sheet-sm);
+		box-shadow: var(--shadow-sheet);
 		background-color: var(--color-bg);
 		background-image: radial-gradient(var(--color-canvas-dot) 1px, transparent 1px);
 		background-size: 1.5rem 1.5rem;
@@ -322,6 +327,7 @@
 	}
 
 	.content-flow {
+		min-inline-size: 0;
 		inline-size: min(100%, 62rem);
 		margin-inline: auto;
 		display: grid;
@@ -330,6 +336,7 @@
 	}
 
 	.hero-section {
+		min-inline-size: 0;
 		display: grid;
 		gap: calc(var(--space-4) * 1.75);
 		scroll-margin-block-start: calc(var(--space-4) * 2);
@@ -420,6 +427,7 @@
 	}
 
 	.editorial-section {
+		min-inline-size: 0;
 		display: grid;
 		gap: calc(var(--space-4) * 1.25);
 		scroll-margin-block-start: calc(var(--space-4) * 2);
@@ -540,7 +548,8 @@
 		}
 
 		.canvas-surface {
-			border-inline-start: 1px solid var(--color-border-subtle);
+			margin: var(--space-2) var(--space-2) var(--space-2) 0;
+			border-radius: var(--radius-sheet);
 		}
 	}
 </style>

@@ -85,6 +85,8 @@ $$`
 
 <style>
 	.chain-showcase {
+		box-sizing: border-box;
+		min-inline-size: 0;
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
 		gap: var(--space-4);
@@ -96,6 +98,7 @@ $$`
 	}
 
 	.chain-nodes {
+		min-inline-size: 0;
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
@@ -103,6 +106,7 @@ $$`
 	}
 
 	.step-card {
+		min-inline-size: 0;
 		display: grid;
 		gap: var(--space-1);
 		padding-inline: var(--space-3-5);
@@ -145,6 +149,7 @@ $$`
 	}
 
 	.chain-export {
+		min-inline-size: 0;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2-5);
@@ -195,7 +200,9 @@ $$`
 	}
 
 	.snippet {
+		box-sizing: border-box;
 		margin: 0;
+		max-inline-size: 100%;
 		flex: 1 1 auto;
 		padding: var(--space-3);
 		background: var(--color-bg);

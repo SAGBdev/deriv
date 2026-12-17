@@ -21,14 +21,6 @@
 </div>
 
 <style>
-	:global(html, body) {
-		margin: 0;
-		padding: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		overflow: hidden;
-	}
-
 	.workspace {
 		position: relative;
 		inline-size: 100%;
