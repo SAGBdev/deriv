@@ -11,6 +11,7 @@
 		id: CanvasDemoExampleId;
 		label: string;
 		latex: string;
+		latency: string;
 		svgLabel: string;
 		viewBox: string;
 		paths: readonly string[];
@@ -21,6 +22,7 @@
 			id: 'integral',
 			label: 'Integral',
 			latex: CANVAS_DEMO_LATEX.integral,
+			latency: '118 ms',
 			svgLabel: 'Handwritten definite integral from 0 to 1 of x squared dx equals one third',
 			viewBox: '0 0 250 100',
 			paths: [
@@ -44,6 +46,7 @@
 			id: 'quadratic',
 			label: 'Quadratic',
 			latex: CANVAS_DEMO_LATEX.quadratic,
+			latency: '134 ms',
 			svgLabel:
 				'Handwritten quadratic formula: x equals minus b plus or minus square root of b squared minus 4ac over 2a',
 			viewBox: '0 0 280 100',
@@ -75,6 +78,7 @@
 			id: 'derivative',
 			label: 'Chain rule',
 			latex: CANVAS_DEMO_LATEX.derivative,
+			latency: '142 ms',
 			svgLabel:
 				'Handwritten chain rule derivative of sine of x squared equals 2x cosine of x squared',
 			viewBox: '0 0 320 100',
@@ -151,12 +155,15 @@
 <section class="demo-tile" aria-labelledby="capture-demo-heading">
 	<div class="tile-head">
 		<div class="tile-title-group">
+			<span class="step-index">01</span>
 			<span class="mode-pill">
 				<Icon name="capture" size={13} />
 				<span>Capture</span>
 				<kbd>C</kbd>
 			</span>
-			<h2 id="capture-demo-heading" class="tile-heading">Region capture to editable KaTeX</h2>
+			<h2 id="capture-demo-heading" class="tile-heading">
+				Write naturally, box a region, get editable KaTeX in place
+			</h2>
 		</div>
 
 		<div class="tablist" role="tablist" aria-label="Sample handwritten expressions">
@@ -185,69 +192,84 @@
 		id={`demo-panel-${current.id}`}
 		role="tabpanel"
 		aria-labelledby={`demo-tab-${current.id}`}
-		class="demo-stage"
+		class="live-canvas-scene"
 	>
-		<div class="ink-column">
-			<div class="capture-box">
-				<span class="handle tl" aria-hidden="true"></span>
-				<span class="handle tr" aria-hidden="true"></span>
-				<span class="handle bl" aria-hidden="true"></span>
-				<span class="handle br" aria-hidden="true"></span>
-				<span class="capture-tag" aria-hidden="true">Snaps to strokes</span>
-				<svg
-					class="handwriting"
-					viewBox={current.viewBox}
-					fill="none"
-					role="img"
-					aria-label={current.svgLabel}
-				>
-					{#each current.paths as d (d)}
-						<path
-							{d}
-							stroke="currentColor"
-							stroke-width="2.5"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/>
-					{/each}
+		<div class="scene-flow">
+			<div class="capture-group-wrap">
+				<div class="capture-box">
+					<span class="capture-badge" aria-hidden="true">Capture group · snaps to ink</span>
+					<svg
+						class="handwriting"
+						viewBox={current.viewBox}
+						fill="none"
+						role="img"
+						aria-label={current.svgLabel}
+					>
+						{#each current.paths as d (d)}
+							<path
+								{d}
+								stroke="currentColor"
+								stroke-width="2.5"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						{/each}
+					</svg>
+				</div>
+
+				<div class="capture-tab-bar" aria-hidden="true">
+					<span class="tab-chip">
+						<span class="cached-dot"></span>
+						<span>ONNX Worker · {current.latency}</span>
+					</span>
+					<span class="tab-icons">
+						<Icon name="refresh-cw" size={12} />
+						<Icon name="copy" size={12} />
+						<Icon name="maximize-2" size={12} />
+					</span>
+				</div>
+			</div>
+
+			<div class="flow-connector" aria-hidden="true">
+				<svg class="connector-svg" viewBox="0 0 64 24" fill="none">
+					<path
+						d="M2 12 C 20 12, 38 12, 56 12"
+						stroke="currentColor"
+						stroke-width="1.75"
+						stroke-dasharray="4 4"
+						stroke-linecap="round"
+					/>
+					<path d="M51 7 L59 12 L51 17" fill="currentColor" />
 				</svg>
+				<span class="connector-tag">OCR</span>
 			</div>
 
-			<div class="capture-tab-bar" aria-hidden="true">
-				<span class="tab-chip">
-					<Icon name="sigma" size={12} />
-					<span>ONNX Worker</span>
-				</span>
-				<span class="tab-icons">
-					<Icon name="refresh-cw" size={12} />
-					<Icon name="copy" size={12} />
-					<Icon name="maximize-2" size={12} />
-				</span>
-			</div>
-		</div>
+			<div class="popover-card">
+				<div class="popover-bar">
+					<span class="popover-label">
+						<Icon name="sigma" size={12} />
+						<span>KaTeX preview</span>
+					</span>
+					<span class="popover-meta">Editable inline</span>
+				</div>
 
-		<div class="popover-card">
-			<div class="popover-bar">
-				<span class="popover-label">KaTeX preview</span>
-				<span class="popover-meta">Editable inline</span>
-			</div>
+				<ScrollableMath class="katex-preview" label="Rendered KaTeX preview">
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+					{@html renderedKatex}
+				</ScrollableMath>
 
-			<ScrollableMath class="katex-preview" label="Rendered KaTeX preview">
-				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-				{@html renderedKatex}
-			</ScrollableMath>
-
-			<div class="latex-bar">
-				<code class="latex-code">{current.latex}</code>
-				<button
-					type="button"
-					class={['copy-btn', { copied }]}
-					onclick={() => void copyLatex()}
-					aria-label={copied ? 'LaTeX copied' : 'Copy LaTeX'}
-				>
-					<Icon name={copied ? 'check' : 'copy'} size={13} />
-					<span>{copied ? 'Copied' : 'Copy'}</span>
-				</button>
+				<div class="latex-bar">
+					<code class="latex-code">{current.latex}</code>
+					<button
+						type="button"
+						class={['copy-btn', { copied }]}
+						onclick={() => void copyLatex()}
+						aria-label={copied ? 'LaTeX copied' : 'Copy LaTeX'}
+					>
+						<Icon name={copied ? 'check' : 'copy'} size={13} />
+						<span>{copied ? 'Copied' : 'Copy'}</span>
+					</button>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -259,10 +281,10 @@
 		min-inline-size: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
-		padding: var(--space-4);
+		gap: var(--space-3-5);
+		padding: calc(var(--space-4) * 1.15);
 		background: var(--color-bg-subtle);
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-lg);
 	}
 
@@ -271,7 +293,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--space-2-5);
 	}
 
 	.tile-title-group {
@@ -282,23 +304,30 @@
 		min-inline-size: 0;
 	}
 
+	.step-index {
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		font-weight: 600;
+		color: var(--color-fg-subtle);
+	}
+
 	.mode-pill {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
 		padding-inline: var(--space-2);
 		padding-block: var(--space-0-5);
-		border-radius: var(--radius-sm);
+		border-radius: var(--radius-pill);
 		background: var(--color-info-subtle);
 		color: var(--color-info);
 		font-size: var(--text-xs);
-		font-weight: 500;
-		border: 1px solid color-mix(in oklch, var(--color-info) 28%, transparent);
+		font-weight: 560;
+		border: 1px solid color-mix(in oklch, var(--color-info) 26%, transparent);
 	}
 
 	.mode-pill kbd {
 		background: var(--color-bg-subtle);
-		border-color: color-mix(in oklch, var(--color-info) 30%, transparent);
+		border-color: color-mix(in oklch, var(--color-info) 28%, transparent);
 		color: var(--color-info);
 		font-size: var(--text-xs);
 		padding: 0 var(--space-1);
@@ -306,7 +335,7 @@
 
 	.tile-heading {
 		margin: 0;
-		font-size: var(--text-sm);
+		font-size: var(--text-base);
 		font-weight: 600;
 		line-height: var(--leading-tight);
 		color: var(--color-fg);
@@ -317,7 +346,8 @@
 		flex-wrap: wrap;
 		gap: var(--space-0-5);
 		padding: var(--space-0-5);
-		background: var(--color-bg-muted);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-md);
 	}
 
@@ -346,123 +376,134 @@
 		border-color: var(--color-border-subtle);
 	}
 
-	.demo-stage {
+	/* Live workspace canvas scene */
+	.live-canvas-scene {
 		flex: 1 1 auto;
 		min-inline-size: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-		gap: var(--space-3-5);
-		align-items: stretch;
+		padding: clamp(1.25rem, 2.5vw, 2.25rem);
+		background-color: var(--color-bg);
+		background-image: radial-gradient(var(--color-canvas-dot) 1px, transparent 1px);
+		background-size: 1.25rem 1.25rem;
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-md);
 	}
 
-	.ink-column {
+	.scene-flow {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-4);
+		align-items: center;
+	}
+
+	.capture-group-wrap {
 		min-inline-size: 0;
 		display: flex;
 		flex-direction: column;
+		align-items: stretch;
 		gap: var(--space-2);
 	}
 
+	/* Authentic rounded cyan dashed capture group matching renderer.ts (--radius-lg) */
 	.capture-box {
-		box-sizing: border-box;
 		position: relative;
-		flex: 1 1 auto;
-		display: grid;
-		place-items: center;
-		min-block-size: 9rem;
-		padding: var(--space-3-5);
-		background-color: var(--color-bg);
-		background-image: radial-gradient(var(--color-canvas-dot) 1px, transparent 1px);
-		background-size: 1rem 1rem;
-		border: 1.5px solid var(--color-info);
-		border-radius: var(--radius-md);
-		box-shadow: inset 0 0 0 1px var(--color-selection-fill);
+		min-block-size: 10.5rem;
+		padding: calc(var(--space-4) * 1.35) var(--space-4) var(--space-4);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border: 2px dashed var(--color-info);
+		border-radius: var(--radius-lg);
+		background: var(--color-selection-fill);
 	}
 
-	.capture-tag {
+	.capture-badge {
 		position: absolute;
-		inset-block-start: var(--space-1-5);
-		inset-inline-start: var(--space-2);
+		inset-block-start: var(--space-2);
+		inset-inline-start: var(--space-2-5);
+		padding-inline: var(--space-2);
+		padding-block: var(--space-0-5);
+		border-radius: var(--radius-pill);
+		background: color-mix(in oklab, var(--color-bg-subtle) 88%, transparent);
+		border: 1px solid color-mix(in oklch, var(--color-info) 24%, transparent);
 		font-family: var(--font-mono);
-		font-size: var(--text-xs);
+		font-size: 0.6875rem;
 		color: var(--color-info);
-		opacity: 0.85;
-	}
-
-	.handle {
-		position: absolute;
-		inline-size: 0.45rem;
-		block-size: 0.45rem;
-		background: var(--color-bg-subtle);
-		border: 1.5px solid var(--color-info);
-		border-radius: 2px;
-	}
-
-	.handle.tl {
-		inset-block-start: -0.25rem;
-		inset-inline-start: -0.25rem;
-	}
-
-	.handle.tr {
-		inset-block-start: -0.25rem;
-		inset-inline-end: -0.25rem;
-	}
-
-	.handle.bl {
-		inset-block-end: -0.25rem;
-		inset-inline-start: -0.25rem;
-	}
-
-	.handle.br {
-		inset-block-end: -0.25rem;
-		inset-inline-end: -0.25rem;
 	}
 
 	.handwriting {
 		inline-size: 100%;
-		max-inline-size: 17.5rem;
+		max-inline-size: 20rem;
 		block-size: auto;
 		color: var(--color-fg);
-		margin-block-start: var(--space-2);
 	}
 
 	.capture-tab-bar {
-		display: flex;
+		align-self: flex-start;
+		display: inline-flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--space-3);
 		padding-inline: var(--space-2-5);
 		padding-block: var(--space-1);
-		background: var(--color-bg);
+		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-sm);
-		color: var(--color-fg-subtle);
+		border-radius: var(--radius-pill);
+		box-shadow: var(--shadow-sheet);
+		font-family: var(--font-mono);
 		font-size: var(--text-xs);
+		color: var(--color-fg-muted);
 	}
 
 	.tab-chip {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1);
-		font-family: var(--font-mono);
-		color: var(--color-fg-muted);
+		gap: var(--space-1-5);
+	}
+
+	.cached-dot {
+		inline-size: 0.4375rem;
+		block-size: 0.4375rem;
+		border-radius: var(--radius-pill);
+		background: var(--color-success);
 	}
 
 	.tab-icons {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
+		padding-inline-start: var(--space-2);
+		border-inline-start: 1px solid var(--color-border-subtle);
+		color: var(--color-fg-subtle);
 	}
 
+	.flow-connector {
+		display: none;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-1);
+		color: var(--color-info);
+	}
+
+	.connector-svg {
+		inline-size: 3.5rem;
+		block-size: 1.5rem;
+	}
+
+	.connector-tag {
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		color: var(--color-fg-subtle);
+	}
+
+	/* Floating CapturePopover-style result card */
 	.popover-card {
-		box-sizing: border-box;
 		min-inline-size: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
-		padding: var(--space-3);
-		background: var(--color-bg);
+		gap: var(--space-3);
+		padding: var(--space-4);
+		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
+		border-radius: var(--radius-lg);
 		box-shadow: var(--shadow-popover);
 	}
 
@@ -475,8 +516,11 @@
 	}
 
 	.popover-label {
-		font-weight: 500;
-		color: var(--color-fg-muted);
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1-5);
+		font-weight: 600;
+		color: var(--color-fg);
 	}
 
 	.popover-meta {
@@ -485,68 +529,80 @@
 	}
 
 	.popover-card :global(.katex-preview) {
-		box-sizing: border-box;
-		flex: 1 1 auto;
-		display: grid;
-		place-items: center;
 		min-block-size: 6rem;
-		padding: var(--space-2-5);
-		background: var(--color-bg-subtle);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding-inline: var(--space-3);
+		padding-block: var(--space-2);
+		background: var(--color-bg);
 		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-sm);
-		color: var(--color-fg);
+		border-radius: var(--radius-md);
+		font-size: 1.15rem;
+	}
+
+	.popover-card :global(.katex-preview .katex-display) {
+		margin: 0;
 	}
 
 	.latex-bar {
-		box-sizing: border-box;
-		min-inline-size: 0;
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-2);
-		padding-inline: var(--space-2);
-		padding-block: var(--space-1);
-		background: var(--color-bg-muted);
+		padding-inline: var(--space-2-5) var(--space-1-5);
+		padding-block: var(--space-1-5);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-sm);
+		min-inline-size: 0;
 	}
 
 	.latex-code {
+		flex: 1 1 auto;
 		min-inline-size: 0;
-		background: transparent;
-		padding: 0;
-		font-size: var(--text-xs);
-		color: var(--color-fg-muted);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		color: var(--color-fg-muted);
 	}
 
 	.copy-btn {
+		flex-shrink: 0;
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		flex-shrink: 0;
-		min-block-size: 1.625rem;
-		padding-inline: var(--space-2);
-		border: 1px solid var(--color-border);
+		min-block-size: 1.75rem;
+		padding-inline: var(--space-2-5);
+		border: 1px solid var(--color-accent);
 		border-radius: var(--radius-xs);
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
+		background: var(--color-accent);
+		color: var(--color-accent-fg);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease,
-			color var(--motion) ease;
+		transition: opacity var(--motion) ease;
 	}
 
 	.copy-btn:hover {
-		background: var(--color-bg);
+		opacity: 0.9;
 	}
 
 	.copy-btn.copied {
-		border-color: var(--color-success);
+		background: var(--color-success-subtle);
+		border-color: color-mix(in oklch, var(--color-success) 45%, transparent);
 		color: var(--color-success);
+	}
+
+	@media (min-width: 56rem) {
+		.scene-flow {
+			grid-template-columns: minmax(0, 1.15fr) auto minmax(0, 1fr);
+			gap: var(--space-4);
+		}
+
+		.flow-connector {
+			display: flex;
+		}
 	}
 </style>

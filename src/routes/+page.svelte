@@ -19,6 +19,7 @@
 
 	interface FeatureNavItem {
 		id: FeatureId;
+		step: string;
 		icon: IconName;
 		title: string;
 		subtitle: string;
@@ -29,14 +30,16 @@
 	const FEATURE_NAV: readonly FeatureNavItem[] = [
 		{
 			id: 'capture',
+			step: '01',
 			icon: 'capture',
 			title: 'Ink & Capture',
 			subtitle: 'Write or snap to KaTeX',
-			hint: 'Draw a capture marquee over handwriting, pasted screenshots, or photos for instant editable KaTeX.',
+			hint: 'Draw a rounded capture group over handwriting, pasted screenshots, or photos for instant editable KaTeX.',
 			tone: 'info'
 		},
 		{
 			id: 'chains',
+			step: '02',
 			icon: 'link-2',
 			title: 'Derivation chains',
 			subtitle: 'Link steps & export',
@@ -45,6 +48,7 @@
 		},
 		{
 			id: 'engines',
+			step: '03',
 			icon: 'sigma',
 			title: 'Compute engines',
 			subtitle: 'ONNX, Ollama, or BYOK',
@@ -53,6 +57,7 @@
 		},
 		{
 			id: 'simple',
+			step: '04',
 			icon: 'message-square',
 			title: 'Simplified mode',
 			subtitle: 'Fast mobile snap & copy',
@@ -61,6 +66,7 @@
 		},
 		{
 			id: 'controls',
+			step: '05',
 			icon: 'sliders',
 			title: 'Canvas controls',
 			subtitle: 'Shortcuts & inputs',
@@ -76,12 +82,12 @@
 	] as const;
 
 	const WORKSPACE_KEYS = [
-		{ key: 'W', label: 'Write', icon: 'write' as const },
+		{ key: 'W', label: 'Write ink', icon: 'write' as const },
 		{ key: 'C', label: 'Capture', icon: 'capture' as const },
-		{ key: 'L', label: 'Link', icon: 'link-2' as const },
+		{ key: 'L', label: 'Link steps', icon: 'link-2' as const },
 		{ key: 'S', label: 'Select', icon: 'select' as const },
-		{ key: 'E', label: 'Erase', icon: 'erase' as const },
-		{ key: 'F', label: 'Fit', icon: 'crosshair' as const }
+		{ key: 'E', label: 'Erase ink', icon: 'erase' as const },
+		{ key: 'F', label: 'Fit canvas', icon: 'crosshair' as const }
 	] as const;
 
 	let themePreference = $state<ThemePreference>('system');
@@ -170,7 +176,7 @@
 		</div>
 
 		<div class="rail-explore">
-			<span class="rail-section-label">Explore</span>
+			<span class="rail-section-label">Walkthrough</span>
 			<nav class="rail-nav" aria-label="Feature spotlight">
 				{#each FEATURE_NAV as item (item.id)}
 					{@const isActive = activeFeature === item.id}
@@ -196,6 +202,7 @@
 							<span class="rail-item-title">{item.title}</span>
 							<span class="rail-item-sub">{item.subtitle}</span>
 						</span>
+						<span class="rail-step-num" aria-hidden="true">{item.step}</span>
 					</button>
 				{/each}
 			</nav>
@@ -210,7 +217,7 @@
 					</p>
 				{:else}
 					<p class="context-copy">
-						Hover or click a feature to spotlight it on the canvas. <strong>Zero login</strong>—open
+						Hover or click a step to spotlight it on the canvas. <strong>Zero login</strong>—open
 						and start writing.
 					</p>
 				{/if}
@@ -327,39 +334,38 @@
 					]}
 					aria-labelledby="shortcuts-heading"
 				>
-					<div class="controls-top">
-						<div class="controls-heading-group">
+					<div class="controls-head">
+						<div class="controls-title-group">
+							<span class="step-index">05</span>
 							<h2 id="shortcuts-heading" class="tile-heading">Canvas controls &amp; inputs</h2>
-							<span class="persist-note">Auto-saved in IndexedDB</span>
 						</div>
-
-						<ul class="input-strip" aria-label="Supported input methods">
-							{#each INPUT_MODES as mode (mode.label)}
-								<li class="input-chip">
-									<Icon name={mode.icon} size={13} />
-									<span>{mode.label}</span>
-								</li>
-							{/each}
-						</ul>
+						<span class="persist-note">Auto-saved in IndexedDB</span>
 					</div>
 
-					<div class="controls-bottom">
-						<ul class="shortcut-list">
-							{#each WORKSPACE_KEYS as item (item.key)}
-								<li class="shortcut-row">
-									<span class="shortcut-label">
-										<Icon name={item.icon} size={13} />
-										<span>{item.label}</span>
-									</span>
-									<kbd>{item.key}</kbd>
-								</li>
-							{/each}
-						</ul>
+					<ul class="input-strip" aria-label="Supported input methods">
+						{#each INPUT_MODES as mode (mode.label)}
+							<li class="input-chip">
+								<Icon name={mode.icon} size={13} />
+								<span>{mode.label}</span>
+							</li>
+						{/each}
+					</ul>
 
-						<div class="shortcuts-foot">
-							<span><kbd>Space</kbd> + drag to pan</span>
-							<span><kbd>0</kbd> reset zoom</span>
-						</div>
+					<ul class="shortcut-list">
+						{#each WORKSPACE_KEYS as item (item.key)}
+							<li class="shortcut-row">
+								<span class="shortcut-label">
+									<Icon name={item.icon} size={13} />
+									<span>{item.label}</span>
+								</span>
+								<kbd>{item.key}</kbd>
+							</li>
+						{/each}
+					</ul>
+
+					<div class="shortcuts-foot">
+						<span><kbd>Space</kbd> + drag to pan</span>
+						<span><kbd>0</kbd> reset zoom</span>
 					</div>
 				</section>
 			</div>
@@ -492,10 +498,9 @@
 
 	.sheet-inner {
 		box-sizing: border-box;
-		inline-size: min(100%, 72rem);
-		margin-inline: auto;
-		padding-inline: var(--space-4);
-		padding-block-end: calc(var(--space-4) * 3);
+		inline-size: 100%;
+		padding-inline: var(--space-3-5);
+		padding-block-end: calc(var(--space-4) * 2.5);
 		display: flex;
 		flex-direction: column;
 	}
@@ -509,7 +514,7 @@
 		gap: var(--space-3-5);
 		max-inline-size: 46rem;
 		margin-inline: auto;
-		padding-block: clamp(3rem, 9dvh, 6.5rem) clamp(2.5rem, 7dvh, 5rem);
+		padding-block: clamp(3rem, 9dvh, 6.5rem) clamp(2.5rem, 7dvh, 4.75rem);
 		padding-inline: var(--space-2);
 	}
 
@@ -623,8 +628,9 @@
 		transform: translateY(1px);
 	}
 
-	/* Spacious Bento Grid */
+	/* Full-width Bento Grid */
 	.bento-grid {
+		inline-size: 100%;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-4);
@@ -643,7 +649,6 @@
 
 	.tile-slot > :global(*) {
 		flex: 1 1 auto;
-		border-color: var(--color-border-subtle);
 		box-shadow: 0 1px 2px light-dark(oklch(0.2 0.005 var(--neutral-hue) / 0.04), rgb(0 0 0 / 0.2));
 	}
 
@@ -653,7 +658,7 @@
 		background: var(--color-bg-subtle);
 		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-lg);
-		padding: var(--space-4);
+		padding: calc(var(--space-4) * 1.1);
 		box-shadow: 0 1px 2px light-dark(oklch(0.2 0.005 var(--neutral-hue) / 0.04), rgb(0 0 0 / 0.2));
 		transition:
 			opacity var(--motion) ease,
@@ -702,28 +707,32 @@
 			var(--shadow-popover);
 	}
 
-	/* Bottom controls & input strip */
+	/* Controls & inputs card */
 	.controls-tile {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3-5);
+		gap: var(--space-3);
 	}
 
-	.controls-top {
+	.controls-head {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2-5);
-		padding-block-end: var(--space-3);
-		border-block-end: 1px solid var(--color-border-subtle);
+		gap: var(--space-2);
 	}
 
-	.controls-heading-group {
+	.controls-title-group {
 		display: flex;
-		align-items: baseline;
-		gap: var(--space-2-5);
-		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.step-index {
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		font-weight: 600;
+		color: var(--color-fg-subtle);
 	}
 
 	.tile-heading {
@@ -746,7 +755,7 @@
 		list-style: none;
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-2);
+		gap: var(--space-1-5);
 	}
 
 	.input-chip {
@@ -762,29 +771,22 @@
 		color: var(--color-fg-muted);
 	}
 
-	.controls-bottom {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-	}
-
 	.shortcut-list {
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-2);
 	}
 
 	.shortcut-row {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: var(--space-2);
 		padding-inline: var(--space-2-5);
-		padding-block: var(--space-1);
+		padding-block: var(--space-1-5);
 		background: var(--color-bg);
 		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-sm);
@@ -796,18 +798,23 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1-5);
+		min-inline-size: 0;
 	}
 
 	.shortcuts-foot {
+		margin-block-start: auto;
+		padding-block-start: var(--space-2-5);
+		border-block-start: 1px solid var(--color-border-subtle);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-3);
+		justify-content: space-between;
+		gap: var(--space-2);
 		font-size: var(--text-xs);
 		color: var(--color-fg-subtle);
 	}
 
-	/* Desktop shell: pinned left rail matching /app + scrollable breathing canvas sheet */
+	/* Desktop shell: pinned left rail matching /app + full-width scrollable canvas sheet */
 	@media (min-width: 48rem) {
 		.site-shell {
 			flex-direction: row;
@@ -909,6 +916,7 @@
 		}
 
 		.rail-item-copy {
+			flex: 1 1 auto;
 			display: flex;
 			flex-direction: column;
 			gap: var(--space-0-5);
@@ -926,6 +934,13 @@
 			font-size: var(--text-xs);
 			line-height: 1.3;
 			color: var(--color-fg-subtle);
+		}
+
+		.rail-step-num {
+			font-family: var(--font-mono);
+			font-size: 0.6875rem;
+			color: var(--color-fg-subtle);
+			margin-block-start: 0.125rem;
 		}
 
 		.rail-divider {
@@ -991,11 +1006,11 @@
 		}
 
 		.sheet-inner {
-			padding-inline: clamp(1.75rem, 4vw, 3.5rem);
+			padding-inline: clamp(1.25rem, 2.2vw, 2rem);
 		}
 
 		.hero-stage {
-			padding-block: clamp(5rem, 13dvh, 8.5rem) clamp(4rem, 10dvh, 6.5rem);
+			padding-block: clamp(5rem, 13dvh, 8.25rem) clamp(3.75rem, 9dvh, 6rem);
 		}
 	}
 
@@ -1006,23 +1021,23 @@
 		}
 
 		.demo-slot {
-			grid-column: span 7;
+			grid-column: span 12;
 		}
 
 		.chain-slot {
-			grid-column: span 5;
+			grid-column: span 6;
 		}
 
 		.engine-slot {
-			grid-column: span 7;
+			grid-column: span 6;
 		}
 
 		.simple-slot {
-			grid-column: span 5;
+			grid-column: span 7;
 		}
 
 		.controls-tile {
-			grid-column: span 12;
+			grid-column: span 5;
 		}
 	}
 
