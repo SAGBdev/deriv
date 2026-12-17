@@ -15,7 +15,35 @@ export default defineConfig({
 			},
 			adapter: adapter({
 				fallback: '200.html'
-			})
+			}),
+			csp: {
+				mode: 'hash',
+				directives: {
+					'default-src': ['self'],
+					'script-src': ['self', 'wasm-unsafe-eval'],
+					'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
+					'font-src': ['self', 'data:', 'https://fonts.gstatic.com'],
+					'img-src': ['self', 'blob:', 'data:'],
+					'media-src': ['self', 'blob:', 'mediastream:'],
+					'worker-src': ['self', 'blob:'],
+					// Non-localhost custom Ollama endpoints must be explicitly added here if used.
+					'connect-src': [
+						'self',
+						'blob:',
+						'data:',
+						'https://huggingface.co',
+						'https://*.hf.co',
+						'https://cdn.jsdelivr.net',
+						'https://generativelanguage.googleapis.com',
+						'https://api.openai.com',
+						'http://localhost:*',
+						'http://127.0.0.1:*'
+					],
+					'object-src': ['none'],
+					'base-uri': ['self'],
+					'form-action': ['self']
+				}
+			}
 		})
 	],
 	test: {
