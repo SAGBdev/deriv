@@ -5,8 +5,8 @@ import '#lib/styles/tokens.css';
 import LandingPage from './+page.svelte';
 
 describe('landing +page.svelte', () => {
-	it('renders the shared sidebar outline, headline, and primary links to /app', async () => {
-		await page.viewport(1280, 800);
+	it('renders the bento dashboard, top bar, headline, and primary CTA to /app', async () => {
+		await page.viewport(1440, 900);
 		await render(LandingPage);
 
 		const main = page.getByRole('main');
@@ -15,21 +15,17 @@ describe('landing +page.svelte', () => {
 		const heading = page.getByRole('heading', { level: 1 });
 		await expect.element(heading).toBeVisible();
 
-		const outlineNav = page.getByRole('navigation', { name: /page outline/i });
-		await expect.element(outlineNav).toBeVisible();
-		await expect.element(outlineNav.getByRole('link', { name: /overview/i })).toBeVisible();
-		await expect.element(outlineNav.getByRole('link', { name: /how it works/i })).toBeVisible();
-		await expect.element(outlineNav.getByRole('link', { name: /ocr engines/i })).toBeVisible();
-		await expect.element(outlineNav.getByRole('link', { name: /chains & export/i })).toBeVisible();
-		await expect.element(outlineNav.getByRole('link', { name: /privacy/i })).toBeVisible();
-
-		const cta = main.getByRole('link', { name: /open canvas/i }).first();
+		const cta = main.getByRole('link', { name: /open canvas/i });
 		await expect.element(cta).toBeVisible();
 		await expect.element(cta).toHaveAttribute('href', '/app');
+
+		await expect
+			.element(page.getByRole('navigation', { name: /page outline/i }))
+			.not.toBeInTheDocument();
 	});
 
-	it('switches interactive handwritten demo tabs and chain export formats', async () => {
-		await page.viewport(1280, 800);
+	it('switches interactive handwritten demo tabs, chain export formats, and OCR engines', async () => {
+		await page.viewport(1440, 900);
 		await render(LandingPage);
 
 		const quadraticTab = page.getByRole('tab', { name: /quadratic/i });
@@ -43,15 +39,16 @@ describe('landing +page.svelte', () => {
 		await gatherRadio.click();
 		await expect.element(gatherRadio).toHaveAttribute('aria-checked', 'true');
 		await expect.element(page.getByText(/\\begin\{gather\}/)).toBeVisible();
+
+		const ollamaRadio = page.getByRole('radio', { name: /local ollama/i });
+		await ollamaRadio.click();
+		await expect.element(ollamaRadio).toHaveAttribute('aria-checked', 'true');
+		await expect.element(page.getByText(/localhost:11434/i)).toBeVisible();
 	});
 
-	it('toggles sidebar collapse and cycles theme preference', async () => {
-		await page.viewport(1280, 800);
+	it('cycles theme preference from the top bar', async () => {
+		await page.viewport(1440, 900);
 		await render(LandingPage);
-
-		const collapseBtn = page.getByRole('button', { name: /collapse sidebar/i });
-		await collapseBtn.click();
-		await expect.element(page.getByRole('button', { name: /expand sidebar/i })).toBeVisible();
 
 		const themeBtn = page.getByRole('button', { name: /theme:/i });
 		await themeBtn.click();
