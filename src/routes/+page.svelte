@@ -5,7 +5,7 @@
 	import ChainPreview from '#lib/components/landing/ChainPreview.svelte';
 	import EnginePreview from '#lib/components/landing/EnginePreview.svelte';
 	import SimplePreview from '#lib/components/landing/SimplePreview.svelte';
-	import Icon from '#lib/components/ui/Icon.svelte';
+	import Icon, { type IconName } from '#lib/components/ui/Icon.svelte';
 	import BrandMark from '#lib/components/workspace/BrandMark.svelte';
 	import {
 		loadThemePreference,
@@ -15,23 +15,82 @@
 		type ThemePreference
 	} from '#lib/theme.ts';
 
+	type FeatureId = 'capture' | 'chains' | 'engines' | 'simple' | 'controls';
+
+	interface FeatureNavItem {
+		id: FeatureId;
+		icon: IconName;
+		title: string;
+		subtitle: string;
+		hint: string;
+		tone: 'info' | 'chain' | 'success' | 'accent';
+	}
+
+	const FEATURE_NAV: readonly FeatureNavItem[] = [
+		{
+			id: 'capture',
+			icon: 'capture',
+			title: 'Ink & Capture',
+			subtitle: 'Write or snap to KaTeX',
+			hint: 'Draw a capture marquee over handwriting, pasted screenshots, or photos for instant editable KaTeX.',
+			tone: 'info'
+		},
+		{
+			id: 'chains',
+			icon: 'link-2',
+			title: 'Derivation chains',
+			subtitle: 'Link steps & export',
+			hint: 'Connect separate captures with labeled transformation steps and copy as aligned, gather, or Markdown.',
+			tone: 'chain'
+		},
+		{
+			id: 'engines',
+			icon: 'sigma',
+			title: 'Compute engines',
+			subtitle: 'ONNX, Ollama, or BYOK',
+			hint: 'Small math OCR models run in a browser Web Worker by default, or point at local Ollama or your own API key.',
+			tone: 'success'
+		},
+		{
+			id: 'simple',
+			icon: 'message-square',
+			title: 'Simplified mode',
+			subtitle: 'Fast mobile snap & copy',
+			hint: 'A focused phone-first flow: snap or crop a formula, inspect the KaTeX result, and copy $$…$$ in one tap.',
+			tone: 'accent'
+		},
+		{
+			id: 'controls',
+			icon: 'sliders',
+			title: 'Canvas controls',
+			subtitle: 'Shortcuts & inputs',
+			hint: 'Stylus, touch, mouse, image drop, and single-key tools—auto-saved in IndexedDB with zero login.',
+			tone: 'accent'
+		}
+	] as const;
+
 	const INPUT_MODES = [
-		{ icon: 'write', label: 'Stylus · Touch · Mouse' },
-		{ icon: 'image-plus', label: 'Paste / Drop image' },
-		{ icon: 'camera', label: 'Camera snap' }
+		{ icon: 'write' as const, label: 'Stylus · Touch · Mouse' },
+		{ icon: 'image-plus' as const, label: 'Paste / Drop image' },
+		{ icon: 'camera' as const, label: 'Camera snap' }
 	] as const;
 
 	const WORKSPACE_KEYS = [
-		{ key: 'W', label: 'Write strokes', icon: 'write' },
-		{ key: 'C', label: 'Capture region', icon: 'capture' },
-		{ key: 'L', label: 'Link steps', icon: 'link-2' },
-		{ key: 'S', label: 'Select & move', icon: 'select' },
-		{ key: 'E', label: 'Erase ink', icon: 'erase' },
-		{ key: 'F', label: 'Fit canvas', icon: 'crosshair' }
+		{ key: 'W', label: 'Write', icon: 'write' as const },
+		{ key: 'C', label: 'Capture', icon: 'capture' as const },
+		{ key: 'L', label: 'Link', icon: 'link-2' as const },
+		{ key: 'S', label: 'Select', icon: 'select' as const },
+		{ key: 'E', label: 'Erase', icon: 'erase' as const },
+		{ key: 'F', label: 'Fit', icon: 'crosshair' as const }
 	] as const;
 
 	let themePreference = $state<ThemePreference>('system');
 	let systemPrefersDark = $state(false);
+	let hoveredFeature = $state<FeatureId | null>(null);
+	let pinnedFeature = $state<FeatureId | null>(null);
+
+	const activeFeature = $derived(hoveredFeature ?? pinnedFeature);
+	const activeFeatureMeta = $derived(FEATURE_NAV.find((item) => item.id === activeFeature) ?? null);
 
 	const resolvedTheme = $derived(resolveTheme(themePreference, systemPrefersDark));
 	const themeIcon = $derived(
@@ -50,6 +109,30 @@
 	function handleCycleTheme(): void {
 		themePreference = nextThemePreference(themePreference);
 		saveThemePreference(themePreference);
+	}
+
+	function handleSelectFeature(id: FeatureId): void {
+		if (pinnedFeature === id) {
+			pinnedFeature = null;
+			return;
+		}
+		pinnedFeature = id;
+		const target = document.getElementById(`feature-${id}`);
+		if (target) {
+			const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			target.scrollIntoView({
+				behavior: reducedMotion ? 'auto' : 'smooth',
+				block: 'center'
+			});
+		}
+	}
+
+	function isHighlighted(id: FeatureId): boolean {
+		return activeFeature === id;
+	}
+
+	function isDimmed(id: FeatureId): boolean {
+		return activeFeature !== null && activeFeature !== id;
 	}
 
 	onMount(() => {
@@ -79,17 +162,62 @@
 <div class="site-shell" data-theme={resolvedTheme}>
 	<a class="skip-link" href="#main-content">Skip to content</a>
 
-	<header class="top-bar">
-		<div class="brand-group">
+	<aside class="landing-rail" aria-label="Workspace overview">
+		<div class="rail-mobile-brand">
 			<a class="brand-link" href={resolve('/')} aria-label="Deriv home">
 				<BrandMark />
 			</a>
-			<span class="brand-divider" aria-hidden="true"></span>
-			<span class="brand-caption">Infinite math scratchpad</span>
 		</div>
 
-		<div class="top-actions">
-			<span class="status-pill">Static SPA · No login</span>
+		<div class="rail-explore">
+			<span class="rail-section-label">Explore</span>
+			<nav class="rail-nav" aria-label="Feature spotlight">
+				{#each FEATURE_NAV as item (item.id)}
+					{@const isActive = activeFeature === item.id}
+					{@const isPinned = pinnedFeature === item.id}
+					<button
+						type="button"
+						class={['rail-item', `tone-${item.tone}`, { active: isActive, pinned: isPinned }]}
+						aria-pressed={isPinned}
+						onmouseenter={() => (hoveredFeature = item.id)}
+						onmouseleave={() => {
+							if (hoveredFeature === item.id) hoveredFeature = null;
+						}}
+						onfocus={() => (hoveredFeature = item.id)}
+						onblur={() => {
+							if (hoveredFeature === item.id) hoveredFeature = null;
+						}}
+						onclick={() => handleSelectFeature(item.id)}
+					>
+						<span class="rail-item-icon" aria-hidden="true">
+							<Icon name={item.icon} size={16} />
+						</span>
+						<span class="rail-item-copy">
+							<span class="rail-item-title">{item.title}</span>
+							<span class="rail-item-sub">{item.subtitle}</span>
+						</span>
+					</button>
+				{/each}
+			</nav>
+
+			<div class="rail-divider" aria-hidden="true"></div>
+
+			<div class="rail-context-note" aria-live="polite">
+				{#if activeFeatureMeta}
+					<p class="context-copy">
+						<strong>{activeFeatureMeta.title}:</strong>
+						{activeFeatureMeta.hint}
+					</p>
+				{:else}
+					<p class="context-copy">
+						Hover or click a feature to spotlight it on the canvas. <strong>Zero login</strong>—open
+						and start writing.
+					</p>
+				{/if}
+			</div>
+		</div>
+
+		<div class="rail-footer">
 			<button
 				type="button"
 				class="theme-btn"
@@ -97,22 +225,36 @@
 				aria-label={`Theme: ${themeLabel}. Click to switch theme.`}
 				title={`Theme: ${themeLabel}`}
 			>
-				<Icon name={themeIcon} size={15} />
-				<span class="theme-label">{themeLabel}</span>
+				<span class="theme-btn-main">
+					<Icon name={themeIcon} size={15} />
+					<span class="theme-label">{themeLabel}</span>
+				</span>
+				<span class="theme-hint">Theme</span>
 			</button>
+
+			<div class="rail-desktop-brand">
+				<a class="brand-link" href={resolve('/')} aria-label="Deriv home">
+					<BrandMark />
+				</a>
+				<span class="static-tag">Static SPA</span>
+			</div>
 		</div>
-	</header>
+	</aside>
 
 	<main id="main-content" class="canvas-sheet">
-		<div class="bento-grid">
-			<section class="tile hero-tile" aria-labelledby="landing-title">
-				<div class="hero-copy">
-					<h1 id="landing-title">Write math freely. Instant LaTeX in place.</h1>
-					<p class="lead">
-						A lean infinite canvas running small, purpose-built OCR models close to you—immediate
-						KaTeX feedback with zero accounts or backend round-trips.
-					</p>
+		<div class="sheet-inner">
+			<header class="hero-stage" aria-labelledby="landing-title">
+				<div class="hero-eyebrow">
+					<span class="status-dot" aria-hidden="true"></span>
+					<span>In-browser math OCR · Zero accounts or backend</span>
 				</div>
+
+				<h1 id="landing-title">Write math freely. Instant LaTeX in place.</h1>
+
+				<p class="lead">
+					A lean infinite math scratchpad running small, purpose-built OCR models close to you—live
+					KaTeX rendering and linked derivation chains with zero round-trips.
+				</p>
 
 				<div class="hero-cta-row">
 					<a class="cta-primary" href={resolve('/app')}>
@@ -124,57 +266,103 @@
 						<span>Simplified mode</span>
 					</a>
 				</div>
+			</header>
 
-				<ul class="input-strip" aria-label="Supported input methods">
-					{#each INPUT_MODES as mode (mode.label)}
-						<li class="input-chip">
-							<Icon name={mode.icon} size={13} />
-							<span>{mode.label}</span>
-						</li>
-					{/each}
-				</ul>
-			</section>
-
-			<div class="tile-slot demo-slot">
-				<CanvasDemo />
-			</div>
-
-			<div class="tile-slot chain-slot">
-				<ChainPreview />
-			</div>
-
-			<div class="tile-slot simple-slot">
-				<SimplePreview />
-			</div>
-
-			<div class="tile-slot engine-slot">
-				<EnginePreview />
-			</div>
-
-			<section class="tile shortcuts-tile" aria-labelledby="shortcuts-heading">
-				<div class="shortcuts-head">
-					<h2 id="shortcuts-heading" class="tile-heading">Canvas controls</h2>
-					<span class="shortcuts-sub">Quick start</span>
+			<div class="bento-grid" aria-label="Deriv features">
+				<div
+					id="feature-capture"
+					class={[
+						'tile-slot',
+						'demo-slot',
+						'tone-info',
+						{ highlighted: isHighlighted('capture'), dimmed: isDimmed('capture') }
+					]}
+				>
+					<CanvasDemo />
 				</div>
 
-				<ul class="shortcut-list">
-					{#each WORKSPACE_KEYS as item (item.key)}
-						<li class="shortcut-row">
-							<span class="shortcut-label">
-								<Icon name={item.icon} size={13} />
-								<span>{item.label}</span>
-							</span>
-							<kbd>{item.key}</kbd>
-						</li>
-					{/each}
-				</ul>
-
-				<div class="shortcuts-foot">
-					<span><kbd>Space</kbd> + drag to pan</span>
-					<span><kbd>0</kbd> reset zoom</span>
-					<span class="persist-note">Auto-saved in IndexedDB</span>
+				<div
+					id="feature-chains"
+					class={[
+						'tile-slot',
+						'chain-slot',
+						'tone-chain',
+						{ highlighted: isHighlighted('chains'), dimmed: isDimmed('chains') }
+					]}
+				>
+					<ChainPreview />
 				</div>
-			</section>
+
+				<div
+					id="feature-engines"
+					class={[
+						'tile-slot',
+						'engine-slot',
+						'tone-success',
+						{ highlighted: isHighlighted('engines'), dimmed: isDimmed('engines') }
+					]}
+				>
+					<EnginePreview />
+				</div>
+
+				<div
+					id="feature-simple"
+					class={[
+						'tile-slot',
+						'simple-slot',
+						'tone-accent',
+						{ highlighted: isHighlighted('simple'), dimmed: isDimmed('simple') }
+					]}
+				>
+					<SimplePreview />
+				</div>
+
+				<section
+					id="feature-controls"
+					class={[
+						'tile',
+						'controls-tile',
+						'tone-accent',
+						{ highlighted: isHighlighted('controls'), dimmed: isDimmed('controls') }
+					]}
+					aria-labelledby="shortcuts-heading"
+				>
+					<div class="controls-top">
+						<div class="controls-heading-group">
+							<h2 id="shortcuts-heading" class="tile-heading">Canvas controls &amp; inputs</h2>
+							<span class="persist-note">Auto-saved in IndexedDB</span>
+						</div>
+
+						<ul class="input-strip" aria-label="Supported input methods">
+							{#each INPUT_MODES as mode (mode.label)}
+								<li class="input-chip">
+									<Icon name={mode.icon} size={13} />
+									<span>{mode.label}</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
+
+					<div class="controls-bottom">
+						<ul class="shortcut-list">
+							{#each WORKSPACE_KEYS as item (item.key)}
+								<li class="shortcut-row">
+									<span class="shortcut-label">
+										<Icon name={item.icon} size={13} />
+										<span>{item.label}</span>
+									</span>
+									<kbd>{item.key}</kbd>
+								</li>
+							{/each}
+						</ul>
+
+						<div class="shortcuts-foot">
+							<span><kbd>Space</kbd> + drag to pan</span>
+							<span><kbd>0</kbd> reset zoom</span>
+						</div>
+					</div>
+				</section>
+			</div>
 		</div>
 	</main>
 </div>
@@ -211,7 +399,8 @@
 		transform: translateY(0);
 	}
 
-	.top-bar {
+	/* Left rail — collapses to a slim top bar on mobile (< 48rem), mirrors WorkspaceShell */
+	.landing-rail {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -221,11 +410,15 @@
 		flex-shrink: 0;
 	}
 
-	.brand-group {
+	.rail-mobile-brand {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2-5);
-		min-inline-size: 0;
+	}
+
+	.rail-explore,
+	.rail-desktop-brand,
+	.theme-hint {
+		display: none;
 	}
 
 	.brand-link {
@@ -240,69 +433,55 @@
 		inline-size: auto;
 	}
 
-	.brand-divider {
-		display: none;
-		inline-size: 1px;
-		block-size: 1rem;
-		background: var(--color-border);
-	}
-
-	.brand-caption {
-		display: none;
-		font-size: var(--text-sm);
-		color: var(--color-fg-muted);
-		white-space: nowrap;
-	}
-
-	.top-actions {
+	.rail-footer {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		flex-shrink: 0;
-	}
-
-	.status-pill {
-		display: none;
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
-		padding-inline: var(--space-2-5);
-		padding-block: var(--space-1);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-pill);
-		background: var(--color-bg-subtle);
 	}
 
 	.theme-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1-5);
+		justify-content: space-between;
+		gap: var(--space-2);
 		min-block-size: 2rem;
 		padding-inline: var(--space-2-5);
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-md);
-		background: var(--color-bg-subtle);
+		background: color-mix(in oklab, var(--color-bg-subtle) 75%, transparent);
 		color: var(--color-fg-muted);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		cursor: pointer;
 		transition:
 			background-color var(--motion) ease,
+			border-color var(--motion) ease,
 			color var(--motion) ease;
 	}
 
 	.theme-btn:hover {
-		background: var(--color-bg);
+		background: var(--color-bg-subtle);
+		border-color: var(--color-border);
 		color: var(--color-fg);
 	}
 
+	.theme-btn-main {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1-5);
+	}
+
+	.theme-hint {
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		color: var(--color-fg-subtle);
+	}
+
+	/* Main elevated dot-grid canvas sheet */
 	.canvas-sheet {
 		box-sizing: border-box;
 		flex: 1 1 auto;
 		min-inline-size: 0;
-		display: flex;
-		flex-direction: column;
-		padding: var(--space-3-5);
 		background-color: var(--color-bg);
 		background-image: radial-gradient(var(--color-canvas-dot) 1px, transparent 1px);
 		background-size: 1.5rem 1.5rem;
@@ -311,71 +490,76 @@
 		box-shadow: var(--shadow-sheet);
 	}
 
-	.bento-grid {
-		flex: 1 1 auto;
-		min-inline-size: 0;
-		inline-size: min(100%, 84rem);
-		margin-inline: auto;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--space-3-5);
-	}
-
-	.tile-slot {
-		min-inline-size: 0;
-		display: flex;
-		flex-direction: column;
-	}
-
-	.tile-slot > :global(*) {
-		flex: 1 1 auto;
-	}
-
-	.tile {
+	.sheet-inner {
 		box-sizing: border-box;
-		min-inline-size: 0;
-		background: var(--color-bg-subtle);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-		padding: var(--space-4);
-	}
-
-	.hero-tile {
+		inline-size: min(100%, 72rem);
+		margin-inline: auto;
+		padding-inline: var(--space-4);
+		padding-block-end: calc(var(--space-4) * 3);
 		display: flex;
 		flex-direction: column;
-		justify-content: space-between;
-		gap: var(--space-4);
-		padding: calc(var(--space-4) * 1.25);
 	}
 
-	.hero-copy {
-		display: grid;
-		gap: var(--space-2-5);
+	/* Breathing centered Hero directly on paper */
+	.hero-stage {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+		gap: var(--space-3-5);
+		max-inline-size: 46rem;
+		margin-inline: auto;
+		padding-block: clamp(3rem, 9dvh, 6.5rem) clamp(2.5rem, 7dvh, 5rem);
+		padding-inline: var(--space-2);
+	}
+
+	.hero-eyebrow {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding-inline: var(--space-3);
+		padding-block: var(--space-1);
+		border-radius: var(--radius-pill);
+		background: var(--color-bg-subtle);
+		border: 1px solid var(--color-border-subtle);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		color: var(--color-fg-muted);
+	}
+
+	.status-dot {
+		inline-size: 0.4375rem;
+		block-size: 0.4375rem;
+		border-radius: var(--radius-pill);
+		background: var(--color-success);
+		flex-shrink: 0;
 	}
 
 	h1 {
 		margin: 0;
-		font-size: clamp(1.75rem, 1.35rem + 1.5vw, 2.5rem);
-		font-weight: 650;
-		line-height: 1.12;
-		letter-spacing: -0.025em;
+		font-size: clamp(2rem, 1.5rem + 2vw, 3.125rem);
+		font-weight: 680;
+		line-height: 1.08;
+		letter-spacing: -0.03em;
 		color: var(--color-fg);
 		text-wrap: balance;
 	}
 
 	.lead {
 		margin: 0;
-		max-inline-size: 44ch;
-		font-size: var(--text-base);
-		line-height: 1.5;
+		max-inline-size: 50ch;
+		font-size: clamp(0.9375rem, 0.9rem + 0.2vw, 1.0625rem);
+		line-height: 1.55;
 		color: var(--color-fg-muted);
 		text-wrap: pretty;
 	}
 
 	.hero-cta-row {
+		margin-block-start: var(--space-2);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		justify-content: center;
 		gap: var(--space-3);
 	}
 
@@ -392,7 +576,7 @@
 		background: var(--color-accent);
 		color: var(--color-accent-fg);
 		font-size: var(--text-base);
-		font-weight: 500;
+		font-weight: 560;
 		text-decoration: none;
 		white-space: nowrap;
 		transition:
@@ -418,7 +602,7 @@
 		padding-block: var(--space-2);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-md);
-		background: var(--color-bg);
+		background: var(--color-bg-subtle);
 		color: var(--color-fg);
 		font-size: var(--text-base);
 		font-weight: 500;
@@ -439,11 +623,126 @@
 		transform: translateY(1px);
 	}
 
+	/* Spacious Bento Grid */
+	.bento-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-4);
+	}
+
+	.tile-slot {
+		min-inline-size: 0;
+		display: flex;
+		flex-direction: column;
+		border-radius: var(--radius-lg);
+		transition:
+			opacity var(--motion) ease,
+			transform var(--motion) ease,
+			box-shadow var(--motion) ease;
+	}
+
+	.tile-slot > :global(*) {
+		flex: 1 1 auto;
+		border-color: var(--color-border-subtle);
+		box-shadow: 0 1px 2px light-dark(oklch(0.2 0.005 var(--neutral-hue) / 0.04), rgb(0 0 0 / 0.2));
+	}
+
+	.tile {
+		box-sizing: border-box;
+		min-inline-size: 0;
+		background: var(--color-bg-subtle);
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-lg);
+		padding: var(--space-4);
+		box-shadow: 0 1px 2px light-dark(oklch(0.2 0.005 var(--neutral-hue) / 0.04), rgb(0 0 0 / 0.2));
+		transition:
+			opacity var(--motion) ease,
+			transform var(--motion) ease,
+			border-color var(--motion) ease,
+			box-shadow var(--motion) ease;
+	}
+
+	/* Spotlight emphasis & dimming */
+	.tile-slot.dimmed,
+	.tile.dimmed {
+		opacity: 0.44;
+	}
+
+	.tile-slot.highlighted,
+	.tile.highlighted {
+		transform: translateY(-2px);
+	}
+
+	.tile-slot.highlighted.tone-info > :global(*) {
+		border-color: var(--color-info);
+		box-shadow:
+			0 0 0 2px color-mix(in oklab, var(--color-info) 22%, transparent),
+			var(--shadow-popover);
+	}
+
+	.tile-slot.highlighted.tone-chain > :global(*) {
+		border-color: var(--color-chain);
+		box-shadow:
+			0 0 0 2px color-mix(in oklab, var(--color-chain) 22%, transparent),
+			var(--shadow-popover);
+	}
+
+	.tile-slot.highlighted.tone-success > :global(*) {
+		border-color: var(--color-success);
+		box-shadow:
+			0 0 0 2px color-mix(in oklab, var(--color-success) 22%, transparent),
+			var(--shadow-popover);
+	}
+
+	.tile-slot.highlighted.tone-accent > :global(*),
+	.tile.highlighted.tone-accent {
+		border-color: var(--color-accent);
+		box-shadow:
+			0 0 0 2px color-mix(in oklab, var(--color-accent) 18%, transparent),
+			var(--shadow-popover);
+	}
+
+	/* Bottom controls & input strip */
+	.controls-tile {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-3-5);
+	}
+
+	.controls-top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2-5);
+		padding-block-end: var(--space-3);
+		border-block-end: 1px solid var(--color-border-subtle);
+	}
+
+	.controls-heading-group {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2-5);
+		flex-wrap: wrap;
+	}
+
+	.tile-heading {
+		margin: 0;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		line-height: var(--leading-tight);
+		color: var(--color-fg);
+	}
+
+	.persist-note {
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		color: var(--color-fg-subtle);
+	}
+
 	.input-strip {
 		margin: 0;
 		padding: 0;
-		padding-block-start: var(--space-3);
-		border-block-start: 1px solid var(--color-border-subtle);
 		list-style: none;
 		display: flex;
 		flex-wrap: wrap;
@@ -463,48 +762,29 @@
 		color: var(--color-fg-muted);
 	}
 
-	.shortcuts-tile {
+	.controls-bottom {
 		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
-	}
-
-	.shortcuts-head {
-		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
-	}
-
-	.tile-heading {
-		margin: 0;
-		font-size: var(--text-sm);
-		font-weight: 600;
-		line-height: var(--leading-tight);
-		color: var(--color-fg);
-	}
-
-	.shortcuts-sub {
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
+		gap: var(--space-3);
 	}
 
 	.shortcut-list {
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		display: grid;
-		gap: var(--space-1-5);
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
 	}
 
 	.shortcut-row {
-		display: flex;
+		display: inline-flex;
 		align-items: center;
-		justify-content: space-between;
 		gap: var(--space-2);
 		padding-inline: var(--space-2-5);
-		padding-block: var(--space-1-5);
+		padding-block: var(--space-1);
 		background: var(--color-bg);
 		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-sm);
@@ -515,55 +795,214 @@
 	.shortcut-label {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-2);
-		min-inline-size: 0;
+		gap: var(--space-1-5);
 	}
 
 	.shortcuts-foot {
-		margin-block-start: auto;
-		padding-block-start: var(--space-2-5);
-		border-block-start: 1px solid var(--color-border-subtle);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-1-5) var(--space-2-5);
+		gap: var(--space-3);
 		font-size: var(--text-xs);
 		color: var(--color-fg-subtle);
 	}
 
-	.persist-note {
-		font-family: var(--font-mono);
-		color: var(--color-fg-muted);
-	}
-
-	@media (min-width: 40rem) {
-		.brand-divider,
-		.brand-caption,
-		.status-pill {
-			display: inline-block;
-		}
-	}
-
-	@media (min-width: 68rem) {
+	/* Desktop shell: pinned left rail matching /app + scrollable breathing canvas sheet */
+	@media (min-width: 48rem) {
 		.site-shell {
+			flex-direction: row;
 			block-size: 100dvh;
-			min-block-size: 46rem;
+			overflow: hidden;
+		}
+
+		.landing-rail {
+			inline-size: var(--sidebar-width-wide);
+			flex-direction: column;
+			align-items: stretch;
+			justify-content: flex-start;
+			padding-inline: var(--space-1-5);
+			padding-block: var(--space-3) var(--space-2);
+			gap: var(--space-3);
+			overflow-y: auto;
+		}
+
+		.rail-mobile-brand {
+			display: none;
+		}
+
+		.rail-explore {
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-2-5);
+		}
+
+		.rail-section-label {
+			padding-inline: var(--space-2-5);
+			font-size: 0.6875rem;
+			font-weight: 600;
+			text-transform: uppercase;
+			letter-spacing: 0.07em;
+			color: var(--color-fg-subtle);
+		}
+
+		.rail-nav {
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-1);
+		}
+
+		.rail-item {
+			box-sizing: border-box;
+			inline-size: 100%;
+			display: flex;
+			align-items: flex-start;
+			gap: var(--space-2-5);
+			padding-inline: var(--space-2-5);
+			padding-block: var(--space-2);
+			border: 1px solid transparent;
+			border-radius: var(--radius-md);
+			background: transparent;
+			color: var(--color-fg-muted);
+			text-align: start;
+			cursor: pointer;
+			transition:
+				background-color var(--motion) ease,
+				border-color var(--motion) ease,
+				color var(--motion) ease;
+		}
+
+		.rail-item:hover,
+		.rail-item.active {
+			background: var(--color-bg-subtle);
+			border-color: var(--color-border-subtle);
+			color: var(--color-fg);
+		}
+
+		.rail-item.pinned {
+			border-color: var(--color-border);
+		}
+
+		.rail-item-icon {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			margin-block-start: 0.125rem;
+			flex-shrink: 0;
+			color: var(--color-fg-subtle);
+			transition: color var(--motion) ease;
+		}
+
+		.rail-item.active.tone-info .rail-item-icon {
+			color: var(--color-info);
+		}
+
+		.rail-item.active.tone-chain .rail-item-icon {
+			color: var(--color-chain);
+		}
+
+		.rail-item.active.tone-success .rail-item-icon {
+			color: var(--color-success);
+		}
+
+		.rail-item.active.tone-accent .rail-item-icon {
+			color: var(--color-fg);
+		}
+
+		.rail-item-copy {
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-0-5);
+			min-inline-size: 0;
+		}
+
+		.rail-item-title {
+			font-size: var(--text-sm);
+			font-weight: 560;
+			line-height: var(--leading-tight);
+			color: inherit;
+		}
+
+		.rail-item-sub {
+			font-size: var(--text-xs);
+			line-height: 1.3;
+			color: var(--color-fg-subtle);
+		}
+
+		.rail-divider {
+			block-size: 1px;
+			margin-inline: var(--space-2-5);
+			background: var(--color-border-subtle);
+		}
+
+		.rail-context-note {
+			margin-inline: var(--space-1);
+			padding: var(--space-2-5);
+			border-radius: var(--radius-md);
+			background: color-mix(in oklab, var(--color-bg-subtle) 55%, transparent);
+			border: 1px dashed var(--color-border-subtle);
+		}
+
+		.context-copy {
+			margin: 0;
+			font-size: var(--text-xs);
+			line-height: 1.5;
+			color: var(--color-fg-subtle);
+		}
+
+		.context-copy strong {
+			color: var(--color-fg-muted);
+			font-weight: 560;
+		}
+
+		.rail-footer {
+			margin-block-start: auto;
+			flex-direction: column;
+			align-items: stretch;
+			gap: var(--space-2-5);
+		}
+
+		.theme-btn {
+			inline-size: 100%;
+			min-block-size: 2.25rem;
+		}
+
+		.theme-hint {
+			display: inline;
+		}
+
+		.rail-desktop-brand {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding-inline: var(--space-2);
+			padding-block-start: var(--space-1);
+		}
+
+		.static-tag {
+			font-family: var(--font-mono);
+			font-size: 0.6875rem;
+			color: var(--color-fg-subtle);
 		}
 
 		.canvas-sheet {
 			border-radius: var(--radius-sheet);
-			padding: var(--space-4);
-			overflow: auto;
+			overflow-y: auto;
+			scroll-behavior: smooth;
 		}
 
+		.sheet-inner {
+			padding-inline: clamp(1.75rem, 4vw, 3.5rem);
+		}
+
+		.hero-stage {
+			padding-block: clamp(5rem, 13dvh, 8.5rem) clamp(4rem, 10dvh, 6.5rem);
+		}
+	}
+
+	@media (min-width: 68rem) {
 		.bento-grid {
 			grid-template-columns: repeat(12, minmax(0, 1fr));
-			grid-template-rows: minmax(0, 1.05fr) minmax(0, 0.95fr) auto;
-		}
-
-		.hero-tile {
-			grid-column: span 5;
+			gap: var(--space-4);
 		}
 
 		.demo-slot {
@@ -571,43 +1010,39 @@
 		}
 
 		.chain-slot {
-			grid-column: span 4;
-		}
-
-		.simple-slot {
-			grid-column: span 4;
+			grid-column: span 5;
 		}
 
 		.engine-slot {
-			grid-column: span 4;
+			grid-column: span 7;
 		}
 
-		.shortcuts-tile {
+		.simple-slot {
+			grid-column: span 5;
+		}
+
+		.controls-tile {
 			grid-column: span 12;
-			flex-direction: row;
-			align-items: center;
-			justify-content: space-between;
-			gap: var(--space-3);
-			padding-block: var(--space-2-5);
-			padding-inline: var(--space-3-5);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.canvas-sheet {
+			scroll-behavior: auto;
 		}
 
-		.shortcuts-tile .shortcuts-head {
-			flex-shrink: 0;
+		.tile-slot,
+		.tile,
+		.rail-item,
+		.theme-btn,
+		.cta-primary,
+		.cta-secondary {
+			transition: none;
 		}
 
-		.shortcuts-tile .shortcut-list {
-			display: flex;
-			flex-wrap: wrap;
-			align-items: center;
-			gap: var(--space-1-5);
-		}
-
-		.shortcuts-tile .shortcuts-foot {
-			margin-block-start: 0;
-			padding-block-start: 0;
-			border-block-start: 0;
-			flex-shrink: 0;
+		.tile-slot.highlighted,
+		.tile.highlighted {
+			transform: none;
 		}
 	}
 </style>

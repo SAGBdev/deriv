@@ -5,7 +5,7 @@ import '#lib/styles/tokens.css';
 import LandingPage from './+page.svelte';
 
 describe('landing +page.svelte', () => {
-	it('renders the bento dashboard, top bar, headline, and primary CTA to /app', async () => {
+	it('renders the left rail, breathing centered hero, bento grid, and primary CTA to /app', async () => {
 		await page.viewport(1440, 900);
 		await render(LandingPage);
 
@@ -23,9 +23,30 @@ describe('landing +page.svelte', () => {
 		await expect.element(simpleCta).toBeVisible();
 		await expect.element(simpleCta).toHaveAttribute('href', '/simple');
 
+		const spotlightNav = page.getByRole('navigation', { name: /feature spotlight/i });
+		await expect.element(spotlightNav).toBeVisible();
+
 		await expect
 			.element(page.getByRole('navigation', { name: /page outline/i }))
 			.not.toBeInTheDocument();
+	});
+
+	it('spotlights the matching bento tile when selecting a feature from the left rail', async () => {
+		await page.viewport(1440, 900);
+		const { container } = await render(LandingPage);
+
+		const chainsBtn = page.getByRole('button', { name: /derivation chains/i });
+		await chainsBtn.click();
+		await expect.element(chainsBtn).toHaveAttribute('aria-pressed', 'true');
+
+		const chainSlot = container.querySelector('#feature-chains');
+		const captureSlot = container.querySelector('#feature-capture');
+		expect(chainSlot?.classList.contains('highlighted')).toBe(true);
+		expect(captureSlot?.classList.contains('dimmed')).toBe(true);
+
+		// Clicking again clears the pinned spotlight
+		await chainsBtn.click();
+		await expect.element(chainsBtn).toHaveAttribute('aria-pressed', 'false');
 	});
 
 	it('switches interactive handwritten demo tabs, chain export formats, and OCR engines', async () => {
@@ -57,7 +78,7 @@ describe('landing +page.svelte', () => {
 		expect(diffLabel.element().closest('[aria-hidden="true"]')).toBeNull();
 	});
 
-	it('cycles theme preference from the top bar', async () => {
+	it('cycles theme preference from the left rail', async () => {
 		await page.viewport(1440, 900);
 		await render(LandingPage);
 
