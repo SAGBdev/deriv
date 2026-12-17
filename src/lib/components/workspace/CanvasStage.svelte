@@ -14,10 +14,13 @@
 
 	let { controller }: Props = $props();
 
+	const OVERLAY_CULL_MARGIN = 120;
+
 	const captureGroups = $derived(controller.captureGroups);
+	const captureById = $derived(new Map(captureGroups.map((g) => [g.id, g])));
 	const chains = $derived(controller.chains);
 	const canvasLabel = $derived(
-		`Math scratchpad canvas, ${controller.effectiveMode} mode, ${controller.strokeCount} ${controller.strokeCount === 1 ? 'stroke' : 'strokes'}, ${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}`
+		`Math scratchpad canvas, ${controller.effectiveMode} mode, ${controller.strokeCount} ${controller.strokeCount === 1 ? 'stroke' : 'strokes'}, ${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}. Use arrow keys to pan, 0 to reset view.`
 	);
 
 	let wasDragOver = false;
@@ -27,6 +30,33 @@
 			announcePolite('Drop image to place on canvas');
 		}
 		wasDragOver = isDragOver;
+	});
+
+	const visibleChains = $derived.by(() => {
+		const canCull = controller.viewportWidth > 0 && controller.viewportHeight > 0;
+		const items: { chain: (typeof chains)[number]; x: number; y: number }[] = [];
+		for (const chain of chains) {
+			const terminalGroup = captureById.get(chain.terminalId);
+			const anchorRect = terminalGroup ? terminalGroup.rect : chain.bounds;
+			const pillAnchor = worldToScreen(
+				anchorRect.x + anchorRect.width,
+				anchorRect.y,
+				controller.camera
+			);
+			const x = pillAnchor.x + 8;
+			const y = pillAnchor.y;
+			if (
+				canCull &&
+				(x < -OVERLAY_CULL_MARGIN ||
+					x > controller.viewportWidth + OVERLAY_CULL_MARGIN ||
+					y < -OVERLAY_CULL_MARGIN ||
+					y > controller.viewportHeight + OVERLAY_CULL_MARGIN)
+			) {
+				continue;
+			}
+			items.push({ chain, x, y });
+		}
+		return items;
 	});
 </script>
 
@@ -43,6 +73,7 @@
 	<canvas
 		{@attach controller.attachCanvas}
 		role="img"
+		tabindex="0"
 		aria-label={canvasLabel}
 		class={[
 			'canvas',
@@ -90,10 +121,70 @@
 	<ModeGuide mode={controller.effectiveMode} />
 	<CanvasHint mode={controller.effectiveMode} />
 
+	<div
+		class="pan-controls"
+		role="group"
+		aria-label="Canvas pan controls"
+		onpointerdown={(e) => e.stopPropagation()}
+	>
+		<button
+			type="button"
+			class="pan-btn pan-up"
+			onclick={() => controller.panBy(0, -80)}
+			aria-label="Pan canvas up"
+			title="Pan up"
+		>
+			<Icon name="arrow-up" size={14} />
+		</button>
+		<button
+			type="button"
+			class="pan-btn pan-left"
+			onclick={() => controller.panBy(-80, 0)}
+			aria-label="Pan canvas left"
+			title="Pan left"
+		>
+			<Icon name="arrow-left" size={14} />
+		</button>
+		<button
+			type="button"
+			class="pan-btn pan-reset"
+			onclick={controller.resetView}
+			aria-label="Reset canvas view"
+			title="Reset view (0)"
+		>
+			<Icon name="rotate-ccw" size={13} />
+		</button>
+		<button
+			type="button"
+			class="pan-btn pan-right"
+			onclick={() => controller.panBy(80, 0)}
+			aria-label="Pan canvas right"
+			title="Pan right"
+		>
+			<Icon name="arrow-right" size={14} />
+		</button>
+		<button
+			type="button"
+			class="pan-btn pan-down"
+			onclick={() => controller.panBy(0, 80)}
+			aria-label="Pan canvas down"
+			title="Pan down"
+		>
+			<Icon name="arrow-down" size={14} />
+		</button>
+	</div>
+
 	<CaptureTabBar
 		groups={captureGroups}
 		selectedIds={controller.selectedCaptureSet}
 		camera={controller.camera}
+		movingCaptureId={controller.movingCaptureId}
+		linkingFromCaptureId={controller.linkingFromCaptureId}
+		eligibleLinkTargets={controller.linkingFromCaptureId
+			? controller.getEligibleLinkTargets(controller.linkingFromCaptureId)
+			: []}
+		viewportWidth={controller.viewportWidth}
+		viewportHeight={controller.viewportHeight}
 		onSelect={controller.selectCapture}
 		onStartDrag={controller.startHandleDrag}
 		onMoveDrag={controller.moveHandleDrag}
@@ -101,6 +192,20 @@
 		onStartLink={controller.startHandleLinkDrag}
 		onMoveLink={controller.moveHandleLinkDrag}
 		onFinishLink={controller.finishHandleLinkDrag}
+		onToggleMoveMode={(id: string) => {
+			if (!controller.consumeLastHandleDragMoved()) {
+				controller.toggleMoveMode(id);
+			}
+		}}
+		onNudgeCapture={controller.nudgeCapture}
+		onExitMoveMode={() => controller.exitMoveMode()}
+		onToggleLinkPicker={(id: string) => {
+			if (!controller.consumeLastLinkDragMoved()) {
+				controller.toggleLinkPicker(id);
+			}
+		}}
+		onCompleteLink={controller.completeLinkSelection}
+		onCancelLinkPicker={() => controller.cancelLinkPicker()}
 		onRerun={controller.rerunCaptureGroup}
 		onCopy={(group: CaptureGroup) => void controller.copyForLlm(group)}
 		onToggleZoom={controller.toggleCaptureZoom}
@@ -108,19 +213,11 @@
 		onToggleOpen={controller.toggleCapturePopover}
 	/>
 
-	{#each chains as chain (chain.id)}
-		{@const terminalGroup = captureGroups.find((g) => g.id === chain.terminalId)}
-		{@const anchorRect = terminalGroup ? terminalGroup.rect : chain.bounds}
-		{@const pillAnchor = worldToScreen(
-			anchorRect.x + anchorRect.width,
-			anchorRect.y,
-			controller.camera
-		)}
+	{#each visibleChains as { chain, x, y } (chain.id)}
 		<button
 			type="button"
 			class={['chain-pill', { active: controller.openChainId === chain.id }]}
-			style:left="{pillAnchor.x + 8}px"
-			style:top="{pillAnchor.y}px"
+			style:transform="translate3d({x}px, {y}px, 0)"
 			aria-pressed={controller.openChainId === chain.id}
 			aria-label={`Toggle joined group of ${chain.orderedIds.length} captures`}
 			title="Open joined multiline output"
@@ -180,6 +277,77 @@
 		outline-style: none;
 	}
 
+	.canvas:focus-visible {
+		box-shadow: inset 0 0 0 2px var(--color-focus);
+	}
+
+	.pan-controls {
+		position: absolute;
+		inset-block-start: var(--space-2-5);
+		inset-inline-start: var(--space-2-5);
+		z-index: 16;
+		display: grid;
+		grid-template-areas:
+			'. up .'
+			'left reset right'
+			'. down .';
+		grid-template-columns: repeat(3, 1.625rem);
+		grid-template-rows: repeat(3, 1.625rem);
+		gap: var(--space-0-5);
+		padding: var(--space-1);
+		border-radius: var(--radius-md);
+		border: 1px solid var(--color-border-subtle);
+		background: color-mix(in oklch, var(--color-bg-subtle) 92%, transparent);
+		box-shadow: var(--shadow-popover);
+		backdrop-filter: blur(8px);
+	}
+
+	.pan-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		border: 1px solid transparent;
+		border-radius: var(--radius-xs);
+		background: transparent;
+		color: var(--color-fg-muted);
+		cursor: pointer;
+		transition:
+			background-color var(--motion) ease,
+			color var(--motion) ease;
+	}
+
+	.pan-btn:hover {
+		background: var(--color-bg-muted);
+		color: var(--color-fg);
+	}
+
+	.pan-btn:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 1px;
+	}
+
+	.pan-up {
+		grid-area: up;
+	}
+
+	.pan-down {
+		grid-area: down;
+	}
+
+	.pan-left {
+		grid-area: left;
+	}
+
+	.pan-right {
+		grid-area: right;
+	}
+
+	.pan-reset {
+		grid-area: reset;
+		color: var(--color-fg-subtle);
+	}
+
 	.canvas.pan-cursor {
 		cursor: grab;
 	}
@@ -202,7 +370,10 @@
 
 	.chain-pill {
 		position: absolute;
+		left: 0;
+		top: 0;
 		z-index: 26;
+		will-change: transform;
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
@@ -219,8 +390,7 @@
 		box-shadow: var(--shadow-sm);
 		transition:
 			background-color var(--motion) ease,
-			color var(--motion) ease,
-			transform var(--motion) ease;
+			color var(--motion) ease;
 	}
 
 	.chain-pill:hover,

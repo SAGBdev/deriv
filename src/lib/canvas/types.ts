@@ -36,8 +36,8 @@ export interface ExportOptions {
 
 export interface ExportedRegion {
 	blob: Blob;
-	base64: string;
-	dataUrl: string;
+	base64?: string;
+	dataUrl?: string;
 	width: number;
 	height: number;
 }

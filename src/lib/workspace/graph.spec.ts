@@ -7,6 +7,7 @@ import {
 	distanceToLinkCurve,
 	escapeLatexText,
 	insertAlignmentMarker,
+	isPointWithinCurveBounds,
 	wouldCreateCycle
 } from './graph.ts';
 import type { CaptureGroup, CaptureLink } from './types.ts';
@@ -149,5 +150,18 @@ describe('link curve geometry', () => {
 		expect(curve.end.x).toBeLessThanOrEqual(240);
 		expect(distanceToLinkCurve(curve.start.x, curve.start.y, curve)).toBeLessThan(0.5);
 		expect(distanceToLinkCurve(170, 500, curve)).toBeGreaterThan(400);
+	});
+
+	it('prunes distant points via isPointWithinCurveBounds without missing bowed curve hits', () => {
+		const from = { x: 0, y: 0, width: 100, height: 60 };
+		const to = { x: 240, y: 0, width: 100, height: 60 };
+		const curve = computeLinkCurve(from, to, 4);
+
+		// Control point bows outward; point at control must be inside bounds
+		expect(isPointWithinCurveBounds(curve.control.x, curve.control.y, curve, 10)).toBe(true);
+		// Midpoint of curve is inside bounds
+		expect(isPointWithinCurveBounds(curve.start.x, curve.start.y, curve, 10)).toBe(true);
+		// Distant point is pruned
+		expect(isPointWithinCurveBounds(170, 500, curve, 10)).toBe(false);
 	});
 });

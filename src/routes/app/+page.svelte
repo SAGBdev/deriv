@@ -23,7 +23,17 @@
 	const SIDEBAR_STORAGE_KEY = 'deriv:sidebar-thin:v1';
 	const INSPECTOR_WIDTH_KEY = 'deriv:inspector-width:v1';
 	const MODE_GUIDE_KEY = 'deriv:mode-guide-collapsed:v1';
+	const SINGLE_KEY_SHORTCUTS_KEY = 'deriv:single-key-shortcuts:v1';
 	const DEFAULT_INSPECTOR_WIDTH = 352;
+
+	function loadSingleKeyShortcuts(): boolean {
+		if (typeof localStorage === 'undefined') return true;
+		try {
+			return localStorage.getItem(SINGLE_KEY_SHORTCUTS_KEY) !== '0';
+		} catch {
+			return true;
+		}
+	}
 
 	function loadSidebarThin(): boolean {
 		if (typeof localStorage === 'undefined') return false;
@@ -51,6 +61,7 @@
 
 	let sidebarThin = $state<boolean>(loadSidebarThin());
 	let inspectorWidth = $state<number>(loadInspectorWidth());
+	let singleKeyShortcuts = $state<boolean>(loadSingleKeyShortcuts());
 	let themePref = $state<ThemePreference>(loadThemePreference());
 	let systemPrefersDark = $state(
 		typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -85,6 +96,16 @@
 		}
 	}
 
+	function toggleSingleKeyShortcuts() {
+		singleKeyShortcuts = !singleKeyShortcuts;
+		if (typeof localStorage === 'undefined') return;
+		try {
+			localStorage.setItem(SINGLE_KEY_SHORTCUTS_KEY, singleKeyShortcuts ? '1' : '0');
+		} catch {
+			// Ignore storage quota errors
+		}
+	}
+
 	const controller = new CanvasController({
 		recognizeWithModel: (input, override, options) =>
 			ocrSettings.recognize(input, override, options),
@@ -95,7 +116,8 @@
 		closeSettings: () => {
 			settingsOpen = false;
 		},
-		isClearConfirmOpen: () => clearConfirmOpen || clearAllConfirmOpen,
+		isModalOpen: () => clearConfirmOpen || clearAllConfirmOpen || cameraOpen,
+		areSingleKeyShortcutsEnabled: () => singleKeyShortcuts,
 		requestClear: () => {
 			if (controller.hasContent) {
 				clearConfirmOpen = true;
@@ -141,11 +163,13 @@
 		themePref = 'system';
 		sidebarThin = false;
 		inspectorWidth = DEFAULT_INSPECTOR_WIDTH;
+		singleKeyShortcuts = true;
 		if (typeof localStorage !== 'undefined') {
 			try {
 				localStorage.removeItem(SIDEBAR_STORAGE_KEY);
 				localStorage.removeItem(INSPECTOR_WIDTH_KEY);
 				localStorage.removeItem(MODE_GUIDE_KEY);
+				localStorage.removeItem(SINGLE_KEY_SHORTCUTS_KEY);
 			} catch {
 				// Ignore storage errors
 			}
@@ -222,11 +246,13 @@
 			{ocrSettings}
 			{settingsOpen}
 			{sidebarThin}
+			{singleKeyShortcuts}
 			width={inspectorWidth}
 			activeProviderLabel={ocrSettings.activeProvider.label}
 			globalModelSummary={ocrSettings.activeModelSummary}
 			modelOptions={ocrSettings.modelOptions}
 			onResize={setInspectorWidth}
+			onToggleSingleKeyShortcuts={toggleSingleKeyShortcuts}
 			onCloseSettings={() => (settingsOpen = false)}
 			onRequestClearAllData={() => (clearAllConfirmOpen = true)}
 		/>

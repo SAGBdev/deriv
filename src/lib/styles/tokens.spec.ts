@@ -198,6 +198,38 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		}
 	});
 
+	it('meets WCAG 2.2 AA (3:1) for control border tokens across all surfaces in both themes', () => {
+		for (const mode of MODES) {
+			const bg = parseOklch(resolveVar('--color-bg', tokens, mode));
+			const subtle = parseOklch(resolveVar('--color-bg-subtle', tokens, mode));
+			const muted = parseOklch(resolveVar('--color-bg-muted', tokens, mode));
+			const borderControl = parseOklch(resolveVar('--color-border-control', tokens, mode));
+			const borderControlStrong = parseOklch(
+				resolveVar('--color-border-control-strong', tokens, mode)
+			);
+
+			expect(borderControl.c, `${mode} border-control chroma`).toBeLessThanOrEqual(0.01);
+			expect(borderControlStrong.c, `${mode} border-control-strong chroma`).toBeLessThanOrEqual(
+				0.01
+			);
+
+			for (const [surfaceName, surface] of [
+				['bg', bg],
+				['bg-subtle', subtle],
+				['bg-muted', muted]
+			] as const) {
+				expect(
+					contrastRatio(borderControl, surface),
+					`${mode} border-control on ${surfaceName}`
+				).toBeGreaterThanOrEqual(3);
+				expect(
+					contrastRatio(borderControlStrong, surface),
+					`${mode} border-control-strong on ${surfaceName}`
+				).toBeGreaterThanOrEqual(3);
+			}
+		}
+	});
+
 	it('meets WCAG 2.1 AA for all semantic status colors on canvas, elevated, and subtle-tint surfaces', () => {
 		for (const mode of MODES) {
 			const bg = parseOklch(resolveVar('--color-bg', tokens, mode));

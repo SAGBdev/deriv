@@ -39,4 +39,63 @@ describe('resolveWorkspaceCommand', () => {
 		expect(resolveWorkspaceCommand(key({ key: '0' }))).toEqual({ type: 'reset-view' });
 		expect(resolveWorkspaceCommand(key({ key: '[' }))).toEqual({ type: 'toggle-sidebar' });
 	});
+
+	it('exempts interactive controls from Space and unmodified single-character commands', () => {
+		expect(
+			resolveWorkspaceCommand(key({ key: ' ', code: 'Space' }), { isInteractiveTarget: true })
+		).toBeNull();
+		for (const ch of ['s', 'w', 'e', 'c', 'l', 'x', 'f', '0', '[']) {
+			expect(resolveWorkspaceCommand(key({ key: ch }), { isInteractiveTarget: true })).toBeNull();
+		}
+		expect(
+			resolveWorkspaceCommand(key({ key: 'z', ctrlKey: true }), { isInteractiveTarget: true })
+		).toEqual({ type: 'undo' });
+	});
+
+	it('disables single-character shortcuts when singleKeyShortcuts is false while keeping modifiers and pan-hold', () => {
+		for (const ch of ['s', 'w', 'e', 'c', 'l', 'x', 'f', '0', '[']) {
+			expect(resolveWorkspaceCommand(key({ key: ch }), { singleKeyShortcuts: false })).toBeNull();
+		}
+		expect(
+			resolveWorkspaceCommand(key({ key: ' ', code: 'Space' }), { singleKeyShortcuts: false })
+		).toEqual({ type: 'pan-hold' });
+		expect(
+			resolveWorkspaceCommand(key({ key: 'z', ctrlKey: true }), { singleKeyShortcuts: false })
+		).toEqual({ type: 'undo' });
+		expect(
+			resolveWorkspaceCommand(key({ key: 'y', ctrlKey: true }), { singleKeyShortcuts: false })
+		).toEqual({ type: 'redo' });
+		expect(
+			resolveWorkspaceCommand(key({ key: 'c', metaKey: true }), { singleKeyShortcuts: false })
+		).toEqual({ type: 'copy' });
+		expect(resolveWorkspaceCommand(key({ key: 'Delete' }), { singleKeyShortcuts: false })).toEqual({
+			type: 'delete-selected'
+		});
+		expect(
+			resolveWorkspaceCommand(key({ key: 'Backspace' }), { singleKeyShortcuts: false })
+		).toEqual({ type: 'delete-selected' });
+	});
+
+	it('maps Arrow keys to canvas panning only when canvas is focused', () => {
+		expect(resolveWorkspaceCommand(key({ key: 'ArrowRight' }))).toBeNull();
+		expect(resolveWorkspaceCommand(key({ key: 'ArrowRight' }), { isCanvasFocused: true })).toEqual({
+			type: 'pan',
+			dx: 64,
+			dy: 0
+		});
+		expect(
+			resolveWorkspaceCommand(key({ key: 'ArrowLeft', shiftKey: true }), { isCanvasFocused: true })
+		).toEqual({ type: 'pan', dx: -160, dy: 0 });
+		expect(
+			resolveWorkspaceCommand(key({ key: 'ArrowUp' }), {
+				isCanvasFocused: true,
+				singleKeyShortcuts: false
+			})
+		).toEqual({ type: 'pan', dx: 0, dy: -64 });
+		expect(resolveWorkspaceCommand(key({ key: 'ArrowDown' }), { isCanvasFocused: true })).toEqual({
+			type: 'pan',
+			dx: 0,
+			dy: 64
+		});
+	});
 });

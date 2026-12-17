@@ -9,8 +9,29 @@ export interface KeyboardInput {
 	altKey: boolean;
 }
 
+export interface ResolveWorkspaceCommandOptions {
+	singleKeyShortcuts?: boolean;
+	isInteractiveTarget?: boolean;
+	isCanvasFocused?: boolean;
+}
+
+const INTERACTIVE_CONTROL_SELECTOR =
+	'button, a[href], summary, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"]';
+
+export function isTypingTarget(target: EventTarget | null): boolean {
+	if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
+	const tag = target.tagName;
+	return tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || target.isContentEditable;
+}
+
+export function isInteractiveControlTarget(target: EventTarget | null): boolean {
+	if (typeof Element === 'undefined' || !(target instanceof Element)) return false;
+	return target.closest(INTERACTIVE_CONTROL_SELECTOR) !== null;
+}
+
 export type WorkspaceCommand =
 	| { type: 'pan-hold' }
+	| { type: 'pan'; dx: number; dy: number }
 	| { type: 'undo' }
 	| { type: 'redo' }
 	| { type: 'copy' }
@@ -21,12 +42,21 @@ export type WorkspaceCommand =
 	| { type: 'reset-view' }
 	| { type: 'toggle-sidebar' };
 
-export function resolveWorkspaceCommand(e: KeyboardInput): WorkspaceCommand | null {
+export function resolveWorkspaceCommand(
+	e: KeyboardInput,
+	options: ResolveWorkspaceCommandOptions = {}
+): WorkspaceCommand | null {
+	const {
+		singleKeyShortcuts = true,
+		isInteractiveTarget = false,
+		isCanvasFocused = false
+	} = options;
 	const mod = e.metaKey || e.ctrlKey;
 	const lower = e.key.toLowerCase();
 	const unmodified = !e.ctrlKey && !e.metaKey && !e.altKey;
 
 	if (e.code === 'Space') {
+		if (isInteractiveTarget) return null;
 		return { type: 'pan-hold' };
 	}
 	if (mod && lower === 'z') {
@@ -38,7 +68,22 @@ export function resolveWorkspaceCommand(e: KeyboardInput): WorkspaceCommand | nu
 	if (mod && lower === 'c') {
 		return { type: 'copy' };
 	}
-	if (unmodified && lower === 's') {
+	if (e.key === 'Delete' || e.key === 'Backspace') {
+		return { type: 'delete-selected' };
+	}
+	if (isCanvasFocused && unmodified) {
+		const step = e.shiftKey ? 160 : 64;
+		if (e.key === 'ArrowUp') return { type: 'pan', dx: 0, dy: -step };
+		if (e.key === 'ArrowDown') return { type: 'pan', dx: 0, dy: step };
+		if (e.key === 'ArrowLeft') return { type: 'pan', dx: -step, dy: 0 };
+		if (e.key === 'ArrowRight') return { type: 'pan', dx: step, dy: 0 };
+	}
+
+	if (!singleKeyShortcuts || isInteractiveTarget || !unmodified) {
+		return null;
+	}
+
+	if (lower === 's') {
 		return { type: 'mode', mode: 'select' };
 	}
 	if (lower === 'w') {
@@ -50,16 +95,13 @@ export function resolveWorkspaceCommand(e: KeyboardInput): WorkspaceCommand | nu
 	if (lower === 'c') {
 		return { type: 'mode', mode: 'capture' };
 	}
-	if (unmodified && lower === 'l') {
+	if (lower === 'l') {
 		return { type: 'mode', mode: 'link' };
 	}
-	if (unmodified && lower === 'x') {
+	if (lower === 'x') {
 		return { type: 'request-clear' };
 	}
-	if (e.key === 'Delete' || e.key === 'Backspace') {
-		return { type: 'delete-selected' };
-	}
-	if (unmodified && lower === 'f') {
+	if (lower === 'f') {
 		return { type: 'fit-all' };
 	}
 	if (e.key === '0') {

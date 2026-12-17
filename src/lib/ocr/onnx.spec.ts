@@ -71,6 +71,8 @@ describe('createOnnxOcrProvider', () => {
 
 		expect(fakeWorker.posted).toHaveLength(1);
 		const req = fakeWorker.posted[0];
+		expect(req.type).toBe('recognize');
+		if (req.type !== 'recognize') throw new Error('Expected recognize request');
 		expect(req.modelId).toBe(DEFAULT_ONNX_MODEL_ID);
 		expect(req.subfolder).toBe('');
 
@@ -113,5 +115,37 @@ describe('createOnnxOcrProvider', () => {
 		fakeWorker.emitMessage({ type: 'error', id: req.id, message: 'Model failed to load' });
 
 		await expect(errPromise).rejects.toThrow('Model failed to load');
+	});
+
+	it('posts a cancel message to the worker when an in-flight request aborts without terminating the worker', async () => {
+		const fakeWorker = new FakeWorker();
+		const provider = createOnnxOcrProvider({ workerFactory: () => fakeWorker });
+		const controller = new AbortController();
+
+		const pending = provider.recognize(dummyInput, { signal: controller.signal });
+		expect(fakeWorker.posted).toHaveLength(1);
+		const req = fakeWorker.posted[0];
+		expect(req.type).toBe('recognize');
+
+		controller.abort();
+
+		await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+		expect(fakeWorker.posted).toHaveLength(2);
+		expect(fakeWorker.posted[1]).toEqual({ type: 'cancel', id: req.id });
+		expect(fakeWorker.terminated).toBe(false);
+	});
+
+	it('terminates the worker and rejects still-pending promises on dispose', async () => {
+		const fakeWorker = new FakeWorker();
+		const provider = createOnnxOcrProvider({ workerFactory: () => fakeWorker });
+
+		const pendingA = provider.recognize(dummyInput);
+		const pendingB = provider.recognize(dummyInput);
+
+		provider.dispose?.();
+
+		expect(fakeWorker.terminated).toBe(true);
+		await expect(pendingA).rejects.toThrow(/disposed/i);
+		await expect(pendingB).rejects.toThrow(/disposed/i);
 	});
 });

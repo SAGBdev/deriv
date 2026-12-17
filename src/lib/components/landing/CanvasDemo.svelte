@@ -1,11 +1,14 @@
 <script lang="ts">
-	import katex from 'katex';
 	import 'katex/dist/katex.min.css';
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
+	import { CANVAS_DEMO_KATEX_HTML } from 'virtual:landing-katex';
+	import { CANVAS_DEMO_LATEX, type CanvasDemoExampleId } from './landing-math.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
+	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 
 	interface MathExample {
-		id: string;
+		id: CanvasDemoExampleId;
 		label: string;
 		latex: string;
 		svgLabel: string;
@@ -17,7 +20,7 @@
 		{
 			id: 'integral',
 			label: 'Integral',
-			latex: '\\int_0^1 x^2\\,dx = \\frac{1}{3}',
+			latex: CANVAS_DEMO_LATEX.integral,
 			svgLabel: 'Handwritten definite integral from 0 to 1 of x squared dx equals one third',
 			viewBox: '0 0 250 100',
 			paths: [
@@ -40,7 +43,7 @@
 		{
 			id: 'quadratic',
 			label: 'Quadratic',
-			latex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}',
+			latex: CANVAS_DEMO_LATEX.quadratic,
 			svgLabel:
 				'Handwritten quadratic formula: x equals minus b plus or minus square root of b squared minus 4ac over 2a',
 			viewBox: '0 0 280 100',
@@ -71,7 +74,7 @@
 		{
 			id: 'derivative',
 			label: 'Chain rule',
-			latex: '\\frac{d}{dx}\\sin(x^2) = 2x\\cos(x^2)',
+			latex: CANVAS_DEMO_LATEX.derivative,
 			svgLabel:
 				'Handwritten chain rule derivative of sine of x squared equals 2x cosine of x squared',
 			viewBox: '0 0 320 100',
@@ -112,26 +115,22 @@
 	let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const current = $derived(EXAMPLES[activeIndex]);
-	const renderedKatex = $derived(
-		katex.renderToString(current.latex, {
-			displayMode: true,
-			throwOnError: false,
-			strict: false
-		})
-	);
+	const renderedKatex = $derived(CANVAS_DEMO_KATEX_HTML[current.id]);
 
 	function handleTabKeydown(e: KeyboardEvent, index: number): void {
-		let next: number;
-		if (e.key === 'ArrowRight') next = (index + 1) % EXAMPLES.length;
-		else if (e.key === 'ArrowLeft') next = (index - 1 + EXAMPLES.length) % EXAMPLES.length;
-		else if (e.key === 'Home') next = 0;
-		else if (e.key === 'End') next = EXAMPLES.length - 1;
-		else return;
-
-		e.preventDefault();
-		activeIndex = next;
-		const tabEl = document.getElementById(`demo-tab-${EXAMPLES[next].id}`);
-		tabEl?.focus();
+		handleRovingKeydown(e, {
+			currentIndex: index,
+			count: EXAMPLES.length,
+			orientation: 'horizontal',
+			onSelect: (next) => {
+				activeIndex = next;
+				copied = false;
+			},
+			focusItem: (next) => {
+				const tabEl = document.getElementById(`demo-tab-${EXAMPLES[next].id}`);
+				tabEl?.focus();
+			}
+		});
 	}
 
 	async function copyLatex(): Promise<void> {
@@ -233,10 +232,10 @@
 				<span class="popover-meta">Editable inline</span>
 			</div>
 
-			<div class="katex-preview">
+			<ScrollableMath class="katex-preview" label="Rendered KaTeX preview">
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 				{@html renderedKatex}
-			</div>
+			</ScrollableMath>
 
 			<div class="latex-bar">
 				<code class="latex-code">{current.latex}</code>
@@ -485,7 +484,7 @@
 		color: var(--color-fg-subtle);
 	}
 
-	.katex-preview {
+	.popover-card :global(.katex-preview) {
 		box-sizing: border-box;
 		flex: 1 1 auto;
 		display: grid;
@@ -496,11 +495,6 @@
 		border: 1px solid var(--color-border-subtle);
 		border-radius: var(--radius-sm);
 		color: var(--color-fg);
-		overflow-x: auto;
-	}
-
-	.katex-preview :global(.katex-display) {
-		margin: 0;
 	}
 
 	.latex-bar {

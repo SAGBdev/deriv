@@ -1,6 +1,7 @@
 <script lang="ts">
 	import OcrSettingsPanel from '#lib/components/ocr/OcrSettingsPanel.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
@@ -13,11 +14,13 @@
 		ocrSettings: OcrSettingsStore;
 		settingsOpen: boolean;
 		sidebarThin: boolean;
+		singleKeyShortcuts?: boolean;
 		width: number;
 		activeProviderLabel: string;
 		globalModelSummary: string;
 		modelOptions: readonly OcrModelOption[];
 		onResize: (nextWidth: number) => void;
+		onToggleSingleKeyShortcuts?: () => void;
 		onCloseSettings: () => void;
 		onRequestClearAllData: () => void;
 	}
@@ -30,14 +33,21 @@
 		ocrSettings,
 		settingsOpen,
 		sidebarThin,
+		singleKeyShortcuts = true,
 		width,
 		activeProviderLabel,
 		globalModelSummary,
 		modelOptions,
 		onResize,
+		onToggleSingleKeyShortcuts,
 		onCloseSettings,
 		onRequestClearAllData
 	}: Props = $props();
+
+	const uid = $props.id();
+	const inspectorTabId = `${uid}-tab-inspector`;
+	const outlineTabId = `${uid}-tab-outline`;
+	const panelId = `${uid}-panel`;
 
 	let outlineExpanded = $state(false);
 	let resizing = $state(false);
@@ -159,7 +169,9 @@
 				<OcrSettingsPanel
 					settings={ocrSettings}
 					{sidebarThin}
+					{singleKeyShortcuts}
 					docked={true}
+					{onToggleSingleKeyShortcuts}
 					onClose={onCloseSettings}
 					onProviderChange={() => controller.closePopover()}
 					{onRequestClearAllData}
@@ -168,20 +180,44 @@
 				<header class="inspector-header">
 					<div class="inspector-tabs" role="tablist" aria-label="Inspector views">
 						<button
+							id={inspectorTabId}
 							type="button"
 							role="tab"
 							aria-selected={!outlineExpanded}
+							aria-controls={panelId}
+							tabindex={!outlineExpanded ? 0 : -1}
 							class={['inspector-tab', { active: !outlineExpanded }]}
 							onclick={() => (outlineExpanded = false)}
+							onkeydown={(e) =>
+								handleRovingKeydown(e, {
+									currentIndex: 0,
+									count: 2,
+									orientation: 'horizontal',
+									onSelect: (next) => {
+										outlineExpanded = next === 1;
+									}
+								})}
 						>
 							{openChain ? 'Group' : 'Inspector'}
 						</button>
 						<button
+							id={outlineTabId}
 							type="button"
 							role="tab"
 							aria-selected={outlineExpanded}
+							aria-controls={panelId}
+							tabindex={outlineExpanded ? 0 : -1}
 							class={['inspector-tab', { active: outlineExpanded }]}
 							onclick={() => (outlineExpanded = true)}
+							onkeydown={(e) =>
+								handleRovingKeydown(e, {
+									currentIndex: 1,
+									count: 2,
+									orientation: 'horizontal',
+									onSelect: (next) => {
+										outlineExpanded = next === 1;
+									}
+								})}
 						>
 							Outline
 							{#if captureGroups.length > 0}
@@ -200,7 +236,12 @@
 					</button>
 				</header>
 
-				<div class="inspector-body">
+				<div
+					id={panelId}
+					class="inspector-body"
+					role="tabpanel"
+					aria-labelledby={outlineExpanded ? outlineTabId : inspectorTabId}
+				>
 					{#if outlineExpanded}
 						{#if chains.length === 0 && captureGroups.length === 0}
 							<p class="empty-outline">
@@ -396,6 +437,9 @@
 	.inspector-tab {
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
+		min-block-size: 24px;
+		min-inline-size: 24px;
 		gap: var(--space-1);
 		border: 0;
 		border-radius: calc(var(--radius-sm) - 2px);
@@ -572,12 +616,19 @@
 	}
 
 	.footer-link {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-block-size: 24px;
+		min-inline-size: 24px;
 		border: 0;
+		border-radius: var(--radius-xs);
 		background: transparent;
 		color: var(--color-fg-muted);
 		font-size: var(--text-xs);
 		font-weight: 500;
-		padding: 0;
+		padding-block: 0;
+		padding-inline: var(--space-1);
 		cursor: pointer;
 	}
 
@@ -640,19 +691,40 @@
 			display: block;
 			position: absolute;
 			inset-block: 14px;
-			inset-inline-start: -7px;
-			inline-size: 10px;
+			inset-inline-start: -12px;
+			inline-size: 24px;
 			cursor: col-resize;
 			z-index: 20;
 			border-radius: var(--radius-pill);
+			background: transparent;
 			transition: background-color var(--motion) ease;
 		}
 
-		.resize-handle:hover,
-		.resize-handle:focus-visible,
-		.inspector-shell.resizing .resize-handle {
-			background: color-mix(in oklch, var(--color-focus) 22%, transparent);
-			outline: none;
+		.resize-handle::before {
+			content: '';
+			position: absolute;
+			inset-block: 0;
+			inset-inline-start: 50%;
+			transform: translateX(-50%);
+			inline-size: 3px;
+			border-radius: var(--radius-pill);
+			background: transparent;
+			transition: background-color var(--motion) ease;
+		}
+
+		.resize-handle:hover::before {
+			background: var(--color-border-control);
+		}
+
+		.resize-handle:focus-visible::before,
+		.inspector-shell.resizing .resize-handle::before {
+			background: var(--color-focus);
+		}
+
+		.resize-handle:focus-visible {
+			outline: 2px solid var(--color-focus);
+			outline-offset: -2px;
+			box-shadow: 0 0 0 2px var(--color-bg);
 		}
 
 		.inspector-reopen {
