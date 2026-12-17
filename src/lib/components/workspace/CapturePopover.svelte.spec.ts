@@ -55,7 +55,7 @@ describe('CapturePopover model selector', () => {
 	it('shows Global badge by default and calls onChangeModel with override when changed', async () => {
 		const onChangeModel = vi.fn();
 
-		await render(CapturePopover, {
+		const { container } = await render(CapturePopover, {
 			group: makeGroup(),
 			camera: { x: 0, y: 0, zoom: 1 },
 			stageWidth: 1000,
@@ -76,6 +76,7 @@ describe('CapturePopover model selector', () => {
 		});
 
 		await expect.element(page.getByText('Global', { exact: true })).toBeVisible();
+		await expect.poll(() => container.querySelector('.katex-box .katex')).not.toBeNull();
 		const select = page.getByRole('combobox', { name: 'OCR model for this capture' });
 		await expect.element(select).toHaveValue('');
 

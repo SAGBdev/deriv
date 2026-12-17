@@ -3,7 +3,6 @@
 </script>
 
 <script lang="ts">
-	import 'katex/dist/katex.min.css';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -12,7 +11,7 @@
 		composeChainOutput,
 		type CaptureChain
 	} from '#lib/workspace/graph.ts';
-	import { renderKatex } from '#lib/workspace/popover-layout.ts';
+	import { loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
 
 	interface Props {
@@ -90,7 +89,38 @@
 
 	const combinedOutput = $derived(composeChainOutput(chainNodes, format));
 
-	const katexHtml = $derived(combinedLatex ? renderKatex(combinedLatex) : '');
+	let katexLoaded = $state(false);
+
+	const hasAnyLatex = $derived(
+		Boolean(combinedLatex) || orderedGroups.some((g) => Boolean(g.latex.trim()))
+	);
+
+	$effect(() => {
+		if (!hasAnyLatex) return;
+		if (renderKatexSync(combinedLatex || 'x') !== null) {
+			katexLoaded = true;
+			return;
+		}
+		let cancelled = false;
+		void loadKatex()
+			.then(() => {
+				if (!cancelled) katexLoaded = true;
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	function renderStepKatex(latex: string): string | null {
+		void katexLoaded;
+		return renderKatexSync(latex);
+	}
+
+	const katexHtml = $derived.by(() => {
+		void katexLoaded;
+		return combinedLatex ? renderKatexSync(combinedLatex) : '';
+	});
 
 	const anchorPos = $derived.by(() => {
 		const terminal = orderedGroups[orderedGroups.length - 1];
@@ -212,9 +242,14 @@
 										<p class="md-comment">{step.comment}</p>
 									{/if}
 									{#if step.latex.trim()}
+										{@const stepHtml = renderStepKatex(step.latex)}
 										<div class="md-math">
-											<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-											{@html renderKatex(step.latex)}
+											{#if stepHtml}
+												<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+												{@html stepHtml}
+											{:else}
+												<code class="katex-fallback">{step.latex}</code>
+											{/if}
 										</div>
 									{:else if !step.comment.trim()}
 										<span class="empty-step">Step {idx + 1} empty</span>
@@ -230,6 +265,10 @@
 				<div class="katex-output">
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					{@html katexHtml}
+				</div>
+			{:else if combinedLatex}
+				<div class="katex-output">
+					<code class="katex-fallback">{combinedLatex}</code>
 				</div>
 			{:else}
 				<p class="empty-preview">No LaTeX recognized yet.</p>
@@ -452,6 +491,14 @@
 	.katex-output {
 		font-size: var(--text-base);
 		text-align: center;
+	}
+
+	.katex-fallback {
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		color: var(--color-fg-muted);
+		background: transparent;
+		padding: 0;
 	}
 
 	.markdown-preview {
