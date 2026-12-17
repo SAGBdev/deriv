@@ -186,7 +186,7 @@
 		inline-size: 0.625rem;
 		block-size: 0.625rem;
 		border-radius: var(--radius-pill);
-		border: 1.5px solid var(--color-border-strong);
+		border: 1.5px solid var(--color-border-control);
 		flex-shrink: 0;
 		transition:
 			background-color var(--motion) ease,

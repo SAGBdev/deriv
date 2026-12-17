@@ -11,6 +11,8 @@
 		movingCaptureId?: string | null;
 		linkingFromCaptureId?: string | null;
 		eligibleLinkTargets?: CaptureGroup[];
+		viewportWidth?: number;
+		viewportHeight?: number;
 		onSelect: (id: string) => void;
 		onStartDrag: (e: PointerEvent, group: CaptureGroup) => void;
 		onMoveDrag: (e: PointerEvent) => void;
@@ -31,6 +33,8 @@
 		onToggleOpen: (id: string) => void;
 	}
 
+	const OVERLAY_CULL_MARGIN = 120;
+
 	let {
 		groups,
 		selectedIds,
@@ -38,6 +42,8 @@
 		movingCaptureId = null,
 		linkingFromCaptureId = null,
 		eligibleLinkTargets = [],
+		viewportWidth = 0,
+		viewportHeight = 0,
 		onSelect,
 		onStartDrag,
 		onMoveDrag,
@@ -57,7 +63,6 @@
 		onDelete,
 		onToggleOpen
 	}: Props = $props();
-
 	function formatTargetLabel(target: CaptureGroup): string {
 		const idx = groups.findIndex((g) => g.id === target.id);
 		const num = idx >= 0 ? idx + 1 : 1;
@@ -68,23 +73,45 @@
 		}
 		return `Capture ${num}`;
 	}
-</script>
 
-{#if groups.length > 0}
-	<div class="capture-tabs">
-		{#each groups as group (group.id)}
-			{@const anchor = worldToScreen(
+	const visibleGroups = $derived.by(() => {
+		const canCull = viewportWidth > 0 && viewportHeight > 0;
+		const items: { group: CaptureGroup; x: number; y: number }[] = [];
+		for (const group of groups) {
+			const anchor = worldToScreen(
 				group.rect.x + group.rect.width / 2,
 				group.rect.y + group.rect.height,
 				camera
-			)}
+			);
+			if (canCull) {
+				const screenLeft = (group.rect.x - camera.x) * camera.zoom;
+				const screenTop = (group.rect.y - camera.y) * camera.zoom;
+				const screenRight = screenLeft + group.rect.width * camera.zoom;
+				const screenBottom = screenTop + group.rect.height * camera.zoom;
+				if (
+					screenRight < -OVERLAY_CULL_MARGIN ||
+					screenLeft > viewportWidth + OVERLAY_CULL_MARGIN ||
+					screenBottom < -OVERLAY_CULL_MARGIN ||
+					screenTop > viewportHeight + OVERLAY_CULL_MARGIN
+				) {
+					continue;
+				}
+			}
+			items.push({ group, x: anchor.x, y: anchor.y });
+		}
+		return items;
+	});
+</script>
+
+{#if visibleGroups.length > 0}
+	<div class="capture-tabs">
+		{#each visibleGroups as { group, x, y } (group.id)}
 			{@const isMoving = movingCaptureId === group.id}
 			{@const isLinking = linkingFromCaptureId === group.id}
 			<div
 				class="capture-tab-anchor"
 				role="presentation"
-				style:left="{anchor.x}px"
-				style:top="{anchor.y - 10}px"
+				style:transform="translate3d({x}px, {y - 10}px, 0) translate(-50%, -100%)"
 				onpointerdown={(e) => {
 					e.stopPropagation();
 					onSelect(group.id);
@@ -287,8 +314,10 @@
 
 	.capture-tab-anchor {
 		position: absolute;
+		left: 0;
+		top: 0;
 		pointer-events: auto;
-		transform: translate(-50%, -100%);
+		will-change: transform;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -303,7 +332,6 @@
 		border-radius: var(--radius-md);
 		box-shadow: var(--shadow-popover);
 		opacity: 0.68;
-		overflow: hidden;
 		transition:
 			opacity var(--motion) ease,
 			border-color var(--motion) ease,
@@ -341,6 +369,21 @@
 		background: transparent;
 		color: var(--color-fg-muted);
 		cursor: pointer;
+	}
+
+	.tab-btn:first-child {
+		border-start-start-radius: calc(var(--radius-md) - 1px);
+		border-end-start-radius: calc(var(--radius-md) - 1px);
+	}
+
+	.tab-btn:last-child {
+		border-start-end-radius: calc(var(--radius-md) - 1px);
+		border-end-end-radius: calc(var(--radius-md) - 1px);
+	}
+
+	.tab-btn:focus-visible {
+		position: relative;
+		z-index: 1;
 	}
 
 	.tab-btn + .tab-btn {

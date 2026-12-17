@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ByokVendor } from '#lib/ocr/byok.ts';
+	import { getOllamaOriginExample } from '#lib/ocr/ollama.ts';
 	import { ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrProviderId } from '#lib/ocr/types.ts';
@@ -32,6 +33,8 @@
 		{ id: 'gemini', label: 'Google Gemini' },
 		{ id: 'openai', label: 'OpenAI' }
 	];
+
+	const ollamaOrigin = getOllamaOriginExample();
 
 	function attachPanel(panel: HTMLElement) {
 		const previousFocus =
@@ -130,7 +133,7 @@
 				/>
 			</label>
 			<p class="note">
-				Start Ollama with <code>OLLAMA_ORIGINS="*"</code> so your browser can call localhost.
+				Start Ollama with <code>OLLAMA_ORIGINS="{ollamaOrigin}"</code> so your browser can call localhost.
 			</p>
 		{:else if settings.activeProviderId === 'byok'}
 			<div class="field">
@@ -325,7 +328,7 @@
 		font-size: var(--text-sm);
 		padding-block: var(--space-1-5);
 		padding-inline: var(--space-2-5);
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-sm);
 		background: var(--color-bg-subtle);
 		color: var(--color-fg);
@@ -334,7 +337,7 @@
 
 	.field input:hover,
 	.field select:hover {
-		border-color: var(--color-border-strong);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.segmented-group {

@@ -195,16 +195,16 @@ describe('Workspace keyboard accessibility', () => {
 		// Inline Move mode via click + directional button + undo
 		const moveBtns = page.getByRole('button', { name: 'Move capture' });
 		const firstTabAnchor = moveBtns.first().element().closest('.capture-tab-anchor') as HTMLElement;
-		const leftBefore = parseFloat(firstTabAnchor.style.left);
+		const leftBefore = firstTabAnchor.getBoundingClientRect().left;
 		await moveBtns.first().click();
 		await expect.element(page.getByRole('group', { name: 'Move capture controls' })).toBeVisible();
 		await page.getByRole('button', { name: 'Move capture right' }).click();
-		expect(parseFloat(firstTabAnchor.style.left)).toBeGreaterThan(leftBefore);
+		expect(firstTabAnchor.getBoundingClientRect().left).toBeGreaterThan(leftBefore);
 		await page.getByRole('button', { name: 'Finish moving capture' }).click();
 
 		// Undo reverts the nudge
 		await page.getByRole('button', { name: 'Undo' }).click();
-		expect(Math.round(parseFloat(firstTabAnchor.style.left))).toBe(Math.round(leftBefore));
+		expect(Math.round(firstTabAnchor.getBoundingClientRect().left)).toBe(Math.round(leftBefore));
 
 		// Inline Link picker links the two captures without dragging
 		const linkBtns = page.getByRole('button', { name: 'Link to another capture' });
@@ -219,14 +219,16 @@ describe('Workspace keyboard accessibility', () => {
 		// Canvas focusable + Arrow-key panning + pan button cluster
 		const canvasEl = document.querySelector('canvas')!;
 		expect(canvasEl.getAttribute('tabindex')).toBe('0');
-		const leftBeforePan = parseFloat(firstTabAnchor.style.left);
+		const leftBeforePan = firstTabAnchor.getBoundingClientRect().left;
 		canvasEl.focus();
 		canvasEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-		await expect.poll(() => parseFloat(firstTabAnchor.style.left)).toBeLessThan(leftBeforePan);
+		await expect
+			.poll(() => firstTabAnchor.getBoundingClientRect().left)
+			.toBeLessThan(leftBeforePan);
 
 		await page.getByRole('button', { name: 'Reset canvas view' }).click();
 		await expect
-			.poll(() => Math.round(parseFloat(firstTabAnchor.style.left)))
+			.poll(() => Math.round(firstTabAnchor.getBoundingClientRect().left))
 			.toBe(Math.round(leftBeforePan));
 	});
 });

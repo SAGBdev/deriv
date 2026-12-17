@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ModalDialog from './ModalDialog.svelte';
+
 	interface Props {
 		open: boolean;
 		title: string;
@@ -18,67 +20,34 @@
 		onConfirm,
 		onCancel
 	}: Props = $props();
-
-	function attachDialog(dialog: HTMLDialogElement) {
-		if (!dialog.open) {
-			dialog.showModal();
-		}
-		const confirmBtn = dialog.querySelector<HTMLButtonElement>('[data-confirm-clear]');
-		confirmBtn?.focus();
-		return () => {
-			if (dialog.open) {
-				dialog.close();
-			}
-		};
-	}
 </script>
 
-{#if open}
-	<dialog
-		class="confirm-dialog"
-		aria-labelledby="clear-dialog-title"
-		aria-describedby="clear-dialog-desc"
-		{@attach attachDialog}
-		oncancel={(e) => {
-			e.preventDefault();
-			onCancel();
-		}}
-		onclick={(e) => {
-			if (e.target === e.currentTarget) {
-				onCancel();
-			}
-		}}
-	>
+<ModalDialog
+	{open}
+	onClose={onCancel}
+	hasDescription={true}
+	initialFocusSelector="[data-cancel-dialog]"
+	class="confirm-dialog"
+>
+	{#snippet children({ titleId, descriptionId })}
 		<div class="confirm-dialog-body">
-			<h2 id="clear-dialog-title">{title}</h2>
-			<p id="clear-dialog-desc">{description}</p>
+			<h2 id={titleId}>{title}</h2>
+			<p id={descriptionId}>{description}</p>
 			<div class="confirm-dialog-actions">
-				<button type="button" class="confirm-cancel-btn" onclick={onCancel}>
+				<button type="button" class="confirm-cancel-btn" data-cancel-dialog onclick={onCancel}>
 					{cancelLabel} <kbd>Esc</kbd>
 				</button>
 				<button type="button" class="confirm-danger-btn" data-confirm-clear onclick={onConfirm}>
-					{confirmLabel} <kbd>Enter</kbd>
+					{confirmLabel}
 				</button>
 			</div>
 		</div>
-	</dialog>
-{/if}
+	{/snippet}
+</ModalDialog>
 
 <style>
-	.confirm-dialog {
-		margin: auto;
-		padding: 0;
+	:global(dialog.confirm-dialog) {
 		inline-size: min(23.75rem, calc(100vw - var(--space-4) * 2));
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
-		box-shadow: var(--shadow-popover);
-	}
-
-	.confirm-dialog::backdrop {
-		background: var(--color-backdrop);
-		backdrop-filter: blur(4px);
 	}
 
 	.confirm-dialog-body {
@@ -132,10 +101,9 @@
 
 	.confirm-cancel-btn:focus-visible,
 	.confirm-danger-btn:focus-visible {
-		outline: none;
-		box-shadow:
-			0 0 0 2px var(--color-bg-subtle),
-			0 0 0 4px var(--color-focus);
+		outline: 2px solid var(--color-focus);
+		outline-offset: 2px;
+		box-shadow: 0 0 0 2px var(--color-bg-subtle);
 	}
 
 	.confirm-cancel-btn {

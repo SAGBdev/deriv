@@ -1,12 +1,13 @@
 <script lang="ts">
-	import katex from 'katex';
 	import 'katex/dist/katex.min.css';
+	import { CANVAS_DEMO_KATEX_HTML } from 'virtual:landing-katex';
+	import { CANVAS_DEMO_LATEX, type CanvasDemoExampleId } from './landing-math.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
 	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 
 	interface MathExample {
-		id: string;
+		id: CanvasDemoExampleId;
 		label: string;
 		latex: string;
 		svgLabel: string;
@@ -18,7 +19,7 @@
 		{
 			id: 'integral',
 			label: 'Integral',
-			latex: '\\int_0^1 x^2\\,dx = \\frac{1}{3}',
+			latex: CANVAS_DEMO_LATEX.integral,
 			svgLabel: 'Handwritten definite integral from 0 to 1 of x squared dx equals one third',
 			viewBox: '0 0 250 100',
 			paths: [
@@ -41,7 +42,7 @@
 		{
 			id: 'quadratic',
 			label: 'Quadratic',
-			latex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}',
+			latex: CANVAS_DEMO_LATEX.quadratic,
 			svgLabel:
 				'Handwritten quadratic formula: x equals minus b plus or minus square root of b squared minus 4ac over 2a',
 			viewBox: '0 0 280 100',
@@ -72,7 +73,7 @@
 		{
 			id: 'derivative',
 			label: 'Chain rule',
-			latex: '\\frac{d}{dx}\\sin(x^2) = 2x\\cos(x^2)',
+			latex: CANVAS_DEMO_LATEX.derivative,
 			svgLabel:
 				'Handwritten chain rule derivative of sine of x squared equals 2x cosine of x squared',
 			viewBox: '0 0 320 100',
@@ -113,13 +114,7 @@
 	let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const current = $derived(EXAMPLES[activeIndex]);
-	const renderedKatex = $derived(
-		katex.renderToString(current.latex, {
-			displayMode: true,
-			throwOnError: false,
-			strict: false
-		})
-	);
+	const renderedKatex = $derived(CANVAS_DEMO_KATEX_HTML[current.id]);
 
 	function handleTabKeydown(e: KeyboardEvent, index: number): void {
 		handleRovingKeydown(e, {

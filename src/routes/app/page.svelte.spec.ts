@@ -428,12 +428,12 @@ describe('+page.svelte', () => {
 			.poll(() => tabs[1].getBoundingClientRect().left)
 			.toBeGreaterThan(tab1Before.left + 30);
 
-		// Pressing X opens the clear confirm dialog with the Clear canvas button focused
+		// Pressing X opens the clear confirm dialog with the safe Cancel button focused
 		window.dispatchEvent(
 			new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true })
 		);
 		await expect.element(page.getByRole('dialog')).toBeVisible();
-		expect(document.activeElement?.hasAttribute('data-confirm-clear')).toBe(true);
+		expect(document.activeElement?.hasAttribute('data-cancel-dialog')).toBe(true);
 		await page.getByRole('button', { name: /Cancel/i }).click();
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
 

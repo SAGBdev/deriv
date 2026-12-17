@@ -3,17 +3,17 @@
 </script>
 
 <script lang="ts">
-	import 'katex/dist/katex.min.css';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
 	import {
 		composeChainLatex,
 		composeChainOutput,
 		type CaptureChain
 	} from '#lib/workspace/graph.ts';
-	import { renderKatex } from '#lib/workspace/popover-layout.ts';
+	import { loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
 
 	interface Props {
@@ -91,7 +91,60 @@
 
 	const combinedOutput = $derived(composeChainOutput(chainNodes, format));
 
-	const katexHtml = $derived(combinedLatex ? renderKatex(combinedLatex) : '');
+	let katexLoaded = $state(false);
+
+	const hasAnyLatex = $derived(
+		Boolean(combinedLatex) || orderedGroups.some((g) => Boolean(g.latex.trim()))
+	);
+
+	$effect(() => {
+		if (!hasAnyLatex) return;
+		if (renderKatexSync(combinedLatex || 'x') !== null) {
+			katexLoaded = true;
+			return;
+		}
+		let cancelled = false;
+		void loadKatex()
+			.then(() => {
+				if (!cancelled) katexLoaded = true;
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	const katexHtml = $derived.by(() => {
+		void katexLoaded;
+		return combinedLatex ? renderKatexSync(combinedLatex) : '';
+	});
+
+	let prevStepKatex: Record<string, { latex: string; html: string } | undefined> = {};
+	const stepKatexById = $derived.by<Record<string, string | null>>(() => {
+		void katexLoaded;
+		if (format !== 'markdown') return {};
+		const nextCache: Record<string, { latex: string; html: string } | undefined> = {};
+		const result: Record<string, string | null> = {};
+		for (const step of orderedGroups) {
+			if (!step.latex.trim()) {
+				result[step.id] = '';
+				continue;
+			}
+			const cached = prevStepKatex[step.id];
+			if (cached && cached.latex === step.latex) {
+				nextCache[step.id] = cached;
+				result[step.id] = cached.html;
+			} else {
+				const html = renderKatexSync(step.latex);
+				if (html !== null) {
+					nextCache[step.id] = { latex: step.latex, html };
+				}
+				result[step.id] = html;
+			}
+		}
+		prevStepKatex = nextCache;
+		return result;
+	});
 
 	const anchorPos = $derived.by(() => {
 		const terminal = orderedGroups[orderedGroups.length - 1];
@@ -133,17 +186,7 @@
 	];
 </script>
 
-{#if zoomed}
-	<div class="chain-backdrop" role="presentation" onclick={onToggleZoom}></div>
-{/if}
-
-<aside
-	class={['chain-popover', { zoomed, docked: docked && !zoomed }]}
-	style:left={docked || zoomed ? undefined : `${anchorPos.left}px`}
-	style:top={docked || zoomed ? undefined : `${anchorPos.top}px`}
-	aria-label="Joined capture group"
-	onpointerdown={(e) => e.stopPropagation()}
->
+{#snippet chainContent()}
 	<header class="chain-header">
 		<div class="chain-title-row">
 			<span class="chain-badge">
@@ -213,9 +256,14 @@
 										<p class="md-comment">{step.comment}</p>
 									{/if}
 									{#if step.latex.trim()}
+										{@const stepHtml = stepKatexById[step.id] ?? null}
 										<ScrollableMath class="md-math" label={`Step ${idx + 1} formula`}>
-											<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-											{@html renderKatex(step.latex)}
+											{#if stepHtml}
+												<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+												{@html stepHtml}
+											{:else}
+												<code class="katex-fallback">{step.latex}</code>
+											{/if}
 										</ScrollableMath>
 									{:else if !step.comment.trim()}
 										<span class="empty-step">Step {idx + 1} empty</span>
@@ -231,6 +279,10 @@
 				<div class="katex-output">
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 					{@html katexHtml}
+				</div>
+			{:else if combinedLatex}
+				<div class="katex-output">
+					<code class="katex-fallback">{combinedLatex}</code>
 				</div>
 			{:else}
 				<p class="empty-preview">No LaTeX recognized yet.</p>
@@ -285,17 +337,31 @@
 			{/each}
 		</section>
 	</div>
-</aside>
+{/snippet}
+
+{#if zoomed}
+	<ModalDialog
+		open={true}
+		onClose={onToggleZoom}
+		ariaLabel="Joined capture group"
+		class="chain-popover zoomed"
+		onpointerdown={(e: PointerEvent) => e.stopPropagation()}
+	>
+		{@render chainContent()}
+	</ModalDialog>
+{:else}
+	<aside
+		class={['chain-popover', { docked }]}
+		style:left={docked ? undefined : `${anchorPos.left}px`}
+		style:top={docked ? undefined : `${anchorPos.top}px`}
+		aria-label="Joined capture group"
+		onpointerdown={(e) => e.stopPropagation()}
+	>
+		{@render chainContent()}
+	</aside>
+{/if}
 
 <style>
-	.chain-backdrop {
-		position: fixed;
-		inset: 0;
-		z-index: 45;
-		background: color-mix(in oklch, var(--color-bg) 72%, transparent);
-		backdrop-filter: blur(4px);
-	}
-
 	.chain-popover {
 		position: absolute;
 		z-index: 32;
@@ -311,15 +377,17 @@
 		color: var(--color-fg);
 	}
 
-	.chain-popover.zoomed {
-		position: fixed;
-		inset-block-start: 50%;
-		inset-inline-start: 50%;
-		transform: translate(-50%, -50%);
-		z-index: 50;
+	:global(dialog.chain-popover.zoomed) {
 		width: min(760px, calc(100vw - 32px));
 		max-height: min(84dvh, 720px);
+		display: flex;
+		flex-direction: column;
 		border-radius: var(--radius-sheet);
+		border: 1.5px solid color-mix(in oklch, var(--color-chain) 48%, transparent);
+		background: var(--color-bg-subtle);
+		box-shadow: var(--shadow-popover);
+		overflow: hidden;
+		color: var(--color-fg);
 	}
 
 	.chain-header {
@@ -361,6 +429,11 @@
 	}
 
 	.format-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-block-size: 24px;
+		min-inline-size: 24px;
 		border: 0;
 		background: transparent;
 		color: var(--color-fg-muted);
@@ -454,6 +527,14 @@
 		text-align: center;
 	}
 
+	.katex-fallback {
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		color: var(--color-fg-muted);
+		background: transparent;
+		padding: 0;
+	}
+
 	.markdown-preview {
 		display: flex;
 		flex-direction: column;
@@ -524,12 +605,18 @@
 	.step-latex,
 	.step-comment {
 		width: 100%;
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-sm);
 		background: var(--color-bg);
 		color: var(--color-fg);
 		padding-block: 5px;
 		padding-inline: 8px;
+		transition: border-color var(--motion) ease;
+	}
+
+	.step-latex:hover,
+	.step-comment:hover {
+		border-color: var(--color-border-control-strong);
 	}
 
 	.step-latex {

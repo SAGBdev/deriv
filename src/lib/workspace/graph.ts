@@ -470,6 +470,20 @@ export function evalQuadraticBezier(curve: LinkCurveGeometry, t: number): Point2
 	};
 }
 
+export function isPointWithinCurveBounds(
+	px: number,
+	py: number,
+	curve: LinkCurveGeometry,
+	margin: number
+): boolean {
+	const minX = Math.min(curve.start.x, curve.control.x, curve.end.x) - margin;
+	const maxX = Math.max(curve.start.x, curve.control.x, curve.end.x) + margin;
+	if (px < minX || px > maxX) return false;
+	const minY = Math.min(curve.start.y, curve.control.y, curve.end.y) - margin;
+	const maxY = Math.max(curve.start.y, curve.control.y, curve.end.y) + margin;
+	return py >= minY && py <= maxY;
+}
+
 export function distanceToLinkCurve(px: number, py: number, curve: LinkCurveGeometry): number {
 	const steps = 16;
 	let minDist = Infinity;

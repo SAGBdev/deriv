@@ -26,7 +26,7 @@ describe('landing +page.svelte', () => {
 
 	it('switches interactive handwritten demo tabs, chain export formats, and OCR engines', async () => {
 		await page.viewport(1440, 900);
-		await render(LandingPage);
+		const { container } = await render(LandingPage);
 
 		const quadraticTab = page.getByRole('tab', { name: /quadratic/i });
 		await quadraticTab.click();
@@ -34,11 +34,13 @@ describe('landing +page.svelte', () => {
 		await expect
 			.element(page.getByRole('code').filter({ hasText: /\\sqrt\{b\^2 - 4ac\}/ }))
 			.toBeVisible();
+		expect(container.querySelector('[role="tabpanel"] .katex')).not.toBeNull();
 
 		const gatherRadio = page.getByRole('radio', { name: 'gather' });
 		await gatherRadio.click();
 		await expect.element(gatherRadio).toHaveAttribute('aria-checked', 'true');
 		await expect.element(page.getByText(/\\begin\{gather\}/)).toBeVisible();
+		expect(container.querySelector('.chain-tile .katex')).not.toBeNull();
 
 		const ollamaRadio = page.getByRole('radio', { name: /local ollama/i });
 		await ollamaRadio.click();
