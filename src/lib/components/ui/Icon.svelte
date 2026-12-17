@@ -36,7 +36,8 @@
 		| 'rotate-ccw'
 		| 'crop'
 		| 'message-square'
-		| 'send';
+		| 'send'
+		| 'download';
 
 	interface Props {
 		name: IconName;
@@ -228,6 +229,10 @@
 			d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"
 		/>
 		<path d="m21.854 2.147-10.94 10.939" />
+	{:else if name === 'download'}
+		<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+		<polyline points="7 10 12 15 17 10" />
+		<line x1="12" x2="12" y1="15" y2="3" />
 	{/if}
 </svg>
 

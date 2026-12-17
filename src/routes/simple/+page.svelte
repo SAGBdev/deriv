@@ -176,6 +176,7 @@
 
 	<SimpleHeader
 		activeModelSummary={ocrSettings.activeModelSummary}
+		activeModelCacheState={ocrSettings.activeModelCacheState}
 		{settingsOpen}
 		{themePref}
 		{themeLabel}
@@ -189,6 +190,7 @@
 		turns={controller.turns}
 		{activeModelValue}
 		modelOptions={ocrSettings.modelOptions}
+		activeModelCacheStatus={ocrSettings.activeOnnxCacheStatus}
 		onInspectImage={(turn: SimpleTurn) => (inspectedTurn = turn)}
 		onCancel={controller.cancelTurn}
 		onUpdateLatex={controller.updateLatex}

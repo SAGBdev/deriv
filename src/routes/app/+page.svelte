@@ -215,6 +215,7 @@
 			hasSelection={controller.hasSelection}
 			{settingsOpen}
 			activeModelSummary={ocrSettings.activeModelSummary}
+			activeModelCacheState={ocrSettings.activeModelCacheState}
 			{themePref}
 			{themeLabel}
 			{sidebarThin}

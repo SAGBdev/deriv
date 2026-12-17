@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ONNX_MODEL_PRESETS } from './onnx';
 import { OcrSettingsStore, parseModelSelection, serializeModelSelection } from './settings.svelte';
 
@@ -37,6 +37,16 @@ describe('model selection serialization', () => {
 });
 
 describe('OcrSettingsStore per-capture options', () => {
+	const originalCaches = globalThis.caches;
+
+	afterEach(() => {
+		Object.defineProperty(globalThis, 'caches', {
+			value: originalCaches,
+			configurable: true,
+			writable: true
+		});
+	});
+
 	it('includes (no key) hint for BYOK when API key is empty and removes it once set', () => {
 		const store = new OcrSettingsStore();
 		const byokBefore = store.modelOptions.find((o) => o.value === 'byok');
@@ -57,5 +67,57 @@ describe('OcrSettingsStore per-capture options', () => {
 				onnxPresetId: ONNX_MODEL_PRESETS[0].id
 			})
 		).toBe(ONNX_MODEL_PRESETS[0].label);
+	});
+
+	it('updates reactive cache state and dropdown labels when a preset is cached and cleared', async () => {
+		const preset = ONNX_MODEL_PRESETS[0];
+		let hasModel = true;
+
+		const mockCache = {
+			keys: vi
+				.fn()
+				.mockImplementation(() =>
+					Promise.resolve(
+						hasModel
+							? [{ url: `https://huggingface.co/${preset.modelId}/resolve/main/model.onnx` }]
+							: []
+					)
+				),
+			match: vi.fn().mockResolvedValue({
+				headers: new Headers({ 'content-length': String(73 * 1024 * 1024) })
+			})
+		};
+
+		Object.defineProperty(globalThis, 'caches', {
+			value: {
+				keys: vi
+					.fn()
+					.mockImplementation(() => Promise.resolve(hasModel ? ['transformers-cache'] : [])),
+				open: vi.fn().mockResolvedValue(mockCache),
+				delete: vi.fn().mockImplementation(() => {
+					hasModel = false;
+					return Promise.resolve(true);
+				})
+			},
+			configurable: true,
+			writable: true
+		});
+
+		const store = new OcrSettingsStore();
+		await store.refreshCacheStatus();
+
+		expect(store.cachedModelCount).toBe(1);
+		expect(store.activeModelCacheState).toBe('cached');
+		expect(store.isPresetCached(preset.id)).toBe(true);
+		const cachedOption = store.modelOptions.find((opt) => opt.value === `onnx-worker:${preset.id}`);
+		expect(cachedOption?.label).toContain('Cached');
+
+		await store.flushCache();
+		expect(store.cachedModelCount).toBe(0);
+		expect(store.activeModelCacheState).toBe('uncached');
+		const uncachedOption = store.modelOptions.find(
+			(opt) => opt.value === `onnx-worker:${preset.id}`
+		);
+		expect(uncachedOption?.label).toBe(preset.label);
 	});
 });

@@ -116,12 +116,12 @@ describe('+page.svelte', () => {
 		const providerSelect = page.getByRole('combobox', { name: 'Default OCR provider' });
 		expect(document.activeElement).toBe(providerSelect.element());
 		await expect.element(providerSelect).toHaveValue('onnx-worker');
-		const modelSelect = page.getByRole('combobox', { name: 'In-Browser ONNX model' });
-		await expect.element(modelSelect).toHaveValue('pix2text-mfr-1.5');
-		await modelSelect.selectOptions('nougat-latex');
-		await expect.element(modelSelect).toHaveValue('nougat-latex');
-		await page.getByRole('button', { name: 'Flush cache' }).click();
-		await expect.element(page.getByRole('status')).toBeInTheDocument();
+		const pix2textRadio = page.getByRole('radio', { name: /Pix2Text MFR 1.5/ });
+		const nougatRadio = page.getByRole('radio', { name: /Nougat-LaTeX q8/ });
+		await expect.element(pix2textRadio).toHaveAttribute('aria-checked', 'true');
+		await nougatRadio.click();
+		await expect.element(nougatRadio).toHaveAttribute('aria-checked', 'true');
+		await expect.element(page.getByRole('button', { name: 'Flush cache' })).toBeDisabled();
 		await page.getByRole('button', { name: 'Close settings' }).click();
 		expect(document.activeElement).toBe(settingsTrigger.element());
 	});

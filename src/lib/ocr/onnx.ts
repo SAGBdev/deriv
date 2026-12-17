@@ -10,6 +10,8 @@ import type { OcrInput, OcrProgress, OcrProvider, OcrRecognizeOptions, OcrResult
 export interface OnnxModelPreset {
 	id: string;
 	modelId: string;
+	name: string;
+	tagline: string;
 	label: string;
 	runner: OnnxRunnerMode;
 	dtype: OnnxDtype;
@@ -21,6 +23,8 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 	{
 		id: 'pix2text-mfr-1.5',
 		modelId: 'strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage',
+		name: 'Pix2Text MFR 1.5',
+		tagline: 'Handwritten',
 		label: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
 		runner: 'pipeline',
 		dtype: 'fp32',
@@ -30,6 +34,8 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 	{
 		id: 'formulanet',
 		modelId: 'alephpi/FormulaNet',
+		name: 'FormulaNet',
+		tagline: 'Fast',
 		label: 'FormulaNet (~80 MB · Fast)',
 		runner: 'formulanet',
 		dtype: 'fp32',
@@ -38,6 +44,8 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 	{
 		id: 'texify',
 		modelId: 'Xenova/texify',
+		name: 'Texify q8',
+		tagline: 'Multi-line',
 		label: 'Texify q8 (~240 MB · Multi-line)',
 		runner: 'pipeline',
 		dtype: 'q8',
@@ -46,6 +54,8 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 	{
 		id: 'nougat-latex',
 		modelId: 'onnx-community/nougat-latex-base-ONNX',
+		name: 'Nougat-LaTeX q8',
+		tagline: 'Apache-2.0',
 		label: 'Nougat-LaTeX q8 (~250 MB · Apache-2.0)',
 		runner: 'pipeline',
 		dtype: 'q8',

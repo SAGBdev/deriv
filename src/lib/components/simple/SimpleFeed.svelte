@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { SAMPLE_MATH_IMAGES, type SampleMathImage } from '#lib/ocr/samples.ts';
+	import type { ActiveOnnxCacheStatus } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
 	import SimpleTurnCard from './SimpleTurnCard.svelte';
@@ -9,6 +10,7 @@
 		turns: readonly SimpleTurn[];
 		activeModelValue: string;
 		modelOptions: readonly OcrModelOption[];
+		activeModelCacheStatus?: ActiveOnnxCacheStatus | null;
 		onInspectImage: (turn: SimpleTurn) => void;
 		onCancel: (turnId: string) => void;
 		onUpdateLatex: (turnId: string, latex: string) => void;
@@ -23,6 +25,7 @@
 		turns,
 		activeModelValue,
 		modelOptions,
+		activeModelCacheStatus = null,
 		onInspectImage,
 		onCancel,
 		onUpdateLatex,
@@ -72,6 +75,19 @@
 					<Icon name="copy" size={14} />
 					<span>1-tap <code>$$…$$</code> copy</span>
 				</li>
+				{#if activeModelCacheStatus && activeModelCacheStatus.supported && activeModelCacheStatus.checked}
+					{#if activeModelCacheStatus.cached}
+						<li class="hint-cached">
+							<Icon name="check" size={14} />
+							<span>{activeModelCacheStatus.name} cached · Ready offline</span>
+						</li>
+					{:else}
+						<li>
+							<Icon name="download" size={14} />
+							<span>First run downloads {activeModelCacheStatus.sizeHint} once</span>
+						</li>
+					{/if}
+				{/if}
 			</ul>
 			<div class="sample-section" aria-label="Sample math images">
 				<span class="sample-heading">Try a sample</span>
@@ -199,6 +215,13 @@
 		background: var(--color-bg-subtle);
 		font-size: var(--text-xs);
 		color: var(--color-fg-muted);
+	}
+
+	.empty-hints li.hint-cached {
+		color: var(--color-success);
+		background: var(--color-success-subtle);
+		border-color: color-mix(in oklch, var(--color-success) 28%, transparent);
+		font-weight: 500;
 	}
 
 	.ephemeral-note {

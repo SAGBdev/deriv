@@ -1,9 +1,24 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import OcrSettingsPanel from './OcrSettingsPanel.svelte';
+import { ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
 import { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 
 describe('OcrSettingsPanel', () => {
+	const originalCaches = globalThis.caches;
+
+	beforeEach(() => {
+		localStorage.clear();
+	});
+
+	afterEach(() => {
+		Object.defineProperty(globalThis, 'caches', {
+			value: originalCaches,
+			configurable: true,
+			writable: true
+		});
+	});
+
 	it('displays the active window origin in Ollama CORS guidance instead of wildcard', async () => {
 		const settings = new OcrSettingsStore();
 		settings.setProviderId('ollama');
@@ -18,5 +33,52 @@ describe('OcrSettingsPanel', () => {
 		const text = note?.textContent ?? '';
 		expect(text).toContain(`OLLAMA_ORIGINS="${window.location.origin}"`);
 		expect(text).not.toContain('OLLAMA_ORIGINS="*"');
+	});
+
+	it('renders ONNX model radio options with cached badge, live summary, and flush button state', async () => {
+		const cachedPreset = ONNX_MODEL_PRESETS[0];
+		const mockCache = {
+			keys: vi.fn().mockResolvedValue([
+				{
+					url: `https://huggingface.co/${cachedPreset.modelId}/resolve/main/encoder_model.onnx`
+				} as Request
+			]),
+			match: vi.fn().mockResolvedValue({
+				headers: new Headers({ 'content-length': String(73 * 1024 * 1024) })
+			})
+		};
+
+		Object.defineProperty(globalThis, 'caches', {
+			value: {
+				keys: vi.fn().mockResolvedValue(['transformers-cache']),
+				open: vi.fn().mockResolvedValue(mockCache),
+				delete: vi.fn().mockResolvedValue(true)
+			},
+			configurable: true,
+			writable: true
+		});
+
+		const settings = new OcrSettingsStore();
+		await settings.refreshCacheStatus();
+
+		await render(OcrSettingsPanel, {
+			settings,
+			onClose: vi.fn()
+		});
+
+		const radios = document.querySelectorAll('#ocr-settings-panel [role="radio"]');
+		expect(radios.length).toBe(ONNX_MODEL_PRESETS.length);
+		expect(radios[0]?.textContent).toContain('Cached');
+		expect(radios[0]?.textContent).toContain('73 MB');
+		expect(radios[1]?.textContent).toContain(ONNX_MODEL_PRESETS[1].sizeHint);
+
+		const note = document.querySelector('#ocr-settings-panel .cache-row p.note');
+		expect(note?.textContent).toContain('1 of 4 models cached in browser');
+		expect(note?.textContent).toContain('Ready offline');
+
+		const flushBtn = document.querySelector<HTMLButtonElement>(
+			'#ocr-settings-panel button.flush-cache-btn'
+		);
+		expect(flushBtn?.disabled).toBe(false);
 	});
 });

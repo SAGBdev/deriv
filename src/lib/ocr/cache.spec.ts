@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearModelCaches } from './cache';
+import { clearModelCaches, formatByteSize, inspectModelCaches } from './cache';
 
 describe('clearModelCaches', () => {
 	const originalCaches = globalThis.caches;
@@ -32,5 +32,103 @@ describe('clearModelCaches', () => {
 		expect(result.supported).toBe(true);
 		expect(result.deletedCaches).toEqual(['transformers-cache', 'onnx-models']);
 		expect(deleted).not.toContain('app-static-v1');
+	});
+});
+
+describe('inspectModelCaches', () => {
+	const originalCaches = globalThis.caches;
+
+	afterEach(() => {
+		Object.defineProperty(globalThis, 'caches', {
+			value: originalCaches,
+			configurable: true,
+			writable: true
+		});
+	});
+
+	it('marks models as cached only when ONNX weight files are present and sums content-length bytes', async () => {
+		const entriesByUrl = new Map<string, number>([
+			[
+				'https://huggingface.co/strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage/resolve/main/config.json',
+				2048
+			],
+			[
+				'https://huggingface.co/strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage/resolve/main/encoder_model.onnx',
+				73 * 1024 * 1024
+			],
+			// Partial download: config only, no .onnx weight
+			['https://huggingface.co/Xenova/texify/resolve/main/config.json', 4096]
+		]);
+
+		const transformersCache = {
+			keys: vi.fn().mockResolvedValue([...entriesByUrl.keys()].map((url) => ({ url }) as Request)),
+			match: vi.fn().mockImplementation((req: Request) => {
+				const len = entriesByUrl.get(req.url);
+				return Promise.resolve(
+					len !== undefined
+						? { headers: new Headers({ 'content-length': String(len) }) }
+						: undefined
+				);
+			})
+		};
+
+		const unrelatedCache = {
+			keys: vi
+				.fn()
+				.mockResolvedValue([{ url: 'https://huggingface.co/alephpi/FormulaNet/model.onnx' }]),
+			match: vi.fn()
+		};
+
+		Object.defineProperty(globalThis, 'caches', {
+			value: {
+				keys: vi.fn().mockResolvedValue(['transformers-cache', 'app-static-v1']),
+				open: vi
+					.fn()
+					.mockImplementation((name: string) =>
+						Promise.resolve(name === 'transformers-cache' ? transformersCache : unrelatedCache)
+					)
+			},
+			configurable: true,
+			writable: true
+		});
+
+		const snapshot = await inspectModelCaches([
+			{ id: 'pix2text', modelId: 'strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage' },
+			{ id: 'texify', modelId: 'Xenova/texify' },
+			{ id: 'formulanet', modelId: 'alephpi/FormulaNet' }
+		]);
+
+		expect(snapshot.supported).toBe(true);
+		expect(snapshot.cachedCount).toBe(1);
+		expect(snapshot.entries.pix2text.cached).toBe(true);
+		expect(snapshot.entries.pix2text.fileCount).toBe(2);
+		expect(snapshot.entries.pix2text.bytes).toBe(2048 + 73 * 1024 * 1024);
+		expect(snapshot.entries.texify.cached).toBe(false);
+		expect(snapshot.entries.formulanet.cached).toBe(false);
+		expect(snapshot.totalBytes).toBe(2048 + 73 * 1024 * 1024);
+		expect(unrelatedCache.keys).not.toHaveBeenCalled();
+	});
+
+	it('returns supported: false when Cache API is unavailable', async () => {
+		Object.defineProperty(globalThis, 'caches', {
+			value: undefined,
+			configurable: true,
+			writable: true
+		});
+
+		const snapshot = await inspectModelCaches([{ id: 'texify', modelId: 'Xenova/texify' }]);
+		expect(snapshot.supported).toBe(false);
+		expect(snapshot.cachedCount).toBe(0);
+		expect(snapshot.entries.texify.cached).toBe(false);
+	});
+});
+
+describe('formatByteSize', () => {
+	it('formats byte counts into human-readable units', () => {
+		expect(formatByteSize(0)).toBe('0 B');
+		expect(formatByteSize(512)).toBe('512 B');
+		expect(formatByteSize(15 * 1024)).toBe('15 KB');
+		expect(formatByteSize(73 * 1024 * 1024)).toBe('73 MB');
+		expect(formatByteSize(1.5 * 1024 * 1024 * 1024)).toBe('1.5 GB');
 	});
 });

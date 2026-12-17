@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { CanvasMode } from '#lib/canvas/types.ts';
+	import type { ActiveModelCacheState } from '#lib/ocr/settings.svelte.ts';
 	import type { ThemePreference } from '#lib/theme.ts';
 	import { PEN_SIZES } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -17,6 +18,7 @@
 		hasSelection: boolean;
 		settingsOpen: boolean;
 		activeModelSummary: string;
+		activeModelCacheState?: ActiveModelCacheState;
 		themePref: ThemePreference;
 		themeLabel: string;
 		sidebarThin: boolean;
@@ -45,6 +47,7 @@
 		hasSelection,
 		settingsOpen,
 		activeModelSummary,
+		activeModelCacheState = null,
 		themePref,
 		themeLabel,
 		sidebarThin,
@@ -64,6 +67,19 @@
 	}: Props = $props();
 
 	let hasOverflowEnd = $state(false);
+
+	const modelCacheSuffix = $derived(
+		activeModelCacheState === 'cached'
+			? ' · Cached in browser (ready offline)'
+			: activeModelCacheState === 'uncached'
+				? ' · Downloads on first use'
+				: ''
+	);
+	const modelAriaLabel = $derived(
+		activeModelCacheState === 'cached'
+			? `OCR settings: ${activeModelSummary} (cached in browser)`
+			: `OCR settings: ${activeModelSummary}`
+	);
 
 	function attachScrollObserver(el: HTMLElement) {
 		const update = () => {
@@ -354,7 +370,7 @@
 
 		<div class="rail-group provider-group" role="group" aria-label="OCR model">
 			<Tooltip
-				text="Global default OCR: {activeModelSummary}"
+				text="Global default OCR: {activeModelSummary}{modelCacheSuffix}"
 				enabled={sidebarThin}
 				tooltipClass="rail-tooltip"
 			>
@@ -363,16 +379,26 @@
 						type="button"
 						class={['tool-btn', 'model-trigger', { active: settingsOpen }]}
 						onclick={onToggleSettings}
-						aria-label="OCR settings: {activeModelSummary}"
+						aria-label={modelAriaLabel}
 						aria-expanded={settingsOpen}
 						aria-controls="ocr-settings-panel"
-						title={sidebarThin ? undefined : `Global default OCR: ${activeModelSummary}`}
+						title={sidebarThin
+							? undefined
+							: `Global default OCR: ${activeModelSummary}${modelCacheSuffix}`}
 						{...tooltipProps}
 					>
-						<Icon name="sliders" />
+						<span class="model-trigger-icon">
+							<Icon name="sliders" />
+							{#if activeModelCacheState === 'cached' && sidebarThin}
+								<span class="cache-dot corner" aria-hidden="true"></span>
+							{/if}
+						</span>
 						<span class="btn-label model-trigger-label" aria-hidden={sidebarThin || undefined}>
 							{activeModelSummary}
 						</span>
+						{#if activeModelCacheState === 'cached' && !sidebarThin}
+							<span class="cache-dot" aria-hidden="true"></span>
+						{/if}
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -637,6 +663,33 @@
 		padding-inline: var(--space-2);
 		font-size: var(--text-xs);
 		font-weight: 600;
+	}
+
+	.model-trigger-icon {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+	}
+
+	.cache-dot {
+		inline-size: 0.4375rem;
+		block-size: 0.4375rem;
+		border-radius: var(--radius-pill);
+		background: var(--color-success);
+		flex-shrink: 0;
+	}
+
+	.cache-dot.corner {
+		position: absolute;
+		inset-block-start: -0.1875rem;
+		inset-inline-end: -0.1875rem;
+		box-shadow: 0 0 0 1.5px var(--color-shell);
+	}
+
+	.model-trigger.active .cache-dot {
+		background: var(--color-accent-fg);
 	}
 
 	.model-trigger-label {

@@ -1,5 +1,5 @@
 import { createByokOcrProvider, DEFAULT_BYOK_MODELS, type ByokVendor } from '#lib/ocr/byok.ts';
-import { clearModelCaches } from '#lib/ocr/cache.ts';
+import { clearModelCaches, inspectModelCaches, type ModelCacheEntry } from '#lib/ocr/cache.ts';
 import { createMockOcrProvider } from '#lib/ocr/mock.ts';
 import {
 	createOllamaOcrProvider,
@@ -16,6 +16,18 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
+
+export interface ActiveOnnxCacheStatus {
+	presetId: string;
+	name: string;
+	sizeHint: string;
+	cached: boolean;
+	bytes: number;
+	checked: boolean;
+	supported: boolean;
+}
+
+export type ActiveModelCacheState = 'cached' | 'uncached' | null;
 
 export function serializeModelSelection(selection: OcrModelSelection | null): string {
 	if (!selection) return '';
@@ -62,6 +74,14 @@ function loadStoredSettings(): Partial<StoredOcrSettings> {
 	}
 }
 
+function createEmptyCacheEntries(): Record<string, ModelCacheEntry> {
+	const entries: Record<string, ModelCacheEntry> = {};
+	for (const preset of ONNX_MODEL_PRESETS) {
+		entries[preset.id] = { cached: false, bytes: 0, fileCount: 0 };
+	}
+	return entries;
+}
+
 export class OcrSettingsStore {
 	activeProviderId = $state<OcrProviderId>('onnx-worker');
 	onnxPresetId = $state<string>(ONNX_MODEL_PRESETS[0].id);
@@ -71,10 +91,55 @@ export class OcrSettingsStore {
 	byokApiKey = $state<string>('');
 	byokModel = $state<string>(DEFAULT_BYOK_MODELS.gemini);
 	cacheToast = $state<string | null>(null);
+	cacheSupported = $state<boolean>(typeof caches !== 'undefined');
+	cacheChecked = $state<boolean>(false);
+	modelCacheEntries = $state<Record<string, ModelCacheEntry>>(createEmptyCacheEntries());
 
 	readonly selectedOnnxPreset = $derived(
 		ONNX_MODEL_PRESETS.find((p) => p.id === this.onnxPresetId) ?? ONNX_MODEL_PRESETS[0]
 	);
+
+	readonly cachedModelCount = $derived.by(() => {
+		let count = 0;
+		for (const preset of ONNX_MODEL_PRESETS) {
+			if (this.modelCacheEntries[preset.id]?.cached) {
+				count += 1;
+			}
+		}
+		return count;
+	});
+
+	readonly totalCachedBytes = $derived.by(() => {
+		let total = 0;
+		for (const preset of ONNX_MODEL_PRESETS) {
+			const entry = this.modelCacheEntries[preset.id];
+			if (entry?.cached) {
+				total += entry.bytes;
+			}
+		}
+		return total;
+	});
+
+	readonly activeOnnxCacheStatus = $derived.by<ActiveOnnxCacheStatus | null>(() => {
+		if (this.activeProviderId !== 'onnx-worker') return null;
+		const preset = this.selectedOnnxPreset;
+		const entry = this.modelCacheEntries[preset.id];
+		return {
+			presetId: preset.id,
+			name: preset.name,
+			sizeHint: preset.sizeHint,
+			cached: entry?.cached ?? false,
+			bytes: entry?.bytes ?? 0,
+			checked: this.cacheChecked,
+			supported: this.cacheSupported
+		};
+	});
+
+	readonly activeModelCacheState = $derived.by<ActiveModelCacheState>(() => {
+		const status = this.activeOnnxCacheStatus;
+		if (!status || !status.supported || !status.checked) return null;
+		return status.cached ? 'cached' : 'uncached';
+	});
 
 	readonly providers: {
 		'onnx-worker': OnnxOcrProvider;
@@ -97,9 +162,11 @@ export class OcrSettingsStore {
 	readonly modelOptions = $derived.by<OcrModelOption[]>(() => {
 		const onnxOptions: OcrModelOption[] = ONNX_MODEL_PRESETS.map((preset) => {
 			const selection: OcrModelSelection = { providerId: 'onnx-worker', onnxPresetId: preset.id };
+			const cached = this.modelCacheEntries[preset.id]?.cached ?? false;
+			const label = cached ? `${preset.name} · Cached (${preset.tagline})` : preset.label;
 			return {
 				value: serializeModelSelection(selection),
-				label: preset.label,
+				label,
 				group: 'onnx',
 				selection
 			};
@@ -135,6 +202,21 @@ export class OcrSettingsStore {
 		return [...onnxOptions, ...providerOptions];
 	});
 
+	isPresetCached(presetId: string): boolean {
+		return this.modelCacheEntries[presetId]?.cached ?? false;
+	}
+
+	getPresetCacheEntry(presetId: string): ModelCacheEntry | null {
+		return this.modelCacheEntries[presetId] ?? null;
+	}
+
+	async refreshCacheStatus(): Promise<void> {
+		const snapshot = await inspectModelCaches(ONNX_MODEL_PRESETS);
+		this.cacheSupported = snapshot.supported;
+		this.modelCacheEntries = snapshot.entries;
+		this.cacheChecked = true;
+	}
+
 	getSelectionLabel(override: OcrModelSelection | null): string {
 		if (!override) return this.activeModelSummary;
 		if (override.providerId === 'onnx-worker') {
@@ -150,23 +232,31 @@ export class OcrSettingsStore {
 		return 'Mock OCR';
 	}
 
-	recognize(
+	async recognize(
 		input: OcrInput,
 		override: OcrModelSelection | null,
 		options?: OcrRecognizeOptions
 	): Promise<OcrResult> {
+		let result: OcrResult;
+		const effectiveProviderId = override ? override.providerId : this.activeProviderId;
 		if (!override) {
-			return this.activeProvider.recognize(input, options);
-		}
-		if (override.providerId === 'onnx-worker') {
+			result = await this.activeProvider.recognize(input, options);
+		} else if (override.providerId === 'onnx-worker') {
 			const preset =
 				ONNX_MODEL_PRESETS.find((p) => p.id === override.onnxPresetId) ?? this.selectedOnnxPreset;
-			return this.providers['onnx-worker'].recognize(input, {
+			result = await this.providers['onnx-worker'].recognize(input, {
 				...options,
 				preset
 			});
+		} else {
+			result = await this.providers[override.providerId].recognize(input, options);
 		}
-		return this.providers[override.providerId].recognize(input, options);
+
+		if (effectiveProviderId === 'onnx-worker') {
+			void this.refreshCacheStatus();
+		}
+
+		return result;
 	}
 
 	constructor() {
@@ -194,6 +284,10 @@ export class OcrSettingsStore {
 			})),
 			mock: createMockOcrProvider()
 		};
+
+		if (typeof caches !== 'undefined') {
+			void this.refreshCacheStatus();
+		}
 	}
 
 	persist(): void {
@@ -262,6 +356,8 @@ export class OcrSettingsStore {
 	async flushCache(): Promise<void> {
 		this.providers['onnx-worker'].dispose?.();
 		const result = await clearModelCaches();
+		this.modelCacheEntries = createEmptyCacheEntries();
+		await this.refreshCacheStatus();
 		if (!result.supported) {
 			this.showToast('Cache API unavailable on this origin');
 		} else if (result.deletedCaches.length === 0) {
@@ -276,6 +372,8 @@ export class OcrSettingsStore {
 	async resetAll(): Promise<void> {
 		this.providers['onnx-worker'].dispose?.();
 		await clearModelCaches();
+		this.modelCacheEntries = createEmptyCacheEntries();
+		await this.refreshCacheStatus();
 		this.activeProviderId = 'onnx-worker';
 		this.onnxPresetId = ONNX_MODEL_PRESETS[0].id;
 		this.ollamaUrl = DEFAULT_OLLAMA_URL;

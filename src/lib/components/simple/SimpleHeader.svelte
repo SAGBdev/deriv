@@ -2,10 +2,12 @@
 	import { resolve } from '$app/paths';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import BrandMark from '#lib/components/workspace/BrandMark.svelte';
+	import type { ActiveModelCacheState } from '#lib/ocr/settings.svelte.ts';
 	import type { ThemePreference } from '#lib/theme.ts';
 
 	interface Props {
 		activeModelSummary: string;
+		activeModelCacheState?: ActiveModelCacheState;
 		settingsOpen: boolean;
 		themePref: ThemePreference;
 		themeLabel: string;
@@ -17,6 +19,7 @@
 
 	let {
 		activeModelSummary,
+		activeModelCacheState = null,
 		settingsOpen,
 		themePref,
 		themeLabel,
@@ -25,6 +28,19 @@
 		onCycleTheme,
 		onClear
 	}: Props = $props();
+
+	const modelCacheSuffix = $derived(
+		activeModelCacheState === 'cached'
+			? ' · Cached in browser (ready offline)'
+			: activeModelCacheState === 'uncached'
+				? ' · Downloads on first use'
+				: ''
+	);
+	const modelAriaLabel = $derived(
+		activeModelCacheState === 'cached'
+			? `OCR settings: ${activeModelSummary} (cached in browser)`
+			: `OCR settings: ${activeModelSummary}`
+	);
 
 	const themeIcon = $derived(
 		themePref === 'light' ? 'sun' : themePref === 'dark' ? 'moon' : 'sun-moon'
@@ -47,13 +63,16 @@
 			type="button"
 			class={['model-pill', { active: settingsOpen }]}
 			onclick={onOpenSettings}
-			aria-label="OCR settings: {activeModelSummary}"
+			aria-label={modelAriaLabel}
 			aria-expanded={settingsOpen}
 			aria-controls="ocr-settings-panel"
-			title="OCR settings ({activeModelSummary})"
+			title="OCR settings ({activeModelSummary}{modelCacheSuffix})"
 		>
 			<Icon name="sliders" size={14} />
 			<span class="model-pill-label">{activeModelSummary}</span>
+			{#if activeModelCacheState === 'cached'}
+				<span class="cache-dot" aria-hidden="true"></span>
+			{/if}
 		</button>
 
 		<button
@@ -180,6 +199,18 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.cache-dot {
+		inline-size: 0.4375rem;
+		block-size: 0.4375rem;
+		border-radius: var(--radius-pill);
+		background: var(--color-success);
+		flex-shrink: 0;
+	}
+
+	.model-pill.active .cache-dot {
+		background: var(--color-accent-fg);
 	}
 
 	.icon-btn,

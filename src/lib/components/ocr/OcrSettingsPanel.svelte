@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ByokVendor } from '#lib/ocr/byok.ts';
+	import { formatByteSize } from '#lib/ocr/cache.ts';
 	import { getOllamaOriginExample } from '#lib/ocr/ollama.ts';
 	import { ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
@@ -35,6 +36,28 @@
 	];
 
 	const ollamaOrigin = getOllamaOriginExample();
+
+	const cacheSummaryNote = $derived.by(() => {
+		if (!settings.cacheSupported) {
+			return 'Browser Cache API unavailable on this origin.';
+		}
+		if (settings.cachedModelCount > 0) {
+			const sizePart =
+				settings.totalCachedBytes > 0 ? ` (${formatByteSize(settings.totalCachedBytes)})` : '';
+			return `${settings.cachedModelCount} of ${ONNX_MODEL_PRESETS.length} models cached in browser${sizePart} · Ready offline.`;
+		}
+		return 'No models cached yet. Downloads once to your browser cache on first run.';
+	});
+
+	const flushDisabled = $derived(
+		!settings.cacheSupported || (settings.cacheChecked && settings.cachedModelCount === 0)
+	);
+
+	$effect(() => {
+		if (settings.activeProviderId === 'onnx-worker') {
+			void settings.refreshCacheStatus();
+		}
+	});
 
 	function attachPanel(panel: HTMLElement) {
 		const previousFocus =
@@ -90,23 +113,61 @@
 		</label>
 
 		{#if settings.activeProviderId === 'onnx-worker'}
-			<label class="field">
-				<span>In-Browser ONNX Model</span>
-				<select
-					aria-label="In-Browser ONNX model"
-					value={settings.onnxPresetId}
-					onchange={(e) => settings.setOnnxPresetId(e.currentTarget.value)}
-				>
-					{#each ONNX_MODEL_PRESETS as preset (preset.id)}
-						<option value={preset.id}>{preset.label}</option>
+			<div class="field">
+				<span id="onnx-model-label">In-Browser ONNX Model</span>
+				<div class="model-radio-list" role="radiogroup" aria-labelledby="onnx-model-label">
+					{#each ONNX_MODEL_PRESETS as preset, index (preset.id)}
+						{@const isSelected = settings.onnxPresetId === preset.id}
+						{@const cacheEntry = settings.getPresetCacheEntry(preset.id)}
+						{@const isCached = cacheEntry?.cached ?? false}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={isSelected}
+							tabindex={isSelected ? 0 : -1}
+							class={['model-radio-option', { active: isSelected, cached: isCached }]}
+							onclick={() => settings.setOnnxPresetId(preset.id)}
+							onkeydown={(e) =>
+								handleRovingKeydown(e, {
+									currentIndex: index,
+									count: ONNX_MODEL_PRESETS.length,
+									orientation: 'vertical',
+									onSelect: (next) => {
+										settings.setOnnxPresetId(ONNX_MODEL_PRESETS[next].id);
+									}
+								})}
+						>
+							<span class="model-option-main">
+								<span class="model-option-name">{preset.name}</span>
+								<span class="model-option-tagline">{preset.tagline}</span>
+							</span>
+							{#if isCached}
+								<span class="cache-badge cached">
+									<Icon name="check" size={12} />
+									<span>
+										Cached{#if cacheEntry && cacheEntry.bytes > 0}
+											· {formatByteSize(cacheEntry.bytes)}
+										{/if}
+									</span>
+								</span>
+							{:else}
+								<span class="cache-badge uncached">
+									<Icon name="download" size={12} />
+									<span>{preset.sizeHint}</span>
+								</span>
+							{/if}
+						</button>
 					{/each}
-				</select>
-			</label>
+				</div>
+			</div>
 			<div class="cache-row">
-				<p class="note">Models download once to your browser cache.</p>
+				<p class={['note', { 'note-cached': settings.cachedModelCount > 0 }]}>
+					{cacheSummaryNote}
+				</p>
 				<button
 					type="button"
 					class="flush-cache-btn"
+					disabled={flushDisabled}
 					onclick={() => void settings.flushCache()}
 					aria-label="Flush cache"
 				>
@@ -341,6 +402,95 @@
 		border-color: var(--color-border-control-strong);
 	}
 
+	.model-radio-list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1-5);
+	}
+
+	.model-radio-option {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		inline-size: 100%;
+		box-sizing: border-box;
+		padding-block: var(--space-2);
+		padding-inline: var(--space-2-5);
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-md);
+		background: var(--color-bg-subtle);
+		color: var(--color-fg);
+		text-align: start;
+		cursor: pointer;
+		transition:
+			background-color var(--motion) ease,
+			border-color var(--motion) ease;
+	}
+
+	.model-radio-option:hover:not(.active) {
+		background: var(--color-bg);
+		border-color: var(--color-border-control);
+	}
+
+	.model-radio-option.active {
+		border-color: var(--color-accent);
+		background: var(--color-bg);
+		box-shadow: inset 0 0 0 1px var(--color-accent);
+	}
+
+	.model-radio-option:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 1px;
+	}
+
+	.model-option-main {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-0-5);
+		min-inline-size: 0;
+	}
+
+	.model-option-name {
+		font-size: var(--text-sm);
+		font-weight: 500;
+		line-height: var(--leading-tight);
+		color: var(--color-fg);
+	}
+
+	.model-option-tagline {
+		font-size: var(--text-xs);
+		font-weight: 400;
+		line-height: var(--leading-tight);
+		color: var(--color-fg-muted);
+	}
+
+	.cache-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		padding-block: var(--space-0-5);
+		padding-inline: var(--space-2);
+		border-radius: var(--radius-pill);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		line-height: var(--leading-tight);
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+
+	.cache-badge.cached {
+		color: var(--color-success);
+		background: var(--color-success-subtle);
+		border: 1px solid color-mix(in oklch, var(--color-success) 28%, transparent);
+	}
+
+	.cache-badge.uncached {
+		color: var(--color-fg-muted);
+		background: var(--color-bg-muted);
+		border: 1px solid var(--color-border-subtle);
+	}
+
 	.segmented-group {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -410,6 +560,11 @@
 		border-radius: var(--radius-sm);
 	}
 
+	.note.note-cached {
+		color: var(--color-success);
+		background: var(--color-success-subtle);
+	}
+
 	.flush-cache-btn {
 		display: inline-flex;
 		align-items: center;
@@ -427,10 +582,15 @@
 		cursor: pointer;
 	}
 
-	.flush-cache-btn:hover {
+	.flush-cache-btn:hover:not(:disabled) {
 		color: var(--color-danger);
 		background: var(--color-danger-subtle);
 		border-color: color-mix(in oklch, var(--color-danger) 35%, transparent);
+	}
+
+	.flush-cache-btn:disabled {
+		opacity: 0.48;
+		cursor: not-allowed;
 	}
 
 	.shortcuts-section {
