@@ -7,23 +7,24 @@ This specification guides automated and human updates to Deriv's landing page at
 ## 1. Purpose & Audience
 
 - **Goal**: Show what Deriv does at a glance, serve as the product's lightweight onboarding (since `/app` opens straight onto a clean, uncluttered canvas), and guide visitors directly into `/app`.
-- **Audience**: Students, researchers, engineers, and technical writers who already have intuition for canvas/LaTeX tools and want a fast, private scratchpad without accounts, babysitting modals, or SaaS fluff.
+- **Audience**: Students, researchers, engineers, and technical writers who already have intuition for canvas/LaTeX tools and want a fast, lean math scratchpad without accounts, babysitting modals, or SaaS fluff.
 - **Primary Action**: One unmistakable primary CTA linking to `/app` (e.g., **"Open canvas"**). Never gate `/app` behind a signup, waitlist, or modal.
 
 ---
 
-## 2. Source of Truth & Anti-Vaporware Rule
+## 2. Source of Truth, Positioning & Anti-Vaporware Rule
 
 Only describe capabilities that are actually shipped in this repository:
 
 - Read [`SPEC.md`](./SPEC.md), recent `git log` commits since the last landing-page update, and `src/lib/` to verify current features.
 - **Never invent** features, roadmaps, pricing tiers, user counts, benchmarks, testimonials, press logos, or cloud sync claims.
+- **Honest Positioning (Lean & Close to the User)**: Frame Deriv around **speed, responsiveness, and leanness**—running small, purpose-built models as close to the user as possible so feedback feels immediate, with no backend round-trips or login friction. Do **not** pitch Deriv as a "privacy-first" or "local-first" manifesto; browser-side storage and zero accounts are simply natural consequences of keeping the tool lean.
 - Core truths worth highlighting as they evolve:
-  - Infinite, client-side math canvas with smooth handwriting, touch/stylus/mouse support, and local IndexedDB persistence.
+  - Infinite, client-side math canvas with smooth handwriting, touch/stylus/mouse support, and automatic browser persistence (IndexedDB).
   - Region capture over handwriting, pasted/dropped screenshots, or camera captures.
-  - Multi-provider math OCR: **In-Browser ONNX** (off-main-thread Web Worker, cached locally), **Local Ollama**, and **BYOK** (Gemini / OpenAI) with keys kept strictly in browser `localStorage`.
+  - Multi-provider math OCR: **In-Browser ONNX** (small math models running off-main-thread in a Web Worker for near-instant feedback), **Local Ollama** (direct to your own machine), and **BYOK** (Gemini / OpenAI) when you want larger cloud models.
   - Editable LaTeX with instant **KaTeX** rendering, linked multiline derivation chains with step comments, and one-click copy for LaTeX / Markdown / LLMs.
-  - Zero accounts, zero telemetry, local-first privacy, and one-click full browser data wipe.
+  - Lean static SPA—no accounts, no backend infrastructure, open `/app` and start writing immediately.
 
 ---
 
@@ -85,4 +86,5 @@ _Maintainer taste notes for steering future automated runs without micromanaging
 
 - Prefer a single-viewport bento dashboard over a long scrolling marketing page; drop the left page-outline sidebar on `/`.
 - Reuse Deriv's actual UI vocabulary (capture boxes, dashed/solid borders, corner handles, popovers, violet chain arrows, `<kbd>` chips) so `/` doubles as intuitive visual onboarding before entering `/app`.
+- Frame small in-browser/local models around **speed, immediate feedback, and keeping compute close to the user**—avoid "privacy-first" or "local-first" marketing blocks.
 - Keep copy brief and respect the user's intelligence—show the tool in action rather than writing explanatory paragraphs.
