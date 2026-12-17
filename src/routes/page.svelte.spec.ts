@@ -19,6 +19,10 @@ describe('landing +page.svelte', () => {
 		await expect.element(cta).toBeVisible();
 		await expect.element(cta).toHaveAttribute('href', '/app');
 
+		const simpleCta = main.getByRole('link', { name: /simplified mode/i });
+		await expect.element(simpleCta).toBeVisible();
+		await expect.element(simpleCta).toHaveAttribute('href', '/simple');
+
 		await expect
 			.element(page.getByRole('navigation', { name: /page outline/i }))
 			.not.toBeInTheDocument();

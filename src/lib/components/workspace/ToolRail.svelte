@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import type { CanvasMode } from '#lib/canvas/types.ts';
 	import type { ThemePreference } from '#lib/theme.ts';
 	import { PEN_SIZES } from '#lib/workspace/types.ts';
@@ -380,6 +381,20 @@
 
 	<div class="rail-footer">
 		<div class="rail-group" role="group" aria-label="Workspace preferences">
+			<Tooltip text="Simplified mode" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				{#snippet trigger(tooltipProps)}
+					<a
+						class="tool-btn nav-link"
+						href={resolve('/simple')}
+						aria-label="Simplified mode"
+						title={sidebarThin ? undefined : 'Switch to Simplified Mode'}
+						{...tooltipProps}
+					>
+						<Icon name="message-square" />
+						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Simple</span>
+					</a>
+				{/snippet}
+			</Tooltip>
 			<Tooltip text="Theme: {themeLabel}" enabled={sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<button
@@ -494,7 +509,8 @@
 		flex-shrink: 0;
 	}
 
-	button {
+	button,
+	a.tool-btn {
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--color-fg);
@@ -508,6 +524,8 @@
 		border-radius: var(--radius-sm);
 		cursor: pointer;
 		white-space: nowrap;
+		text-decoration: none;
+		box-sizing: border-box;
 		transition:
 			background-color var(--motion) ease,
 			border-color var(--motion) ease,
@@ -543,11 +561,13 @@
 		opacity: 0.85;
 	}
 
-	button:hover:not(:disabled):not(.active) {
+	button:hover:not(:disabled):not(.active),
+	a.tool-btn:hover {
 		background: var(--color-accent-subtle);
 	}
 
-	button:active:not(:disabled) {
+	button:active:not(:disabled),
+	a.tool-btn:active {
 		transform: scale(0.98);
 	}
 
@@ -625,8 +645,13 @@
 		white-space: nowrap;
 	}
 
-	.theme-btn {
+	.theme-btn,
+	.nav-link {
 		color: var(--color-fg-subtle);
+	}
+
+	.nav-link:hover {
+		color: var(--color-fg);
 	}
 
 	button.sidebar-toggle {
