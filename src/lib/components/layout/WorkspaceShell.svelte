@@ -4,16 +4,27 @@
 	interface Props {
 		sidebarThin: boolean;
 		theme: 'light' | 'dark';
+		title?: string;
 		rail: Snippet;
 		stage: Snippet;
 		inspector?: Snippet;
 		overlays?: Snippet;
 	}
 
-	let { sidebarThin, theme, rail, stage, inspector, overlays }: Props = $props();
+	let {
+		sidebarThin,
+		theme,
+		title = 'Deriv math workspace',
+		rail,
+		stage,
+		inspector,
+		overlays
+	}: Props = $props();
 </script>
 
 <div class={['workspace', { 'sidebar-thin': sidebarThin }]} data-theme={theme}>
+	<a class="skip-link" href="#workspace-main">Skip to main canvas</a>
+	<h1 class="sr-only">{title}</h1>
 	{@render rail()}
 	{@render stage()}
 	{@render inspector?.()}
@@ -21,6 +32,38 @@
 </div>
 
 <style>
+	.skip-link {
+		position: fixed;
+		inset-block-start: var(--space-3);
+		inset-inline-start: var(--space-3);
+		z-index: 100;
+		padding-inline: var(--space-3);
+		padding-block: var(--space-2);
+		border-radius: var(--radius-sm);
+		background: var(--color-accent);
+		color: var(--color-accent-fg);
+		font-size: var(--text-sm);
+		font-weight: 500;
+		text-decoration: none;
+		transform: translateY(-200%);
+	}
+
+	.skip-link:focus-visible {
+		transform: translateY(0);
+	}
+
+	.sr-only {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
+
 	.workspace {
 		position: relative;
 		inline-size: 100%;

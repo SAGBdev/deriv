@@ -1,4 +1,9 @@
 <script lang="ts">
+	import {
+		announceAssertive,
+		announcePolite,
+		clearAnnouncerThrottle
+	} from '#lib/a11y/announcer.svelte.ts';
 	import type { Camera, CanvasMode } from '#lib/canvas/types.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
@@ -23,6 +28,7 @@
 		modelOptions: readonly OcrModelOption[];
 		isTransitioning: boolean;
 		docked?: boolean;
+		captureIndex?: number;
 		onLatexChange: (latex: string) => void;
 		onChangeModel: (override: OcrModelSelection | null) => void;
 		onDblClick: (e: MouseEvent) => void;
@@ -44,6 +50,7 @@
 		modelOptions,
 		isTransitioning,
 		docked = false,
+		captureIndex,
 		onLatexChange,
 		onChangeModel,
 		onDblClick,
@@ -54,6 +61,7 @@
 		onClose
 	}: Props = $props();
 
+	const statusId = $props.id();
 	let katexLoaded = $state(false);
 
 	$effect(() => {
@@ -87,6 +95,36 @@
 	const isOverridden = $derived(group.modelOverride !== null);
 	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
 	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
+	const isDockedView = $derived(docked && !group.zoomed);
+	const undockedLabel = $derived(
+		captureIndex !== undefined ? `Captured LaTeX result ${captureIndex}` : 'Captured LaTeX result'
+	);
+	const progressMessage = $derived(group.ocrProgress?.message ?? `Running ${activeProviderLabel}…`);
+
+	let wasRecognizing = false;
+	let lastAnnouncedError: string | null = null;
+
+	$effect(() => {
+		const recognizing = group.isRecognizing;
+		const throttleKey = `ocr-progress:${group.id}`;
+		if (recognizing) {
+			announcePolite(progressMessage, { throttleKey, minIntervalMs: 1500 });
+		} else if (wasRecognizing) {
+			clearAnnouncerThrottle(throttleKey);
+			if (!group.ocrError && group.latex.trim()) {
+				announcePolite('OCR complete.');
+			}
+		}
+		wasRecognizing = recognizing;
+	});
+
+	$effect(() => {
+		const error = group.ocrError;
+		if (error && error !== lastAnnouncedError) {
+			announceAssertive(`OCR error: ${error}`);
+		}
+		lastAnnouncedError = error;
+	});
 </script>
 
 {#snippet popoverContent()}
@@ -186,15 +224,16 @@
 	<div class="popover-body">
 		{#if group.isRecognizing}
 			<div class="progress-wrap">
-				<p class="status">
-					{group.ocrProgress?.message ?? `Running ${activeProviderLabel}…`}
+				<p id={statusId} class="status">
+					{progressMessage}
 				</p>
 				{#if typeof group.ocrProgress?.progress === 'number'}
-					<progress value={group.ocrProgress.progress} max="100"></progress>
+					<progress value={group.ocrProgress.progress} max="100" aria-labelledby={statusId}
+					></progress>
 				{/if}
 			</div>
 		{:else if group.ocrError}
-			<p class="error">{group.ocrError}</p>
+			<p class="error" role="alert" aria-live="off">{group.ocrError}</p>
 		{:else}
 			<ScrollableMath class="katex-box" label="Rendered math formula">
 				{#if katexHtml}
@@ -260,7 +299,7 @@
 	<ModalDialog
 		open={true}
 		onClose={onToggleZoom}
-		ariaLabel="Captured LaTeX result"
+		ariaLabel={undockedLabel}
 		class="popover zoomed"
 		viewTransitionName={isTransitioning ? 'capture-popover-zoom' : undefined}
 		ondblclick={onDblClick}
@@ -268,11 +307,13 @@
 		{@render popoverContent()}
 	</ModalDialog>
 {:else}
-	<aside
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<svelte:element
+		this={isDockedView ? 'div' : 'aside'}
 		class={[
 			'popover',
 			{
-				docked,
+				docked: isDockedView,
 				inline: !docked && Boolean(layout?.inline),
 				'select-passthrough': !docked && effectiveMode === 'select'
 			}
@@ -282,11 +323,11 @@
 		style:top={layout ? `${layout.top}px` : undefined}
 		style:width={layout && layout.width !== null ? `${layout.width}px` : undefined}
 		style:height={layout && layout.height !== null ? `${layout.height}px` : undefined}
-		aria-label="Captured LaTeX result"
+		aria-label={isDockedView ? undefined : undockedLabel}
 		ondblclick={onDblClick}
 	>
 		{@render popoverContent()}
-	</aside>
+	</svelte:element>
 {/if}
 
 <style>

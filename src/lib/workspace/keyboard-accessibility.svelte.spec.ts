@@ -107,7 +107,7 @@ describe('Workspace keyboard accessibility', () => {
 		await page.viewport(1280, 800);
 		const first = await render(AppPage);
 
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		const shortcutSwitch = page.getByRole('switch', { name: /single-key shortcuts/i });
 		await expect.element(shortcutSwitch).toHaveAttribute('aria-checked', 'true');
 
@@ -122,15 +122,18 @@ describe('Workspace keyboard accessibility', () => {
 		// Reload (remount) and confirm preference persisted
 		await first.unmount();
 		await render(AppPage);
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		await expect
 			.element(page.getByRole('switch', { name: /single-key shortcuts/i }))
 			.toHaveAttribute('aria-checked', 'false');
 
 		// Clear all browser data resets single-key shortcuts back to enabled
-		await page.getByRole('button', { name: 'Clear all browser data' }).click();
-		await page.getByRole('button', { name: /Clear all data/i }).click();
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: 'Clear all data' }).click();
+		await page
+			.getByRole('dialog')
+			.getByRole('button', { name: /Clear all data/i })
+			.click();
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		await expect
 			.element(page.getByRole('switch', { name: /single-key shortcuts/i }))
 			.toHaveAttribute('aria-checked', 'true');
@@ -141,7 +144,7 @@ describe('Workspace keyboard accessibility', () => {
 		await render(AppPage);
 
 		// Switch to Mock OCR and verify BYOK roving radiogroup first
-		await page.getByRole('button', { name: 'OCR settings' }).click();
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		const providerSelect = page.getByRole('combobox', { name: 'Default OCR provider' });
 		await providerSelect.selectOptions('byok');
 		const geminiRadio = page.getByRole('radio', { name: 'Google Gemini' });

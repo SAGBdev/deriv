@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 import {
 	computeBounds,
 	fitCameraToRects,
@@ -192,6 +193,7 @@ export class CanvasController {
 
 	announce = (message: string): void => {
 		this.statusAnnouncement = message;
+		announcePolite(message);
 		if (this.announcementTimer !== null) {
 			clearTimeout(this.announcementTimer);
 		}
@@ -444,6 +446,7 @@ export class CanvasController {
 		const output = composeChainOutput(nodes, this.chainFormat);
 		if (!output.trim()) return;
 		await navigator.clipboard.writeText(output);
+		announcePolite('Copied joined group output to clipboard.');
 		this.copiedChainId = chain.id;
 		setTimeout(() => {
 			if (this.copiedChainId === chain.id) {
@@ -2023,6 +2026,7 @@ export class CanvasController {
 	copyForLlm = async (group: CaptureGroup): Promise<void> => {
 		if (!group.latex.trim()) return;
 		await navigator.clipboard.writeText(formatForLlm(group.latex));
+		announcePolite('Copied LaTeX for LLM to clipboard.');
 		group.copied = true;
 		setTimeout(() => {
 			group.copied = false;

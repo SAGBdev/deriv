@@ -184,11 +184,12 @@
 		controller.viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 0)
 	);
 	const captureGroups = $derived(controller.captureGroups);
-	const zoomedChain = $derived(
+	const zoomedChainIndex = $derived(
 		controller.zoomedChainId
-			? (controller.chains.find((c) => c.id === controller.zoomedChainId) ?? null)
-			: null
+			? controller.chains.findIndex((c) => c.id === controller.zoomedChainId)
+			: -1
 	);
+	const zoomedChain = $derived(zoomedChainIndex >= 0 ? controller.chains[zoomedChainIndex] : null);
 </script>
 
 <svelte:window
@@ -260,10 +261,11 @@
 	{#snippet overlays()}
 		<Toast message={ocrSettings.cacheToast} />
 
-		{#each captureGroups as group (group.id)}
+		{#each captureGroups as group, idx (group.id)}
 			{#if group.open && group.zoomed}
 				<CapturePopover
 					{group}
+					captureIndex={idx + 1}
 					camera={controller.camera}
 					{stageWidth}
 					{stageHeight}
@@ -288,6 +290,7 @@
 		{#if zoomedChain}
 			<ChainPopover
 				chain={zoomedChain}
+				groupIndex={zoomedChainIndex + 1}
 				groups={captureGroups}
 				camera={controller.camera}
 				{stageWidth}

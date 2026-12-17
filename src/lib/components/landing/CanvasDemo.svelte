@@ -1,5 +1,6 @@
 <script lang="ts">
 	import 'katex/dist/katex.min.css';
+	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import { CANVAS_DEMO_KATEX_HTML } from 'virtual:landing-katex';
 	import { CANVAS_DEMO_LATEX, type CanvasDemoExampleId } from './landing-math.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -136,6 +137,7 @@
 		try {
 			await navigator.clipboard.writeText(`$$\n${current.latex}\n$$`);
 			copied = true;
+			announcePolite(`Copied ${current.label} LaTeX to clipboard.`);
 			if (copyTimer) clearTimeout(copyTimer);
 			copyTimer = setTimeout(() => {
 				copied = false;
@@ -247,9 +249,6 @@
 					<span>{copied ? 'Copied' : 'Copy'}</span>
 				</button>
 			</div>
-			<span class="sr-only" aria-live="polite">
-				{copied ? `Copied ${current.label} LaTeX to clipboard.` : ''}
-			</span>
 		</div>
 	</div>
 </section>
@@ -549,14 +548,5 @@
 	.copy-btn.copied {
 		border-color: var(--color-success);
 		color: var(--color-success);
-	}
-
-	.sr-only {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 </style>

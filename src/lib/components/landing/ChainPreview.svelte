@@ -1,5 +1,6 @@
 <script lang="ts">
 	import 'katex/dist/katex.min.css';
+	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import { CHAIN_PREVIEW_KATEX_HTML } from 'virtual:landing-katex';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
@@ -38,6 +39,7 @@ $$`
 		try {
 			await navigator.clipboard.writeText(SNIPPETS[format]);
 			copied = true;
+			announcePolite(`Copied ${format} chain snippet to clipboard.`);
 			if (copyTimer) clearTimeout(copyTimer);
 			copyTimer = setTimeout(() => {
 				copied = false;
@@ -98,8 +100,8 @@ $$`
 				</ScrollableMath>
 			</div>
 
-			<div class="chain-connector" aria-hidden="true">
-				<svg class="arrow-svg" viewBox="0 0 16 24" fill="none">
+			<div class="chain-connector">
+				<svg class="arrow-svg" viewBox="0 0 16 24" fill="none" aria-hidden="true">
 					<path
 						d="M8 1v19M4 16l4 5 4-5"
 						stroke="currentColor"

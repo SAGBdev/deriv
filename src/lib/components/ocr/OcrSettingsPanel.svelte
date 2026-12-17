@@ -51,11 +51,12 @@
 	}
 </script>
 
-<aside
+<svelte:element
+	this={docked ? 'div' : 'aside'}
 	id="ocr-settings-panel"
 	class={['settings-panel', { docked }]}
 	data-sidebar-thin={sidebarThin || undefined}
-	aria-labelledby="ocr-settings-title"
+	aria-labelledby={docked ? undefined : 'ocr-settings-title'}
 	tabindex="-1"
 	{@attach attachPanel}
 >
@@ -107,7 +108,7 @@
 					type="button"
 					class="flush-cache-btn"
 					onclick={() => void settings.flushCache()}
-					aria-label="Flush cached models"
+					aria-label="Flush cache"
 				>
 					<Icon name="trash-2" size={14} />
 					<span>Flush cache</span>
@@ -221,7 +222,7 @@
 					type="button"
 					class="flush-cache-btn"
 					onclick={onRequestClearAllData}
-					aria-label="Clear all browser data"
+					aria-label="Clear all data"
 				>
 					<Icon name="trash-2" size={14} />
 					<span>Clear all data</span>
@@ -229,7 +230,7 @@
 			</div>
 		</footer>
 	{/if}
-</aside>
+</svelte:element>
 
 <style>
 	.settings-panel {

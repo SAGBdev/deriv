@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
@@ -18,6 +19,19 @@
 	const captureGroups = $derived(controller.captureGroups);
 	const captureById = $derived(new Map(captureGroups.map((g) => [g.id, g])));
 	const chains = $derived(controller.chains);
+	const canvasLabel = $derived(
+		`Math scratchpad canvas, ${controller.effectiveMode} mode, ${controller.strokeCount} ${controller.strokeCount === 1 ? 'stroke' : 'strokes'}, ${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}. Use arrow keys to pan, 0 to reset view.`
+	);
+
+	let wasDragOver = false;
+	$effect(() => {
+		const isDragOver = controller.isDragOver;
+		if (isDragOver && !wasDragOver) {
+			announcePolite('Drop image to place on canvas');
+		}
+		wasDragOver = isDragOver;
+	});
+
 	const visibleChains = $derived.by(() => {
 		const canCull = controller.viewportWidth > 0 && controller.viewportHeight > 0;
 		const items: { chain: (typeof chains)[number]; x: number; y: number }[] = [];
@@ -47,15 +61,20 @@
 </script>
 
 <main
+	id="workspace-main"
+	tabindex="-1"
+	aria-label="Math canvas workspace"
 	class={['canvas-stage', { 'drag-over': controller.isDragOver }]}
 	ondragover={controller.handleDragOver}
 	ondragleave={controller.handleDragLeave}
 	ondrop={controller.handleDrop}
 >
+	<!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
 	<canvas
 		{@attach controller.attachCanvas}
+		role="img"
 		tabindex="0"
-		aria-label="Math drawing canvas. Use arrow keys to pan, 0 to reset view."
+		aria-label={canvasLabel}
 		class={[
 			'canvas',
 			{
@@ -83,12 +102,15 @@
 		onpointercancel={controller.finishPointer}
 		ondblclick={controller.handleCanvasDblClick}
 		onwheel={controller.handleWheel}
-	></canvas>
+	>
+		Interactive math scratchpad canvas. Use the toolbar controls or keyboard shortcuts to draw,
+		capture regions, and edit recognized LaTeX.
+	</canvas>
 
 	<div class="paper-grain" aria-hidden="true"></div>
 
 	{#if controller.isDragOver}
-		<div class="drop-overlay" aria-live="polite">
+		<div class="drop-overlay">
 			<div class="drop-badge">
 				<Icon name="image-plus" size={16} />
 				<span>Drop image to place on canvas</span>
@@ -150,10 +172,6 @@
 		>
 			<Icon name="arrow-down" size={14} />
 		</button>
-	</div>
-
-	<div class="sr-only" aria-live="polite">
-		{controller.statusAnnouncement}
 	</div>
 
 	<CaptureTabBar
@@ -226,6 +244,15 @@
 		background: var(--color-bg);
 		box-shadow: var(--shadow-sheet);
 		overflow: hidden;
+	}
+
+	.canvas-stage:focus {
+		outline: none;
+	}
+
+	.canvas-stage:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: -2px;
 	}
 
 	.canvas-stage.drag-over {
@@ -319,15 +346,6 @@
 	.pan-reset {
 		grid-area: reset;
 		color: var(--color-fg-subtle);
-	}
-
-	.sr-only {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
 	}
 
 	.canvas.pan-cursor {

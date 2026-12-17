@@ -250,7 +250,7 @@
 						{:else}
 							{#if chains.length > 0}
 								<section class="outline-section" aria-label="Linked groups">
-									<h3 class="outline-heading">Linked groups</h3>
+									<h2 class="outline-heading">Linked groups</h2>
 									<ul class="outline-list">
 										{#each chains as chain, idx (chain.id)}
 											<li>
@@ -279,7 +279,7 @@
 							{/if}
 
 							<section class="outline-section" aria-label="Captures">
-								<h3 class="outline-heading">Captures</h3>
+								<h2 class="outline-heading">Captures</h2>
 								<ul class="outline-list">
 									{#each captureGroups as group, idx (group.id)}
 										<li>
@@ -376,7 +376,7 @@
 		type="button"
 		class="inspector-reopen"
 		onclick={() => (outlineExpanded = true)}
-		aria-label="Open inspector outline"
+		aria-label={`Open inspector outline (${captureGroups.length})`}
 		title="Browse captures and linked groups"
 	>
 		<Icon name="sigma" size={14} />

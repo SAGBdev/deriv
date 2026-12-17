@@ -8,7 +8,7 @@
 	let { mode }: Props = $props();
 </script>
 
-<footer class="hint" data-mode={mode}>
+<div class="hint" data-mode={mode}>
 	{#if mode === 'select'}
 		Click a capture to select · Drag to move · <kbd>Ctrl+C</kbd> copy · <kbd>Ctrl+V</kbd> paste ·
 		<kbd>Esc</kbd> deselect
@@ -23,7 +23,7 @@
 	{:else}
 		Drag a box around your derivation to capture · Press <kbd>W</kbd> to return to Write mode
 	{/if}
-</footer>
+</div>
 
 <style>
 	/* Floating bottom hint pill (shown on mobile and thin desktop sidebar) */
