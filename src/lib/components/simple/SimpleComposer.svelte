@@ -1,31 +1,16 @@
 <script lang="ts">
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import { parseModelSelection } from '#lib/ocr/settings.svelte.ts';
-	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 
 	interface Props {
-		activeModelValue: string;
-		modelOptions: readonly OcrModelOption[];
 		disabled?: boolean;
 		onPickFile: (file: File) => void;
 		onOpenDesktopCamera: () => void;
-		onSelectModel: (selection: OcrModelSelection) => void;
 	}
 
-	let {
-		activeModelValue,
-		modelOptions,
-		disabled = false,
-		onPickFile,
-		onOpenDesktopCamera,
-		onSelectModel
-	}: Props = $props();
+	let { disabled = false, onPickFile, onOpenDesktopCamera }: Props = $props();
 
 	let cameraInputEl = $state<HTMLInputElement | null>(null);
 	let galleryInputEl = $state<HTMLInputElement | null>(null);
-
-	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
-	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
 
 	function isTouchPreferred(): boolean {
 		if (typeof window === 'undefined') return false;
@@ -46,14 +31,6 @@
 		input.value = '';
 		if (file) {
 			onPickFile(file);
-		}
-	}
-
-	function handleModelChange(event: Event) {
-		const select = event.currentTarget as HTMLSelectElement;
-		const parsed = parseModelSelection(select.value);
-		if (parsed) {
-			onSelectModel(parsed);
 		}
 	}
 </script>
@@ -103,27 +80,6 @@
 				<span>Upload</span>
 			</button>
 		</div>
-
-		<label class="model-chip">
-			<span class="sr-only">Active OCR model</span>
-			<select
-				class="model-select"
-				aria-label="OCR model"
-				value={activeModelValue}
-				onchange={handleModelChange}
-			>
-				<optgroup label="In-Browser ONNX">
-					{#each onnxOptions as opt (opt.value)}
-						<option value={opt.value}>{opt.label}</option>
-					{/each}
-				</optgroup>
-				<optgroup label="Providers">
-					{#each providerOptions as opt (opt.value)}
-						<option value={opt.value}>{opt.label}</option>
-					{/each}
-				</optgroup>
-			</select>
-		</label>
 	</div>
 </footer>
 
@@ -145,7 +101,6 @@
 		inline-size: min(100%, 46rem);
 		margin-inline: auto;
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
 	}
@@ -206,29 +161,6 @@
 		cursor: not-allowed;
 	}
 
-	.model-chip {
-		display: flex;
-		flex: 1 1 100%;
-		min-inline-size: 0;
-	}
-
-	.model-select {
-		box-sizing: border-box;
-		inline-size: 100%;
-		min-block-size: 2.5rem;
-		padding-inline: var(--space-2-5);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-md);
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
-		font-size: var(--text-xs);
-		font-weight: 500;
-	}
-
-	.model-select:hover {
-		border-color: var(--color-border-control-strong);
-	}
-
 	.sr-only {
 		position: absolute;
 		inline-size: 1px;
@@ -242,22 +174,12 @@
 	}
 
 	@media (min-width: 36rem) {
-		.composer-inner {
-			flex-wrap: nowrap;
-		}
-
 		.composer-actions {
-			flex: 0 0 auto;
+			justify-content: center;
 		}
 
 		.composer-btn {
-			flex: 0 0 auto;
-		}
-
-		.model-chip {
-			flex: 1 1 auto;
-			max-inline-size: 16rem;
-			margin-inline-start: auto;
+			flex: 0 1 14rem;
 		}
 	}
 </style>

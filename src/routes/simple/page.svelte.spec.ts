@@ -54,9 +54,10 @@ describe('simple +page.svelte', () => {
 			.element(page.getByRole('button', { name: 'Clear conversation' }))
 			.not.toBeInTheDocument();
 
-		// Switch active model to Mock OCR via bottom composer selector
-		const composerModel = page.getByRole('combobox', { name: 'OCR model' });
-		await composerModel.selectOptions('mock');
+		// Switch active model to Mock OCR via header OCR settings modal
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
 		await expect
 			.element(page.getByRole('button', { name: 'OCR settings: Mock OCR' }))
 			.toBeVisible();
