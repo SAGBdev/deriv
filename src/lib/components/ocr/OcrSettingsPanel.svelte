@@ -154,9 +154,9 @@
 								<span class="cache-badge cached">
 									<Icon name="check" size={12} />
 									<span>
-										Cached{#if cacheEntry && cacheEntry.bytes > 0}
-											· {formatByteSize(cacheEntry.bytes)}
-										{/if}
+										Cached · {cacheEntry && cacheEntry.bytes > 0
+											? formatByteSize(cacheEntry.bytes)
+											: preset.sizeHint}
 									</span>
 								</span>
 							{:else}

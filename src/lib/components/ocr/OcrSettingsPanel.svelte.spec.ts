@@ -81,4 +81,40 @@ describe('OcrSettingsPanel', () => {
 		);
 		expect(flushBtn?.disabled).toBe(false);
 	});
+
+	it('falls back to preset.sizeHint on the cached badge when content-length is unavailable', async () => {
+		const cachedPreset = ONNX_MODEL_PRESETS[0];
+		const mockCache = {
+			keys: vi.fn().mockResolvedValue([
+				{
+					url: `https://huggingface.co/${cachedPreset.modelId}/resolve/main/encoder_model.onnx`
+				} as Request
+			]),
+			match: vi.fn().mockResolvedValue({
+				headers: new Headers()
+			})
+		};
+
+		Object.defineProperty(globalThis, 'caches', {
+			value: {
+				keys: vi.fn().mockResolvedValue(['transformers-cache']),
+				open: vi.fn().mockResolvedValue(mockCache),
+				delete: vi.fn().mockResolvedValue(true)
+			},
+			configurable: true,
+			writable: true
+		});
+
+		const settings = new OcrSettingsStore();
+		await settings.refreshCacheStatus();
+
+		await render(OcrSettingsPanel, {
+			settings,
+			onClose: vi.fn()
+		});
+
+		const firstRadio = document.querySelector('#ocr-settings-panel [role="radio"]');
+		expect(firstRadio?.textContent).toContain('Cached');
+		expect(firstRadio?.textContent).toContain(cachedPreset.sizeHint);
+	});
 });
