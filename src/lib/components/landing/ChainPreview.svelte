@@ -1,5 +1,4 @@
 <script lang="ts">
-	import 'katex/dist/katex.min.css';
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import { CHAIN_PREVIEW_KATEX_HTML } from 'virtual:landing-katex';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -289,6 +288,9 @@ $$`
 	}
 
 	.step-card :global(.step-math) {
+		min-block-size: 1.75rem;
+		display: flex;
+		align-items: center;
 		font-size: 0.95rem;
 	}
 

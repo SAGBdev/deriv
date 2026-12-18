@@ -17,6 +17,7 @@
 
 <style>
 	.scrollable-math {
+		position: relative;
 		overflow-x: auto;
 		max-inline-size: 100%;
 		min-inline-size: 0;
@@ -29,5 +30,19 @@
 
 	.scrollable-math :global(.katex-display) {
 		margin: 0;
+	}
+
+	.scrollable-math :global(.katex-mathml) {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		inline-size: 1px;
+		block-size: 1px;
+		padding: 0;
+		margin: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
 	}
 </style>

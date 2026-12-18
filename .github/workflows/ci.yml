@@ -35,8 +35,8 @@ jobs:
       - name: Lint & Format Check
         run: pnpm lint
 
-      - name: Unit & Browser Component Tests
-        run: pnpm test
-
       - name: Build Static SPA
         run: pnpm build
+
+      - name: Unit & Browser Component Tests
+        run: pnpm test
