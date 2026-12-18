@@ -117,7 +117,9 @@
 				<option value="onnx-worker">{settings.providers['onnx-worker'].label}</option>
 				<option value="ollama">{settings.providers.ollama.label}</option>
 				<option value="byok">{settings.providers.byok.label}</option>
-				<option value="mock">{settings.providers.mock.label}</option>
+				{#if settings.allowMockProvider}
+					<option value="mock">{settings.providers.mock.label}</option>
+				{/if}
 			</select>
 		</label>
 

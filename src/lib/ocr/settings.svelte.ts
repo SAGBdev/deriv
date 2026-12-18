@@ -90,9 +90,11 @@ function createEmptyCacheEntries(): Record<string, ModelCacheEntry> {
 
 export interface OcrSettingsStoreOptions {
 	workerFactory?: () => WorkerLike;
+	allowMockProvider?: boolean;
 }
 
 export class OcrSettingsStore {
+	readonly allowMockProvider: boolean;
 	activeProviderId = $state<OcrProviderId>('onnx-worker');
 	onnxPresetId = $state<string>(ONNX_MODEL_PRESETS[0].id);
 	ollamaUrl = $state<string>(DEFAULT_OLLAMA_URL);
@@ -200,14 +202,17 @@ export class OcrSettingsStore {
 				label: byokLabel,
 				group: 'providers',
 				selection: { providerId: 'byok' }
-			},
-			{
+			}
+		];
+
+		if (this.allowMockProvider) {
+			providerOptions.push({
 				value: 'mock',
 				label: 'Mock OCR',
 				group: 'providers',
 				selection: { providerId: 'mock' }
-			}
-		];
+			});
+		}
 
 		return [...onnxOptions, ...providerOptions];
 	});
@@ -319,8 +324,11 @@ export class OcrSettingsStore {
 	}
 
 	constructor(options: OcrSettingsStoreOptions = {}) {
+		this.allowMockProvider = options.allowMockProvider ?? import.meta.env.DEV;
 		const initial = loadStoredSettings();
-		this.activeProviderId = initial.providerId ?? 'onnx-worker';
+		const storedProvider = initial.providerId ?? 'onnx-worker';
+		this.activeProviderId =
+			!this.allowMockProvider && storedProvider === 'mock' ? 'onnx-worker' : storedProvider;
 		this.onnxPresetId = initial.onnxPresetId ?? ONNX_MODEL_PRESETS[0].id;
 		this.ollamaUrl = initial.ollamaUrl ?? DEFAULT_OLLAMA_URL;
 		this.ollamaModel = initial.ollamaModel ?? DEFAULT_OLLAMA_MODEL;
@@ -369,6 +377,7 @@ export class OcrSettingsStore {
 	}
 
 	setProviderId(id: OcrProviderId): void {
+		if (!this.allowMockProvider && id === 'mock') return;
 		const previousId = this.activeProviderId;
 		this.activeProviderId = id;
 		this.persist();
