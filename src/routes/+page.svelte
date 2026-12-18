@@ -229,7 +229,7 @@
 				type="button"
 				class="theme-btn"
 				onclick={handleCycleTheme}
-				aria-label={`Theme: ${themeLabel}. Click to switch theme.`}
+				aria-label={`${themeLabel} Theme — click to switch`}
 				title={`Theme: ${themeLabel}`}
 			>
 				<span class="theme-btn-main">
@@ -275,7 +275,7 @@
 				</div>
 			</header>
 
-			<div class="bento-grid" aria-label="Deriv features">
+			<section class="bento-grid" aria-label="Deriv features">
 				<div
 					id="feature-capture"
 					class={[
@@ -368,7 +368,7 @@
 						<span><kbd>0</kbd> reset zoom</span>
 					</div>
 				</section>
-			</div>
+			</section>
 		</div>
 	</main>
 </div>

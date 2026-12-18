@@ -732,4 +732,52 @@ describe('+page.svelte', () => {
 		await expect.poll(() => announcer.politeMessage).toBe('Erase mode');
 		await expect.element(page.getByRole('status')).toHaveTextContent('Erase mode');
 	});
+
+	it('enforces >= 24px target sizes on mobile stroke and sample buttons and aligns accessible names', async () => {
+		await page.viewport(375, 812);
+		await render(Page);
+
+		// Accessible names align with visible labels (WCAG 2.5.3)
+		await expect.element(page.getByRole('link', { name: 'Simple mode' })).toBeInTheDocument();
+		await expect
+			.element(page.getByRole('button', { name: 'Integral — insert Gaussian integral sample' }))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Matrix — insert 2×2 determinant sample' }))
+			.toBeVisible();
+
+		// Shortcut badges render via data-shortcut without polluting button text nodes
+		const shortcuts = Array.from(document.querySelectorAll('.tool-rail kbd.btn-shortcut'));
+		expect(shortcuts.length).toBeGreaterThanOrEqual(11);
+		for (const kbd of shortcuts) {
+			expect(kbd.textContent?.trim()).toBe('');
+			expect(kbd.getAttribute('data-shortcut')).toBeTruthy();
+		}
+
+		// Mobile 375x812 and 320x568 target size >= 24x24px with zero horizontal overflow (WCAG 2.5.8)
+		for (const [width, height] of [
+			[375, 812],
+			[320, 568]
+		] as const) {
+			await page.viewport(width, height);
+			expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+
+			for (const label of ['S', 'M', 'L']) {
+				const rect = page
+					.getByRole('button', { name: label, exact: true })
+					.element()
+					.getBoundingClientRect();
+				expect(rect.width).toBeGreaterThanOrEqual(24);
+				expect(rect.height).toBeGreaterThanOrEqual(24);
+			}
+
+			const sampleButtons = Array.from(document.querySelectorAll('.sample-dock-btn'));
+			expect(sampleButtons.length).toBeGreaterThan(0);
+			for (const btn of sampleButtons) {
+				const rect = btn.getBoundingClientRect();
+				expect(rect.width).toBeGreaterThanOrEqual(24);
+				expect(rect.height).toBeGreaterThanOrEqual(24);
+			}
+		}
+	});
 });

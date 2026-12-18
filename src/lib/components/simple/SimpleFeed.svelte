@@ -89,7 +89,7 @@
 					{/if}
 				{/if}
 			</ul>
-			<div class="sample-section" aria-label="Sample math images">
+			<section class="sample-section" aria-label="Sample math images">
 				<span class="sample-heading">Try a sample</span>
 				<div class="sample-grid">
 					{#each SAMPLE_MATH_IMAGES as sample (sample.id)}
@@ -111,7 +111,7 @@
 						</button>
 					{/each}
 				</div>
-			</div>
+			</section>
 			<p class="ephemeral-note">In-memory only — clears automatically when you reload.</p>
 		</section>
 	{:else}

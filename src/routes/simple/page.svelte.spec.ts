@@ -120,7 +120,10 @@ describe('simple +page.svelte', () => {
 
 	it('loads a bundled sample math image from the empty state into preview', async () => {
 		await page.viewport(390, 844);
-		await render(SimplePage);
+		const { container } = await render(SimplePage);
+
+		await expect.element(page.getByRole('region', { name: 'Sample math images' })).toBeVisible();
+		expect(container.querySelectorAll('div[aria-label]:not([role])').length).toBe(0);
 
 		const sampleBtn = page.getByRole('button', { name: /Try sample: Gaussian integral/i });
 		await expect.element(sampleBtn).toBeVisible();

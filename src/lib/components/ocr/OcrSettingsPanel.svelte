@@ -629,8 +629,8 @@
 	.toggle-switch {
 		position: relative;
 		flex-shrink: 0;
-		inline-size: 2.25rem;
-		block-size: 1.375rem;
+		inline-size: max(2.25rem, 36px);
+		block-size: max(1.5rem, 24px);
 		padding: 2px;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-pill);
