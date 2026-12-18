@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-**deriv** is a client-side SPA (`ssr = false`, `@sveltejs/adapter-static`) with a marketing landing page at `/` and an infinite math canvas workspace at `/app` featuring handwritten math OCR (in-browser ONNX Web Worker, local Ollama, and BYOK Gemini/OpenAI) and KaTeX rendering.
+**deriv** is a client-side SPA (`ssr = false`, `@sveltejs/adapter-static`) with an infinite math canvas workspace at `/` and a lightweight mobile-first quick OCR mode at `/simple`, featuring handwritten math OCR (in-browser ONNX Web Worker, local Ollama, and BYOK Gemini/OpenAI) and KaTeX rendering.
 
-- **Specs**: [`SPEC.md`](./SPEC.md) documents the `/app` workspace as shipped; [`LANDING_SPEC.md`](./LANDING_SPEC.md) governs the `/` landing page and scheduled landing-page updates.
+- **Specs**: [`SPEC.md`](./SPEC.md) documents the canvas workspace as shipped.
 - **Stack**: Svelte 5 (runes mode enforced), SvelteKit, TypeScript (`strict: true` + `recommendedTypeChecked` ESLint), Vite, Vitest (Node + Playwright browser projects), KaTeX, `@huggingface/transformers`.
 - **Toolchain & Tasks**: Managed via [`mise.toml`](./mise.toml) (`node@26`, `pnpm@12`). Use `mise run setup` on a fresh machine (installs deps, configures `.githooks`, syncs SvelteKit, installs Playwright Chromium), `mise run hooks` to re-wire git hooks, and `mise run verify` to run all verification gates.
 - **Package Manager**: `pnpm` (do not use `npm`, `yarn`, or `bun` to manage dependencies).
@@ -19,7 +19,7 @@ Follow this loop on every task so changes stay safe and predictable without need
 1. **Understand & Scope**
    - Read the target files and their callers/tests before editing.
    - Keep changes minimal and focused on the requested behavior — avoid drive-by refactors, speculative abstractions, or unrelated formatting churn.
-   - If requirements are genuinely ambiguous or involve a major architectural trade-off, ask briefly before writing code (for unattended/scheduled runs, do not block on questions — resolve ambiguity via `LANDING_SPEC.md` or `SPEC.md` and note trade-offs in the PR description).
+   - If requirements are genuinely ambiguous or involve a major architectural trade-off, ask briefly before writing code.
 
 2. **Implement Safely**
    - **Svelte 5 Runes Only**: Runes mode is forced compiler-wide (`$state`, `$derived`, `$effect`, `$props`, `$bindable`). Never use legacy Svelte 4 reactivity (`export let`, `$:`, `createEventDispatcher`, `<slot>`).
@@ -39,17 +39,6 @@ Follow this loop on every task so changes stay safe and predictable without need
    - **Lint & Format**: `pnpm lint`. If Prettier reports formatting errors, run `pnpm format` and **re-read or `git diff` the formatted files** so your in-context file state matches the modified text on disk.
    - **Tests**: `pnpm test` (or `pnpm vitest run <path>` during iteration, followed by `pnpm test` before committing).
    - **Autocommit**: Once all checks pass, stage only the task's files and commit using Conventional Commits (`feat(ocr): ...`, `fix(canvas): ...`, `chore: ...`). The `.githooks/pre-commit` hook runs check-only gates (partially staged file check, Prettier `--check`, ESLint, `svelte-check`) and **fails loudly without auto-formatting**, and `.githooks/commit-msg` enforces Conventional Commits and blocks `Co-authored-by` / AI trailers — never bypass hooks with `--no-verify`.
-
----
-
-## Landing Page & Scheduled Runs
-
-The landing page at `/` is maintained both manually and via scheduled unattended agent runs (e.g., Gemini Task with a fine-grained GitHub token).
-
-- **Creative & Product Direction**: Always read and follow [`LANDING_SPEC.md`](./LANDING_SPEC.md) (including its `Design Steering Notes` and no-op threshold).
-- **Strict Path Ownership**: Scheduled landing-page runs may only create or modify `src/routes/+page.svelte`, `src/routes/page.svelte.spec.ts`, and `src/lib/components/landing/**`. Do **not** modify `/app` workspace code (`src/routes/app/**`, `src/lib/canvas/**`, `src/lib/ocr/**`, `src/lib/workspace/**`), `src/lib/styles/tokens.css`, or build/config files.
-- **Bundle Isolation**: Never import `@huggingface/transformers`, `onnx.worker.ts`, or `/app` canvas runtime modules on `/`.
-- **Branch & PR Delivery**: Scheduled runs must never push directly to `main`. Commit to a dedicated branch (e.g., `chore/landing-refresh`) and open or update a Pull Request after running `mise run verify`, `pnpm build`, and a Playwright visual check across desktop/mobile in both light and dark modes.
 
 ---
 
@@ -95,7 +84,7 @@ The landing page at `/` is maintained both manually and via scheduled unattended
 ## Safety Guardrails
 
 - **No Unapproved Dependencies**: Never install, upgrade, or remove packages (`pnpm add`, `npx`, `pnpm dlx`, etc.) without asking the user and getting explicit approval first.
-- **No Destructive Git or File Operations**: Autocommitting completed work locally is expected, but **never push (`git push`) unless explicitly asked** (scheduled landing-page runs may push only to their own dedicated PR branch, never directly to `main`). Never run `git commit --no-verify`, `git reset --hard`, `git checkout -- .`, `git clean -fd`, `git push --force`, amend published commits, or delete unrelated user files without explicit confirmation.
+- **No Destructive Git or File Operations**: Autocommitting completed work locally is expected, but **never push (`git push`) unless explicitly asked**. Never run `git commit --no-verify`, `git reset --hard`, `git checkout -- .`, `git clean -fd`, `git push --force`, amend published commits, or delete unrelated user files without explicit confirmation.
 - **Git Commit Convention**: Use Conventional Commits (`feat(ocr): ...`, `fix(canvas): ...`, etc.) matching `git log`, and never add `Co-authored-by` or AI attribution trailers.
 - **Config & Hook Protection**: Do not weaken TypeScript strictness, disable ESLint/svelte-check rules with blanket comments, bypass `.githooks/pre-commit`, or alter Vite/adapter configs merely to make an error disappear — fix the underlying issue.
 

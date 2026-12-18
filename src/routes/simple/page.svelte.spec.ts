@@ -49,7 +49,7 @@ describe('simple +page.svelte', () => {
 
 		// Header has Canvas link, settings pill, theme button, and no Clear button while empty
 		const canvasLink = page.getByRole('link', { name: /open infinite canvas/i });
-		await expect.element(canvasLink).toHaveAttribute('href', '/app');
+		await expect.element(canvasLink).toHaveAttribute('href', '/');
 		await expect
 			.element(page.getByRole('button', { name: 'Clear conversation' }))
 			.not.toBeInTheDocument();

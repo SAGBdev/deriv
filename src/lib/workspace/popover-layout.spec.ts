@@ -112,13 +112,9 @@ describe('renderKatex', () => {
 describe('KaTeX bundle isolation', () => {
 	const root = path.resolve(import.meta.dirname, '../../..');
 
-	it('does not statically import katex runtime in landing components or popover-layout', () => {
+	it('does not statically import katex runtime in popover-layout', () => {
 		const staticKatexImport = /^\s*import\s+(?!type\b)[^'"]*from\s+['"]katex['"]/m;
-		const targets = [
-			'src/lib/components/landing/CanvasDemo.svelte',
-			'src/lib/components/landing/ChainPreview.svelte',
-			'src/lib/workspace/popover-layout.ts'
-		];
+		const targets = ['src/lib/workspace/popover-layout.ts'];
 
 		for (const relPath of targets) {
 			const source = readFileSync(path.join(root, relPath), 'utf8');

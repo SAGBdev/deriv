@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { clearCanvasState } from '#lib/canvas/storage.ts';
 import '#lib/styles/tokens.css';
-import AppPage from '../../routes/app/+page.svelte';
+import AppPage from '../../routes/+page.svelte';
 
 function drawStroke(x1: number, y1: number, x2: number, y2: number, pointerId = 10) {
 	const canvasEl = document.querySelector('canvas')!;
