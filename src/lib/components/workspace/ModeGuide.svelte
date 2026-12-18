@@ -21,6 +21,8 @@
 	let { mode }: Props = $props();
 	let collapsed = $state(loadCollapsed());
 
+	const showGuide = $derived(mode === 'capture' || mode === 'link');
+
 	function toggleCollapsed() {
 		collapsed = !collapsed;
 		if (typeof localStorage === 'undefined') return;
@@ -49,49 +51,39 @@
 	});
 </script>
 
-<div class={['mode-guide', { collapsed }]} data-mode={mode}>
-	<span class="guide-title">{MODE_LABELS[mode]}</span>
+{#if showGuide}
+	<div class={['mode-guide', { collapsed }]} data-mode={mode}>
+		<span class="guide-title">{MODE_LABELS[mode]}</span>
 
-	{#if !collapsed}
-		<div class="guide-items">
-			{#if mode === 'select'}
-				<span>Click to select · Drag to move</span>
-				<span><kbd>Ctrl+C</kbd>/<kbd>V</kbd> copy/paste</span>
-				<span><kbd>Esc</kbd> deselect · <kbd>W</kbd> write</span>
-			{:else if mode === 'write'}
-				<span>Draw with pen or mouse</span>
-				<span><kbd>Space</kbd>+drag pan</span>
-				<span>Scroll zoom · <kbd>F</kbd> center · <kbd>0</kbd> reset</span>
-			{:else if mode === 'erase'}
-				<span>Drag over strokes to erase</span>
-				<span><kbd>Ctrl+Z</kbd> undo</span>
-				<span><kbd>W</kbd> write</span>
-			{:else if mode === 'link'}
-				<span>Drag between captures to join</span>
-				<span>Click arrow + <kbd>Del</kbd> unlink</span>
-				<span><kbd>W</kbd> write</span>
-			{:else}
-				<span>Drag a box around math for OCR</span>
-				<span><kbd>Esc</kbd> cancel</span>
-				<span><kbd>W</kbd> write</span>
-			{/if}
-		</div>
-	{/if}
+		{#if !collapsed}
+			<div class="guide-items">
+				{#if mode === 'link'}
+					<span>Drag between captures to join</span>
+					<span>Click arrow + <kbd>Del</kbd> unlink</span>
+					<span><kbd>W</kbd> write</span>
+				{:else}
+					<span>Drag a box around math for OCR</span>
+					<span><kbd>Esc</kbd> cancel</span>
+					<span><kbd>W</kbd> write</span>
+				{/if}
+			</div>
+		{/if}
 
-	<Tooltip text={collapsed ? 'Show shortcuts' : 'Hide shortcuts'} placement="top">
-		{#snippet trigger(tooltipProps)}
-			<button
-				type="button"
-				class="guide-toggle"
-				onclick={toggleCollapsed}
-				aria-label={collapsed ? 'Keys: show mode shortcuts' : 'Hide mode shortcuts'}
-				{...tooltipProps}
-			>
-				{collapsed ? 'Keys' : 'Hide'}
-			</button>
-		{/snippet}
-	</Tooltip>
-</div>
+		<Tooltip text={collapsed ? 'Show shortcuts' : 'Hide shortcuts'} placement="top">
+			{#snippet trigger(tooltipProps)}
+				<button
+					type="button"
+					class="guide-toggle"
+					onclick={toggleCollapsed}
+					aria-label={collapsed ? 'Keys: show mode shortcuts' : 'Hide mode shortcuts'}
+					{...tooltipProps}
+				>
+					{collapsed ? 'Keys' : 'Hide'}
+				</button>
+			{/snippet}
+		</Tooltip>
+	</div>
+{/if}
 
 <style>
 	/* Slim bottom status bar inside the canvas stage (never blocks the top-left corner) */
@@ -127,11 +119,6 @@
 		padding-inline: var(--space-2);
 	}
 
-	.mode-guide[data-mode='erase'] {
-		background: color-mix(in oklch, var(--color-warning-subtle) 94%, transparent);
-		border-color: color-mix(in oklch, var(--color-warning) 35%, transparent);
-	}
-
 	.mode-guide[data-mode='capture'] {
 		background: color-mix(in oklch, var(--color-info-subtle) 94%, transparent);
 		border-color: color-mix(in oklch, var(--color-info) 35%, transparent);
@@ -149,10 +136,6 @@
 		letter-spacing: 0.05em;
 		color: var(--color-fg);
 		flex-shrink: 0;
-	}
-
-	.mode-guide[data-mode='erase'] .guide-title {
-		color: var(--color-warning);
 	}
 
 	.mode-guide[data-mode='capture'] .guide-title {

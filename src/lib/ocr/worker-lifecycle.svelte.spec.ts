@@ -7,7 +7,7 @@ import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import type { OnnxWorkerRequest, OnnxWorkerResponse } from '#lib/ocr/onnx.worker.ts';
 import '#lib/styles/tokens.css';
-import AppPage from '../../routes/app/+page.svelte';
+import AppPage from '../../routes/+page.svelte';
 import SimplePage from '../../routes/simple/+page.svelte';
 
 class MockBrowserWorker {
@@ -81,7 +81,7 @@ async function pasteTestImage(width = 240, height = 120, name = 'eq.png') {
 	);
 }
 
-describe('shared ONNX worker lifecycle across /simple and /app', () => {
+describe('shared ONNX worker lifecycle across /simple and /', () => {
 	const originalWorker = globalThis.Worker;
 
 	beforeEach(async () => {
@@ -107,7 +107,7 @@ describe('shared ONNX worker lifecycle across /simple and /app', () => {
 		});
 	});
 
-	it('reuses a single Worker instance across repeated /simple <-> /app navigations and cancels pending jobs on unmount', async () => {
+	it('reuses a single Worker instance across repeated /simple <-> / navigations and cancels pending jobs on unmount', async () => {
 		await page.viewport(1280, 800);
 		await render(LiveAnnouncer);
 

@@ -6,7 +6,7 @@ Client-side infinite math scratchpad and mobile-first quick OCR workspace with h
 
 ## Modes
 
-### Canvas Mode (`/app`)
+### Canvas Mode (`/`)
 
 Infinite math scratchpad for desktop, tablet, and stylus: smooth pressure-sensitive handwriting, pasted/dropped screenshots, region capture boxes, linked multiline derivation chains (`aligned`, `gather`, `markdown`), docked/resizable inspector, and automatic IndexedDB persistence.
 
@@ -22,7 +22,7 @@ Mobile-first, ephemeral conversation-style UX for fast one-off math recognition:
 
 ## Architecture
 
-- **Static SPA (`@sveltejs/adapter-static`, `ssr = false`)**: Three isolated routes — `/` (bento landing page with build-time prerendered KaTeX), `/app` (infinite canvas workspace), and `/simple` (lightweight mobile OCR mode that never loads the Canvas2D render loop).
+- **Static SPA (`@sveltejs/adapter-static`, `ssr = false`)**: Two isolated routes — `/` (infinite canvas workspace) and `/simple` (lightweight mobile OCR mode that never loads the Canvas2D render loop).
 - **Svelte 5 Runes**: Compiler-enforced runes mode (`$state`, `$derived`, `$effect`, `$props`) with strict TypeScript (`strict: true`) and type-checked ESLint.
 - **Canvas2D Render Loop**: World/screen camera transforms, stroke smoothing, dirty-rect rendering, undo/redo history, and IndexedDB persistence for strokes, images, captures, and derivation chains.
 - **Off-Main-Thread OCR**:

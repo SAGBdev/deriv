@@ -52,7 +52,7 @@
 		<a class="brand-link" href={resolve('/')} aria-label="Deriv home">
 			<BrandMark />
 		</a>
-		<a class="canvas-link" href={resolve('/app')} aria-label="Open infinite canvas">
+		<a class="canvas-link" href={resolve('/')} aria-label="Open infinite canvas">
 			<Icon name="write" size={14} />
 			<span>Canvas</span>
 		</a>

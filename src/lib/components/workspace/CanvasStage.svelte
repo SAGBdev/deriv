@@ -9,7 +9,6 @@
 	} from '#lib/ocr/samples.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
-	import CanvasHint from './CanvasHint.svelte';
 	import CaptureTabBar from './CaptureTabBar.svelte';
 	import ModeGuide from './ModeGuide.svelte';
 
@@ -139,7 +138,6 @@
 	{/if}
 
 	<ModeGuide mode={controller.effectiveMode} />
-	<CanvasHint mode={controller.effectiveMode} />
 
 	{#if !controller.hasContent}
 		<div
