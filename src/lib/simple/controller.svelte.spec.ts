@@ -209,4 +209,64 @@ describe('SimpleOcrController', () => {
 		});
 		expect(controller.turns[0].error).toBe('Missing API key');
 	});
+
+	it('defers dimension discovery to preview onload without upfront decode and passes knownDimensions to prepareImage', async () => {
+		const createImageBitmapSpy = vi.spyOn(globalThis, 'createImageBitmap');
+		const prepareImage = vi.fn(
+			(blob: Blob, _crop: unknown, knownDimensions?: { width: number; height: number }) =>
+				Promise.resolve({
+					input: {
+						blob,
+						width: knownDimensions?.width ?? 100,
+						height: knownDimensions?.height ?? 100
+					},
+					wasCropped: false
+				})
+		);
+		const revokedUrls: string[] = [];
+		let urlCounter = 0;
+
+		const controller = new SimpleOcrController({
+			recognizeWithModel: () =>
+				Promise.resolve({
+					latex: 'a + b',
+					rawText: 'a + b',
+					providerId: 'mock',
+					durationMs: 10
+				}),
+			getModelLabel: () => 'Mock OCR',
+			prepareImage,
+			createObjectUrl: () => `blob:lazy-${++urlCounter}`,
+			revokeObjectUrl: (url) => revokedUrls.push(url),
+			createId: () => 'turn-lazy'
+		});
+
+		try {
+			await controller.stageBlob(makeBlob('lazy'), 'lazy.png');
+			expect(createImageBitmapSpy).not.toHaveBeenCalled();
+			expect(controller.staged).not.toBeNull();
+			expect(controller.staged?.width).toBe(0);
+			expect(controller.staged?.height).toBe(0);
+
+			controller.setStagedDimensions(800, 600);
+			expect(controller.staged?.width).toBe(800);
+			expect(controller.staged?.height).toBe(600);
+
+			await controller.confirmStaged(null, { providerId: 'mock' });
+			expect(prepareImage).toHaveBeenCalledWith(expect.any(Blob), null, {
+				width: 800,
+				height: 600
+			});
+
+			// Also verify failStagedImage cancels staged image and shows error toast
+			await controller.stageBlob(makeBlob('bad'), 'bad.png');
+			controller.failStagedImage();
+			expect(controller.staged).toBeNull();
+			expect(controller.toastMessage).toBe('Could not read that image');
+			expect(revokedUrls).toContain('blob:lazy-3');
+		} finally {
+			controller.dispose();
+			createImageBitmapSpy.mockRestore();
+		}
+	});
 });

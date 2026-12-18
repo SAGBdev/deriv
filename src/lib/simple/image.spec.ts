@@ -105,4 +105,67 @@ describe('cropAndResizeForOcr', () => {
 		expect(result.input.height).toBe(540);
 		expect(close).toHaveBeenCalledOnce();
 	});
+
+	it('bypasses createImageBitmap completely when knownDimensions fit maxEdge with no crop and supported MIME type', async () => {
+		const createImageBitmapMock = vi.fn();
+		vi.stubGlobal('createImageBitmap', createImageBitmapMock);
+
+		for (const type of ['image/png', 'image/jpeg', 'image/webp']) {
+			const originalBlob = new Blob(['img-bytes'], { type });
+			const result = await cropAndResizeForOcr(originalBlob, null, 1600, {
+				width: 1200,
+				height: 800
+			});
+
+			expect(createImageBitmapMock).not.toHaveBeenCalled();
+			expect(result.wasCropped).toBe(false);
+			expect(result.input.blob).toBe(originalBlob);
+			expect(result.input.width).toBe(1200);
+			expect(result.input.height).toBe(800);
+		}
+	});
+
+	it('decodes once when knownDimensions exceed maxEdge or crop is active', async () => {
+		const close = vi.fn();
+		const createImageBitmapMock = vi.fn().mockResolvedValue({
+			width: 4000,
+			height: 3000,
+			close
+		});
+		const encodedBlob = new Blob(['encoded-png'], { type: 'image/png' });
+		const drawImage = vi.fn();
+		class MockOffscreenCanvas {
+			width: number;
+			height: number;
+			constructor(width: number, height: number) {
+				this.width = width;
+				this.height = height;
+			}
+			getContext() {
+				return {
+					imageSmoothingEnabled: true,
+					imageSmoothingQuality: 'high',
+					drawImage
+				};
+			}
+			convertToBlob() {
+				return Promise.resolve(encodedBlob);
+			}
+		}
+		vi.stubGlobal('createImageBitmap', createImageBitmapMock);
+		vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
+
+		const largeJpeg = new Blob(['12mp-jpeg'], { type: 'image/jpeg' });
+		const resized = await cropAndResizeForOcr(largeJpeg, null, 1600, {
+			width: 4000,
+			height: 3000
+		});
+
+		expect(createImageBitmapMock).toHaveBeenCalledTimes(1);
+		expect(resized.wasCropped).toBe(false);
+		expect(resized.input.blob).toBe(encodedBlob);
+		expect(resized.input.width).toBe(1600);
+		expect(resized.input.height).toBe(1200);
+		expect(close).toHaveBeenCalledTimes(1);
+	});
 });

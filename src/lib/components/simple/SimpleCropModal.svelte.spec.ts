@@ -1,8 +1,10 @@
 import { page } from 'vitest/browser';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
+import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
-import type { StagedImage } from '#lib/simple/types.ts';
+import type { NormalizedRect, StagedImage } from '#lib/simple/types.ts';
 import '#lib/styles/tokens.css';
 import SimpleCropModal from './SimpleCropModal.svelte';
 
@@ -41,6 +43,10 @@ const MODEL_OPTIONS: OcrModelOption[] = [
 ];
 
 describe('SimpleCropModal.svelte', () => {
+	beforeEach(() => {
+		resetAnnouncer();
+	});
+
 	it('defaults to full image, toggles CTA on region drag, and resets to full image', async () => {
 		await page.viewport(800, 720);
 		const staged = await createStagedImage(320, 180);
@@ -113,6 +119,175 @@ describe('SimpleCropModal.svelte', () => {
 			await page.getByRole('button', { name: 'Recognize full image' }).click();
 			expect(onConfirm).toHaveBeenCalledOnce();
 			expect(onConfirm).toHaveBeenCalledWith(null, { providerId: 'mock' });
+		} finally {
+			URL.revokeObjectURL(staged.objectUrl);
+		}
+	});
+
+	it('supports keyboard-only crop initialization, moving, corner resizing, and LiveAnnouncer announcements', async () => {
+		await page.viewport(800, 720);
+		const staged = await createStagedImage(320, 180);
+		const onCancel = vi.fn();
+		const onConfirm = vi.fn();
+
+		try {
+			await render(LiveAnnouncer);
+			await render(SimpleCropModal, {
+				staged,
+				activeModelValue: 'mock',
+				modelOptions: MODEL_OPTIONS,
+				onCancel,
+				onConfirm
+			});
+
+			// .crop-surface should not trap assistive tech in application mode
+			const surface = document.querySelector('.crop-surface') as HTMLDivElement;
+			expect(surface.getAttribute('role')).not.toBe('application');
+
+			// Initialize crop via single-click / keyboard button
+			const selectBtn = page.getByRole('button', { name: 'Select crop region' });
+			await expect.element(selectBtn).toBeVisible();
+			await selectBtn.click();
+
+			const cropBox = document.querySelector('.crop-box') as HTMLDivElement;
+			expect(cropBox).not.toBeNull();
+			await expect.poll(() => document.activeElement).toBe(cropBox);
+			expect(announcer.politeMessage).toContain('left 10%, top 10%, width 80%, height 80%');
+
+			// Move box with ArrowRight (+1% x) and Shift+ArrowDown (+5% y)
+			cropBox.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+			cropBox.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true })
+			);
+			await expect
+				.poll(() => announcer.politeMessage)
+				.toContain('left 11%, top 15%, width 80%, height 80%');
+
+			// Resize bottom-right handle with Shift+ArrowLeft (-5% width) and ArrowUp (-1% height)
+			const seHandle = page.getByRole('button', { name: 'Resize bottom-right corner' });
+			await expect.element(seHandle).toBeVisible();
+			const seEl = seHandle.element() as HTMLButtonElement;
+			seEl.focus();
+			seEl.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true })
+			);
+			seEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+			await expect
+				.poll(() => announcer.politeMessage)
+				.toContain('left 11%, top 15%, width 75%, height 79%');
+
+			// Confirm sends updated NormalizedRect
+			await page.getByRole('button', { name: 'Recognize selection' }).click();
+			expect(onConfirm).toHaveBeenCalledOnce();
+			const [confirmedCrop] = onConfirm.mock.calls[0] as [NormalizedRect, unknown];
+			expect(confirmedCrop.x).toBeCloseTo(0.11, 4);
+			expect(confirmedCrop.y).toBeCloseTo(0.15, 4);
+			expect(confirmedCrop.width).toBeCloseTo(0.75, 4);
+			expect(confirmedCrop.height).toBeCloseTo(0.79, 4);
+		} finally {
+			URL.revokeObjectURL(staged.objectUrl);
+		}
+	});
+
+	it('supports single-pointer preset and percentage controls without dragging', async () => {
+		await page.viewport(800, 720);
+		const staged = await createStagedImage(320, 180);
+		const onCancel = vi.fn();
+		const onConfirm = vi.fn();
+
+		try {
+			await render(SimpleCropModal, {
+				staged,
+				activeModelValue: 'mock',
+				modelOptions: MODEL_OPTIONS,
+				onCancel,
+				onConfirm
+			});
+
+			await page.getByRole('button', { name: 'Select crop region' }).click();
+
+			const leftInput = page.getByRole('spinbutton', { name: 'Left %' });
+			await leftInput.fill('20');
+			const widthInput = page.getByRole('spinbutton', { name: 'Width %' });
+			await widthInput.fill('60');
+
+			await page.getByRole('button', { name: 'Recognize selection' }).click();
+			expect(onConfirm).toHaveBeenCalledOnce();
+			const [confirmedCrop] = onConfirm.mock.calls[0] as [NormalizedRect, unknown];
+			expect(confirmedCrop.x).toBeCloseTo(0.2, 4);
+			expect(confirmedCrop.width).toBeCloseTo(0.6, 4);
+		} finally {
+			URL.revokeObjectURL(staged.objectUrl);
+		}
+	});
+
+	it('caches surface bounds on pointerdown without calling getBoundingClientRect on pointermove and uses SVG scrim', async () => {
+		await page.viewport(800, 720);
+		const staged = await createStagedImage(320, 180);
+		const onCancel = vi.fn();
+		const onConfirm = vi.fn();
+		const onImageLoad = vi.fn();
+
+		try {
+			await render(SimpleCropModal, {
+				staged: { ...staged, width: 0, height: 0 },
+				activeModelValue: 'mock',
+				modelOptions: MODEL_OPTIONS,
+				onCancel,
+				onConfirm,
+				onImageLoad
+			});
+
+			// Preview image onload reports natural dimensions
+			await expect.poll(() => onImageLoad.mock.calls.length).toBeGreaterThan(0);
+			expect(onImageLoad).toHaveBeenCalledWith(320, 180);
+
+			const surface = document.querySelector('.crop-surface') as HTMLDivElement;
+			await expect.poll(() => surface.getBoundingClientRect().width).toBeGreaterThan(50);
+
+			const rect = surface.getBoundingClientRect();
+			const rectSpy = vi.spyOn(surface, 'getBoundingClientRect');
+
+			surface.dispatchEvent(
+				new PointerEvent('pointerdown', {
+					clientX: rect.left + rect.width * 0.15,
+					clientY: rect.top + rect.height * 0.15,
+					button: 0,
+					pointerId: 7,
+					bubbles: true
+				})
+			);
+			const callsAfterDown = rectSpy.mock.calls.length;
+			expect(callsAfterDown).toBe(1);
+
+			for (let i = 1; i <= 5; i++) {
+				surface.dispatchEvent(
+					new PointerEvent('pointermove', {
+						clientX: rect.left + rect.width * (0.15 + i * 0.1),
+						clientY: rect.top + rect.height * (0.15 + i * 0.1),
+						button: 0,
+						pointerId: 7,
+						bubbles: true
+					})
+				);
+			}
+			// Zero forced layout reads during pointermove
+			expect(rectSpy.mock.calls.length).toBe(callsAfterDown);
+
+			surface.dispatchEvent(
+				new PointerEvent('pointerup', {
+					clientX: rect.left + rect.width * 0.65,
+					clientY: rect.top + rect.height * 0.65,
+					button: 0,
+					pointerId: 7,
+					bubbles: true
+				})
+			);
+
+			// SVG scrim is used instead of a 9999px box-shadow on .crop-box
+			await expect.poll(() => document.querySelector('svg.crop-scrim')).not.toBeNull();
+			const cropBox = document.querySelector('.crop-box') as HTMLDivElement;
+			expect(getComputedStyle(cropBox).boxShadow).toBe('none');
 		} finally {
 			URL.revokeObjectURL(staged.objectUrl);
 		}

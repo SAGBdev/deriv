@@ -229,6 +229,8 @@
 		onCancel={controller.cancelStaged}
 		onConfirm={(crop: NormalizedRect | null, modelOverride: OcrModelSelection | null) =>
 			void controller.confirmStaged(crop, modelOverride)}
+		onImageLoad={controller.setStagedDimensions}
+		onImageError={controller.failStagedImage}
 	/>
 
 	<CameraCaptureModal
