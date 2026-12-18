@@ -78,13 +78,6 @@
 		saveThemePreference(themePref);
 	}
 
-	function handleSelectGlobalModel(selection: OcrModelSelection) {
-		ocrSettings.setProviderId(selection.providerId);
-		if (selection.providerId === 'onnx-worker') {
-			ocrSettings.setOnnxPresetId(selection.onnxPresetId);
-		}
-	}
-
 	function handlePaste(event: ClipboardEvent) {
 		const items = event.clipboardData?.items;
 		if (!items) return;
@@ -202,12 +195,9 @@
 	/>
 
 	<SimpleComposer
-		{activeModelValue}
-		modelOptions={ocrSettings.modelOptions}
 		disabled={controller.isStaging || controller.isSubmitting}
 		onPickFile={(file: File) => void controller.stageBlob(file, file.name)}
 		onOpenDesktopCamera={() => (cameraOpen = true)}
-		onSelectModel={handleSelectGlobalModel}
 	/>
 
 	{#if dragDepth > 0}
