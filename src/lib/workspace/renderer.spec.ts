@@ -592,4 +592,315 @@ describe('renderWorkspaceCanvas', () => {
 		});
 		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
 	});
+
+	it('reuses OffscreenCanvas across pen lift, stamps only the appended stroke, and invalidates on in-place replacement or erase', () => {
+		stubCanvasTheme();
+		const backdropContexts: ReturnType<typeof makeMockCtx>[] = [];
+		class MockOffscreenCanvas {
+			width: number;
+			height: number;
+			ctx: ReturnType<typeof makeMockCtx>;
+			constructor(w: number, h: number) {
+				this.width = w;
+				this.height = h;
+				this.ctx = makeMockCtx();
+				backdropContexts.push(this.ctx);
+			}
+			getContext() {
+				return this.ctx;
+			}
+		}
+		vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
+
+		const ctx = makeMockCtx();
+		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
+		const committed = [makeStroke('s1', 50, 50), makeStroke('s2', 120, 120)];
+		const nextStroke = makeStroke('s3', 200, 200);
+
+		// Frame 1: active drawing builds the offscreen backdrop once
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({ strokes: committed, activeStroke: nextStroke })
+		);
+		expect(backdropContexts).toHaveLength(1);
+		const backdropCtx = backdropContexts[0];
+		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
+
+		// Frame 2: pen lift commits nextStroke and clears activeStroke -> reuses buffer and stamps only s3
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.stroke.mockClear();
+		ctx.drawImage.mockClear();
+		ctx.stroke.mockClear();
+		committed.push(nextStroke);
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({ strokes: committed, activeStroke: null })
+		);
+		expect(backdropContexts).toHaveLength(1);
+		expect(backdropCtx.fillRect).not.toHaveBeenCalled(); // no full clear/rebuild
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(1); // only s3 stamped
+		expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+		expect(ctx.stroke).not.toHaveBeenCalled();
+
+		// Frame 3: in-place stroke replacement (without baseSceneVersion) invalidates and rebuilds into reused buffer
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.stroke.mockClear();
+		committed[0] = makeStroke('s1', 65, 65);
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({ strokes: committed, activeStroke: null })
+		);
+		expect(backdropContexts).toHaveLength(1);
+		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(3);
+
+		// Frame 4: erasing a stroke invalidates and rebuilds into the same buffer
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.stroke.mockClear();
+		committed.splice(1, 1);
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({ strokes: committed, activeStroke: null })
+		);
+		expect(backdropContexts).toHaveLength(1);
+		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
+
+		// Frame 5: baseSceneVersion increment forces rebuild even when strokes reference/length are unchanged
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({ strokes: committed, activeStroke: null, baseSceneVersion: 1 })
+		);
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.stroke.mockClear();
+		committed[0] = makeStroke('s1', 80, 80);
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({ strokes: committed, activeStroke: null, baseSceneVersion: 2 })
+		);
+		expect(backdropContexts).toHaveLength(1);
+		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
+	});
+
+	it('blits cached backdrop without redrawing committed strokes during selectionRect and linkDrag frames', () => {
+		stubCanvasTheme();
+		const backdropContexts: ReturnType<typeof makeMockCtx>[] = [];
+		class MockOffscreenCanvas {
+			width: number;
+			height: number;
+			ctx: ReturnType<typeof makeMockCtx>;
+			constructor(w: number, h: number) {
+				this.width = w;
+				this.height = h;
+				this.ctx = makeMockCtx();
+				backdropContexts.push(this.ctx);
+			}
+			getContext() {
+				return this.ctx;
+			}
+		}
+		vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
+
+		const ctx = makeMockCtx();
+		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
+		const committed = [makeStroke('s1', 50, 50), makeStroke('s2', 120, 120)];
+		const c1 = makeCapture('c1', 40, 40, 100, 60);
+		const c2 = makeCapture('c2', 260, 40, 100, 60);
+
+		// Initial idle frame builds the base backdrop once
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({ strokes: committed, captureGroups: [c1, c2] })
+		);
+		expect(backdropContexts).toHaveLength(1);
+		const backdropCtx = backdropContexts[0];
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
+
+		// selectionRect drag frames: 0 committed stroke redraws, blits cached backdrop, draws selection box on main ctx
+		backdropCtx.stroke.mockClear();
+		backdropCtx.fillRect.mockClear();
+		ctx.drawImage.mockClear();
+		ctx.roundRect.mockClear();
+		for (let i = 1; i <= 5; i++) {
+			renderWorkspaceCanvas(
+				ctx as unknown as CanvasRenderingContext2D,
+				canvasEl,
+				makeParams({
+					strokes: committed,
+					captureGroups: [c1, c2],
+					selectionRect: { x: 20, y: 20, width: 40 * i, height: 30 * i }
+				})
+			);
+		}
+		expect(backdropContexts).toHaveLength(1);
+		expect(backdropCtx.stroke).not.toHaveBeenCalled();
+		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
+		expect(ctx.drawImage).toHaveBeenCalledTimes(5);
+		expect(ctx.roundRect).toHaveBeenCalled();
+
+		// linkDrag frames: 0 committed stroke redraws, blits cached backdrop, draws live arrow and highlights on main ctx
+		ctx.drawImage.mockClear();
+		ctx.quadraticCurveTo.mockClear();
+		for (let i = 1; i <= 5; i++) {
+			renderWorkspaceCanvas(
+				ctx as unknown as CanvasRenderingContext2D,
+				canvasEl,
+				makeParams({
+					strokes: committed,
+					captureGroups: [c1, c2],
+					linkDrag: {
+						fromId: 'c1',
+						currentWorld: { x: 160 + i * 20, y: 70 },
+						targetId: i === 5 ? 'c2' : null,
+						invalidTargetId: null
+					}
+				})
+			);
+		}
+		expect(backdropContexts).toHaveLength(1);
+		expect(backdropCtx.stroke).not.toHaveBeenCalled();
+		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
+		expect(ctx.drawImage).toHaveBeenCalledTimes(5);
+		// 4 dashed frames (1 curve each) + 1 target-hovered frame (glow halo + main curve = 2)
+		expect(ctx.quadraticCurveTo).toHaveBeenCalledTimes(6);
+	});
+
+	it('bypasses backdrop during draggedStrokeOffset without freeing buffer and rebuilds on next non-drag frame', () => {
+		stubCanvasTheme();
+		const backdropContexts: ReturnType<typeof makeMockCtx>[] = [];
+		class MockOffscreenCanvas {
+			width: number;
+			height: number;
+			ctx: ReturnType<typeof makeMockCtx>;
+			constructor(w: number, h: number) {
+				this.width = w;
+				this.height = h;
+				this.ctx = makeMockCtx();
+				backdropContexts.push(this.ctx);
+			}
+			getContext() {
+				return this.ctx;
+			}
+		}
+		vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
+
+		const ctx = makeMockCtx();
+		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
+		const committed = [makeStroke('s1', 50, 50), makeStroke('s2', 120, 120)];
+
+		// Initial frame allocates and populates backdrop
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({ strokes: committed, baseSceneVersion: 0 })
+		);
+		expect(backdropContexts).toHaveLength(1);
+		const backdropCtx = backdropContexts[0];
+
+		// Drag frame bypasses backdrop blit and renders translated strokes directly on main ctx
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.stroke.mockClear();
+		ctx.drawImage.mockClear();
+		ctx.translate.mockClear();
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({
+				strokes: committed,
+				baseSceneVersion: 0,
+				draggedStrokeOffset: { strokeIds: new Set(['s1']), dx: 40, dy: 20 }
+			})
+		);
+		expect(ctx.drawImage).not.toHaveBeenCalled();
+		expect(ctx.translate).toHaveBeenCalledWith(40, 20);
+		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
+
+		// Next non-drag frame rebuilds into the same OffscreenCanvas buffer (no reallocation)
+		ctx.drawImage.mockClear();
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({ strokes: committed, baseSceneVersion: 0 })
+		);
+		expect(backdropContexts).toHaveLength(1);
+		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
+		expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps activeStroke below capture borders/badges and advances shrinkAnims while blitting cached backdrop', () => {
+		stubCanvasTheme();
+		class MockOffscreenCanvas {
+			width: number;
+			height: number;
+			ctx: ReturnType<typeof makeMockCtx>;
+			constructor(w: number, h: number) {
+				this.width = w;
+				this.height = h;
+				this.ctx = makeMockCtx();
+			}
+			getContext() {
+				return this.ctx;
+			}
+		}
+		vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
+
+		const callOrder: string[] = [];
+		const ctx = makeMockCtx();
+		ctx.lineTo.mockImplementation(() => {
+			callOrder.push('activeStroke');
+		});
+		ctx.roundRect.mockImplementation(() => {
+			callOrder.push('captureBorder');
+		});
+		ctx.fillText.mockImplementation(() => {
+			callOrder.push('captureBadge');
+		});
+
+		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
+		const c1 = makeCapture('c1', 40, 40, 120, 60);
+		const c2 = makeCapture('c2', 260, 40, 120, 60);
+		const links: CaptureLink[] = [{ id: 'l1', fromId: 'c1', toId: 'c2', label: '' }];
+		const chains = computeCaptureChains([c1, c2], links);
+		const now = performance.now();
+		const shrinkAnims: Record<string, ShrinkAnim | undefined> = {
+			c1: {
+				from: { x: 20, y: 20, width: 160, height: 100 },
+				to: { x: 40, y: 40, width: 120, height: 60 },
+				start: now - 40,
+				duration: 200
+			}
+		};
+
+		const needsMore = renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({
+				strokes: [makeStroke('s1', 50, 50)],
+				activeStroke: makeStroke('s-active', 70, 70),
+				captureGroups: [c1, c2],
+				links,
+				chains,
+				shrinkAnims
+			})
+		);
+
+		expect(needsMore).toBe(true);
+		expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+		const strokeIdx = callOrder.indexOf('activeStroke');
+		const borderIdx = callOrder.indexOf('captureBorder');
+		const badgeIdx = callOrder.indexOf('captureBadge');
+		expect(strokeIdx).toBeGreaterThanOrEqual(0);
+		expect(borderIdx).toBeGreaterThan(strokeIdx);
+		expect(badgeIdx).toBeGreaterThan(borderIdx);
+	});
 });
