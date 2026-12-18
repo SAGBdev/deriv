@@ -66,9 +66,17 @@
 		return renderKatexSync(turn.latex);
 	});
 
-	const selectedModelValue = $derived(
+	const committedModelValue = $derived(
 		turn.modelOverride ? serializeModelSelection(turn.modelOverride) : activeModelValue
 	);
+	let pendingModelValue = $state<string | null>(null);
+	const selectedModelValue = $derived(pendingModelValue ?? committedModelValue);
+
+	$effect(() => {
+		void turn.id;
+		void committedModelValue;
+		pendingModelValue = null;
+	});
 	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
 	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
 
@@ -109,10 +117,20 @@
 
 	function handleModelChange(event: Event) {
 		const select = event.currentTarget as HTMLSelectElement;
-		const parsed = parseModelSelection(select.value);
-		if (parsed) {
-			onRerun(turn.id, parsed);
+		pendingModelValue = select.value === committedModelValue ? null : select.value;
+	}
+
+	function handleRerun() {
+		const nextModelValue = pendingModelValue;
+		pendingModelValue = null;
+		if (nextModelValue !== null) {
+			const parsed = parseModelSelection(nextModelValue);
+			if (parsed) {
+				onRerun(turn.id, parsed);
+				return;
+			}
 		}
+		onRerun(turn.id);
 	}
 </script>
 
@@ -300,7 +318,7 @@
 						<button
 							type="button"
 							class="action-btn icon-only"
-							onclick={() => onRerun(turn.id)}
+							onclick={handleRerun}
 							aria-label="Rerun recognition {index}"
 							title="Rerun"
 						>
