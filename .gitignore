@@ -31,5 +31,6 @@ mise.local.toml
 /test-results/
 /playwright-report/
 
-# Local ONNX models for dev
+# Local ONNX models for dev (served at /models/ by Vite dev server, never copied into build/)
+/.local-models/
 /static/models/
