@@ -675,7 +675,6 @@
 		border-end-end-radius: 0;
 		border-start-start-radius: var(--radius-sheet);
 		border-start-end-radius: var(--radius-sheet);
-		overflow: hidden;
 	}
 
 	@media (min-width: 40rem) {
@@ -689,11 +688,13 @@
 	.crop-modal-body {
 		display: flex;
 		flex-direction: column;
+		flex: 1 1 auto;
+		min-block-size: 0;
+		max-block-size: 100%;
+		overflow-y: auto;
 		gap: var(--space-3);
 		padding: var(--space-3-5);
 		padding-block-end: max(var(--space-3-5), env(safe-area-inset-bottom));
-		max-block-size: 94dvh;
-		box-sizing: border-box;
 	}
 
 	.crop-header {
@@ -701,6 +702,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
+		flex-shrink: 0;
 	}
 
 	.crop-title-group {
@@ -746,6 +748,7 @@
 
 	.crop-stage {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
 		padding: var(--space-2);
 		border-radius: var(--radius-md);
@@ -753,12 +756,14 @@
 		border: 1px solid var(--color-border-subtle);
 		overflow: hidden;
 		min-block-size: 10rem;
+		flex-shrink: 0;
 	}
 
 	.crop-surface {
 		position: relative;
 		display: inline-block;
 		line-height: 0;
+		min-inline-size: 0;
 		max-inline-size: 100%;
 		overflow: hidden;
 		border-radius: var(--radius-xs);
@@ -773,6 +778,7 @@
 		max-block-size: 52dvh;
 		inline-size: auto;
 		block-size: auto;
+		object-fit: contain;
 		pointer-events: none;
 	}
 
@@ -865,6 +871,7 @@
 		justify-content: space-between;
 		gap: var(--space-2);
 		min-block-size: 1.75rem;
+		flex-shrink: 0;
 	}
 
 	.crop-toolbar-actions {
@@ -875,8 +882,9 @@
 
 	.crop-adjust-row {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-2);
+		flex-shrink: 0;
 	}
 
 	.crop-field {
@@ -932,6 +940,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+		flex-shrink: 0;
 	}
 
 	.crop-model-select {
@@ -992,6 +1001,12 @@
 	.secondary-btn:disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
+	}
+
+	@media (min-width: 30rem) {
+		.crop-adjust-row {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
 	}
 
 	@media (min-width: 36rem) {

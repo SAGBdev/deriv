@@ -341,7 +341,6 @@
 		border-end-end-radius: 0;
 		border-start-start-radius: var(--radius-sheet);
 		border-start-end-radius: var(--radius-sheet);
-		overflow: hidden;
 	}
 
 	@media (min-width: 40rem) {
@@ -354,12 +353,13 @@
 	:global(dialog.lightbox-dialog) {
 		inline-size: min(94vw, 48rem);
 		max-block-size: 90dvh;
-		overflow: hidden;
 	}
 
 	.lightbox-body {
 		display: flex;
 		flex-direction: column;
+		flex: 1 1 auto;
+		min-block-size: 0;
 		gap: var(--space-2);
 		padding: var(--space-3);
 	}

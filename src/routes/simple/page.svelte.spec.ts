@@ -134,4 +134,176 @@ describe('simple +page.svelte', () => {
 
 		await expect.element(page.getByRole('button', { name: 'Recognize full image' })).toBeVisible();
 	});
+
+	it('reflows header and sample cards within 320px width in empty and populated states without horizontal scroll', async () => {
+		await page.viewport(320, 568);
+		await render(LiveAnnouncer);
+		const { container } = await render(SimplePage);
+
+		const assertInside320 = (el: Element | null, label: string) => {
+			expect(el, `${label} should exist`).not.toBeNull();
+			const rect = el!.getBoundingClientRect();
+			expect(rect.width, `${label} width`).toBeGreaterThan(0);
+			expect(rect.left, `${label} left`).toBeGreaterThanOrEqual(0);
+			expect(rect.right, `${label} right`).toBeLessThanOrEqual(320.5);
+		};
+
+		// Empty state: no horizontal overflow, header controls & both sample cards fit inside 320px
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+
+		assertInside320(page.getByRole('link', { name: 'Deriv home' }).element(), 'Brand link (empty)');
+		assertInside320(
+			page.getByRole('link', { name: /open infinite canvas/i }).element(),
+			'Canvas link (empty)'
+		);
+		assertInside320(
+			page.getByRole('button', { name: /^OCR settings:/ }).element(),
+			'Model pill (empty)'
+		);
+		assertInside320(
+			page.getByRole('button', { name: /^Theme:/ }).element(),
+			'Theme toggle (empty)'
+		);
+
+		const sampleCards = Array.from(container.querySelectorAll('.sample-card'));
+		expect(sampleCards.length).toBe(2);
+		for (const [idx, card] of sampleCards.entries()) {
+			assertInside320(card, `Sample card ${idx + 1}`);
+		}
+
+		// Switch to Mock OCR and populate feed
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		await pasteTestImage(640, 220);
+		await page.getByRole('button', { name: 'Recognize full image' }).click();
+		await expect.poll(() => container.querySelector('.math-preview .katex')).not.toBeNull();
+
+		// Populated state: still no horizontal overflow and Clear button fits inside 320px
+		expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+		assertInside320(
+			page.getByRole('link', { name: 'Deriv home' }).element(),
+			'Brand link (populated)'
+		);
+		assertInside320(
+			page.getByRole('link', { name: /open infinite canvas/i }).element(),
+			'Canvas link (populated)'
+		);
+		assertInside320(
+			page.getByRole('button', { name: /^OCR settings:/ }).element(),
+			'Model pill (populated)'
+		);
+		assertInside320(
+			page.getByRole('button', { name: /^Theme:/ }).element(),
+			'Theme toggle (populated)'
+		);
+		assertInside320(
+			page.getByRole('button', { name: 'Clear conversation' }).element(),
+			'Clear button (populated)'
+		);
+	});
+
+	it('un-sticks header and scrolls settings and crop dialogs cleanly at 320x256px (400% zoom)', async () => {
+		await page.viewport(320, 256);
+		const { container } = await render(SimplePage);
+
+		// Header un-sticks on short viewports (WCAG C34)
+		const header = container.querySelector('header.simple-header');
+		expect(header).not.toBeNull();
+		expect(getComputedStyle(header!).position).toBe('static');
+
+		// 1. Settings dialog: bounded height, internal vertical scroll, lowest controls reachable
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		const settingsDialog = document.querySelector<HTMLDialogElement>(
+			'dialog.simple-settings-dialog'
+		);
+		expect(settingsDialog).not.toBeNull();
+		expect(settingsDialog!.open).toBe(true);
+		const settingsDialogRect = settingsDialog!.getBoundingClientRect();
+		expect(settingsDialogRect.height).toBeLessThanOrEqual(256);
+		expect(settingsDialogRect.bottom).toBeLessThanOrEqual(256.5);
+
+		const settingsBody = settingsDialog!.querySelector<HTMLElement>('.settings-body');
+		expect(settingsBody).not.toBeNull();
+		expect(settingsBody!.scrollHeight).toBeGreaterThan(settingsBody!.clientHeight);
+
+		// Scroll to Flush cache button at bottom of ONNX settings
+		const flushBtn = page.getByRole('button', { name: 'Flush cache' });
+		const flushEl = flushBtn.element();
+		flushEl.scrollIntoView({ block: 'end' });
+		await expect.poll(() => flushEl.getBoundingClientRect().bottom).toBeLessThanOrEqual(256.5);
+		expect(flushEl.getBoundingClientRect().top).toBeGreaterThanOrEqual(settingsDialogRect.top - 1);
+
+		// Switch to Ollama provider and verify provider inputs are scrollable and editable
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('ollama');
+		const modelInput = page.getByRole('textbox', { name: 'Model Name' });
+		modelInput.element().scrollIntoView({ block: 'center' });
+		await modelInput.fill('qwen2.5vl:7b');
+		await expect.element(modelInput).toHaveValue('qwen2.5vl:7b');
+
+		// Switch to Mock OCR and close settings
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		// 2. Crop modal: bounded height, scrollable body, scaled image, 2-column narrow grid, reachable footer
+		await pasteTestImage(640, 220);
+		const cropDialog = document.querySelector<HTMLDialogElement>('dialog.crop-dialog');
+		expect(cropDialog).not.toBeNull();
+		expect(cropDialog!.open).toBe(true);
+		const cropDialogRect = cropDialog!.getBoundingClientRect();
+		expect(cropDialogRect.height).toBeLessThanOrEqual(256);
+		expect(cropDialogRect.bottom).toBeLessThanOrEqual(256.5);
+
+		const cropBody = cropDialog!.querySelector<HTMLElement>('.crop-modal-body');
+		expect(cropBody).not.toBeNull();
+		expect(cropBody!.scrollHeight).toBeGreaterThan(cropBody!.clientHeight);
+
+		// Image stays scaled inside .crop-stage
+		const cropStage = cropDialog!.querySelector<HTMLElement>('.crop-stage')!;
+		const cropImage = cropDialog!.querySelector<HTMLImageElement>('.crop-image')!;
+		await expect.poll(() => cropImage.getBoundingClientRect().width).toBeGreaterThan(50);
+		expect(cropImage.getBoundingClientRect().right).toBeLessThanOrEqual(
+			cropStage.getBoundingClientRect().right + 1
+		);
+
+		// Activate crop region and verify 2-column reflow of .crop-adjust-row
+		const selectRegionBtn = page.getByRole('button', { name: 'Select crop region' });
+		selectRegionBtn.element().scrollIntoView({ block: 'center' });
+		await selectRegionBtn.click();
+
+		const leftInput = page.getByRole('spinbutton', { name: 'Left %' });
+		const topInput = page.getByRole('spinbutton', { name: 'Top %' });
+		const widthInput = page.getByRole('spinbutton', { name: 'Width %' });
+		const heightInput = page.getByRole('spinbutton', { name: 'Height %' });
+
+		leftInput.element().scrollIntoView({ block: 'center' });
+		const leftRect = leftInput.element().getBoundingClientRect();
+		const topRect = topInput.element().getBoundingClientRect();
+		const widthRect = widthInput.element().getBoundingClientRect();
+		const heightRect = heightInput.element().getBoundingClientRect();
+		expect(Math.abs(leftRect.top - topRect.top)).toBeLessThanOrEqual(2);
+		expect(widthRect.top).toBeGreaterThan(leftRect.bottom - 1);
+		expect(Math.abs(widthRect.top - heightRect.top)).toBeLessThanOrEqual(2);
+
+		await leftInput.fill('15');
+		await expect.element(leftInput).toHaveValue(15);
+
+		// Scroll to model selector, Cancel, and Recognize buttons
+		const modelSelect = page.getByRole('combobox', { name: 'Model for this image' });
+		modelSelect.element().scrollIntoView({ block: 'center' });
+		await expect.element(modelSelect).toBeVisible();
+
+		const cancelBtn = page.getByRole('button', { name: 'Cancel' });
+		const recognizeBtn = page.getByRole('button', { name: 'Recognize selection' });
+		recognizeBtn.element().scrollIntoView({ block: 'end' });
+		await expect.element(cancelBtn).toBeVisible();
+		await expect.element(recognizeBtn).toBeVisible();
+		expect(cancelBtn.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(256.5);
+		expect(recognizeBtn.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(256.5);
+
+		// Confirm recognition works from zoomed viewport
+		await recognizeBtn.click();
+		await expect.poll(() => container.querySelector('.math-preview .katex')).not.toBeNull();
+	});
 });
