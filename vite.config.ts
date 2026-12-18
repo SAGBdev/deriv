@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { svelteDevtools } from '@sveltejs/vite-devtools-svelte';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
@@ -12,6 +14,77 @@ import {
 
 const LANDING_KATEX_VIRTUAL_ID = 'virtual:landing-katex';
 const RESOLVED_LANDING_KATEX_VIRTUAL_ID = `\0${LANDING_KATEX_VIRTUAL_ID}`;
+const LOCAL_MODELS_DIR = path.resolve(import.meta.dirname, '.local-models');
+
+const MODEL_CONTENT_TYPES: Record<string, string> = {
+	'.json': 'application/json; charset=utf-8',
+	'.txt': 'text/plain; charset=utf-8',
+	'.onnx': 'application/octet-stream',
+	'.onnx_data': 'application/octet-stream',
+	'.wasm': 'application/wasm'
+};
+
+function localDevModelsPlugin(): Plugin {
+	return {
+		name: 'deriv-local-dev-models',
+		apply: 'serve',
+		configureServer(server) {
+			const base = server.config.base.endsWith('/') ? server.config.base : `${server.config.base}/`;
+			const modelsPrefix = `${base}models/`;
+
+			server.middlewares.use((req, res, next) => {
+				if (req.method !== 'GET' && req.method !== 'HEAD') {
+					next();
+					return;
+				}
+				const urlPath = (req.url ?? '').split(/[?#]/, 1)[0];
+				if (!urlPath.startsWith(modelsPrefix)) {
+					next();
+					return;
+				}
+
+				let relPath: string;
+				try {
+					relPath = decodeURIComponent(urlPath.slice(modelsPrefix.length));
+				} catch {
+					next();
+					return;
+				}
+
+				const resolved = path.resolve(LOCAL_MODELS_DIR, relPath);
+				if (
+					resolved !== LOCAL_MODELS_DIR &&
+					!resolved.startsWith(`${LOCAL_MODELS_DIR}${path.sep}`)
+				) {
+					res.statusCode = 403;
+					res.end('Forbidden');
+					return;
+				}
+
+				let stat: fs.Stats;
+				try {
+					stat = fs.statSync(resolved);
+				} catch {
+					next();
+					return;
+				}
+				if (!stat.isFile()) {
+					next();
+					return;
+				}
+
+				const ext = path.extname(resolved).toLowerCase();
+				res.setHeader('Content-Type', MODEL_CONTENT_TYPES[ext] ?? 'application/octet-stream');
+				res.setHeader('Content-Length', String(stat.size));
+				if (req.method === 'HEAD') {
+					res.end();
+					return;
+				}
+				fs.createReadStream(resolved).pipe(res);
+			});
+		}
+	};
+}
 
 function landingKatexPlugin(): Plugin {
 	return {
@@ -58,6 +131,7 @@ function landingKatexPlugin(): Plugin {
 
 export default defineConfig({
 	plugins: [
+		localDevModelsPlugin(),
 		landingKatexPlugin(),
 		svelteDevtools(),
 		sveltekit({
