@@ -236,6 +236,11 @@
 	}
 
 	.bubble-math {
+		box-sizing: border-box;
+		min-block-size: 4.25rem;
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		font-size: 0.85rem;
 		padding-block: var(--space-1-5);
 		padding-inline: var(--space-2);

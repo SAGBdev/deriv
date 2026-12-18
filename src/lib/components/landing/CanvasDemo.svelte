@@ -1,5 +1,4 @@
 <script lang="ts">
-	import 'katex/dist/katex.min.css';
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import { CANVAS_DEMO_KATEX_HTML } from 'virtual:landing-katex';
 	import { CANVAS_DEMO_LATEX, type CanvasDemoExampleId } from './landing-math.ts';

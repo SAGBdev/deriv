@@ -142,6 +142,8 @@
 	}
 
 	onMount(() => {
+		void import('katex/dist/katex.min.css').catch(() => {});
+
 		themePreference = loadThemePreference();
 
 		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -165,7 +167,7 @@
 	/>
 </svelte:head>
 
-<div class="site-shell" data-theme={resolvedTheme}>
+<div class="site-shell" data-theme={themePreference === 'system' ? undefined : resolvedTheme}>
 	<a class="skip-link" href="#main-content">Skip to content</a>
 
 	<aside class="landing-rail" aria-label="Workspace overview">
