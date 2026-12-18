@@ -81,4 +81,19 @@ describe('OcrSettingsPanel', () => {
 		);
 		expect(flushBtn?.disabled).toBe(false);
 	});
+
+	it('omits Mock OCR from the provider select when allowMockProvider is false', async () => {
+		const settings = new OcrSettingsStore({ allowMockProvider: false });
+
+		await render(OcrSettingsPanel, {
+			settings,
+			onClose: vi.fn()
+		});
+
+		const options = Array.from(
+			document.querySelectorAll<HTMLOptionElement>('#ocr-settings-panel select option')
+		).map((el) => el.value);
+		expect(options).not.toContain('mock');
+		expect(options).toContain('onnx-worker');
+	});
 });

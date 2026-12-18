@@ -336,4 +336,34 @@ describe('OcrSettingsStore per-capture options', () => {
 		expect(c).not.toBe(a);
 		resetSharedOcrSettingsStore();
 	});
+
+	it('hides Mock OCR and falls back to onnx-worker when allowMockProvider is false', () => {
+		const storage = new Map<string, string>();
+		storage.set('deriv:ocr-settings:v1', JSON.stringify({ providerId: 'mock' }));
+		const originalLocalStorage = globalThis.localStorage;
+		Object.defineProperty(globalThis, 'localStorage', {
+			value: {
+				getItem: (key: string) => storage.get(key) ?? null,
+				setItem: (key: string, val: string) => storage.set(key, val),
+				removeItem: (key: string) => storage.delete(key)
+			},
+			configurable: true,
+			writable: true
+		});
+
+		try {
+			const store = new OcrSettingsStore({ allowMockProvider: false });
+			expect(store.activeProviderId).toBe('onnx-worker');
+			expect(store.modelOptions.some((o) => o.value === 'mock')).toBe(false);
+
+			store.setProviderId('mock');
+			expect(store.activeProviderId).toBe('onnx-worker');
+		} finally {
+			Object.defineProperty(globalThis, 'localStorage', {
+				value: originalLocalStorage,
+				configurable: true,
+				writable: true
+			});
+		}
+	});
 });
