@@ -4,6 +4,17 @@ import type { NormalizedRect } from './types.ts';
 export const MAX_OCR_EDGE = 1600;
 export const MIN_CROP_FRACTION = 0.02;
 
+const SUPPORTED_PASSTHROUGH_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
+export interface ImageDimensions {
+	width: number;
+	height: number;
+}
+
+export function isSupportedPassthroughMimeType(mimeType: string): boolean {
+	return SUPPORTED_PASSTHROUGH_MIME_TYPES.has(mimeType.trim().toLowerCase());
+}
+
 export interface CropGeometry {
 	sx: number;
 	sy: number;
@@ -168,20 +179,43 @@ async function renderToPngBlob(source: CanvasImageSource, geom: CropGeometry): P
 
 /**
  * Prepares an image for OCR:
- * - Passes through the original blob untouched when sending the full image and
- *   its longest edge is already <= `maxEdge`.
- * - Otherwise crops to `crop` and/or downscales proportionally to `maxEdge`,
- *   preserving EXIF orientation via `createImageBitmap`.
+ * - Passes through the original blob untouched (without decoding or canvas
+ *   re-encoding) when sending the full image, its dimensions are already known
+ *   to be <= `maxEdge`, and its MIME type is directly supported by OCR providers.
+ * - Otherwise decodes once, crops to `crop` and/or downscales proportionally
+ *   to `maxEdge`, preserving EXIF orientation via `createImageBitmap`.
  */
 export async function cropAndResizeForOcr(
 	blob: Blob,
 	crop: NormalizedRect | null,
-	maxEdge = MAX_OCR_EDGE
+	maxEdge = MAX_OCR_EDGE,
+	knownDimensions?: ImageDimensions
 ): Promise<{ input: OcrInput; wasCropped: boolean }> {
+	const canPassthrough = isSupportedPassthroughMimeType(blob.type);
+
+	if (
+		knownDimensions &&
+		knownDimensions.width > 0 &&
+		knownDimensions.height > 0 &&
+		canPassthrough
+	) {
+		const geom = computeCropGeometry(knownDimensions.width, knownDimensions.height, crop, maxEdge);
+		if (geom.isFullImage && !geom.needsResize) {
+			return {
+				input: {
+					blob,
+					width: geom.dw,
+					height: geom.dh
+				},
+				wasCropped: false
+			};
+		}
+	}
+
 	const decoded = await decodeDrawable(blob);
 	try {
 		const geom = computeCropGeometry(decoded.width, decoded.height, crop, maxEdge);
-		if (geom.isFullImage && !geom.needsResize) {
+		if (geom.isFullImage && !geom.needsResize && canPassthrough) {
 			return {
 				input: {
 					blob,

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { tick } from 'svelte';
+	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import { parseModelSelection } from '#lib/ocr/settings.svelte.ts';
@@ -13,9 +15,16 @@
 		isSubmitting?: boolean;
 		onCancel: () => void;
 		onConfirm: (crop: NormalizedRect | null, modelOverride: OcrModelSelection | null) => void;
+		onImageLoad?: (width: number, height: number) => void;
+		onImageError?: () => void;
 	}
 
-	type DragMode = 'draw' | 'move' | 'nw' | 'ne' | 'sw' | 'se';
+	type CornerMode = 'nw' | 'ne' | 'sw' | 'se';
+	type DragMode = 'draw' | 'move' | CornerMode;
+
+	const KEYBOARD_STEP_SMALL = 0.01;
+	const KEYBOARD_STEP_LARGE = 0.05;
+	const DEFAULT_CROP_RECT: NormalizedRect = { x: 0.1, y: 0.1, width: 0.8, height: 0.8 };
 
 	let {
 		staged,
@@ -23,7 +32,9 @@
 		modelOptions,
 		isSubmitting = false,
 		onCancel,
-		onConfirm
+		onConfirm,
+		onImageLoad,
+		onImageError
 	}: Props = $props();
 
 	let crop = $derived.by<NormalizedRect | null>(() => {
@@ -35,6 +46,12 @@
 		return activeModelValue;
 	});
 	let surfaceEl = $state<HTMLDivElement | null>(null);
+	let cropBoxEl = $state<HTMLDivElement | null>(null);
+	let selectRegionBtnEl = $state<HTMLButtonElement | null>(null);
+
+	let cachedSurfaceRect: DOMRect | null = null;
+	let pendingPointerClient: { x: number; y: number } | null = null;
+	let dragRafId: number | null = null;
 
 	let dragState: {
 		mode: DragMode;
@@ -42,6 +59,7 @@
 		startX: number;
 		startY: number;
 		originRect: NormalizedRect;
+		surfaceRect: DOMRect;
 	} | null = null;
 
 	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
@@ -51,68 +69,68 @@
 		return Math.min(1, Math.max(0, v));
 	}
 
-	function getNormalizedPoint(e: PointerEvent): { x: number; y: number } | null {
-		if (!surfaceEl) return null;
+	function refreshSurfaceRect(): DOMRect | null {
+		if (!surfaceEl) {
+			cachedSurfaceRect = null;
+			return null;
+		}
 		const rect = surfaceEl.getBoundingClientRect();
-		if (rect.width <= 0 || rect.height <= 0) return null;
+		cachedSurfaceRect = rect.width > 0 && rect.height > 0 ? rect : null;
+		return cachedSurfaceRect;
+	}
+
+	function cancelPendingDragFrame() {
+		if (dragRafId !== null) {
+			cancelAnimationFrame(dragRafId);
+			dragRafId = null;
+		}
+	}
+
+	function attachCropSurface(el: HTMLDivElement) {
+		surfaceEl = el;
+		refreshSurfaceRect();
+
+		el.addEventListener('pointerdown', handleSurfacePointerDown);
+		el.addEventListener('pointermove', handlePointerMove);
+		el.addEventListener('pointerup', handlePointerEnd);
+		el.addEventListener('pointercancel', handlePointerEnd);
+
+		const observer =
+			typeof ResizeObserver !== 'undefined'
+				? new ResizeObserver(() => {
+						refreshSurfaceRect();
+					})
+				: null;
+		observer?.observe(el);
+
+		return () => {
+			el.removeEventListener('pointerdown', handleSurfacePointerDown);
+			el.removeEventListener('pointermove', handlePointerMove);
+			el.removeEventListener('pointerup', handlePointerEnd);
+			el.removeEventListener('pointercancel', handlePointerEnd);
+			observer?.disconnect();
+			cancelPendingDragFrame();
+			if (surfaceEl === el) {
+				surfaceEl = null;
+			}
+			cachedSurfaceRect = null;
+		};
+	}
+
+	function getNormalizedPointFromClient(
+		clientX: number,
+		clientY: number,
+		rect: DOMRect | null
+	): { x: number; y: number } | null {
+		if (!rect || rect.width <= 0 || rect.height <= 0) return null;
 		return {
-			x: clamp01((e.clientX - rect.left) / rect.width),
-			y: clamp01((e.clientY - rect.top) / rect.height)
+			x: clamp01((clientX - rect.left) / rect.width),
+			y: clamp01((clientY - rect.top) / rect.height)
 		};
 	}
 
-	function handleSurfacePointerDown(e: PointerEvent) {
-		const pt = getNormalizedPoint(e);
-		if (
-			pt &&
-			crop &&
-			pt.x >= crop.x &&
-			pt.x <= crop.x + crop.width &&
-			pt.y >= crop.y &&
-			pt.y <= crop.y + crop.height
-		) {
-			startInteraction('move', e);
-			return;
-		}
-		startInteraction('draw', e);
-	}
-
-	function startInteraction(mode: DragMode, e: PointerEvent) {
-		if (e.button !== 0 && e.pointerType === 'mouse') return;
-		const pt = getNormalizedPoint(e);
-		if (!pt || !surfaceEl) return;
-
-		e.preventDefault();
-		e.stopPropagation();
-		try {
-			surfaceEl.setPointerCapture(e.pointerId);
-		} catch {
-			// Ignore capture errors in synthetic pointer tests
-		}
-
-		const originRect: NormalizedRect =
-			mode === 'draw'
-				? { x: pt.x, y: pt.y, width: 0, height: 0 }
-				: (crop ?? { x: pt.x, y: pt.y, width: 0, height: 0 });
-
-		dragState = {
-			mode,
-			pointerId: e.pointerId,
-			startX: pt.x,
-			startY: pt.y,
-			originRect: { ...originRect }
-		};
-
-		if (mode === 'draw') {
-			crop = { x: pt.x, y: pt.y, width: 0, height: 0 };
-		}
-	}
-
-	function handlePointerMove(e: PointerEvent) {
-		if (!dragState || dragState.pointerId !== e.pointerId) return;
-		const pt = getNormalizedPoint(e);
-		if (!pt) return;
-
+	function applyDragPoint(pt: { x: number; y: number }) {
+		if (!dragState) return;
 		const { mode, startX, startY, originRect } = dragState;
 
 		if (mode === 'draw') {
@@ -161,16 +179,102 @@
 			y2 = Math.max(pt.y, y1 + MIN_CROP_FRACTION);
 		}
 
+		const clampedX1 = clamp01(x1);
+		const clampedY1 = clamp01(y1);
 		crop = {
-			x: clamp01(x1),
-			y: clamp01(y1),
-			width: Math.max(MIN_CROP_FRACTION, clamp01(x2) - clamp01(x1)),
-			height: Math.max(MIN_CROP_FRACTION, clamp01(y2) - clamp01(y1))
+			x: clampedX1,
+			y: clampedY1,
+			width: Math.max(MIN_CROP_FRACTION, clamp01(x2) - clampedX1),
+			height: Math.max(MIN_CROP_FRACTION, clamp01(y2) - clampedY1)
 		};
+	}
+
+	function flushPendingDragMove() {
+		if (!dragState || !pendingPointerClient) return;
+		const { x, y } = pendingPointerClient;
+		pendingPointerClient = null;
+		const rect = cachedSurfaceRect ?? dragState.surfaceRect;
+		const pt = getNormalizedPointFromClient(x, y, rect);
+		if (!pt) return;
+		applyDragPoint(pt);
+	}
+
+	function handleSurfacePointerDown(e: PointerEvent) {
+		const rect = refreshSurfaceRect();
+		const pt = getNormalizedPointFromClient(e.clientX, e.clientY, rect);
+		if (
+			pt &&
+			crop &&
+			pt.x >= crop.x &&
+			pt.x <= crop.x + crop.width &&
+			pt.y >= crop.y &&
+			pt.y <= crop.y + crop.height
+		) {
+			startInteraction('move', e, rect, pt);
+			return;
+		}
+		startInteraction('draw', e, rect, pt);
+	}
+
+	function startInteraction(
+		mode: DragMode,
+		e: PointerEvent,
+		precomputedRect?: DOMRect | null,
+		precomputedPt?: { x: number; y: number } | null
+	) {
+		if (e.button !== 0 && e.pointerType === 'mouse') return;
+		const rect = precomputedRect !== undefined ? precomputedRect : refreshSurfaceRect();
+		const pt =
+			precomputedPt !== undefined
+				? precomputedPt
+				: getNormalizedPointFromClient(e.clientX, e.clientY, rect);
+		if (!rect || !pt || !surfaceEl) return;
+
+		e.preventDefault();
+		e.stopPropagation();
+		try {
+			surfaceEl.setPointerCapture(e.pointerId);
+		} catch {
+			// Ignore capture errors in synthetic pointer tests
+		}
+
+		cancelPendingDragFrame();
+		pendingPointerClient = null;
+
+		const originRect: NormalizedRect =
+			mode === 'draw'
+				? { x: pt.x, y: pt.y, width: 0, height: 0 }
+				: (crop ?? { x: pt.x, y: pt.y, width: 0, height: 0 });
+
+		dragState = {
+			mode,
+			pointerId: e.pointerId,
+			startX: pt.x,
+			startY: pt.y,
+			originRect: { ...originRect },
+			surfaceRect: rect
+		};
+
+		if (mode === 'draw') {
+			crop = { x: pt.x, y: pt.y, width: 0, height: 0 };
+		}
+	}
+
+	function handlePointerMove(e: PointerEvent) {
+		if (!dragState || dragState.pointerId !== e.pointerId) return;
+		pendingPointerClient = { x: e.clientX, y: e.clientY };
+		if (dragRafId === null) {
+			dragRafId = requestAnimationFrame(() => {
+				dragRafId = null;
+				flushPendingDragMove();
+			});
+		}
 	}
 
 	function handlePointerEnd(e: PointerEvent) {
 		if (!dragState || dragState.pointerId !== e.pointerId) return;
+		cancelPendingDragFrame();
+		flushPendingDragMove();
 		if (surfaceEl?.hasPointerCapture?.(e.pointerId)) {
 			try {
 				surfaceEl.releasePointerCapture(e.pointerId);
@@ -182,6 +286,144 @@
 			crop = null;
 		}
 		dragState = null;
+		pendingPointerClient = null;
+	}
+
+	function announceCropBounds(rect: NormalizedRect) {
+		const left = Math.round(rect.x * 100);
+		const top = Math.round(rect.y * 100);
+		const width = Math.round(rect.width * 100);
+		const height = Math.round(rect.height * 100);
+		announcePolite(
+			`Crop selection: left ${left}%, top ${top}%, width ${width}%, height ${height}%`
+		);
+	}
+
+	function selectCenterCrop(focusBox: boolean) {
+		crop = { ...DEFAULT_CROP_RECT };
+		announceCropBounds(crop);
+		if (focusBox) {
+			void tick().then(() => {
+				cropBoxEl?.focus();
+			});
+		}
+	}
+
+	function clearCrop(focusSelectButton: boolean) {
+		crop = null;
+		announcePolite('Crop cleared. Full image selected.');
+		if (focusSelectButton) {
+			void tick().then(() => {
+				selectRegionBtnEl?.focus();
+			});
+		}
+	}
+
+	function handleCropBoxKeyDown(e: KeyboardEvent) {
+		if (e.target !== e.currentTarget || !crop) return;
+
+		if (e.key === 'Backspace' || e.key === 'Delete') {
+			e.preventDefault();
+			clearCrop(true);
+			return;
+		}
+
+		const step = e.shiftKey ? KEYBOARD_STEP_LARGE : KEYBOARD_STEP_SMALL;
+		let dx = 0;
+		let dy = 0;
+		if (e.key === 'ArrowLeft') dx = -step;
+		else if (e.key === 'ArrowRight') dx = step;
+		else if (e.key === 'ArrowUp') dy = -step;
+		else if (e.key === 'ArrowDown') dy = step;
+		else return;
+
+		e.preventDefault();
+		const nextX = Math.min(1 - crop.width, Math.max(0, crop.x + dx));
+		const nextY = Math.min(1 - crop.height, Math.max(0, crop.y + dy));
+		crop = {
+			x: nextX,
+			y: nextY,
+			width: crop.width,
+			height: crop.height
+		};
+		announceCropBounds(crop);
+	}
+
+	function handleCornerKeyDown(corner: CornerMode, e: KeyboardEvent) {
+		if (!crop) return;
+
+		const step = e.shiftKey ? KEYBOARD_STEP_LARGE : KEYBOARD_STEP_SMALL;
+		let dx = 0;
+		let dy = 0;
+		if (e.key === 'ArrowLeft') dx = -step;
+		else if (e.key === 'ArrowRight') dx = step;
+		else if (e.key === 'ArrowUp') dy = -step;
+		else if (e.key === 'ArrowDown') dy = step;
+		else return;
+
+		e.preventDefault();
+		e.stopPropagation();
+
+		let x1 = crop.x;
+		let y1 = crop.y;
+		let x2 = crop.x + crop.width;
+		let y2 = crop.y + crop.height;
+
+		if (corner === 'nw' || corner === 'sw') {
+			x1 = clamp01(Math.min(x1 + dx, x2 - MIN_CROP_FRACTION));
+		} else {
+			x2 = clamp01(Math.max(x2 + dx, x1 + MIN_CROP_FRACTION));
+		}
+
+		if (corner === 'nw' || corner === 'ne') {
+			y1 = clamp01(Math.min(y1 + dy, y2 - MIN_CROP_FRACTION));
+		} else {
+			y2 = clamp01(Math.max(y2 + dy, y1 + MIN_CROP_FRACTION));
+		}
+
+		crop = {
+			x: x1,
+			y: y1,
+			width: Math.max(MIN_CROP_FRACTION, x2 - x1),
+			height: Math.max(MIN_CROP_FRACTION, y2 - y1)
+		};
+		announceCropBounds(crop);
+	}
+
+	function handleEdgePercentInput(field: 'x' | 'y' | 'width' | 'height', e: Event) {
+		if (!crop) return;
+		const input = e.currentTarget as HTMLInputElement;
+		const parsed = Number(input.value);
+		if (!Number.isFinite(parsed)) return;
+		const fraction = clamp01(parsed / 100);
+
+		let { x, y, width, height } = crop;
+		if (field === 'x') {
+			x = Math.min(1 - MIN_CROP_FRACTION, fraction);
+			width = Math.max(MIN_CROP_FRACTION, Math.min(width, 1 - x));
+		} else if (field === 'y') {
+			y = Math.min(1 - MIN_CROP_FRACTION, fraction);
+			height = Math.max(MIN_CROP_FRACTION, Math.min(height, 1 - y));
+		} else if (field === 'width') {
+			width = Math.max(MIN_CROP_FRACTION, Math.min(1 - x, fraction));
+		} else {
+			height = Math.max(MIN_CROP_FRACTION, Math.min(1 - y, fraction));
+		}
+
+		crop = { x, y, width, height };
+		announceCropBounds(crop);
+	}
+
+	function handleImageLoad(e: Event) {
+		const img = e.currentTarget as HTMLImageElement;
+		if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+			onImageLoad?.(img.naturalWidth, img.naturalHeight);
+		}
+		refreshSurfaceRect();
+	}
+
+	function handleImageError() {
+		onImageError?.();
 	}
 
 	function handleConfirm() {
@@ -196,6 +438,18 @@
 	const primaryLabel = $derived(
 		isSubmitting ? 'Preparing…' : hasSelection ? 'Recognize selection' : 'Recognize full image'
 	);
+	const scrimPath = $derived.by(() => {
+		if (!crop) return '';
+		const x1 = crop.x * 100;
+		const y1 = crop.y * 100;
+		const x2 = (crop.x + crop.width) * 100;
+		const y2 = (crop.y + crop.height) * 100;
+		return `M0 0 H100 V100 H0 Z M${x1} ${y1} H${x2} V${y2} H${x1} Z`;
+	});
+	const cropLeftPct = $derived(crop ? Math.round(crop.x * 100) : 0);
+	const cropTopPct = $derived(crop ? Math.round(crop.y * 100) : 0);
+	const cropWidthPct = $derived(crop ? Math.round(crop.width * 100) : 0);
+	const cropHeightPct = $derived(crop ? Math.round(crop.height * 100) : 0);
 </script>
 
 <ModalDialog open={staged !== null} onClose={onCancel} class="crop-dialog">
@@ -205,7 +459,9 @@
 				<header class="crop-header">
 					<div class="crop-title-group">
 						<h2 id={titleId}>Preview &amp; crop</h2>
-						<span class="dim-badge">{staged.width}×{staged.height}</span>
+						{#if staged.width > 0 && staged.height > 0}
+							<span class="dim-badge">{staged.width}×{staged.height}</span>
+						{/if}
 					</div>
 					<button
 						type="button"
@@ -220,55 +476,73 @@
 
 				<div class="crop-stage">
 					<div
-						bind:this={surfaceEl}
 						class="crop-surface"
-						role="application"
-						aria-label="Image crop area. Drag to select a region."
-						onpointerdown={handleSurfacePointerDown}
-						onpointermove={handlePointerMove}
-						onpointerup={handlePointerEnd}
-						onpointercancel={handlePointerEnd}
+						role="group"
+						aria-label="Image crop preview"
+						{@attach attachCropSurface}
 					>
 						<img
 							class="crop-image"
 							src={staged.objectUrl}
 							alt="Math formula preview"
-							width={staged.width}
-							height={staged.height}
+							width={staged.width > 0 ? staged.width : undefined}
+							height={staged.height > 0 ? staged.height : undefined}
 							draggable="false"
+							onload={handleImageLoad}
+							onerror={handleImageError}
 						/>
 
 						{#if crop}
+							<svg
+								class="crop-scrim"
+								viewBox="0 0 100 100"
+								preserveAspectRatio="none"
+								aria-hidden="true"
+							>
+								<path fill-rule="evenodd" d={scrimPath} />
+							</svg>
+
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 							<div
+								bind:this={cropBoxEl}
 								class="crop-box"
+								role="group"
+								tabindex="0"
+								aria-label="Crop selection. Use arrow keys to move, Shift plus arrow keys for larger steps, or Tab to resize handles."
 								style:inset-inline-start="{crop.x * 100}%"
 								style:inset-block-start="{crop.y * 100}%"
 								style:inline-size="{crop.width * 100}%"
 								style:block-size="{crop.height * 100}%"
+								onkeydown={handleCropBoxKeyDown}
 							>
 								<button
 									type="button"
 									class="crop-handle nw"
 									aria-label="Resize top-left corner"
 									onpointerdown={(e) => startInteraction('nw', e)}
+									onkeydown={(e) => handleCornerKeyDown('nw', e)}
 								></button>
 								<button
 									type="button"
 									class="crop-handle ne"
 									aria-label="Resize top-right corner"
 									onpointerdown={(e) => startInteraction('ne', e)}
+									onkeydown={(e) => handleCornerKeyDown('ne', e)}
 								></button>
 								<button
 									type="button"
 									class="crop-handle sw"
 									aria-label="Resize bottom-left corner"
 									onpointerdown={(e) => startInteraction('sw', e)}
+									onkeydown={(e) => handleCornerKeyDown('sw', e)}
 								></button>
 								<button
 									type="button"
 									class="crop-handle se"
 									aria-label="Resize bottom-right corner"
 									onpointerdown={(e) => startInteraction('se', e)}
+									onkeydown={(e) => handleCornerKeyDown('se', e)}
 								></button>
 							</div>
 						{/if}
@@ -279,16 +553,79 @@
 					{#if hasSelection}
 						<span class="crop-hint">
 							<Icon name="crop" size={14} />
-							<span>Area selected</span>
+							<span>Area selected · {cropWidthPct}% × {cropHeightPct}%</span>
 						</span>
-						<button type="button" class="reset-btn" onclick={() => (crop = null)}>
-							<Icon name="rotate-ccw" size={13} />
-							<span>Full image</span>
-						</button>
+						<div class="crop-toolbar-actions">
+							<button type="button" class="reset-btn" onclick={() => selectCenterCrop(false)}>
+								<span>Center 80%</span>
+							</button>
+							<button type="button" class="reset-btn" onclick={() => clearCrop(false)}>
+								<Icon name="rotate-ccw" size={13} />
+								<span>Full image</span>
+							</button>
+						</div>
 					{:else}
-						<span class="crop-hint">Drag on image to select an area, or send full image.</span>
+						<span class="crop-hint">Drag on image or use crop controls, or send full image.</span>
+						<button
+							bind:this={selectRegionBtnEl}
+							type="button"
+							class="reset-btn"
+							onclick={() => selectCenterCrop(true)}
+						>
+							<Icon name="crop" size={13} />
+							<span>Select crop region</span>
+						</button>
 					{/if}
 				</div>
+
+				{#if hasSelection && crop}
+					<div class="crop-adjust-row" role="group" aria-label="Crop bounds in percent">
+						<label class="crop-field">
+							<span>Left %</span>
+							<input
+								type="number"
+								min="0"
+								max={Math.round((1 - MIN_CROP_FRACTION) * 100)}
+								step="1"
+								value={cropLeftPct}
+								oninput={(e) => handleEdgePercentInput('x', e)}
+							/>
+						</label>
+						<label class="crop-field">
+							<span>Top %</span>
+							<input
+								type="number"
+								min="0"
+								max={Math.round((1 - MIN_CROP_FRACTION) * 100)}
+								step="1"
+								value={cropTopPct}
+								oninput={(e) => handleEdgePercentInput('y', e)}
+							/>
+						</label>
+						<label class="crop-field">
+							<span>Width %</span>
+							<input
+								type="number"
+								min={Math.round(MIN_CROP_FRACTION * 100)}
+								max={100 - cropLeftPct}
+								step="1"
+								value={cropWidthPct}
+								oninput={(e) => handleEdgePercentInput('width', e)}
+							/>
+						</label>
+						<label class="crop-field">
+							<span>Height %</span>
+							<input
+								type="number"
+								min={Math.round(MIN_CROP_FRACTION * 100)}
+								max={100 - cropTopPct}
+								step="1"
+								value={cropHeightPct}
+								oninput={(e) => handleEdgePercentInput('height', e)}
+							/>
+						</label>
+					</div>
+				{/if}
 
 				<footer class="crop-footer">
 					<select
@@ -439,12 +776,25 @@
 		pointer-events: none;
 	}
 
+	.crop-scrim {
+		position: absolute;
+		inset: 0;
+		inline-size: 100%;
+		block-size: 100%;
+		pointer-events: none;
+		fill: oklch(0.15 0.004 var(--neutral-hue) / 0.56);
+	}
+
 	.crop-box {
 		position: absolute;
 		box-sizing: border-box;
 		border: 2px solid var(--color-info);
-		box-shadow: 0 0 0 9999px oklch(0.15 0.004 75 / 0.56);
 		cursor: move;
+	}
+
+	.crop-box:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 2px;
 	}
 
 	/* 44x44px touch-friendly corner resize handles */
@@ -468,6 +818,16 @@
 		background: var(--color-bg-subtle);
 		border: 2px solid var(--color-info);
 		box-shadow: var(--shadow-popover);
+	}
+
+	.crop-handle:focus-visible {
+		outline: none;
+		box-shadow: none;
+	}
+
+	.crop-handle:focus-visible::after {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 2px;
 	}
 
 	.crop-handle.nw {
@@ -500,10 +860,45 @@
 
 	.crop-status-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
 		min-block-size: 1.75rem;
+	}
+
+	.crop-toolbar-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1-5);
+	}
+
+	.crop-adjust-row {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: var(--space-2);
+	}
+
+	.crop-field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-0-5);
+		font-size: var(--text-xs);
+		color: var(--color-fg-muted);
+	}
+
+	.crop-field input {
+		box-sizing: border-box;
+		inline-size: 100%;
+		min-block-size: 2rem;
+		padding-inline: var(--space-2);
+		padding-block: var(--space-1);
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg);
+		color: var(--color-fg);
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
 	}
 
 	.crop-hint {

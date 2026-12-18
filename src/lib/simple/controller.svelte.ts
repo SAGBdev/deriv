@@ -6,7 +6,7 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
-import { cropAndResizeForOcr, decodeImageMetadata } from './image.ts';
+import { cropAndResizeForOcr, type ImageDimensions } from './image.ts';
 import type { NormalizedRect, SimpleCopyMode, SimpleTurn, StagedImage } from './types.ts';
 
 export interface SimpleOcrControllerDeps {
@@ -16,10 +16,11 @@ export interface SimpleOcrControllerDeps {
 		options?: OcrRecognizeOptions
 	) => Promise<OcrResult>;
 	getModelLabel: (override: OcrModelSelection | null) => string;
-	decodeMetadata?: (blob: Blob) => Promise<{ width: number; height: number }>;
+	decodeMetadata?: (blob: Blob) => Promise<ImageDimensions>;
 	prepareImage?: (
 		blob: Blob,
-		crop: NormalizedRect | null
+		crop: NormalizedRect | null,
+		knownDimensions?: ImageDimensions
 	) => Promise<{ input: OcrInput; wasCropped: boolean }>;
 	createObjectUrl?: (blob: Blob) => string;
 	revokeObjectUrl?: (url: string) => void;
@@ -30,6 +31,17 @@ export interface SimpleOcrControllerDeps {
 const COPY_FEEDBACK_MS = 1600;
 const TOAST_DURATION_MS = 2400;
 
+interface ResolvedControllerDeps {
+	recognizeWithModel: SimpleOcrControllerDeps['recognizeWithModel'];
+	getModelLabel: SimpleOcrControllerDeps['getModelLabel'];
+	decodeMetadata?: SimpleOcrControllerDeps['decodeMetadata'];
+	prepareImage: NonNullable<SimpleOcrControllerDeps['prepareImage']>;
+	createObjectUrl: NonNullable<SimpleOcrControllerDeps['createObjectUrl']>;
+	revokeObjectUrl: NonNullable<SimpleOcrControllerDeps['revokeObjectUrl']>;
+	writeClipboard: NonNullable<SimpleOcrControllerDeps['writeClipboard']>;
+	createId: NonNullable<SimpleOcrControllerDeps['createId']>;
+}
+
 export class SimpleOcrController {
 	turns = $state<SimpleTurn[]>([]);
 	staged = $state<StagedImage | null>(null);
@@ -37,7 +49,7 @@ export class SimpleOcrController {
 	isSubmitting = $state(false);
 	toastMessage = $state<string | null>(null);
 
-	private readonly deps: Required<SimpleOcrControllerDeps>;
+	private readonly deps: ResolvedControllerDeps;
 	private readonly abortControllers = new SvelteMap<string, AbortController>();
 	private readonly copyTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
 	private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -47,8 +59,11 @@ export class SimpleOcrController {
 		this.deps = {
 			recognizeWithModel: deps.recognizeWithModel,
 			getModelLabel: deps.getModelLabel,
-			decodeMetadata: deps.decodeMetadata ?? decodeImageMetadata,
-			prepareImage: deps.prepareImage ?? cropAndResizeForOcr,
+			decodeMetadata: deps.decodeMetadata,
+			prepareImage:
+				deps.prepareImage ??
+				((blob, crop, knownDimensions) =>
+					cropAndResizeForOcr(blob, crop, undefined, knownDimensions)),
 			createObjectUrl: deps.createObjectUrl ?? ((blob) => URL.createObjectURL(blob)),
 			revokeObjectUrl: deps.revokeObjectUrl ?? ((url) => URL.revokeObjectURL(url)),
 			writeClipboard:
@@ -79,8 +94,14 @@ export class SimpleOcrController {
 		this.isStaging = true;
 
 		try {
-			const { width, height } = await this.deps.decodeMetadata(blob);
-			if (seq !== this.stageSeq) return;
+			let width = 0;
+			let height = 0;
+			if (this.deps.decodeMetadata) {
+				const dims = await this.deps.decodeMetadata(blob);
+				if (seq !== this.stageSeq) return;
+				width = dims.width;
+				height = dims.height;
+			}
 			const objectUrl = this.deps.createObjectUrl(blob);
 			this.staged = {
 				blob,
@@ -98,6 +119,18 @@ export class SimpleOcrController {
 				this.isStaging = false;
 			}
 		}
+	};
+
+	setStagedDimensions = (width: number, height: number): void => {
+		if (!this.staged || width <= 0 || height <= 0) return;
+		this.staged.width = width;
+		this.staged.height = height;
+	};
+
+	failStagedImage = (): void => {
+		if (!this.staged) return;
+		this.cancelStaged();
+		this.showToast('Could not read that image');
 	};
 
 	cancelStaged = (): void => {
@@ -118,7 +151,15 @@ export class SimpleOcrController {
 
 		this.isSubmitting = true;
 		try {
-			const { input, wasCropped } = await this.deps.prepareImage(current.blob, crop);
+			const knownDimensions =
+				current.width > 0 && current.height > 0
+					? { width: current.width, height: current.height }
+					: undefined;
+			const { input, wasCropped } = await this.deps.prepareImage(
+				current.blob,
+				crop,
+				knownDimensions
+			);
 			this.deps.revokeObjectUrl(current.objectUrl);
 			this.staged = null;
 
