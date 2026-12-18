@@ -3,7 +3,7 @@ import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
-import { computePopoverLayout } from '#lib/workspace/popover-layout.ts';
+import { computePopoverLayout, loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import CapturePopover from './CapturePopover.svelte';
 
@@ -335,5 +335,42 @@ describe('CapturePopover model selector', () => {
 			camera: { x: 10, y: 20, zoom: 1 }
 		});
 		expect(layoutSpy).toHaveBeenCalledTimes(1);
+	});
+
+	it('calls renderKatexSync once per LaTeX edit instead of twice', async () => {
+		await loadKatex();
+		const renderKatexSpy = vi.mocked(renderKatexSync);
+		renderKatexSpy.mockClear();
+
+		const baseProps = {
+			group: makeGroup({ latex: 'x^2 + 1' }),
+			camera: { x: 0, y: 0, zoom: 1 },
+			stageWidth: 1000,
+			stageHeight: 700,
+			effectiveMode: 'write' as const,
+			activeProviderLabel: 'In-Browser ONNX',
+			globalModelSummary: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
+			modelOptions: SAMPLE_OPTIONS,
+			isTransitioning: false,
+			docked: true,
+			onLatexChange: vi.fn(),
+			onChangeModel: vi.fn(),
+			onDblClick: vi.fn(),
+			onRerun: vi.fn(),
+			onCopy: vi.fn(),
+			onToggleZoom: vi.fn(),
+			onDelete: vi.fn(),
+			onClose: vi.fn()
+		};
+
+		const view = await render(CapturePopover, baseProps);
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+		expect(renderKatexSpy).toHaveBeenCalledWith('x^2 + 1');
+
+		renderKatexSpy.mockClear();
+		await view.rerender({ ...baseProps, group: makeGroup({ latex: '\\frac{a}{b}' }) });
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+		expect(renderKatexSpy).toHaveBeenCalledWith('\\frac{a}{b}');
+		expect(view.container.querySelector('.katex-box .katex')).not.toBeNull();
 	});
 });

@@ -489,7 +489,18 @@ export class CanvasController {
 			hoveredLinkId: this.hoveredLinkId,
 			linkDrag: this.linkDrag,
 			shrinkAnims: this.shrinkAnims,
-			selectionRect: this.selectionRect
+			selectionRect: this.selectionRect,
+			draggedStrokeOffset:
+				this.draggingGroup &&
+				this.draggingGroup.moved &&
+				this.draggingGroup.origStrokes.length > 0 &&
+				(this.draggingGroup.offsetX !== 0 || this.draggingGroup.offsetY !== 0)
+					? {
+							strokeIds: this.draggingGroup.draggedStrokeIds,
+							dx: this.draggingGroup.offsetX,
+							dy: this.draggingGroup.offsetY
+						}
+					: null
 		});
 
 		if (needsAnotherFrame) {
@@ -1153,6 +1164,7 @@ export class CanvasController {
 			origPoints: s.points.map((p) => ({ ...p })),
 			origBounds: { ...s.bounds }
 		}));
+		const draggedStrokeIds = new SvelteSet(origStrokes.map((item) => item.stroke.id));
 		this.cachedChains = this.chains;
 		this.isDraggingGroup = true;
 		return {
@@ -1160,6 +1172,9 @@ export class CanvasController {
 			items: movingGroups.map((g) => ({ id: g.id, group: g, origRect: { ...g.rect } })),
 			imageItems: images.map((img) => ({ id: img.id, image: img, origRect: { ...img.rect } })),
 			origStrokes,
+			draggedStrokeIds,
+			offsetX: 0,
+			offsetY: 0,
 			toggleOnClick,
 			undoTaken: false,
 			moved: false
@@ -1179,25 +1194,6 @@ export class CanvasController {
 		) {
 			this.pushUndoSnapshot();
 			state.undoTaken = true;
-			// Detach dragged strokes from the undo snapshot once so subsequent moves mutate points in place safely
-			if (state.origStrokes.length > 0) {
-				const replacements: Record<string, Stroke | undefined> = {};
-				for (const item of state.origStrokes) {
-					const cloned: Stroke = {
-						...item.stroke,
-						points: item.origPoints.map((p) => ({ x: p.x, y: p.y, pressure: p.pressure })),
-						bounds: { ...item.origBounds }
-					};
-					replacements[item.stroke.id] = cloned;
-					item.stroke = cloned;
-				}
-				for (let i = 0; i < this.strokes.length; i++) {
-					const replacement = replacements[this.strokes[i].id];
-					if (replacement) {
-						this.strokes[i] = replacement;
-					}
-				}
-			}
 		}
 		for (const item of state.imageItems) {
 			item.image.rect = {
@@ -1216,22 +1212,15 @@ export class CanvasController {
 			};
 		}
 		if (state.origStrokes.length > 0 && state.moved) {
-			for (const item of state.origStrokes) {
-				const pts = item.stroke.points;
-				const origPts = item.origPoints;
-				for (let i = 0; i < origPts.length; i++) {
-					pts[i].x = origPts[i].x + dx;
-					pts[i].y = origPts[i].y + dy;
-				}
-				item.stroke.bounds.x = item.origBounds.x + dx;
-				item.stroke.bounds.y = item.origBounds.y + dy;
-			}
+			state.offsetX = dx;
+			state.offsetY = dy;
 		}
 		this.scheduleRender();
 	}
 
 	private finishGroupDragState(state: GroupDragState): void {
 		this.isDraggingGroup = false;
+		this.draggingGroup = null;
 		if (!state.moved && state.toggleOnClick) {
 			const { kind, id: removeId } = state.toggleOnClick;
 			if (kind === 'capture') {
@@ -1241,12 +1230,59 @@ export class CanvasController {
 			}
 			this.scheduleRender();
 		} else if (state.moved) {
+			if (state.origStrokes.length > 0 && (state.offsetX !== 0 || state.offsetY !== 0)) {
+				const dx = state.offsetX;
+				const dy = state.offsetY;
+				const replacements: Record<string, Stroke | undefined> = {};
+				for (const item of state.origStrokes) {
+					replacements[item.stroke.id] = {
+						...item.stroke,
+						points: item.origPoints.map((p) => ({
+							x: p.x + dx,
+							y: p.y + dy,
+							pressure: p.pressure
+						})),
+						bounds: {
+							x: item.origBounds.x + dx,
+							y: item.origBounds.y + dy,
+							width: item.origBounds.width,
+							height: item.origBounds.height
+						}
+					};
+				}
+				for (let i = 0; i < this.strokes.length; i++) {
+					const replacement = replacements[this.strokes[i].id];
+					if (replacement) {
+						this.strokes[i] = replacement;
+					}
+				}
+			}
 			const dirty: StorageSlice[] = [];
 			if (state.items.length > 0) dirty.push('captures');
 			if (state.imageItems.length > 0) dirty.push('images');
 			if (state.origStrokes.length > 0) dirty.push('strokes');
 			if (dirty.length > 0) this.schedulePersist(...dirty);
+			this.scheduleRender();
 		}
+	}
+
+	private cancelGroupDragState(state: GroupDragState): void {
+		for (const item of state.imageItems) {
+			item.image.rect = { ...item.origRect };
+		}
+		for (const item of state.items) {
+			item.group.rect = { ...item.origRect };
+		}
+		state.offsetX = 0;
+		state.offsetY = 0;
+		if (state.undoTaken) {
+			this.undoStack.pop();
+			this.undoCount = this.undoStack.length;
+		}
+		this.isDraggingGroup = false;
+		this.draggingGroup = null;
+		this.activePointerId = null;
+		this.scheduleRender();
 	}
 
 	private trySetPointerCapture(target: Element, pointerId: number): void {
@@ -1390,9 +1426,13 @@ export class CanvasController {
 	finishHandleDrag = (e: PointerEvent): void => {
 		if (!this.draggingGroup || this.activePointerId !== e.pointerId) return;
 		this.activePointerId = null;
+		if (e.type === 'pointercancel') {
+			this.lastHandleDragMoved = false;
+			this.cancelGroupDragState(this.draggingGroup);
+			return;
+		}
 		this.lastHandleDragMoved = this.draggingGroup.moved;
 		this.finishGroupDragState(this.draggingGroup);
-		this.draggingGroup = null;
 	};
 
 	handleCanvasDblClick = (e: MouseEvent): void => {
@@ -1676,8 +1716,11 @@ export class CanvasController {
 		}
 
 		if (this.draggingGroup) {
-			this.finishGroupDragState(this.draggingGroup);
-			this.draggingGroup = null;
+			if (e.type === 'pointercancel') {
+				this.cancelGroupDragState(this.draggingGroup);
+			} else {
+				this.finishGroupDragState(this.draggingGroup);
+			}
 			return;
 		}
 
@@ -2089,6 +2132,10 @@ export class CanvasController {
 			}
 			if (this.host.isSettingsOpen()) {
 				this.host.closeSettings();
+				return;
+			}
+			if (this.draggingGroup) {
+				this.cancelGroupDragState(this.draggingGroup);
 				return;
 			}
 			if (this.linkDrag) {

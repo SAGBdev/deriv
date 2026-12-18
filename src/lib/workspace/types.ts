@@ -81,6 +81,9 @@ export interface GroupDragState {
 	items: DragCaptureItem[];
 	imageItems: DragImageItem[];
 	origStrokes: { stroke: Stroke; origPoints: Point[]; origBounds: Rect }[];
+	draggedStrokeIds: ReadonlySet<string>;
+	offsetX: number;
+	offsetY: number;
 	toggleOnClick: { kind: 'capture' | 'image'; id: string } | null;
 	undoTaken: boolean;
 	moved: boolean;

@@ -6,7 +6,7 @@
 	} from '#lib/a11y/announcer.svelte.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
-	import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
+	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
@@ -40,14 +40,13 @@
 	}: Props = $props();
 
 	let editing = $state(false);
-	let katexLoaded = $state(false);
+	let katexLoaded = $state(isKatexLoaded());
 
 	const editorId = $props.id();
 
 	$effect(() => {
-		const trimmed = turn.latex.trim();
-		if (!trimmed) return;
-		if (renderKatexSync(trimmed) !== null) {
+		if (!turn.latex.trim()) return;
+		if (isKatexLoaded()) {
 			katexLoaded = true;
 			return;
 		}

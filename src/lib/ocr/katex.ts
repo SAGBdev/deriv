@@ -16,6 +16,13 @@ let cachedKatex: KatexModule | null = null;
 let katexLoadPromise: Promise<KatexModule> | null = null;
 
 /**
+ * Returns whether the lazily loaded KaTeX module is already initialized in memory.
+ */
+export function isKatexLoaded(): boolean {
+	return cachedKatex !== null;
+}
+
+/**
  * Lazily loads the KaTeX runtime and stylesheet on first use and caches the module.
  */
 export async function loadKatex(): Promise<KatexModule> {

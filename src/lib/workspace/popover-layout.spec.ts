@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanLatexOutput } from '#lib/ocr/latex.ts';
 import {
 	computePopoverLayout,
+	isKatexLoaded,
 	KATEX_MAX_EXPAND,
 	KATEX_MAX_SIZE,
 	KATEX_RENDER_OPTIONS,
@@ -73,6 +74,7 @@ describe('renderKatex', () => {
 		expect(html).toContain('katex');
 
 		await loadKatex();
+		expect(isKatexLoaded()).toBe(true);
 		const syncHtml = renderKatexSync('x^2 + 1');
 		expect(syncHtml).toContain('katex');
 	});
