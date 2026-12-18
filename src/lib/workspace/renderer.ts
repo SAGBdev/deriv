@@ -109,6 +109,60 @@ interface CachedDotPattern {
 let cachedDotTile: CachedDotTile | null = null;
 const dotPatternCache = new WeakMap<CanvasRenderingContext2D, CachedDotPattern>();
 
+interface CachedBackdrop {
+	canvas: HTMLCanvasElement | OffscreenCanvas;
+	width: number;
+	height: number;
+	viewportWidth: number;
+	viewportHeight: number;
+	dpr: number;
+	cameraX: number;
+	cameraY: number;
+	cameraZoom: number;
+	resolvedTheme: 'light' | 'dark';
+	strokes: readonly Stroke[];
+	strokesLength: number;
+	images: readonly CanvasImage[];
+	imagesLength: number;
+	captureGroups: readonly CaptureGroup[];
+	captureGroupsLength: number;
+	links: readonly CaptureLink[];
+	linksLength: number;
+	chains: readonly CaptureChain[];
+	selectedImageSet: ReadonlySet<string>;
+	hoveredImageId: string | null;
+	selectedCaptureSet: ReadonlySet<string>;
+	hoveredCaptureId: string | null;
+	selectedLinkId: string | null;
+	hoveredLinkId: string | null;
+}
+
+const backdropCache = new WeakMap<HTMLCanvasElement, CachedBackdrop>();
+
+function createBackdropCanvas(
+	width: number,
+	height: number
+): HTMLCanvasElement | OffscreenCanvas | null {
+	if (width <= 0 || height <= 0) return null;
+	if (typeof OffscreenCanvas !== 'undefined') {
+		return new OffscreenCanvas(width, height);
+	}
+	if (typeof document !== 'undefined') {
+		const el = document.createElement('canvas');
+		el.width = width;
+		el.height = height;
+		return el;
+	}
+	return null;
+}
+
+function hasAnyShrinkAnim(shrinkAnims: Record<string, ShrinkAnim | undefined>): boolean {
+	for (const key in shrinkAnims) {
+		if (shrinkAnims[key] !== undefined) return true;
+	}
+	return false;
+}
+
 function getOrCreateDotTile(
 	dotColor: string,
 	tilePx: number,
@@ -325,6 +379,198 @@ export function drawDotGrid(
  * Renders the workspace canvas (background, dot grid, strokes, capture boxes, and selection rect).
  * Returns true if any shrink animation is still in progress and needs another frame.
  */
+function renderStaticBackdrop(
+	ctx: CanvasRenderingContext2D,
+	width: number,
+	height: number,
+	theme: CachedCanvasTheme,
+	params: RenderWorkspaceParams,
+	stepNumberByCaptureId: ReadonlyMap<string, number>,
+	viewportWorldRect: Rect | null
+): void {
+	const {
+		camera,
+		dpr,
+		viewportWidth,
+		viewportHeight,
+		resolvedTheme,
+		strokes,
+		images,
+		selectedImageSet,
+		hoveredImageId,
+		captureGroups,
+		selectedCaptureSet,
+		hoveredCaptureId,
+		links,
+		selectedLinkId,
+		hoveredLinkId
+	} = params;
+	const isDark = resolvedTheme === 'dark';
+	const {
+		bgColor,
+		dotColor,
+		selectionStroke,
+		selectionFill,
+		chainColor,
+		chainBadgeText,
+		captureRadiusPx,
+		inkOverride
+	} = theme;
+	const captureRadiusWorld = captureRadiusPx / camera.zoom;
+
+	ctx.setTransform(1, 0, 0, 1, 0, 0);
+	ctx.fillStyle = bgColor;
+	ctx.fillRect(0, 0, width, height);
+
+	applyCameraTransform(ctx, camera, dpr);
+	drawDotGrid(ctx, camera, viewportWidth, viewportHeight, dotColor, dpr);
+
+	const imageBorderColor = isDark ? 'rgba(232, 230, 226, 0.16)' : 'rgba(23, 22, 20, 0.14)';
+	for (const img of images) {
+		const { rect } = img;
+		if (rect.width <= 0 || rect.height <= 0) continue;
+		if (viewportWorldRect && !rectsIntersect(rect, viewportWorldRect)) continue;
+		const isSelected = selectedImageSet.has(img.id);
+		const isHovered = img.id === hoveredImageId && !isSelected;
+		const r = Math.min(captureRadiusWorld, rect.width / 2, rect.height / 2);
+
+		ctx.save();
+		ctx.beginPath();
+		ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
+		ctx.clip();
+		ctx.drawImage(img.canvas, rect.x, rect.y, rect.width, rect.height);
+		ctx.restore();
+
+		ctx.save();
+		ctx.strokeStyle = isSelected || isHovered ? selectionStroke : imageBorderColor;
+		ctx.lineWidth = (isSelected ? 2.4 : isHovered ? 2 : 1) / camera.zoom;
+		ctx.beginPath();
+		ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
+		ctx.stroke();
+		ctx.restore();
+	}
+
+	for (const stroke of strokes) {
+		if (viewportWorldRect && !rectsIntersect(stroke.bounds, viewportWorldRect)) continue;
+		drawStroke(ctx, stroke, inkOverride);
+	}
+
+	const drawnRectById = new Map<string, Rect>();
+	const captureMargin = 26 / camera.zoom;
+	const captureViewportRect: Rect | null = viewportWorldRect
+		? {
+				x: viewportWorldRect.x - captureMargin,
+				y: viewportWorldRect.y - captureMargin,
+				width: viewportWorldRect.width + captureMargin * 2,
+				height: viewportWorldRect.height + captureMargin * 2
+			}
+		: null;
+
+	for (const group of captureGroups) {
+		const drawRect = group.rect;
+		drawnRectById.set(group.id, drawRect);
+
+		if (drawRect.width > 0 && drawRect.height > 0) {
+			if (captureViewportRect && !rectsIntersect(drawRect, captureViewportRect)) continue;
+			const isSelected = selectedCaptureSet.has(group.id);
+			const isHovered = group.id === hoveredCaptureId && !isSelected;
+			const stepNum = stepNumberByCaptureId.get(group.id);
+			const isLinked = stepNum !== undefined;
+			const r = Math.min(captureRadiusWorld, drawRect.width / 2, drawRect.height / 2);
+
+			if (isSelected || isHovered) {
+				ctx.save();
+				ctx.fillStyle = selectionFill;
+				ctx.beginPath();
+				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
+				ctx.fill();
+				ctx.restore();
+			}
+
+			const borderColor = isLinked && !isSelected ? chainColor : selectionStroke;
+			const solidBorder = isSelected || isHovered;
+
+			ctx.save();
+			ctx.strokeStyle = borderColor;
+			ctx.lineWidth =
+				(isSelected ? 2.4 : isHovered ? 2 : group.open || isLinked ? 1.8 : 1.35) / camera.zoom;
+			ctx.setLineDash(solidBorder ? [] : [6 / camera.zoom, 4 / camera.zoom]);
+			ctx.beginPath();
+			ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
+			ctx.stroke();
+			ctx.restore();
+
+			if (stepNum !== undefined) {
+				const badgeSize = 20 / camera.zoom;
+				const badgeOffset = 6 / camera.zoom;
+				const bx = drawRect.x + badgeOffset;
+				const by = drawRect.y + badgeOffset;
+				ctx.save();
+				ctx.fillStyle = chainColor;
+				ctx.beginPath();
+				ctx.roundRect(bx, by, badgeSize, badgeSize, 6 / camera.zoom);
+				ctx.fill();
+				ctx.fillStyle = chainBadgeText;
+				ctx.font = `600 ${11 / camera.zoom}px Inter, system-ui, sans-serif`;
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillText(String(stepNum), bx + badgeSize / 2, by + badgeSize / 2 + 0.5 / camera.zoom);
+				ctx.restore();
+			}
+		}
+	}
+
+	const edgePad = 5 / camera.zoom;
+	const linkMargin = 28 + 16 / camera.zoom;
+	const linkViewportRect: Rect | null = viewportWorldRect
+		? {
+				x: viewportWorldRect.x - linkMargin,
+				y: viewportWorldRect.y - linkMargin,
+				width: viewportWorldRect.width + linkMargin * 2,
+				height: viewportWorldRect.height + linkMargin * 2
+			}
+		: null;
+	const curvePad = 16 / camera.zoom;
+	for (const link of links) {
+		const fromRect = drawnRectById.get(link.fromId);
+		const toRect = drawnRectById.get(link.toId);
+		if (!fromRect || !toRect) continue;
+		if (linkViewportRect) {
+			const minX = Math.min(fromRect.x, toRect.x);
+			const minY = Math.min(fromRect.y, toRect.y);
+			const maxX = Math.max(fromRect.x + fromRect.width, toRect.x + toRect.width);
+			const maxY = Math.max(fromRect.y + fromRect.height, toRect.y + toRect.height);
+			if (
+				!rectsIntersect(
+					{ x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+					linkViewportRect
+				)
+			) {
+				continue;
+			}
+		}
+		const curve = computeLinkCurve(fromRect, toRect, edgePad);
+		if (viewportWorldRect) {
+			const cMinX = Math.min(curve.start.x, curve.control.x, curve.end.x) - curvePad;
+			const cMinY = Math.min(curve.start.y, curve.control.y, curve.end.y) - curvePad;
+			const cMaxX = Math.max(curve.start.x, curve.control.x, curve.end.x) + curvePad;
+			const cMaxY = Math.max(curve.start.y, curve.control.y, curve.end.y) + curvePad;
+			if (
+				!rectsIntersect(
+					{ x: cMinX, y: cMinY, width: cMaxX - cMinX, height: cMaxY - cMinY },
+					viewportWorldRect
+				)
+			) {
+				continue;
+			}
+		}
+		drawArrowCurve(ctx, curve, camera.zoom, chainColor, {
+			selected: link.id === selectedLinkId,
+			hovered: link.id === hoveredLinkId
+		});
+	}
+}
+
 export function renderWorkspaceCanvas(
 	ctx: CanvasRenderingContext2D,
 	canvasEl: HTMLCanvasElement,
@@ -371,13 +617,6 @@ export function renderWorkspaceCanvas(
 
 	const stepNumberByCaptureId = getStepNumberByCaptureId(chains);
 
-	ctx.setTransform(1, 0, 0, 1, 0, 0);
-	ctx.fillStyle = bgColor;
-	ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
-
-	applyCameraTransform(ctx, camera, dpr);
-	drawDotGrid(ctx, camera, viewportWidth, viewportHeight, dotColor, dpr);
-
 	const canCull = viewportWidth > 0 && viewportHeight > 0;
 	let viewportWorldRect: Rect | null = null;
 	if (canCull) {
@@ -390,6 +629,111 @@ export function renderWorkspaceCanvas(
 			height: bottomRight.y - topLeft.y
 		};
 	}
+
+	// During active drawing, cache the static backdrop onto an offscreen canvas so each
+	// pointermove frame only blits the backdrop and draws the incremental activeStroke.
+	if (
+		activeStroke &&
+		!draggedStrokeOffset &&
+		!linkDrag &&
+		!selectionRect &&
+		!hasAnyShrinkAnim(shrinkAnims)
+	) {
+		const existing = backdropCache.get(canvasEl);
+		const isValid =
+			existing !== undefined &&
+			existing.width === canvasEl.width &&
+			existing.height === canvasEl.height &&
+			existing.viewportWidth === viewportWidth &&
+			existing.viewportHeight === viewportHeight &&
+			existing.dpr === dpr &&
+			existing.cameraX === camera.x &&
+			existing.cameraY === camera.y &&
+			existing.cameraZoom === camera.zoom &&
+			existing.resolvedTheme === resolvedTheme &&
+			existing.strokes === strokes &&
+			existing.strokesLength === strokes.length &&
+			existing.images === images &&
+			existing.imagesLength === images.length &&
+			existing.captureGroups === captureGroups &&
+			existing.captureGroupsLength === captureGroups.length &&
+			existing.links === links &&
+			existing.linksLength === links.length &&
+			existing.chains === chains &&
+			existing.selectedImageSet === selectedImageSet &&
+			existing.hoveredImageId === hoveredImageId &&
+			existing.selectedCaptureSet === selectedCaptureSet &&
+			existing.hoveredCaptureId === hoveredCaptureId &&
+			existing.selectedLinkId === selectedLinkId &&
+			existing.hoveredLinkId === hoveredLinkId;
+
+		let backdropCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
+		if (isValid) {
+			backdropCanvas = existing.canvas;
+		} else {
+			const candidate =
+				existing && existing.width === canvasEl.width && existing.height === canvasEl.height
+					? existing.canvas
+					: createBackdropCanvas(canvasEl.width, canvasEl.height);
+			const backdropCtx = candidate?.getContext('2d') as CanvasRenderingContext2D | null;
+			if (candidate && backdropCtx) {
+				renderStaticBackdrop(
+					backdropCtx,
+					canvasEl.width,
+					canvasEl.height,
+					theme,
+					params,
+					stepNumberByCaptureId,
+					viewportWorldRect
+				);
+				backdropCache.set(canvasEl, {
+					canvas: candidate,
+					width: canvasEl.width,
+					height: canvasEl.height,
+					viewportWidth,
+					viewportHeight,
+					dpr,
+					cameraX: camera.x,
+					cameraY: camera.y,
+					cameraZoom: camera.zoom,
+					resolvedTheme,
+					strokes,
+					strokesLength: strokes.length,
+					images,
+					imagesLength: images.length,
+					captureGroups,
+					captureGroupsLength: captureGroups.length,
+					links,
+					linksLength: links.length,
+					chains,
+					selectedImageSet,
+					hoveredImageId,
+					selectedCaptureSet,
+					hoveredCaptureId,
+					selectedLinkId,
+					hoveredLinkId
+				});
+				backdropCanvas = candidate;
+			}
+		}
+
+		if (backdropCanvas) {
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.drawImage(backdropCanvas, 0, 0);
+			applyCameraTransform(ctx, camera, dpr);
+			drawStroke(ctx, activeStroke, inkOverride, { incremental: true });
+			return false;
+		}
+	} else {
+		backdropCache.delete(canvasEl);
+	}
+
+	ctx.setTransform(1, 0, 0, 1, 0, 0);
+	ctx.fillStyle = bgColor;
+	ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
+
+	applyCameraTransform(ctx, camera, dpr);
+	drawDotGrid(ctx, camera, viewportWidth, viewportHeight, dotColor, dpr);
 
 	const imageBorderColor = isDark ? 'rgba(232, 230, 226, 0.16)' : 'rgba(23, 22, 20, 0.14)';
 	for (const img of images) {
@@ -455,7 +799,7 @@ export function renderWorkspaceCanvas(
 		}
 	}
 	if (activeStroke) {
-		drawStroke(ctx, activeStroke, inkOverride, { skipCache: true });
+		drawStroke(ctx, activeStroke, inkOverride, { incremental: true });
 	}
 
 	let needsAnotherFrame = false;

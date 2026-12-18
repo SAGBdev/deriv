@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { ByokVendor } from '#lib/ocr/byok.ts';
 	import { formatByteSize } from '#lib/ocr/cache.ts';
 	import { getOllamaOriginExample } from '#lib/ocr/ollama.ts';
@@ -17,6 +18,7 @@
 		onClose: () => void;
 		onProviderChange?: () => void;
 		onRequestClearAllData?: () => void;
+		headerActions?: Snippet;
 	}
 
 	let {
@@ -27,7 +29,8 @@
 		onToggleSingleKeyShortcuts,
 		onClose,
 		onProviderChange,
-		onRequestClearAllData
+		onRequestClearAllData,
+		headerActions
 	}: Props = $props();
 
 	const BYOK_VENDORS: { id: ByokVendor; label: string }[] = [
@@ -62,8 +65,11 @@
 	function attachPanel(panel: HTMLElement) {
 		const previousFocus =
 			document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		const firstControl = panel.querySelector<HTMLElement>(
+		const candidates = panel.querySelectorAll<HTMLElement>(
 			'select, input, button:not(.close-btn), [tabindex]:not([tabindex="-1"])'
+		);
+		const firstControl = Array.from(candidates).find(
+			(el) => !el.closest('.popover-header-actions')
 		);
 		(firstControl ?? panel).focus();
 		return () => {
@@ -86,9 +92,12 @@
 	<div class="settings-body">
 		<div class="popover-header">
 			<h2 id="ocr-settings-title" class="popover-title">OCR Settings</h2>
-			<button type="button" class="close-btn" onclick={onClose} aria-label="Close settings">
-				<Icon name="x" />
-			</button>
+			<div class="popover-header-actions">
+				{@render headerActions?.()}
+				<button type="button" class="close-btn" onclick={onClose} aria-label="Close settings">
+					<Icon name="x" />
+				</button>
+			</div>
 		</div>
 
 		<p class="scope-hint">
@@ -340,6 +349,13 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		gap: var(--space-2);
+	}
+
+	.popover-header-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-0-5);
 	}
 
 	.popover-title {

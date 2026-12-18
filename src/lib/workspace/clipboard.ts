@@ -91,6 +91,7 @@ export function buildCopiedCaptureBundle(params: {
 			ocrNote: g.ocrNote
 		})),
 		images: selectedImages.map((img) => ({
+			sourceId: img.id,
 			rect: { ...img.rect },
 			canvas: img.canvas,
 			persistedBlob: img.persistedBlob

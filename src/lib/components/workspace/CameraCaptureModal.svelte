@@ -7,9 +7,10 @@
 		open: boolean;
 		onClose: () => void;
 		onCapture: (blob: Blob) => void | Promise<void>;
+		onCaptureCanvas?: (canvas: HTMLCanvasElement) => void | Promise<void>;
 	}
 
-	let { open, onClose, onCapture }: Props = $props();
+	let { open, onClose, onCapture, onCaptureCanvas }: Props = $props();
 
 	let videoEl = $state<HTMLVideoElement | null>(null);
 	let fileInputEl = $state<HTMLInputElement | null>(null);
@@ -116,6 +117,11 @@
 			const ctx = canvas.getContext('2d');
 			if (!ctx) return;
 			ctx.drawImage(videoEl, 0, 0, width, height);
+			if (onCaptureCanvas) {
+				await onCaptureCanvas(canvas);
+				onClose();
+				return;
+			}
 			const blob = await new Promise<Blob | null>((resolve) =>
 				canvas.toBlob((result) => resolve(result), 'image/png')
 			);

@@ -327,6 +327,155 @@ describe('drawStroke', () => {
 			vi.unstubAllGlobals();
 		}
 	});
+
+	it('incremental ribbon builder matches full tessellation across short, stabilized, and uniformPressure transitions without Path2D', () => {
+		const recordOps = () => {
+			const ops: Array<[string, ...number[]]> = [];
+			const ctx = {
+				save: vi.fn(),
+				restore: vi.fn(),
+				beginPath: vi.fn(),
+				moveTo: (x: number, y: number) => ops.push(['M', x, y]),
+				lineTo: (x: number, y: number) => ops.push(['L', x, y]),
+				closePath: vi.fn(),
+				quadraticCurveTo: vi.fn(),
+				stroke: vi.fn(),
+				arc: (x: number, y: number, r: number) => ops.push(['A', x, y, r]),
+				fill: vi.fn(),
+				lineCap: 'butt',
+				lineJoin: 'miter',
+				lineWidth: 1,
+				strokeStyle: '',
+				fillStyle: ''
+			} as unknown as CanvasRenderingContext2D;
+			return { ctx, ops };
+		};
+
+		// Build a 30-point stroke that transitions from short -> stabilized -> variable pressure
+		const allPoints = Array.from({ length: 30 }, (_, i) => ({
+			x: i * 6,
+			y: Math.sin(i * 0.4) * 18,
+			pressure: i < 20 ? 0.5 : 0.25 + (i - 20) * 0.06
+		}));
+
+		const liveStroke = {
+			id: 's-incremental-parity',
+			points: allPoints.slice(0, 3),
+			bounds: computeBounds(allPoints.slice(0, 3), 4),
+			color: '#171614',
+			baseWidth: 4
+		};
+
+		for (let count = 3; count <= allPoints.length; count++) {
+			if (count > 3) {
+				liveStroke.points.push(allPoints[count - 1]);
+			}
+
+			const inc = recordOps();
+			drawStroke(inc.ctx, liveStroke, undefined, { incremental: true });
+
+			const full = recordOps();
+			drawStroke(full.ctx, liveStroke, undefined, { skipCache: true });
+
+			expect(inc.ops.length).toBe(full.ops.length);
+			for (let i = 0; i < full.ops.length; i++) {
+				expect(inc.ops[i][0]).toBe(full.ops[i][0]);
+				for (let j = 1; j < full.ops[i].length; j++) {
+					expect(inc.ops[i][j]).toBeCloseTo(full.ops[i][j] as number, 6);
+				}
+			}
+		}
+	});
+
+	it('freezes finalized segments into a single Path2D and invalidates when uniformPressure flips', () => {
+		const pathInstances: MockPath2D[] = [];
+		class MockPath2D {
+			moveToCalls = 0;
+			lineToCalls = 0;
+			arcCalls = 0;
+			closePathCalls = 0;
+			constructor() {
+				pathInstances.push(this);
+			}
+			moveTo() {
+				this.moveToCalls++;
+			}
+			lineTo() {
+				this.lineToCalls++;
+			}
+			arc() {
+				this.arcCalls++;
+			}
+			closePath() {
+				this.closePathCalls++;
+			}
+		}
+
+		vi.stubGlobal('Path2D', MockPath2D);
+		try {
+			const points = Array.from({ length: 15 }, (_, i) => ({
+				x: i * 10,
+				y: Math.cos(i * 0.3) * 12,
+				pressure: 0.5
+			}));
+			const stroke = {
+				id: 's-incremental-path2d',
+				points,
+				bounds: computeBounds(points, 4),
+				color: '#171614',
+				baseWidth: 4
+			};
+
+			const lineToFn = vi.fn();
+			const fillFn = vi.fn();
+			const mockCtx = {
+				save: vi.fn(),
+				restore: vi.fn(),
+				beginPath: vi.fn(),
+				moveTo: vi.fn(),
+				lineTo: lineToFn,
+				closePath: vi.fn(),
+				quadraticCurveTo: vi.fn(),
+				stroke: vi.fn(),
+				arc: vi.fn(),
+				fill: fillFn,
+				lineCap: 'butt',
+				lineJoin: 'miter',
+				lineWidth: 1,
+				strokeStyle: '',
+				fillStyle: ''
+			} as unknown as CanvasRenderingContext2D;
+
+			// First stabilized draw freezes prefix into Path2D[0]
+			drawStroke(mockCtx, stroke, undefined, { incremental: true });
+			expect(pathInstances).toHaveLength(1);
+			expect(fillFn).toHaveBeenCalledWith(pathInstances[0]);
+			const firstPathLineTo = pathInstances[0].lineToCalls;
+
+			// Appending more uniform-pressure points reuses the exact same Path2D instance and only adds the new strip
+			lineToFn.mockClear();
+			for (let i = 15; i < 40; i++) {
+				stroke.points.push({ x: i * 10, y: Math.cos(i * 0.3) * 12, pressure: 0.5 });
+				drawStroke(mockCtx, stroke, undefined, { incremental: true });
+			}
+			expect(pathInstances).toHaveLength(1);
+			expect(pathInstances[0].lineToCalls).toBeGreaterThan(firstPathLineTo);
+
+			// Tail drawn per frame is bounded (much smaller than the full 40-point ~320-edge ribbon)
+			lineToFn.mockClear();
+			stroke.points.push({ x: 400, y: 0, pressure: 0.5 });
+			drawStroke(mockCtx, stroke, undefined, { incremental: true });
+			expect(lineToFn.mock.calls.length).toBeLessThan(60);
+
+			// A variable pressure point flips uniformPressure to false and rebuilds into a fresh Path2D
+			stroke.points.push({ x: 410, y: 0, pressure: 0.9 });
+			drawStroke(mockCtx, stroke, undefined, { incremental: true });
+			expect(pathInstances).toHaveLength(2);
+			expect(fillFn).toHaveBeenCalledWith(pathInstances[1]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 });
 
 describe('shrinkRectToStrokes', () => {

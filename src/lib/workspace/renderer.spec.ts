@@ -527,4 +527,69 @@ describe('renderWorkspaceCanvas', () => {
 		expect(ctx.translate).not.toHaveBeenCalled();
 		expect(ctx.stroke).not.toHaveBeenCalled();
 	});
+
+	it('caches the static backdrop onto an OffscreenCanvas during active drawing and invalidates on state changes', () => {
+		stubCanvasTheme();
+		const backdropContexts: ReturnType<typeof makeMockCtx>[] = [];
+		class MockOffscreenCanvas {
+			width: number;
+			height: number;
+			ctx: ReturnType<typeof makeMockCtx>;
+			constructor(w: number, h: number) {
+				this.width = w;
+				this.height = h;
+				this.ctx = makeMockCtx();
+				backdropContexts.push(this.ctx);
+			}
+			getContext() {
+				return this.ctx;
+			}
+		}
+		vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
+
+		const ctx = makeMockCtx();
+		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
+		const committed = [makeStroke('s1', 50, 50), makeStroke('s2', 120, 120)];
+		const active = makeStroke('s-active', 200, 200);
+		const sharedEmptySet = new Set<string>();
+
+		const baseParams = makeParams({
+			strokes: committed,
+			activeStroke: active,
+			selectedImageSet: sharedEmptySet,
+			selectedCaptureSet: sharedEmptySet
+		});
+
+		// Frame 1: builds backdrop once, blits to main ctx, draws activeStroke on main ctx
+		renderWorkspaceCanvas(ctx as unknown as CanvasRenderingContext2D, canvasEl, baseParams);
+		expect(backdropContexts).toHaveLength(1);
+		const backdropCtx = backdropContexts[0];
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2); // 2 committed strokes
+		expect(ctx.drawImage).toHaveBeenCalledTimes(1); // blitted backdrop
+		expect(ctx.stroke).toHaveBeenCalledTimes(1); // activeStroke (2 points)
+
+		// Frame 2: appending points to activeStroke reuses cached backdrop without redrawing committed strokes
+		backdropCtx.stroke.mockClear();
+		ctx.drawImage.mockClear();
+		active.points.push({ x: 240, y: 220, pressure: 0.5 });
+		renderWorkspaceCanvas(ctx as unknown as CanvasRenderingContext2D, canvasEl, baseParams);
+		expect(backdropCtx.stroke).not.toHaveBeenCalled();
+		expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+
+		// Frame 3: camera change invalidates and redraws backdrop
+		renderWorkspaceCanvas(ctx as unknown as CanvasRenderingContext2D, canvasEl, {
+			...baseParams,
+			camera: { x: 25, y: 0, zoom: 1 }
+		});
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
+
+		// Frame 4: theme change invalidates and redraws backdrop
+		backdropCtx.stroke.mockClear();
+		renderWorkspaceCanvas(ctx as unknown as CanvasRenderingContext2D, canvasEl, {
+			...baseParams,
+			camera: { x: 25, y: 0, zoom: 1 },
+			resolvedTheme: 'dark'
+		});
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
+	});
 });

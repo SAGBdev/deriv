@@ -337,6 +337,7 @@
 			open={cameraOpen}
 			onClose={() => (cameraOpen = false)}
 			onCapture={controller.importImageBlob}
+			onCaptureCanvas={controller.importImageCanvas}
 		/>
 	{/snippet}
 </WorkspaceShell>

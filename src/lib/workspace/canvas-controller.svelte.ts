@@ -160,6 +160,9 @@ export class CanvasController {
 
 	// Non-reactive mutable geometry state for high-frequency pointer drawing
 	private canvasEl: HTMLCanvasElement | null = null;
+	private cachedCanvasRect: DOMRect | null = null;
+	private disposed = false;
+	private clearGeneration = 0;
 	private strokes: Stroke[] = [];
 	private undoStack: HistorySnapshot[] = [];
 	private redoStack: HistorySnapshot[] = [];
@@ -176,6 +179,12 @@ export class CanvasController {
 	private panLastScreen: { x: number; y: number } | null = null;
 	private saveTimer: ReturnType<typeof setTimeout> | null = null;
 	private dirtySlices: Partial<Record<StorageSlice, true>> = {};
+	private dirtyStrokeIds: Record<string, true> = {};
+	private deletedStrokeIds: Record<string, true> = {};
+	private fullStrokeSync = false;
+	private dirtyImageIds: Record<string, true> = {};
+	private deletedImageIds: Record<string, true> = {};
+	private fullImageSync = false;
 	private dpr = 1;
 	private rafPending = false;
 	private draggingGroup: GroupDragState | null = null;
@@ -254,8 +263,15 @@ export class CanvasController {
 				height: stroke.bounds.height
 			};
 		}
+		if (movingStrokes.length > 0) {
+			this.markStrokesDirty(movingStrokes.map((s) => s.id));
+		}
 		this.scheduleRender();
-		this.schedulePersist('captures', 'strokes');
+		if (movingStrokes.length > 0) {
+			this.schedulePersist('captures', 'strokes');
+		} else {
+			this.schedulePersist('captures');
+		}
 	};
 
 	toggleLinkPicker = (fromId: string): void => {
@@ -508,9 +524,25 @@ export class CanvasController {
 		}
 	}
 
+	private invalidateCanvasRect = (): void => {
+		this.cachedCanvasRect = null;
+	};
+
+	private refreshCanvasRect(): void {
+		this.cachedCanvasRect = this.canvasEl ? this.canvasEl.getBoundingClientRect() : null;
+	}
+
+	private getCanvasRect(): DOMRect {
+		if (!this.cachedCanvasRect) {
+			this.cachedCanvasRect = this.canvasEl!.getBoundingClientRect();
+		}
+		return this.cachedCanvasRect;
+	}
+
 	private resizeCanvas(): void {
 		if (!this.canvasEl) return;
 		const rect = this.canvasEl.getBoundingClientRect();
+		this.cachedCanvasRect = rect;
 		this.viewportWidth = rect.width;
 		this.viewportHeight = rect.height;
 		this.dpr = window.devicePixelRatio || 1;
@@ -524,6 +556,8 @@ export class CanvasController {
 		this.resizeCanvas();
 		const observer = new ResizeObserver(() => this.resizeCanvas());
 		observer.observe(node);
+		window.addEventListener('scroll', this.invalidateCanvasRect, { capture: true, passive: true });
+		window.addEventListener('resize', this.invalidateCanvasRect, { capture: true, passive: true });
 
 		let cancelled = false;
 		void loadCanvasState().then(async (saved) => {
@@ -564,8 +598,11 @@ export class CanvasController {
 				this.saveTimer = null;
 			}
 			observer.disconnect();
+			window.removeEventListener('scroll', this.invalidateCanvasRect, { capture: true });
+			window.removeEventListener('resize', this.invalidateCanvasRect, { capture: true });
 			if (this.canvasEl === node) {
 				this.canvasEl = null;
+				this.cachedCanvasRect = null;
 			}
 		};
 	};
@@ -616,6 +653,43 @@ export class CanvasController {
 		return serializeImages(this.images);
 	}
 
+	private markStrokesDirty(ids: Iterable<string>): void {
+		for (const id of ids) {
+			this.dirtyStrokeIds[id] = true;
+			delete this.deletedStrokeIds[id];
+		}
+	}
+
+	private markStrokesDeleted(ids: Iterable<string>): void {
+		for (const id of ids) {
+			this.deletedStrokeIds[id] = true;
+			delete this.dirtyStrokeIds[id];
+		}
+	}
+
+	private markImagesDirty(ids: Iterable<string>): void {
+		for (const id of ids) {
+			this.dirtyImageIds[id] = true;
+			delete this.deletedImageIds[id];
+		}
+	}
+
+	private markImagesDeleted(ids: Iterable<string>): void {
+		for (const id of ids) {
+			this.deletedImageIds[id] = true;
+			delete this.dirtyImageIds[id];
+		}
+	}
+
+	private clearDirtyEntityTracking(): void {
+		this.dirtyStrokeIds = {};
+		this.deletedStrokeIds = {};
+		this.fullStrokeSync = false;
+		this.dirtyImageIds = {};
+		this.deletedImageIds = {};
+		this.fullImageSync = false;
+	}
+
 	private schedulePersist(...slices: StorageSlice[]): void {
 		if (slices.length === 0) {
 			this.dirtySlices.camera = true;
@@ -623,6 +697,8 @@ export class CanvasController {
 			this.dirtySlices.captures = true;
 			this.dirtySlices.links = true;
 			this.dirtySlices.images = true;
+			this.fullStrokeSync = true;
+			this.fullImageSync = true;
 		} else {
 			for (const slice of slices) {
 				this.dirtySlices[slice] = true;
@@ -640,7 +716,24 @@ export class CanvasController {
 						payload.camera = this.camera;
 						break;
 					case 'strokes':
-						payload.strokes = this.strokes;
+						if (this.fullStrokeSync) {
+							payload.strokes = this.strokes;
+						} else {
+							const putStrokes: Stroke[] = [];
+							for (const stroke of this.strokes) {
+								if (this.dirtyStrokeIds[stroke.id]) {
+									putStrokes.push(stroke);
+								}
+							}
+							payload.strokeDelta = {
+								put: putStrokes,
+								deleteIds: Object.keys(this.deletedStrokeIds),
+								order: this.strokes.map((s) => s.id)
+							};
+						}
+						this.dirtyStrokeIds = {};
+						this.deletedStrokeIds = {};
+						this.fullStrokeSync = false;
 						break;
 					case 'captures':
 						payload.captures = this.buildPersistedCaptures();
@@ -649,7 +742,31 @@ export class CanvasController {
 						payload.links = this.buildPersistedLinks();
 						break;
 					case 'images':
-						payload.images = this.buildPersistedImages();
+						if (this.fullImageSync) {
+							payload.images = this.buildPersistedImages();
+						} else {
+							const dirtyImages: CanvasImage[] = [];
+							const order: string[] = [];
+							const sizesById: Record<string, number> = {};
+							for (const img of this.images) {
+								if (img.persistedBlob && img.persistedBlob.size > 0) {
+									order.push(img.id);
+									sizesById[img.id] = img.persistedBlob.size;
+									if (this.dirtyImageIds[img.id]) {
+										dirtyImages.push(img);
+									}
+								}
+							}
+							payload.imageDelta = {
+								put: serializeImages(dirtyImages),
+								deleteIds: Object.keys(this.deletedImageIds),
+								order,
+								sizesById
+							};
+						}
+						this.dirtyImageIds = {};
+						this.deletedImageIds = {};
+						this.fullImageSync = false;
 						break;
 				}
 			}
@@ -659,8 +776,16 @@ export class CanvasController {
 
 	private eraseAt(wx: number, wy: number): void {
 		const worldRadius = ERASER_SCREEN_RADIUS / this.camera.zoom;
-		const remaining = this.strokes.filter((s) => !pointNearStroke(wx, wy, s, worldRadius));
-		if (remaining.length === this.strokes.length) return;
+		const remaining: Stroke[] = [];
+		const erasedIds: string[] = [];
+		for (const s of this.strokes) {
+			if (pointNearStroke(wx, wy, s, worldRadius)) {
+				erasedIds.push(s.id);
+			} else {
+				remaining.push(s);
+			}
+		}
+		if (erasedIds.length === 0) return;
 
 		if (!this.eraseSnapshotTaken) {
 			this.pushUndoSnapshot();
@@ -668,12 +793,13 @@ export class CanvasController {
 		}
 		this.strokes = remaining;
 		this.strokeCount = this.strokes.length;
+		this.markStrokesDeleted(erasedIds);
 		this.scheduleRender();
 		this.schedulePersist('strokes');
 	}
 
 	private getCanvasPoint(e: MouseEvent): { sx: number; sy: number; wx: number; wy: number } {
-		const rect = this.canvasEl!.getBoundingClientRect();
+		const rect = this.getCanvasRect();
 		const sx = e.clientX - rect.left;
 		const sy = e.clientY - rect.top;
 		const world = screenToWorld(sx, sy, this.camera);
@@ -860,9 +986,15 @@ export class CanvasController {
 		this.syncOpenChainState();
 		this.scheduleRender();
 		const dirty: StorageSlice[] = [];
-		if (removeStrokes.length > 0) dirty.push('strokes');
+		if (removeStrokes.length > 0) {
+			this.markStrokesDeleted(removeStrokes.map((s) => s.id));
+			dirty.push('strokes');
+		}
 		if (selectedCaptures.length > 0) dirty.push('captures');
-		if (selectedImages.length > 0) dirty.push('images');
+		if (selectedImages.length > 0) {
+			this.markImagesDeleted(selectedImages.map((img) => img.id));
+			dirty.push('images');
+		}
 		if (this.links.length !== prevLinkCount) dirty.push('links');
 		if (dirty.length > 0) this.schedulePersist(...dirty);
 	};
@@ -960,18 +1092,59 @@ export class CanvasController {
 		this.selectedLinkId = null;
 		this.scheduleRender();
 		const dirty: StorageSlice[] = [];
-		if (pasted.strokes.length > 0) dirty.push('strokes');
-		if (pasted.images.length > 0) dirty.push('images');
+		if (pasted.strokes.length > 0) {
+			this.markStrokesDirty(pasted.strokes.map((s) => s.id));
+			dirty.push('strokes');
+		}
+		if (pasted.images.length > 0) {
+			this.markImagesDirty(pasted.images.map((img) => img.id));
+			dirty.push('images');
+		}
 		if (pasted.captureGroups.length > 0) dirty.push('captures');
 		if (pasted.links.length > 0) dirty.push('links');
 		if (dirty.length > 0) this.schedulePersist(...dirty);
 	}
 
-	private async addCanvasImage(
-		sourceBlob: Blob,
+	private reconcileImagePersistedBlob(imageId: string, blob: Blob): void {
+		let foundInLive = false;
+		for (const img of this.images) {
+			if (img.id === imageId) {
+				img.persistedBlob = blob;
+				foundInLive = true;
+			}
+		}
+		for (const snap of this.undoStack) {
+			for (const img of snap.images) {
+				if (img.id === imageId) {
+					img.persistedBlob = blob;
+				}
+			}
+		}
+		for (const snap of this.redoStack) {
+			for (const img of snap.images) {
+				if (img.id === imageId) {
+					img.persistedBlob = blob;
+				}
+			}
+		}
+		if (this.copiedCaptures) {
+			for (const item of this.copiedCaptures.images) {
+				if (item.sourceId === imageId) {
+					item.persistedBlob = blob;
+				}
+			}
+		}
+		if (foundInLive) {
+			this.markImagesDirty([imageId]);
+			this.schedulePersist('images');
+		}
+	}
+
+	private placeCanvasImage(
+		canvas: HTMLCanvasElement,
+		sourceBlob?: Blob,
 		anchorWorld?: { x: number; y: number }
-	): Promise<void> {
-		const canvas = await decodeImageBlobToCanvas(sourceBlob);
+	): void {
 		const stageWidth = this.canvasEl?.clientWidth || window.innerWidth;
 		const stageHeight = this.canvasEl?.clientHeight || window.innerHeight;
 		const maxWorldW = (stageWidth * 0.65) / this.camera.zoom;
@@ -1000,25 +1173,39 @@ export class CanvasController {
 			24 / this.camera.zoom
 		);
 
-		let persistedBlob: Blob = sourceBlob;
-		try {
-			persistedBlob = await compressCanvasForStorage(canvas);
-		} catch {
-			// Fall back to the source blob if compression fails
-		}
-
 		this.pushUndoSnapshot();
 		const image: CanvasImage = {
 			id: crypto.randomUUID(),
 			rect,
 			canvas,
-			persistedBlob
+			persistedBlob: sourceBlob
 		};
 		this.images.push(image);
 		this.selectedImageIds = [image.id];
 		this.selectedCaptureIds = [];
 		this.scheduleRender();
-		this.schedulePersist('images');
+
+		const imageId = image.id;
+		const generation = this.clearGeneration;
+		void compressCanvasForStorage(canvas)
+			.then((compressedBlob) => {
+				if (this.disposed || this.clearGeneration !== generation) return;
+				this.reconcileImagePersistedBlob(imageId, compressedBlob);
+			})
+			.catch(() => {
+				if (this.disposed || this.clearGeneration !== generation) return;
+				if (sourceBlob) {
+					this.reconcileImagePersistedBlob(imageId, sourceBlob);
+				}
+			});
+	}
+
+	private async addCanvasImage(
+		sourceBlob: Blob,
+		anchorWorld?: { x: number; y: number }
+	): Promise<void> {
+		const canvas = await decodeImageBlobToCanvas(sourceBlob);
+		this.placeCanvasImage(canvas, sourceBlob, anchorWorld);
 	}
 
 	private extractImageFile(dataTransfer: DataTransfer | null): File | null {
@@ -1093,6 +1280,10 @@ export class CanvasController {
 
 	importImageBlob = async (sourceBlob: Blob): Promise<void> => {
 		await this.addCanvasImage(sourceBlob);
+	};
+
+	importImageCanvas = (canvas: HTMLCanvasElement): void => {
+		this.placeCanvasImage(canvas);
 	};
 
 	openScreenshotPicker = (): void => {
@@ -1259,8 +1450,14 @@ export class CanvasController {
 			}
 			const dirty: StorageSlice[] = [];
 			if (state.items.length > 0) dirty.push('captures');
-			if (state.imageItems.length > 0) dirty.push('images');
-			if (state.origStrokes.length > 0) dirty.push('strokes');
+			if (state.imageItems.length > 0) {
+				this.markImagesDirty(state.imageItems.map((item) => item.image.id));
+				dirty.push('images');
+			}
+			if (state.origStrokes.length > 0) {
+				this.markStrokesDirty(state.origStrokes.map((item) => item.stroke.id));
+				dirty.push('strokes');
+			}
 			if (dirty.length > 0) this.schedulePersist(...dirty);
 			this.scheduleRender();
 		}
@@ -1352,6 +1549,7 @@ export class CanvasController {
 		this.activePointerId = e.pointerId;
 		this.lastLinkDragStart = { x: e.clientX, y: e.clientY };
 		this.lastLinkDragMoved = false;
+		this.refreshCanvasRect();
 		const { wx, wy } = this.getCanvasPoint(e);
 		this.linkDrag = {
 			fromId: group.id,
@@ -1472,6 +1670,7 @@ export class CanvasController {
 
 		this.activePointerId = e.pointerId;
 		this.trySetPointerCapture(this.canvasEl, e.pointerId);
+		this.refreshCanvasRect();
 
 		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
 
@@ -1603,41 +1802,44 @@ export class CanvasController {
 	handlePointerMove = (e: PointerEvent): void => {
 		if (!this.canvasEl) return;
 
-		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
-
 		if (this.activePointerId === null) {
-			if (this.effectiveMode === 'select' || this.effectiveMode === 'link') {
-				const captureHit = this.findCaptureGroupAt(wx, wy);
-				const imageHit =
-					this.effectiveMode === 'select' && !captureHit ? this.findImageAt(wx, wy) : undefined;
-				const linkHit = !captureHit && !imageHit ? this.findLinkAt(wx, wy) : undefined;
-				const nextCaptureHover = captureHit ? captureHit.id : null;
-				const nextImageHover = imageHit ? imageHit.id : null;
-				const nextLinkHover = linkHit ? linkHit.id : null;
+			if (this.effectiveMode !== 'select' && this.effectiveMode !== 'link') {
 				if (
-					nextCaptureHover !== this.hoveredCaptureId ||
-					nextImageHover !== this.hoveredImageId ||
-					nextLinkHover !== this.hoveredLinkId
+					this.hoveredCaptureId !== null ||
+					this.hoveredImageId !== null ||
+					this.hoveredLinkId !== null
 				) {
-					this.hoveredCaptureId = nextCaptureHover;
-					this.hoveredImageId = nextImageHover;
-					this.hoveredLinkId = nextLinkHover;
+					this.hoveredCaptureId = null;
+					this.hoveredImageId = null;
+					this.hoveredLinkId = null;
 					this.scheduleRender();
 				}
-			} else if (
-				this.hoveredCaptureId !== null ||
-				this.hoveredImageId !== null ||
-				this.hoveredLinkId !== null
+				return;
+			}
+			const { wx, wy } = this.getCanvasPoint(e);
+			const captureHit = this.findCaptureGroupAt(wx, wy);
+			const imageHit =
+				this.effectiveMode === 'select' && !captureHit ? this.findImageAt(wx, wy) : undefined;
+			const linkHit = !captureHit && !imageHit ? this.findLinkAt(wx, wy) : undefined;
+			const nextCaptureHover = captureHit ? captureHit.id : null;
+			const nextImageHover = imageHit ? imageHit.id : null;
+			const nextLinkHover = linkHit ? linkHit.id : null;
+			if (
+				nextCaptureHover !== this.hoveredCaptureId ||
+				nextImageHover !== this.hoveredImageId ||
+				nextLinkHover !== this.hoveredLinkId
 			) {
-				this.hoveredCaptureId = null;
-				this.hoveredImageId = null;
-				this.hoveredLinkId = null;
+				this.hoveredCaptureId = nextCaptureHover;
+				this.hoveredImageId = nextImageHover;
+				this.hoveredLinkId = nextLinkHover;
 				this.scheduleRender();
 			}
 			return;
 		}
 
 		if (this.activePointerId !== e.pointerId) return;
+
+		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
 
 		if (this.linkDrag) {
 			this.updateLinkDragTarget(wx, wy);
@@ -1750,9 +1952,11 @@ export class CanvasController {
 				this.activeStroke.points,
 				this.activeStroke.baseWidth
 			);
-			this.strokes.push(this.activeStroke);
+			const committedStroke = this.activeStroke;
+			this.strokes.push(committedStroke);
 			this.activeStroke = null;
 			this.strokeCount = this.strokes.length;
+			this.markStrokesDirty([committedStroke.id]);
 			this.scheduleRender();
 			this.schedulePersist('strokes');
 			return;
@@ -1852,7 +2056,7 @@ export class CanvasController {
 	handleWheel = (e: WheelEvent): void => {
 		if (!this.canvasEl) return;
 		e.preventDefault();
-		const rect = this.canvasEl.getBoundingClientRect();
+		const rect = this.getCanvasRect();
 		const sx = e.clientX - rect.left;
 		const sy = e.clientY - rect.top;
 		const zoomFactor = Math.exp(-e.deltaY * 0.0015);
@@ -1862,6 +2066,66 @@ export class CanvasController {
 	};
 
 	private restoreSnapshot(snapshot: HistorySnapshot): void {
+		const prevStrokesById: Record<string, Stroke | undefined> = {};
+		for (const s of this.strokes) {
+			prevStrokesById[s.id] = s;
+		}
+		const nextStrokeIds: Record<string, true> = {};
+		const changedStrokeIds: string[] = [];
+		for (const stroke of snapshot.strokes) {
+			nextStrokeIds[stroke.id] = true;
+			const prev = prevStrokesById[stroke.id];
+			if (
+				!prev ||
+				prev.bounds.x !== stroke.bounds.x ||
+				prev.bounds.y !== stroke.bounds.y ||
+				prev.bounds.width !== stroke.bounds.width ||
+				prev.bounds.height !== stroke.bounds.height ||
+				prev.points.length !== stroke.points.length ||
+				prev.color !== stroke.color ||
+				prev.baseWidth !== stroke.baseWidth
+			) {
+				changedStrokeIds.push(stroke.id);
+			}
+		}
+		const removedStrokeIds: string[] = [];
+		for (const id of Object.keys(prevStrokesById)) {
+			if (!nextStrokeIds[id]) {
+				removedStrokeIds.push(id);
+			}
+		}
+		if (changedStrokeIds.length > 0) this.markStrokesDirty(changedStrokeIds);
+		if (removedStrokeIds.length > 0) this.markStrokesDeleted(removedStrokeIds);
+
+		const prevImagesById: Record<string, CanvasImage | undefined> = {};
+		for (const img of this.images) {
+			prevImagesById[img.id] = img;
+		}
+		const nextImageIds: Record<string, true> = {};
+		const changedImageIds: string[] = [];
+		for (const img of snapshot.images) {
+			nextImageIds[img.id] = true;
+			const prev = prevImagesById[img.id];
+			if (
+				!prev ||
+				prev.rect.x !== img.rect.x ||
+				prev.rect.y !== img.rect.y ||
+				prev.rect.width !== img.rect.width ||
+				prev.rect.height !== img.rect.height ||
+				prev.persistedBlob !== img.persistedBlob
+			) {
+				changedImageIds.push(img.id);
+			}
+		}
+		const removedImageIds: string[] = [];
+		for (const id of Object.keys(prevImagesById)) {
+			if (!nextImageIds[id]) {
+				removedImageIds.push(id);
+			}
+		}
+		if (changedImageIds.length > 0) this.markImagesDirty(changedImageIds);
+		if (removedImageIds.length > 0) this.markImagesDeleted(removedImageIds);
+
 		this.strokes = snapshot.strokes;
 		this.strokeCount = this.strokes.length;
 		this.images = snapshot.images;
@@ -1911,6 +2175,12 @@ export class CanvasController {
 			return;
 		}
 		this.pushUndoSnapshot();
+		if (this.strokes.length > 0) {
+			this.markStrokesDeleted(this.strokes.map((s) => s.id));
+		}
+		if (this.images.length > 0) {
+			this.markImagesDeleted(this.images.map((img) => img.id));
+		}
 		this.strokes = [];
 		this.activeStroke = null;
 		this.strokeSmoother = null;
@@ -1941,11 +2211,13 @@ export class CanvasController {
 	};
 
 	clearAllData = async (): Promise<void> => {
+		this.clearGeneration += 1;
 		if (this.saveTimer !== null) {
 			clearTimeout(this.saveTimer);
 			this.saveTimer = null;
 		}
 		this.dirtySlices = {};
+		this.clearDirtyEntityTracking();
 		for (const id of Object.keys(this.captureAbortControllers)) {
 			this.captureAbortControllers[id]?.abort();
 			delete this.captureAbortControllers[id];
@@ -2259,6 +2531,7 @@ export class CanvasController {
 	};
 
 	dispose = (): void => {
+		this.disposed = true;
 		for (const id of Object.keys(this.captureAbortControllers)) {
 			this.captureAbortControllers[id]?.abort();
 			delete this.captureAbortControllers[id];

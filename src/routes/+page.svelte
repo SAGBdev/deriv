@@ -137,10 +137,6 @@
 		return activeFeature === id;
 	}
 
-	function isDimmed(id: FeatureId): boolean {
-		return activeFeature !== null && activeFeature !== id;
-	}
-
 	onMount(() => {
 		void import('katex/dist/katex.min.css').catch(() => {});
 
@@ -280,12 +276,7 @@
 			<section class="bento-grid" aria-label="Deriv features">
 				<div
 					id="feature-capture"
-					class={[
-						'tile-slot',
-						'demo-slot',
-						'tone-info',
-						{ highlighted: isHighlighted('capture'), dimmed: isDimmed('capture') }
-					]}
+					class={['tile-slot', 'demo-slot', 'tone-info', { highlighted: isHighlighted('capture') }]}
 				>
 					<CanvasDemo />
 				</div>
@@ -296,7 +287,7 @@
 						'tile-slot',
 						'chain-slot',
 						'tone-chain',
-						{ highlighted: isHighlighted('chains'), dimmed: isDimmed('chains') }
+						{ highlighted: isHighlighted('chains') }
 					]}
 				>
 					<ChainPreview />
@@ -308,7 +299,7 @@
 						'tile-slot',
 						'engine-slot',
 						'tone-success',
-						{ highlighted: isHighlighted('engines'), dimmed: isDimmed('engines') }
+						{ highlighted: isHighlighted('engines') }
 					]}
 				>
 					<EnginePreview />
@@ -320,7 +311,7 @@
 						'tile-slot',
 						'simple-slot',
 						'tone-accent',
-						{ highlighted: isHighlighted('simple'), dimmed: isDimmed('simple') }
+						{ highlighted: isHighlighted('simple') }
 					]}
 				>
 					<SimplePreview />
@@ -332,7 +323,7 @@
 						'tile',
 						'controls-tile',
 						'tone-accent',
-						{ highlighted: isHighlighted('controls'), dimmed: isDimmed('controls') }
+						{ highlighted: isHighlighted('controls') }
 					]}
 					aria-labelledby="shortcuts-heading"
 				>
@@ -644,7 +635,6 @@
 		flex-direction: column;
 		border-radius: var(--radius-lg);
 		transition:
-			opacity var(--motion) ease,
 			transform var(--motion) ease,
 			box-shadow var(--motion) ease;
 	}
@@ -652,6 +642,9 @@
 	.tile-slot > :global(*) {
 		flex: 1 1 auto;
 		box-shadow: 0 1px 2px light-dark(oklch(0.2 0.005 var(--neutral-hue) / 0.04), rgb(0 0 0 / 0.2));
+		transition:
+			border-color var(--motion) ease,
+			box-shadow var(--motion) ease;
 	}
 
 	.tile {
@@ -663,18 +656,12 @@
 		padding: calc(var(--space-4) * 1.1);
 		box-shadow: 0 1px 2px light-dark(oklch(0.2 0.005 var(--neutral-hue) / 0.04), rgb(0 0 0 / 0.2));
 		transition:
-			opacity var(--motion) ease,
 			transform var(--motion) ease,
 			border-color var(--motion) ease,
 			box-shadow var(--motion) ease;
 	}
 
-	/* Spotlight emphasis & dimming */
-	.tile-slot.dimmed,
-	.tile.dimmed {
-		opacity: 0.44;
-	}
-
+	/* Non-dimming spotlight emphasis (WCAG 1.4.3) */
 	.tile-slot.highlighted,
 	.tile.highlighted {
 		transform: translateY(-2px);
@@ -683,21 +670,24 @@
 	.tile-slot.highlighted.tone-info > :global(*) {
 		border-color: var(--color-info);
 		box-shadow:
-			0 0 0 2px color-mix(in oklab, var(--color-info) 22%, transparent),
+			inset 0 0 0 1px var(--color-info),
+			0 0 0 3px color-mix(in oklch, var(--color-info) 24%, transparent),
 			var(--shadow-popover);
 	}
 
 	.tile-slot.highlighted.tone-chain > :global(*) {
 		border-color: var(--color-chain);
 		box-shadow:
-			0 0 0 2px color-mix(in oklab, var(--color-chain) 22%, transparent),
+			inset 0 0 0 1px var(--color-chain),
+			0 0 0 3px color-mix(in oklch, var(--color-chain) 24%, transparent),
 			var(--shadow-popover);
 	}
 
 	.tile-slot.highlighted.tone-success > :global(*) {
 		border-color: var(--color-success);
 		box-shadow:
-			0 0 0 2px color-mix(in oklab, var(--color-success) 22%, transparent),
+			inset 0 0 0 1px var(--color-success),
+			0 0 0 3px color-mix(in oklch, var(--color-success) 24%, transparent),
 			var(--shadow-popover);
 	}
 
@@ -705,7 +695,8 @@
 	.tile.highlighted.tone-accent {
 		border-color: var(--color-accent);
 		box-shadow:
-			0 0 0 2px color-mix(in oklab, var(--color-accent) 18%, transparent),
+			inset 0 0 0 1px var(--color-accent),
+			0 0 0 3px color-mix(in oklch, var(--color-accent) 20%, transparent),
 			var(--shadow-popover);
 	}
 
@@ -1049,6 +1040,7 @@
 		}
 
 		.tile-slot,
+		.tile-slot > :global(*),
 		.tile,
 		.rail-item,
 		.theme-btn,

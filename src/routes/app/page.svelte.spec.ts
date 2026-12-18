@@ -65,11 +65,17 @@ describe('+page.svelte', () => {
 		const writeSvgEl = writeBtn.element().querySelector('svg')!;
 		const brandBefore = brandSvgEl.getBoundingClientRect();
 		const writeBefore = writeSvgEl.getBoundingClientRect();
+		// WCAG 2.5.3: .zoom-btn accessible name starts with visible "{zoomPercent}%" in wide and thin states
+		const zoomBtn = page.getByRole('button', { name: '100% reset zoom' });
+		await expect.element(zoomBtn).toBeVisible();
+		expect(zoomBtn.element().textContent?.trim()).toBe('100%');
+
 		const collapseBtn = page.getByRole('button', { name: 'Collapse sidebar' });
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(false);
 		expect(collapseBtn.element().getAttribute('aria-expanded')).toBe('true');
 		await collapseBtn.click();
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(true);
+		await expect.element(page.getByRole('button', { name: '100% reset zoom' })).toBeVisible();
 		expect(Math.round(brandSvgEl.getBoundingClientRect().x)).toBe(Math.round(brandBefore.x));
 		expect(Math.round(brandSvgEl.getBoundingClientRect().y)).toBe(Math.round(brandBefore.y));
 		expect(Math.round(writeSvgEl.getBoundingClientRect().x)).toBe(Math.round(writeBefore.x));
@@ -541,6 +547,20 @@ describe('+page.svelte', () => {
 		await expect.element(outlineItem).toBeVisible();
 		await outlineItem.click();
 		await expect.poll(() => document.querySelector('.popover.docked')).not.toBeNull();
+
+		// Collapsing the inspector exposes .inspector-reopen with visible count leading its accessible name (WCAG 2.5.3)
+		await page.getByRole('button', { name: 'Close inspector' }).click();
+		const reopenOne = page.getByRole('button', { name: '1 capture, open inspector outline' });
+		await expect.element(reopenOne).toBeVisible();
+		expect(reopenOne.element().textContent?.trim()).toBe('1');
+
+		// Adding a second capture and collapsing updates to plural accessible name
+		await dragCaptureBox(centerX + 20, centerY - 40, centerX + 90, centerY + 40, 65);
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
+		await page.getByRole('button', { name: 'Close inspector' }).click();
+		const reopenTwo = page.getByRole('button', { name: '2 captures, open inspector outline' });
+		await expect.element(reopenTwo).toBeVisible();
+		expect(reopenTwo.element().textContent?.trim()).toBe('2');
 
 		// ModeGuide footer is collapsible
 		const modeGuide = document.querySelector('.mode-guide')!;

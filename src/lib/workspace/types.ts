@@ -107,6 +107,7 @@ export interface CopiedCaptureItem {
 }
 
 export interface CopiedImageItem {
+	sourceId?: string;
 	rect: Rect;
 	canvas: HTMLCanvasElement;
 	persistedBlob?: Blob;

@@ -203,3 +203,114 @@ describe('CanvasController drag graph deferral', () => {
 		expect(controller.undoCount).toBe(0);
 	});
 });
+
+describe('CanvasController bounding rect caching and idle pointer short-circuit', () => {
+	function attachTestCanvas(controller: CanvasController) {
+		const canvas = document.createElement('canvas');
+		canvas.style.width = '800px';
+		canvas.style.height = '600px';
+		document.body.appendChild(canvas);
+		const rectSpy = vi
+			.spyOn(canvas, 'getBoundingClientRect')
+			.mockReturnValue(new DOMRect(10, 20, 800, 600));
+		const detach = controller.attachCanvas(canvas);
+		return {
+			canvas,
+			rectSpy,
+			cleanup: () => {
+				detach();
+				canvas.remove();
+			}
+		};
+	}
+
+	it('short-circuits idle pointer moves in non-hover modes and caches rect across active strokes and wheel zooms', () => {
+		const controller = makeController();
+		const { rectSpy, cleanup } = attachTestCanvas(controller);
+		try {
+			// Initial resizeCanvas called getBoundingClientRect once
+			expect(rectSpy).toHaveBeenCalledTimes(1);
+			rectSpy.mockClear();
+
+			// Idle pointer moves in write mode must not query getBoundingClientRect
+			window.dispatchEvent(new Event('scroll'));
+			for (let i = 0; i < 10; i++) {
+				controller.handlePointerMove(
+					new PointerEvent('pointermove', {
+						clientX: 50 + i * 5,
+						clientY: 60 + i * 5,
+						pointerId: 1
+					})
+				);
+			}
+			expect(rectSpy).not.toHaveBeenCalled();
+
+			// Start drawing gesture: refreshes rect once at pointerdown
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+			);
+			expect(rectSpy).toHaveBeenCalledTimes(1);
+
+			// Subsequent moves and mismatched pointerIds reuse cached rect (0 extra calls)
+			for (let i = 1; i <= 10; i++) {
+				controller.handlePointerMove(
+					new PointerEvent('pointermove', {
+						button: 0,
+						pointerId: 1,
+						clientX: 100 + i * 8,
+						clientY: 100 + i * 4
+					})
+				);
+				controller.handlePointerMove(
+					new PointerEvent('pointermove', {
+						button: 0,
+						pointerId: 99,
+						clientX: 200,
+						clientY: 200
+					})
+				);
+			}
+			controller.finishPointer(
+				new PointerEvent('pointerup', { button: 0, pointerId: 1, clientX: 180, clientY: 140 })
+			);
+			expect(rectSpy).toHaveBeenCalledTimes(1);
+
+			// Wheel reuses cached rect until invalidated by scroll or resize
+			controller.handleWheel(new WheelEvent('wheel', { clientX: 200, clientY: 200, deltaY: -100 }));
+			expect(rectSpy).toHaveBeenCalledTimes(1);
+
+			window.dispatchEvent(new Event('resize'));
+			controller.handleWheel(new WheelEvent('wheel', { clientX: 200, clientY: 200, deltaY: -100 }));
+			expect(rectSpy).toHaveBeenCalledTimes(2);
+		} finally {
+			controller.dispose();
+			cleanup();
+		}
+	});
+});
+
+describe('CanvasController non-blocking image import', () => {
+	it('places an imported canvas immediately before async storage compression finishes and reconciles persistedBlob', async () => {
+		const controller = makeController();
+		const src = document.createElement('canvas');
+		src.width = 120;
+		src.height = 80;
+		const ctx = src.getContext('2d')!;
+		ctx.fillStyle = '#ffffff';
+		ctx.fillRect(0, 0, 120, 80);
+
+		controller.importImageCanvas(src);
+
+		// Immediately placed, selected, and undoable synchronously
+		expect(controller.images).toHaveLength(1);
+		expect(controller.selectedImageIds).toEqual([controller.images[0].id]);
+		expect(controller.undoCount).toBe(1);
+
+		// Background compression reconciles persistedBlob onto the live image
+		await vi.waitFor(() => {
+			expect(controller.images[0].persistedBlob).toBeInstanceOf(Blob);
+		});
+
+		controller.dispose();
+	});
+});
