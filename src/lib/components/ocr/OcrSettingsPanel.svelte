@@ -329,8 +329,9 @@
 		z-index: auto;
 		inline-size: 100%;
 		max-inline-size: none;
-		flex: 1;
+		flex: 1 1 auto;
 		min-block-size: 0;
+		max-block-size: 100%;
 		border: 0;
 		border-radius: 0;
 		box-shadow: none;
@@ -338,7 +339,7 @@
 	}
 
 	.settings-body {
-		flex: 1;
+		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow-y: auto;
 		padding: var(--space-3-5);

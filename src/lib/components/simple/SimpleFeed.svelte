@@ -158,6 +158,8 @@
 	.empty-state {
 		margin: auto;
 		inline-size: min(100%, 28rem);
+		max-inline-size: 100%;
+		min-inline-size: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;

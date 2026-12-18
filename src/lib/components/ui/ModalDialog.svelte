@@ -126,6 +126,12 @@
 		box-shadow: var(--shadow-popover);
 	}
 
+	.modal-dialog[open] {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
 	.modal-dialog::backdrop {
 		background: var(--color-backdrop);
 		backdrop-filter: blur(4px);
