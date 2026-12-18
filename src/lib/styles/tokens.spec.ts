@@ -198,11 +198,12 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		}
 	});
 
-	it('meets WCAG 2.2 AA (3:1) for control border tokens across all surfaces in both themes', () => {
+	it('meets WCAG 2.2 AA (3:1) for control border tokens and off-state toggle thumb across surfaces in both themes', () => {
 		for (const mode of MODES) {
 			const bg = parseOklch(resolveVar('--color-bg', tokens, mode));
 			const subtle = parseOklch(resolveVar('--color-bg-subtle', tokens, mode));
 			const muted = parseOklch(resolveVar('--color-bg-muted', tokens, mode));
+			const fgSubtle = parseOklch(resolveVar('--color-fg-subtle', tokens, mode));
 			const borderControl = parseOklch(resolveVar('--color-border-control', tokens, mode));
 			const borderControlStrong = parseOklch(
 				resolveVar('--color-border-control-strong', tokens, mode)
@@ -227,7 +228,139 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 					`${mode} border-control-strong on ${surfaceName}`
 				).toBeGreaterThanOrEqual(3);
 			}
+
+			// Off-state toggle thumb (--color-fg-subtle) on --color-bg-muted track
+			expect(
+				contrastRatio(fgSubtle, muted),
+				`${mode} fg-subtle (toggle-thumb) on bg-muted`
+			).toBeGreaterThanOrEqual(3);
 		}
+	});
+
+	it('uses accessible control border and toggle thumb tokens on interactive controls across components', () => {
+		const extractStyleBlock = (relPath: string): string => {
+			const source = readFileSync(resolve(import.meta.dirname, '..', relPath), 'utf-8');
+			const match = source.match(/<style>([\s\S]*?)<\/style>/);
+			if (!match) throw new Error(`Missing <style> block in ${relPath}`);
+			return match[1].replace(/\/\*[\s\S]*?\*\//g, '');
+		};
+
+		const extractSelectorDeclarations = (css: string, targetSelector: string): string[] => {
+			const results: string[] = [];
+			const walk = (block: string): void => {
+				let i = 0;
+				while (i < block.length) {
+					const open = block.indexOf('{', i);
+					if (open === -1) break;
+					const prelude = block.slice(i, open).trim();
+					let depth = 1;
+					let j = open + 1;
+					while (j < block.length && depth > 0) {
+						if (block[j] === '{') depth++;
+						else if (block[j] === '}') depth--;
+						j++;
+					}
+					const body = block.slice(open + 1, j - 1);
+					if (prelude.startsWith('@')) {
+						walk(body);
+					} else {
+						const selectors = prelude.split(',').map((s) => s.replace(/\s+/g, ' ').trim());
+						if (selectors.includes(targetSelector)) {
+							results.push(body);
+						}
+					}
+					i = j;
+				}
+			};
+			walk(css);
+			return results;
+		};
+
+		const decorativeBorderPattern = /var\(--color-border(?:-(?:subtle|strong))?\)/;
+
+		const componentBorderExpectations: ReadonlyArray<{
+			file: string;
+			resting: readonly string[];
+			hover: readonly string[];
+		}> = [
+			{
+				file: 'components/ocr/OcrSettingsPanel.svelte',
+				resting: ['.model-radio-option', '.segmented-group', '.flush-cache-btn', '.toggle-switch'],
+				hover: [
+					'.model-radio-option:hover:not(.active)',
+					'.segmented-group:hover',
+					'.flush-cache-btn:hover:not(:disabled)',
+					'.toggle-switch:hover:not(.on)'
+				]
+			},
+			{
+				file: 'components/ui/ConfirmDialog.svelte',
+				resting: ['.confirm-cancel-btn'],
+				hover: ['.confirm-cancel-btn:hover']
+			},
+			{
+				file: 'components/workspace/ToolRail.svelte',
+				resting: ['.mode-group', '.size-group', '.model-trigger:not(.active)'],
+				hover: ['.model-trigger:not(.active):hover:not(:disabled)']
+			},
+			{
+				file: 'components/workspace/CanvasStage.svelte',
+				resting: ['.sample-dock-btn'],
+				hover: ['.sample-dock-btn:hover:not(:disabled)']
+			},
+			{
+				file: 'components/simple/SimpleHeader.svelte',
+				resting: ['.canvas-link', '.model-pill'],
+				hover: ['.canvas-link:hover', '.model-pill:hover']
+			},
+			{
+				file: 'components/simple/SimpleFeed.svelte',
+				resting: ['.sample-card'],
+				hover: ['.sample-card:hover']
+			},
+			{
+				file: 'components/simple/SimpleComposer.svelte',
+				resting: ['.composer-btn'],
+				hover: ['.composer-btn:hover:not(:disabled)']
+			}
+		];
+
+		for (const { file, resting, hover } of componentBorderExpectations) {
+			const css = extractStyleBlock(file);
+
+			for (const selector of resting) {
+				const decls = extractSelectorDeclarations(css, selector).join('\n');
+				expect(decls, `${file} ${selector} uses --color-border-control`).toContain(
+					'var(--color-border-control)'
+				);
+				expect(decls, `${file} ${selector} does not use decorative border tokens`).not.toMatch(
+					decorativeBorderPattern
+				);
+			}
+
+			for (const selector of hover) {
+				const decls = extractSelectorDeclarations(css, selector).join('\n');
+				expect(decls, `${file} ${selector} uses --color-border-control-strong`).toContain(
+					'var(--color-border-control-strong)'
+				);
+				expect(decls, `${file} ${selector} does not use decorative border tokens`).not.toMatch(
+					decorativeBorderPattern
+				);
+			}
+		}
+
+		// Verify off-state .toggle-thumb in OcrSettingsPanel uses --color-fg-subtle
+		const ocrSettingsCss = extractStyleBlock('components/ocr/OcrSettingsPanel.svelte');
+		const toggleThumbDecls = extractSelectorDeclarations(ocrSettingsCss, '.toggle-thumb').join(
+			'\n'
+		);
+		expect(toggleThumbDecls, 'OcrSettingsPanel .toggle-thumb uses --color-fg-subtle').toContain(
+			'var(--color-fg-subtle)'
+		);
+		expect(
+			toggleThumbDecls,
+			'OcrSettingsPanel .toggle-thumb does not use --color-bg-subtle'
+		).not.toContain('var(--color-bg-subtle)');
 	});
 
 	it('meets WCAG 2.1 AA for all semantic status colors on canvas, elevated, and subtle-tint surfaces', () => {

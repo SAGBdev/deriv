@@ -107,13 +107,14 @@
 	}
 
 	.confirm-cancel-btn {
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-border-control);
 		background: var(--color-bg-muted);
 		color: var(--color-fg);
 	}
 
 	.confirm-cancel-btn:hover {
 		background: var(--color-bg);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.confirm-danger-btn {
