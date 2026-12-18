@@ -259,7 +259,7 @@
 		align-items: center;
 		gap: var(--space-1-5);
 		padding: var(--space-2);
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-md);
 		background: var(--color-bg-subtle);
 		color: var(--color-fg);
@@ -271,7 +271,7 @@
 	}
 
 	.sample-card:hover {
-		border-color: var(--color-border-strong);
+		border-color: var(--color-border-control-strong);
 		background: var(--color-bg);
 	}
 

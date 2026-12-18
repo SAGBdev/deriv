@@ -435,7 +435,7 @@
 		box-sizing: border-box;
 		padding-block: var(--space-2);
 		padding-inline: var(--space-2-5);
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-md);
 		background: var(--color-bg-subtle);
 		color: var(--color-fg);
@@ -448,7 +448,7 @@
 
 	.model-radio-option:hover:not(.active) {
 		background: var(--color-bg);
-		border-color: var(--color-border-control);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.model-radio-option.active {
@@ -515,8 +515,13 @@
 		gap: var(--space-0-5);
 		padding: var(--space-0-5);
 		border-radius: var(--radius-md);
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--color-border-control);
 		background: var(--color-bg-muted);
+		transition: border-color var(--motion) ease;
+	}
+
+	.segmented-group:hover {
+		border-color: var(--color-border-control-strong);
 	}
 
 	.segmented-btn {
@@ -593,7 +598,7 @@
 		font-weight: 500;
 		color: var(--color-fg-muted);
 		background: var(--color-bg-muted);
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-sm);
 		white-space: nowrap;
 		flex-shrink: 0;
@@ -603,7 +608,7 @@
 	.flush-cache-btn:hover:not(:disabled) {
 		color: var(--color-danger);
 		background: var(--color-danger-subtle);
-		border-color: color-mix(in oklch, var(--color-danger) 35%, transparent);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.flush-cache-btn:disabled {
@@ -650,7 +655,7 @@
 		inline-size: max(2.25rem, 36px);
 		block-size: max(1.5rem, 24px);
 		padding: 2px;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-pill);
 		background: var(--color-bg-muted);
 		cursor: pointer;
@@ -659,6 +664,10 @@
 		transition:
 			background-color var(--motion) ease,
 			border-color var(--motion) ease;
+	}
+
+	.toggle-switch:hover:not(.on) {
+		border-color: var(--color-border-control-strong);
 	}
 
 	.toggle-switch.on {
@@ -675,7 +684,7 @@
 		inline-size: 0.9375rem;
 		block-size: 0.9375rem;
 		border-radius: var(--radius-pill);
-		background: var(--color-bg-subtle);
+		background: var(--color-fg-subtle);
 		transform: translateX(0);
 		transition: transform var(--motion) ease;
 	}

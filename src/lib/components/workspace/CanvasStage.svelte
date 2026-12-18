@@ -519,7 +519,7 @@
 		min-block-size: 28px;
 		padding-block: var(--space-1);
 		padding-inline: var(--space-2);
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-pill);
 		background: var(--color-bg);
 		color: var(--color-fg);
@@ -533,7 +533,7 @@
 
 	.sample-dock-btn:hover:not(:disabled) {
 		background: var(--color-bg-muted);
-		border-color: var(--color-border-strong);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.sample-dock-btn:disabled {
