@@ -1,3 +1,4 @@
+import { SvelteSet } from 'svelte/reactivity';
 import { createByokOcrProvider, DEFAULT_BYOK_MODELS, type ByokVendor } from '#lib/ocr/byok.ts';
 import { clearModelCaches, inspectModelCaches, type ModelCacheEntry } from '#lib/ocr/cache.ts';
 import { createMockOcrProvider } from '#lib/ocr/mock.ts';
@@ -6,7 +7,12 @@ import {
 	DEFAULT_OLLAMA_MODEL,
 	DEFAULT_OLLAMA_URL
 } from '#lib/ocr/ollama.ts';
-import { createOnnxOcrProvider, ONNX_MODEL_PRESETS, type OnnxOcrProvider } from '#lib/ocr/onnx.ts';
+import {
+	createOnnxOcrProvider,
+	ONNX_MODEL_PRESETS,
+	type OnnxOcrProvider,
+	type WorkerLike
+} from '#lib/ocr/onnx.ts';
 import type {
 	OcrInput,
 	OcrModelOption,
@@ -80,6 +86,10 @@ function createEmptyCacheEntries(): Record<string, ModelCacheEntry> {
 		entries[preset.id] = { cached: false, bytes: 0, fileCount: 0 };
 	}
 	return entries;
+}
+
+export interface OcrSettingsStoreOptions {
+	workerFactory?: () => WorkerLike;
 }
 
 export class OcrSettingsStore {
@@ -202,6 +212,11 @@ export class OcrSettingsStore {
 		return [...onnxOptions, ...providerOptions];
 	});
 
+	private pendingCacheRefresh: Promise<void> | null = null;
+	private cacheRefreshSeq = 0;
+	private readonly activeRecognitions = new SvelteSet<AbortController>();
+	private toastTimer: ReturnType<typeof setTimeout> | null = null;
+
 	isPresetCached(presetId: string): boolean {
 		return this.modelCacheEntries[presetId]?.cached ?? false;
 	}
@@ -210,11 +225,25 @@ export class OcrSettingsStore {
 		return this.modelCacheEntries[presetId] ?? null;
 	}
 
-	async refreshCacheStatus(): Promise<void> {
-		const snapshot = await inspectModelCaches(ONNX_MODEL_PRESETS);
-		this.cacheSupported = snapshot.supported;
-		this.modelCacheEntries = snapshot.entries;
-		this.cacheChecked = true;
+	refreshCacheStatus(options?: { force?: boolean }): Promise<void> {
+		if (!options?.force && this.pendingCacheRefresh) {
+			return this.pendingCacheRefresh;
+		}
+		const seq = ++this.cacheRefreshSeq;
+		const refreshPromise = inspectModelCaches(ONNX_MODEL_PRESETS)
+			.then((snapshot) => {
+				if (seq !== this.cacheRefreshSeq) return;
+				this.cacheSupported = snapshot.supported;
+				this.modelCacheEntries = snapshot.entries;
+				this.cacheChecked = true;
+			})
+			.finally(() => {
+				if (this.pendingCacheRefresh === refreshPromise) {
+					this.pendingCacheRefresh = null;
+				}
+			});
+		this.pendingCacheRefresh = refreshPromise;
+		return refreshPromise;
 	}
 
 	getSelectionLabel(override: OcrModelSelection | null): string {
@@ -237,29 +266,59 @@ export class OcrSettingsStore {
 		override: OcrModelSelection | null,
 		options?: OcrRecognizeOptions
 	): Promise<OcrResult> {
-		let result: OcrResult;
-		const effectiveProviderId = override ? override.providerId : this.activeProviderId;
-		if (!override) {
-			result = await this.activeProvider.recognize(input, options);
-		} else if (override.providerId === 'onnx-worker') {
-			const preset =
-				ONNX_MODEL_PRESETS.find((p) => p.id === override.onnxPresetId) ?? this.selectedOnnxPreset;
-			result = await this.providers['onnx-worker'].recognize(input, {
-				...options,
-				preset
-			});
-		} else {
-			result = await this.providers[override.providerId].recognize(input, options);
+		const callerSignal = options?.signal;
+		if (callerSignal?.aborted) {
+			throw new DOMException('OCR aborted', 'AbortError');
 		}
 
-		if (effectiveProviderId === 'onnx-worker') {
+		const ac = new AbortController();
+		const onCallerAbort = () => ac.abort();
+		callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
+		this.activeRecognitions.add(ac);
+
+		const mergedOptions: OcrRecognizeOptions = {
+			...options,
+			signal: ac.signal
+		};
+
+		let result: OcrResult;
+		const effectiveProviderId = override ? override.providerId : this.activeProviderId;
+		let usedOnnxPresetId: string | null = null;
+
+		try {
+			if (!override) {
+				if (this.activeProviderId === 'onnx-worker') {
+					usedOnnxPresetId = this.selectedOnnxPreset.id;
+				}
+				result = await this.activeProvider.recognize(input, mergedOptions);
+			} else if (override.providerId === 'onnx-worker') {
+				const preset =
+					ONNX_MODEL_PRESETS.find((p) => p.id === override.onnxPresetId) ?? this.selectedOnnxPreset;
+				usedOnnxPresetId = preset.id;
+				result = await this.providers['onnx-worker'].recognize(input, {
+					...mergedOptions,
+					preset
+				});
+			} else {
+				result = await this.providers[override.providerId].recognize(input, mergedOptions);
+			}
+		} finally {
+			callerSignal?.removeEventListener('abort', onCallerAbort);
+			this.activeRecognitions.delete(ac);
+		}
+
+		if (
+			effectiveProviderId === 'onnx-worker' &&
+			usedOnnxPresetId !== null &&
+			!(this.cacheChecked && this.isPresetCached(usedOnnxPresetId))
+		) {
 			void this.refreshCacheStatus();
 		}
 
 		return result;
 	}
 
-	constructor() {
+	constructor(options: OcrSettingsStoreOptions = {}) {
 		const initial = loadStoredSettings();
 		this.activeProviderId = initial.providerId ?? 'onnx-worker';
 		this.onnxPresetId = initial.onnxPresetId ?? ONNX_MODEL_PRESETS[0].id;
@@ -271,7 +330,8 @@ export class OcrSettingsStore {
 
 		this.providers = {
 			'onnx-worker': createOnnxOcrProvider({
-				getPreset: () => this.selectedOnnxPreset
+				getPreset: () => this.selectedOnnxPreset,
+				workerFactory: options.workerFactory
 			}),
 			ollama: createOllamaOcrProvider(() => ({
 				baseUrl: this.ollamaUrl,
@@ -309,8 +369,12 @@ export class OcrSettingsStore {
 	}
 
 	setProviderId(id: OcrProviderId): void {
+		const previousId = this.activeProviderId;
 		this.activeProviderId = id;
 		this.persist();
+		if (previousId === 'onnx-worker' && id !== 'onnx-worker') {
+			this.providers['onnx-worker'].dispose?.();
+		}
 	}
 
 	setOnnxPresetId(id: string): void {
@@ -346,18 +410,34 @@ export class OcrSettingsStore {
 
 	private showToast(message: string): void {
 		this.cacheToast = message;
-		setTimeout(() => {
+		if (this.toastTimer !== null) {
+			clearTimeout(this.toastTimer);
+		}
+		this.toastTimer = setTimeout(() => {
 			if (this.cacheToast === message) {
 				this.cacheToast = null;
 			}
+			this.toastTimer = null;
 		}, 2400);
+	}
+
+	dispose(): void {
+		for (const ac of [...this.activeRecognitions]) {
+			ac.abort();
+		}
+		this.activeRecognitions.clear();
+		this.providers['onnx-worker'].dispose?.();
+		if (this.toastTimer !== null) {
+			clearTimeout(this.toastTimer);
+			this.toastTimer = null;
+		}
 	}
 
 	async flushCache(): Promise<void> {
 		this.providers['onnx-worker'].dispose?.();
 		const result = await clearModelCaches();
 		this.modelCacheEntries = createEmptyCacheEntries();
-		await this.refreshCacheStatus();
+		await this.refreshCacheStatus({ force: true });
 		if (!result.supported) {
 			this.showToast('Cache API unavailable on this origin');
 		} else if (result.deletedCaches.length === 0) {
@@ -373,7 +453,7 @@ export class OcrSettingsStore {
 		this.providers['onnx-worker'].dispose?.();
 		await clearModelCaches();
 		this.modelCacheEntries = createEmptyCacheEntries();
-		await this.refreshCacheStatus();
+		await this.refreshCacheStatus({ force: true });
 		this.activeProviderId = 'onnx-worker';
 		this.onnxPresetId = ONNX_MODEL_PRESETS[0].id;
 		this.ollamaUrl = DEFAULT_OLLAMA_URL;
@@ -390,4 +470,25 @@ export class OcrSettingsStore {
 		}
 		this.showToast('Cleared all saved browser data');
 	}
+}
+
+let sharedOcrSettingsStore: OcrSettingsStore | null = null;
+let sharedOcrSettingsCleanup: (() => void) | null = null;
+
+export function getSharedOcrSettingsStore(options?: OcrSettingsStoreOptions): OcrSettingsStore {
+	if (!sharedOcrSettingsStore) {
+		let created: OcrSettingsStore | null = null;
+		sharedOcrSettingsCleanup = $effect.root(() => {
+			created = new OcrSettingsStore(options);
+		});
+		sharedOcrSettingsStore = created ?? new OcrSettingsStore(options);
+	}
+	return sharedOcrSettingsStore;
+}
+
+export function resetSharedOcrSettingsStore(): void {
+	sharedOcrSettingsStore?.dispose();
+	sharedOcrSettingsStore = null;
+	sharedOcrSettingsCleanup?.();
+	sharedOcrSettingsCleanup = null;
 }

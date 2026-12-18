@@ -2210,4 +2210,19 @@ export class CanvasController {
 		this.movingCaptureId = null;
 		this.linkingFromCaptureId = null;
 	};
+
+	dispose = (): void => {
+		for (const id of Object.keys(this.captureAbortControllers)) {
+			this.captureAbortControllers[id]?.abort();
+			delete this.captureAbortControllers[id];
+		}
+		if (this.saveTimer !== null) {
+			clearTimeout(this.saveTimer);
+			this.saveTimer = null;
+		}
+		if (this.announcementTimer !== null) {
+			clearTimeout(this.announcementTimer);
+			this.announcementTimer = null;
+		}
+	};
 }

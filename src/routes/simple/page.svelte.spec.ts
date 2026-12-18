@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
+import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/tokens.css';
 import SimplePage from './+page.svelte';
 
@@ -32,6 +33,7 @@ describe('simple +page.svelte', () => {
 	beforeEach(() => {
 		localStorage.clear();
 		resetAnnouncer();
+		resetSharedOcrSettingsStore();
 	});
 
 	it('completes end-to-end flow: paste -> preview -> recognize -> KaTeX -> edit/copy/rerun/clear', async () => {

@@ -121,6 +121,84 @@ describe('inspectModelCaches', () => {
 		expect(snapshot.cachedCount).toBe(0);
 		expect(snapshot.entries.texify.cached).toBe(false);
 	});
+
+	it('parallelizes caches.open, cache.keys, and cache.match across caches and entries', async () => {
+		let inFlightOpens = 0;
+		let maxConcurrentOpens = 0;
+		let inFlightMatches = 0;
+		let maxConcurrentMatches = 0;
+
+		const openResolvers: Array<() => void> = [];
+		const matchResolvers: Array<() => void> = [];
+
+		const createDeferredCache = (urls: Array<[string, number]>) => ({
+			keys: vi.fn().mockResolvedValue(urls.map(([url]) => ({ url }) as Request)),
+			match: vi.fn().mockImplementation((req: Request) => {
+				inFlightMatches += 1;
+				maxConcurrentMatches = Math.max(maxConcurrentMatches, inFlightMatches);
+				const found = urls.find(([url]) => url === req.url);
+				return new Promise((resolve) => {
+					matchResolvers.push(() => {
+						inFlightMatches -= 1;
+						resolve(
+							found ? { headers: new Headers({ 'content-length': String(found[1]) }) } : undefined
+						);
+					});
+					if (matchResolvers.length === 3) {
+						for (const fn of matchResolvers) fn();
+					}
+				});
+			})
+		});
+
+		const cacheMap = new Map([
+			[
+				'transformers-cache',
+				createDeferredCache([
+					['https://huggingface.co/Xenova/texify/resolve/main/config.json', 1000],
+					['https://huggingface.co/Xenova/texify/resolve/main/encoder.onnx', 5000]
+				])
+			],
+			[
+				'onnx-runtime-cache',
+				createDeferredCache([['https://huggingface.co/alephpi/FormulaNet/model.onnx', 8000]])
+			]
+		]);
+
+		Object.defineProperty(globalThis, 'caches', {
+			value: {
+				keys: vi.fn().mockResolvedValue(['transformers-cache', 'onnx-runtime-cache']),
+				open: vi.fn().mockImplementation((name: string) => {
+					inFlightOpens += 1;
+					maxConcurrentOpens = Math.max(maxConcurrentOpens, inFlightOpens);
+					return new Promise((resolve) => {
+						openResolvers.push(() => {
+							inFlightOpens -= 1;
+							resolve(cacheMap.get(name));
+						});
+						if (openResolvers.length === 2) {
+							for (const fn of openResolvers) fn();
+						}
+					});
+				})
+			},
+			configurable: true,
+			writable: true
+		});
+
+		const snapshot = await inspectModelCaches([
+			{ id: 'texify', modelId: 'Xenova/texify' },
+			{ id: 'formulanet', modelId: 'alephpi/FormulaNet' }
+		]);
+
+		expect(maxConcurrentOpens).toBe(2);
+		expect(maxConcurrentMatches).toBe(3);
+		expect(snapshot.supported).toBe(true);
+		expect(snapshot.cachedCount).toBe(2);
+		expect(snapshot.entries.texify.bytes).toBe(6000);
+		expect(snapshot.entries.formulanet.bytes).toBe(8000);
+		expect(snapshot.totalBytes).toBe(14000);
+	});
 });
 
 describe('formatByteSize', () => {

@@ -78,35 +78,43 @@ export async function inspectModelCaches(
 			needle: target.modelId.toLowerCase()
 		}));
 
-		for (const cacheName of cacheNames) {
-			const cache = await caches.open(cacheName);
-			const requests = await cache.keys();
+		await Promise.all(
+			cacheNames.map(async (cacheName) => {
+				const cache = await caches.open(cacheName);
+				const requests = await cache.keys();
 
-			for (const request of requests) {
-				const normalizedUrl = normalizeUrlForMatch(request.url);
-				const matched = normalizedTargets.find((t) => normalizedUrl.includes(t.needle));
-				if (!matched) continue;
+				const matchedRequests: Array<{ request: Request; targetId: string }> = [];
+				for (const request of requests) {
+					const normalizedUrl = normalizeUrlForMatch(request.url);
+					const matched = normalizedTargets.find((t) => normalizedUrl.includes(t.needle));
+					if (!matched) continue;
 
-				const entry = entries[matched.id];
-				entry.fileCount += 1;
-				if (isWeightAssetUrl(request.url)) {
-					hasWeight.set(matched.id, true);
-				}
-
-				try {
-					const response = await cache.match(request);
-					const contentLength = response?.headers.get('content-length');
-					if (contentLength) {
-						const parsed = Number.parseInt(contentLength, 10);
-						if (Number.isFinite(parsed) && parsed > 0) {
-							entry.bytes += parsed;
-						}
+					const entry = entries[matched.id];
+					entry.fileCount += 1;
+					if (isWeightAssetUrl(request.url)) {
+						hasWeight.set(matched.id, true);
 					}
-				} catch {
-					// Ignore unreadable cache entries
+					matchedRequests.push({ request, targetId: matched.id });
 				}
-			}
-		}
+
+				await Promise.all(
+					matchedRequests.map(async ({ request, targetId }) => {
+						try {
+							const response = await cache.match(request);
+							const contentLength = response?.headers.get('content-length');
+							if (contentLength) {
+								const parsed = Number.parseInt(contentLength, 10);
+								if (Number.isFinite(parsed) && parsed > 0) {
+									entries[targetId].bytes += parsed;
+								}
+							}
+						} catch {
+							// Ignore unreadable cache entries
+						}
+					})
+				);
+			})
+		);
 	} catch {
 		return { supported: false, entries, totalBytes: 0, cachedCount: 0 };
 	}

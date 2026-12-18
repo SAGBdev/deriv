@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import WorkspaceShell from '#lib/components/layout/WorkspaceShell.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Toast from '#lib/components/ui/Toast.svelte';
@@ -8,7 +9,7 @@
 	import InspectorPanel from '#lib/components/workspace/InspectorPanel.svelte';
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
 	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
-	import { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
+	import { getSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelSelection } from '#lib/ocr/types.ts';
 	import {
 		clearThemePreference,
@@ -57,7 +58,7 @@
 		return DEFAULT_INSPECTOR_WIDTH;
 	}
 
-	const ocrSettings = new OcrSettingsStore();
+	const ocrSettings = getSharedOcrSettingsStore();
 
 	let sidebarThin = $state<boolean>(loadSidebarThin());
 	let inspectorWidth = $state<number>(loadInspectorWidth());
@@ -141,6 +142,10 @@
 		};
 		mediaQuery.addEventListener('change', onThemeChange);
 		return () => mediaQuery.removeEventListener('change', onThemeChange);
+	});
+
+	onDestroy(() => {
+		controller.dispose();
 	});
 
 	function cycleTheme() {
