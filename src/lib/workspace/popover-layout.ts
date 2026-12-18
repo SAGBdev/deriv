@@ -6,6 +6,7 @@ export {
 	KATEX_MAX_EXPAND,
 	KATEX_MAX_SIZE,
 	KATEX_RENDER_OPTIONS,
+	isKatexLoaded,
 	loadKatex,
 	renderKatex,
 	renderKatexSync

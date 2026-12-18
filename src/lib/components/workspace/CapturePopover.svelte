@@ -9,6 +9,7 @@
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import {
 		computePopoverLayout,
+		isKatexLoaded,
 		loadKatex,
 		renderKatexSync
 	} from '#lib/workspace/popover-layout.ts';
@@ -62,12 +63,11 @@
 	}: Props = $props();
 
 	const statusId = $props.id();
-	let katexLoaded = $state(false);
+	let katexLoaded = $state(isKatexLoaded());
 
 	$effect(() => {
-		const trimmed = group.latex.trim();
-		if (!trimmed) return;
-		if (renderKatexSync(trimmed) !== null) {
+		if (!group.latex.trim()) return;
+		if (isKatexLoaded()) {
 			katexLoaded = true;
 			return;
 		}

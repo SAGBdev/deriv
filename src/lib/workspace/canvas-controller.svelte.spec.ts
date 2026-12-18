@@ -1,9 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
+import { computeBounds } from '#lib/canvas/camera.ts';
+import type { Stroke } from '#lib/canvas/types.ts';
 import { computeCaptureChains } from './graph.ts';
 import { CanvasController } from './canvas-controller.svelte.ts';
 import type { CaptureGroup } from './types.ts';
 
 vi.mock('./graph.ts', { spy: true });
+
+function makeStroke(id: string, x: number, y: number): Stroke {
+	const points = [
+		{ x, y, pressure: 0.5 },
+		{ x: x + 30, y: y + 15, pressure: 0.6 },
+		{ x: x + 60, y: y + 20, pressure: 0.5 }
+	];
+	return {
+		id,
+		points,
+		bounds: computeBounds(points, 4),
+		color: '#171614',
+		baseWidth: 4
+	};
+}
 
 function makeGroup(id: string, x: number, y: number): CaptureGroup {
 	return {
@@ -83,5 +100,106 @@ describe('CanvasController drag graph deferral', () => {
 		controller.finishHandleDrag(upEvent);
 		expect(controller.chains).toHaveLength(1);
 		expect(spy).toHaveBeenCalledTimes(1);
+	});
+
+	it('preserves stroke identity and coordinates during group drag and commits once on pointerup with working undo/redo', () => {
+		const controller = makeController();
+		const internal = controller as unknown as { strokes: Stroke[] };
+		const g1 = makeGroup('g1', 100, 100);
+		const insideStroke = makeStroke('s1', 110, 110);
+		const outsideStroke = makeStroke('s2', 400, 400);
+		controller.captureGroups = [g1];
+		internal.strokes = [insideStroke, outsideStroke];
+
+		const origFirstX = insideStroke.points[0].x;
+		const origFirstY = insideStroke.points[0].y;
+		const origBoundsX = insideStroke.bounds.x;
+		const origBoundsY = insideStroke.bounds.y;
+
+		controller.startHandleDrag(
+			new PointerEvent('pointerdown', { button: 0, pointerId: 1, clientX: 100, clientY: 100 }),
+			controller.captureGroups[0]
+		);
+
+		// Multiple pointermoves must NOT mutate stroke points/bounds or replace stroke object identity
+		for (let i = 1; i <= 10; i++) {
+			controller.moveHandleDrag(
+				new PointerEvent('pointermove', {
+					button: 0,
+					pointerId: 1,
+					clientX: 100 + i * 10,
+					clientY: 100 + i * 5
+				})
+			);
+			expect(internal.strokes[0]).toBe(insideStroke);
+			expect(internal.strokes[0].points[0].x).toBe(origFirstX);
+			expect(internal.strokes[0].points[0].y).toBe(origFirstY);
+			expect(internal.strokes[0].bounds.x).toBe(origBoundsX);
+			expect(internal.strokes[0].bounds.y).toBe(origBoundsY);
+			expect(controller.captureGroups[0].rect.x).toBe(100 + i * 10);
+		}
+
+		// Commit on pointerup translates points and bounds once
+		controller.finishHandleDrag(
+			new PointerEvent('pointerup', { button: 0, pointerId: 1, clientX: 200, clientY: 150 })
+		);
+
+		expect(internal.strokes[0].points[0].x).toBe(origFirstX + 100);
+		expect(internal.strokes[0].points[0].y).toBe(origFirstY + 50);
+		expect(internal.strokes[0].bounds.x).toBe(origBoundsX + 100);
+		expect(internal.strokes[0].bounds.y).toBe(origBoundsY + 50);
+		// Outside stroke unaffected
+		expect(internal.strokes[1].points[0].x).toBe(400);
+
+		// Undo restores exact original stroke coordinates and capture rect
+		controller.undo();
+		expect(internal.strokes[0].points[0].x).toBe(origFirstX);
+		expect(internal.strokes[0].points[0].y).toBe(origFirstY);
+		expect(controller.captureGroups[0].rect.x).toBe(100);
+
+		// Redo restores exact committed coordinates
+		controller.redo();
+		expect(internal.strokes[0].points[0].x).toBe(origFirstX + 100);
+		expect(internal.strokes[0].points[0].y).toBe(origFirstY + 50);
+		expect(controller.captureGroups[0].rect.x).toBe(200);
+	});
+
+	it('discards transient group drag offset and restores capture rects on Escape and pointercancel', () => {
+		const controller = makeController();
+		const internal = controller as unknown as { strokes: Stroke[] };
+		const g1 = makeGroup('g1', 100, 100);
+		const insideStroke = makeStroke('s1', 110, 110);
+		controller.captureGroups = [g1];
+		internal.strokes = [insideStroke];
+
+		controller.startHandleDrag(
+			new PointerEvent('pointerdown', { button: 0, pointerId: 2, clientX: 100, clientY: 100 }),
+			controller.captureGroups[0]
+		);
+		controller.moveHandleDrag(
+			new PointerEvent('pointermove', { button: 0, pointerId: 2, clientX: 180, clientY: 140 })
+		);
+		expect(controller.captureGroups[0].rect.x).toBe(180);
+
+		controller.handleKeyDown(new KeyboardEvent('keydown', { key: 'Escape' }));
+		expect(controller.captureGroups[0].rect.x).toBe(100);
+		expect(controller.captureGroups[0].rect.y).toBe(100);
+		expect(internal.strokes[0].points[0].x).toBe(110);
+		expect(controller.undoCount).toBe(0);
+
+		// Also verify pointercancel restores cleanly
+		controller.startHandleDrag(
+			new PointerEvent('pointerdown', { button: 0, pointerId: 3, clientX: 100, clientY: 100 }),
+			controller.captureGroups[0]
+		);
+		controller.moveHandleDrag(
+			new PointerEvent('pointermove', { button: 0, pointerId: 3, clientX: 160, clientY: 130 })
+		);
+		controller.finishHandleDrag(
+			new PointerEvent('pointercancel', { button: 0, pointerId: 3, clientX: 160, clientY: 130 })
+		);
+		expect(controller.captureGroups[0].rect.x).toBe(100);
+		expect(internal.strokes[0].points[0].x).toBe(110);
+		expect(controller.undoCount).toBe(0);
 	});
 });

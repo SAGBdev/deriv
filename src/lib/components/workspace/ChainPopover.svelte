@@ -14,7 +14,7 @@
 		composeChainOutput,
 		type CaptureChain
 	} from '#lib/workspace/graph.ts';
-	import { loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
+	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
 
 	interface Props {
@@ -111,7 +111,7 @@
 
 	const combinedOutput = $derived(composeChainOutput(chainNodes, format));
 
-	let katexLoaded = $state(false);
+	let katexLoaded = $state(isKatexLoaded());
 
 	const hasAnyLatex = $derived(
 		Boolean(combinedLatex) || orderedGroups.some((g) => Boolean(g.latex.trim()))
@@ -119,7 +119,7 @@
 
 	$effect(() => {
 		if (!hasAnyLatex) return;
-		if (renderKatexSync(combinedLatex || 'x') !== null) {
+		if (isKatexLoaded()) {
 			katexLoaded = true;
 			return;
 		}

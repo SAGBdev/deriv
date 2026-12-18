@@ -28,6 +28,23 @@ interface CachedCanvasTheme {
 }
 
 const canvasThemeCache = new WeakMap<HTMLCanvasElement, CachedCanvasTheme>();
+const EMPTY_STEP_NUMBER_MAP: ReadonlyMap<string, number> = new Map();
+const chainStepNumberCache = new WeakMap<readonly CaptureChain[], ReadonlyMap<string, number>>();
+
+function getStepNumberByCaptureId(chains: readonly CaptureChain[]): ReadonlyMap<string, number> {
+	if (chains.length === 0) return EMPTY_STEP_NUMBER_MAP;
+	const cached = chainStepNumberCache.get(chains);
+	if (cached) return cached;
+
+	const map = new Map<string, number>();
+	for (const chain of chains) {
+		for (const [id, index] of chain.nodeIndexById) {
+			map.set(id, index);
+		}
+	}
+	chainStepNumberCache.set(chains, map);
+	return map;
+}
 
 function resolveCanvasTheme(
 	canvasEl: HTMLCanvasElement,
@@ -183,6 +200,11 @@ export interface RenderWorkspaceParams {
 	linkDrag: LinkDragState | null;
 	shrinkAnims: Record<string, ShrinkAnim | undefined>;
 	selectionRect: Rect | null;
+	draggedStrokeOffset?: {
+		strokeIds: ReadonlySet<string>;
+		dx: number;
+		dy: number;
+	} | null;
 }
 
 function drawArrowCurve(
@@ -328,7 +350,8 @@ export function renderWorkspaceCanvas(
 		hoveredLinkId,
 		linkDrag,
 		shrinkAnims,
-		selectionRect
+		selectionRect,
+		draggedStrokeOffset = null
 	} = params;
 
 	const isDark = resolvedTheme === 'dark';
@@ -346,12 +369,7 @@ export function renderWorkspaceCanvas(
 	} = theme;
 	const captureRadiusWorld = captureRadiusPx / camera.zoom;
 
-	const stepNumberByCaptureId = new Map<string, number>();
-	for (const chain of chains) {
-		for (const [id, index] of chain.nodeIndexById) {
-			stepNumberByCaptureId.set(id, index);
-		}
-	}
+	const stepNumberByCaptureId = getStepNumberByCaptureId(chains);
 
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 	ctx.fillStyle = bgColor;
@@ -398,9 +416,43 @@ export function renderWorkspaceCanvas(
 		ctx.restore();
 	}
 
-	for (const stroke of strokes) {
-		if (viewportWorldRect && !rectsIntersect(stroke.bounds, viewportWorldRect)) continue;
-		drawStroke(ctx, stroke, inkOverride);
+	if (
+		draggedStrokeOffset &&
+		draggedStrokeOffset.strokeIds.size > 0 &&
+		(draggedStrokeOffset.dx !== 0 || draggedStrokeOffset.dy !== 0)
+	) {
+		const { strokeIds, dx, dy } = draggedStrokeOffset;
+		const draggedViewportRect: Rect | null = viewportWorldRect
+			? {
+					x: viewportWorldRect.x - dx,
+					y: viewportWorldRect.y - dy,
+					width: viewportWorldRect.width,
+					height: viewportWorldRect.height
+				}
+			: null;
+		let translated = false;
+		for (const stroke of strokes) {
+			const isDragged = strokeIds.has(stroke.id);
+			const cullRect = isDragged ? draggedViewportRect : viewportWorldRect;
+			if (cullRect && !rectsIntersect(stroke.bounds, cullRect)) continue;
+			if (isDragged && !translated) {
+				ctx.save();
+				ctx.translate(dx, dy);
+				translated = true;
+			} else if (!isDragged && translated) {
+				ctx.restore();
+				translated = false;
+			}
+			drawStroke(ctx, stroke, inkOverride);
+		}
+		if (translated) {
+			ctx.restore();
+		}
+	} else {
+		for (const stroke of strokes) {
+			if (viewportWorldRect && !rectsIntersect(stroke.bounds, viewportWorldRect)) continue;
+			drawStroke(ctx, stroke, inkOverride);
+		}
 	}
 	if (activeStroke) {
 		drawStroke(ctx, activeStroke, inkOverride, { skipCache: true });
@@ -409,6 +461,16 @@ export function renderWorkspaceCanvas(
 	let needsAnotherFrame = false;
 	const now = performance.now();
 	const drawnRectById = new Map<string, Rect>();
+
+	const captureMargin = 26 / camera.zoom;
+	const captureViewportRect: Rect | null = viewportWorldRect
+		? {
+				x: viewportWorldRect.x - captureMargin,
+				y: viewportWorldRect.y - captureMargin,
+				width: viewportWorldRect.width + captureMargin * 2,
+				height: viewportWorldRect.height + captureMargin * 2
+			}
+		: null;
 
 	for (const group of captureGroups) {
 		let drawRect = group.rect;
@@ -433,6 +495,7 @@ export function renderWorkspaceCanvas(
 		drawnRectById.set(group.id, drawRect);
 
 		if (drawRect.width > 0 && drawRect.height > 0) {
+			if (captureViewportRect && !rectsIntersect(drawRect, captureViewportRect)) continue;
 			const isSelected = selectedCaptureSet.has(group.id);
 			const isHovered = group.id === hoveredCaptureId && !isSelected;
 			const stepNum = stepNumberByCaptureId.get(group.id);
@@ -501,11 +564,49 @@ export function renderWorkspaceCanvas(
 
 	// Render directed links between capture groups
 	const edgePad = 5 / camera.zoom;
+	const linkMargin = 28 + 16 / camera.zoom;
+	const linkViewportRect: Rect | null = viewportWorldRect
+		? {
+				x: viewportWorldRect.x - linkMargin,
+				y: viewportWorldRect.y - linkMargin,
+				width: viewportWorldRect.width + linkMargin * 2,
+				height: viewportWorldRect.height + linkMargin * 2
+			}
+		: null;
+	const curvePad = 16 / camera.zoom;
 	for (const link of links) {
 		const fromRect = drawnRectById.get(link.fromId);
 		const toRect = drawnRectById.get(link.toId);
 		if (!fromRect || !toRect) continue;
+		if (linkViewportRect) {
+			const minX = Math.min(fromRect.x, toRect.x);
+			const minY = Math.min(fromRect.y, toRect.y);
+			const maxX = Math.max(fromRect.x + fromRect.width, toRect.x + toRect.width);
+			const maxY = Math.max(fromRect.y + fromRect.height, toRect.y + toRect.height);
+			if (
+				!rectsIntersect(
+					{ x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+					linkViewportRect
+				)
+			) {
+				continue;
+			}
+		}
 		const curve = computeLinkCurve(fromRect, toRect, edgePad);
+		if (viewportWorldRect) {
+			const cMinX = Math.min(curve.start.x, curve.control.x, curve.end.x) - curvePad;
+			const cMinY = Math.min(curve.start.y, curve.control.y, curve.end.y) - curvePad;
+			const cMaxX = Math.max(curve.start.x, curve.control.x, curve.end.x) + curvePad;
+			const cMaxY = Math.max(curve.start.y, curve.control.y, curve.end.y) + curvePad;
+			if (
+				!rectsIntersect(
+					{ x: cMinX, y: cMinY, width: cMaxX - cMinX, height: cMaxY - cMinY },
+					viewportWorldRect
+				)
+			) {
+				continue;
+			}
+		}
 		drawArrowCurve(ctx, curve, camera.zoom, chainColor, {
 			selected: link.id === selectedLinkId,
 			hovered: link.id === hoveredLinkId
