@@ -57,6 +57,35 @@ mise run setup
 | `mise run hooks`      | `git config core.hooksPath .githooks`   | Re-wire `.githooks` (`pre-commit` & `commit-msg`)       |
 | `mise run playwright` | `pnpm exec playwright install chromium` | Install Playwright Chromium browser                     |
 
+## Local ONNX Models (Optional, Dev Only)
+
+In production, ONNX models download directly from Hugging Face into the browser cache on first use. During `pnpm dev`, Vite also serves local copies from `.local-models/` at `/models/` (gitignored and never copied into `build/`).
+
+Put each model under `.local-models/<modelId>` matching `ONNX_MODEL_PRESETS` in `src/lib/ocr/onnx.ts`:
+
+```sh
+# Example: download the default Pix2Text MFR 1.5 preset (~73 MB)
+hf download strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage \
+  --local-dir .local-models/strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage
+
+# Other presets (optional):
+#   alephpi/FormulaNet
+#   Xenova/texify
+#   onnx-community/nougat-latex-base-ONNX
+```
+
+To migrate an older `static/models/` folder without re-downloading:
+
+```sh
+mv static/models .local-models
+```
+
+To delete local dev models (and optionally clear cached browser copies via **OCR Settings → Flush cache**):
+
+```sh
+rm -rf .local-models
+```
+
 ## Agent & Contributor Workflow
 
 See [`AGENTS.md`](./AGENTS.md) for development conventions, Svelte 5 runes rules, SPA boundaries, and commit/hook guardrails.
