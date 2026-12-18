@@ -27,6 +27,7 @@
 
 	const MIN_WIDTH = 280;
 	const MAX_WIDTH = 560;
+	const STEP_WIDTH = 40;
 
 	let {
 		controller,
@@ -74,8 +75,18 @@
 		settingsOpen || openChain !== null || openCaptures.length > 0 || outlineExpanded
 	);
 
+	const canWiden = $derived(width < MAX_WIDTH);
+	const canNarrow = $derived(width > MIN_WIDTH);
+
 	function clampWidth(value: number): number {
 		return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(value)));
+	}
+
+	function stepResize(delta: number): void {
+		const next = clampWidth(width + delta);
+		if (next !== width) {
+			onResize(next);
+		}
 	}
 
 	function startResize(e: PointerEvent) {
@@ -140,6 +151,29 @@
 	}
 </script>
 
+{#snippet resizeButtons()}
+	<button
+		type="button"
+		class="inspector-resize-btn"
+		onclick={() => canWiden && stepResize(STEP_WIDTH)}
+		aria-label="Widen inspector"
+		aria-disabled={!canWiden}
+		title="Widen inspector"
+	>
+		<Icon name="arrow-left" size={14} />
+	</button>
+	<button
+		type="button"
+		class="inspector-resize-btn"
+		onclick={() => canNarrow && stepResize(-STEP_WIDTH)}
+		aria-label="Narrow inspector"
+		aria-disabled={!canNarrow}
+		title="Narrow inspector"
+	>
+		<Icon name="arrow-right" size={14} />
+	</button>
+{/snippet}
+
 {#if hasActiveContent}
 	<aside
 		class={['inspector-shell', { resizing }]}
@@ -171,6 +205,7 @@
 					{sidebarThin}
 					{singleKeyShortcuts}
 					docked={true}
+					headerActions={resizeButtons}
 					{onToggleSingleKeyShortcuts}
 					onClose={onCloseSettings}
 					onProviderChange={() => controller.closePopover()}
@@ -225,15 +260,18 @@
 							{/if}
 						</button>
 					</div>
-					<button
-						type="button"
-						class="inspector-close"
-						onclick={closeAllInspector}
-						aria-label="Close inspector"
-						title="Close inspector"
-					>
-						<Icon name="x" size={14} />
-					</button>
+					<div class="inspector-header-actions">
+						{@render resizeButtons()}
+						<button
+							type="button"
+							class="inspector-close"
+							onclick={closeAllInspector}
+							aria-label="Close inspector"
+							title="Close inspector"
+						>
+							<Icon name="x" size={14} />
+						</button>
+					</div>
 				</header>
 
 				<div
@@ -376,7 +414,7 @@
 		type="button"
 		class="inspector-reopen"
 		onclick={() => (outlineExpanded = true)}
-		aria-label={`Open inspector outline (${captureGroups.length})`}
+		aria-label={`${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}, open inspector outline`}
 		title="Browse captures and linked groups"
 	>
 		<Icon name="sigma" size={14} />
@@ -466,6 +504,7 @@
 	}
 
 	.inspector-tab:focus-visible,
+	.inspector-resize-btn:focus-visible,
 	.inspector-close:focus-visible,
 	.outline-item:focus-visible,
 	.footer-link:focus-visible,
@@ -480,12 +519,41 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	.inspector-header-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-0-5);
+	}
+
+	.inspector-resize-btn {
+		display: none;
+		align-items: center;
+		justify-content: center;
+		inline-size: 26px;
+		block-size: 26px;
+		border: 0;
+		border-radius: var(--radius-sm);
+		background: transparent;
+		color: var(--color-fg-muted);
+		cursor: pointer;
+	}
+
+	.inspector-resize-btn:hover:not([aria-disabled='true']) {
+		background: var(--color-accent-subtle);
+		color: var(--color-fg);
+	}
+
+	.inspector-resize-btn[aria-disabled='true'] {
+		opacity: 0.38;
+		cursor: not-allowed;
+	}
+
 	.inspector-close {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 26px;
-		height: 26px;
+		inline-size: 26px;
+		block-size: 26px;
 		border: 0;
 		border-radius: var(--radius-sm);
 		background: transparent;
@@ -725,6 +793,10 @@
 			outline: 2px solid var(--color-focus);
 			outline-offset: -2px;
 			box-shadow: 0 0 0 2px var(--color-bg);
+		}
+
+		.inspector-resize-btn {
+			display: inline-flex;
 		}
 
 		.inspector-reopen {

@@ -354,7 +354,7 @@
 						type="button"
 						class="zoom-btn"
 						onclick={onResetView}
-						aria-label="Reset zoom ({zoomPercent}%)"
+						aria-label="{zoomPercent}% reset zoom"
 						aria-keyshortcuts="0"
 						title={sidebarThin ? undefined : 'Reset view (0)'}
 						{...tooltipProps}

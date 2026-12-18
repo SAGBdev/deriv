@@ -39,14 +39,32 @@ describe('landing +page.svelte', () => {
 		await chainsBtn.click();
 		await expect.element(chainsBtn).toHaveAttribute('aria-pressed', 'true');
 
-		const chainSlot = container.querySelector('#feature-chains');
-		const captureSlot = container.querySelector('#feature-capture');
-		expect(chainSlot?.classList.contains('highlighted')).toBe(true);
-		expect(captureSlot?.classList.contains('dimmed')).toBe(true);
+		const chainSlot = container.querySelector('#feature-chains') as HTMLElement;
+		const captureSlot = container.querySelector('#feature-capture') as HTMLElement;
+		expect(chainSlot.classList.contains('highlighted')).toBe(true);
+		expect(captureSlot.classList.contains('dimmed')).toBe(false);
+		expect(container.querySelectorAll('.dimmed').length).toBe(0);
+
+		// No tile is dimmed; all tiles remain at full opacity while active tile gets crisp emphasis
+		for (const id of [
+			'#feature-capture',
+			'#feature-chains',
+			'#feature-engines',
+			'#feature-simple',
+			'#feature-controls'
+		]) {
+			const el = container.querySelector(id) as HTMLElement;
+			expect(getComputedStyle(el).opacity).toBe('1');
+		}
+		const highlightedCard = chainSlot.firstElementChild as HTMLElement;
+		expect(getComputedStyle(highlightedCard).boxShadow).not.toBe('none');
 
 		// Clicking again clears the pinned spotlight
 		await chainsBtn.click();
 		await expect.element(chainsBtn).toHaveAttribute('aria-pressed', 'false');
+		(chainsBtn.element() as HTMLElement).blur();
+		chainsBtn.element().dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+		await expect.poll(() => chainSlot.classList.contains('highlighted')).toBe(false);
 	});
 
 	it('switches interactive handwritten demo tabs, chain export formats, and OCR engines', async () => {
