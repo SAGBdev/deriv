@@ -1,6 +1,67 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ONNX_MODEL_PRESETS } from './onnx';
-import { OcrSettingsStore, parseModelSelection, serializeModelSelection } from './settings.svelte';
+import { ONNX_MODEL_PRESETS, type WorkerLike } from './onnx';
+import type { OnnxWorkerRequest, OnnxWorkerResponse } from './onnx.worker';
+import {
+	getSharedOcrSettingsStore,
+	OcrSettingsStore,
+	parseModelSelection,
+	resetSharedOcrSettingsStore,
+	serializeModelSelection
+} from './settings.svelte';
+
+class FakeWorker implements WorkerLike {
+	private messageListeners = new Set<(event: MessageEvent<OnnxWorkerResponse>) => void>();
+	private errorListeners = new Set<(event: ErrorEvent) => void>();
+	public posted: OnnxWorkerRequest[] = [];
+	public terminated = false;
+
+	postMessage(message: OnnxWorkerRequest): void {
+		this.posted.push(message);
+	}
+
+	addEventListener(
+		type: 'message',
+		listener: (event: MessageEvent<OnnxWorkerResponse>) => void
+	): void;
+	addEventListener(type: 'error', listener: (event: ErrorEvent) => void): void;
+	addEventListener(type: 'message' | 'error', listener: never): void {
+		if (type === 'message') {
+			this.messageListeners.add(listener);
+		} else {
+			this.errorListeners.add(listener);
+		}
+	}
+
+	removeEventListener(
+		type: 'message',
+		listener: (event: MessageEvent<OnnxWorkerResponse>) => void
+	): void;
+	removeEventListener(type: 'error', listener: (event: ErrorEvent) => void): void;
+	removeEventListener(type: 'message' | 'error', listener: never): void {
+		if (type === 'message') {
+			this.messageListeners.delete(listener);
+		} else {
+			this.errorListeners.delete(listener);
+		}
+	}
+
+	emitMessage(data: OnnxWorkerResponse): void {
+		const event = { data } as MessageEvent<OnnxWorkerResponse>;
+		for (const listener of this.messageListeners) {
+			listener(event);
+		}
+	}
+
+	terminate(): void {
+		this.terminated = true;
+	}
+}
+
+const dummyInput = {
+	blob: new Blob(['png'], { type: 'image/png' }),
+	width: 100,
+	height: 40
+};
 
 describe('model selection serialization', () => {
 	it('serializes and parses null (global default)', () => {
@@ -119,5 +180,160 @@ describe('OcrSettingsStore per-capture options', () => {
 			(opt) => opt.value === `onnx-worker:${preset.id}`
 		);
 		expect(uncachedOption?.label).toBe(preset.label);
+	});
+
+	it('deduplicates concurrent refreshCacheStatus calls into a single CacheStorage scan', async () => {
+		let resolveKeys!: (keys: string[]) => void;
+		const keysMock = vi.fn().mockImplementation(
+			() =>
+				new Promise<string[]>((resolve) => {
+					resolveKeys = resolve;
+				})
+		);
+
+		Object.defineProperty(globalThis, 'caches', {
+			value: {
+				keys: keysMock,
+				open: vi.fn()
+			},
+			configurable: true,
+			writable: true
+		});
+
+		const store = new OcrSettingsStore();
+		// Constructor already kicked off one refreshCacheStatus()
+		const p1 = store.refreshCacheStatus();
+		const p2 = store.refreshCacheStatus();
+		const p3 = store.refreshCacheStatus();
+
+		expect(keysMock).toHaveBeenCalledTimes(1);
+		expect(p1).toBe(p2);
+		expect(p2).toBe(p3);
+
+		resolveKeys([]);
+		await Promise.all([p1, p2, p3]);
+		expect(store.cacheChecked).toBe(true);
+
+		// A subsequent refresh after completion starts a fresh scan
+		keysMock.mockResolvedValueOnce([]);
+		await store.refreshCacheStatus();
+		expect(keysMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('skips post-OCR refreshCacheStatus when the used ONNX preset is already marked cached', async () => {
+		const preset = ONNX_MODEL_PRESETS[0];
+		let isModelInCache = true;
+
+		const keysMock = vi.fn().mockImplementation(() => {
+			return Promise.resolve(isModelInCache ? ['transformers-cache'] : []);
+		});
+		const mockCache = {
+			keys: vi
+				.fn()
+				.mockResolvedValue([
+					{ url: `https://huggingface.co/${preset.modelId}/resolve/main/model.onnx` }
+				]),
+			match: vi.fn().mockResolvedValue({
+				headers: new Headers({ 'content-length': String(73 * 1024 * 1024) })
+			})
+		};
+
+		Object.defineProperty(globalThis, 'caches', {
+			value: {
+				keys: keysMock,
+				open: vi.fn().mockResolvedValue(mockCache)
+			},
+			configurable: true,
+			writable: true
+		});
+
+		const worker = new FakeWorker();
+		const store = new OcrSettingsStore({ workerFactory: () => worker });
+		await store.refreshCacheStatus();
+
+		expect(store.isPresetCached(preset.id)).toBe(true);
+		const scansBefore = keysMock.mock.calls.length;
+
+		// Run ONNX OCR on the already-cached preset -> should NOT scan CacheStorage again
+		const promise1 = store.recognize(dummyInput, null);
+		const req1 = worker.posted[0];
+		expect(req1.type).toBe('recognize');
+		worker.emitMessage({ type: 'result', id: req1.id, rawText: 'x^2', device: 'wasm' });
+		await promise1;
+
+		await Promise.resolve();
+		expect(keysMock).toHaveBeenCalledTimes(scansBefore);
+
+		// Run ONNX OCR on a different uncached preset -> SHOULD trigger a cache refresh
+		const secondPreset = ONNX_MODEL_PRESETS[1];
+		expect(store.isPresetCached(secondPreset.id)).toBe(false);
+		const promise2 = store.recognize(dummyInput, {
+			providerId: 'onnx-worker',
+			onnxPresetId: secondPreset.id
+		});
+		const req2 = worker.posted[1];
+		worker.emitMessage({ type: 'result', id: req2.id, rawText: 'y^2', device: 'wasm' });
+		await promise2;
+
+		expect(keysMock).toHaveBeenCalledTimes(scansBefore + 1);
+		isModelInCache = false;
+		store.dispose();
+	});
+
+	it('disposes the ONNX worker and cancels in-flight recognition jobs on dispose() and provider switch', async () => {
+		const workers: FakeWorker[] = [];
+		const store = new OcrSettingsStore({
+			workerFactory: () => {
+				const w = new FakeWorker();
+				workers.push(w);
+				return w;
+			}
+		});
+
+		// Start an ONNX recognition job
+		const inFlight = store.recognize(dummyInput, null);
+		expect(workers).toHaveLength(1);
+		expect(workers[0].terminated).toBe(false);
+
+		// Switching away from onnx-worker terminates the worker and rejects pending ONNX jobs
+		store.setProviderId('mock');
+		expect(workers[0].terminated).toBe(true);
+		await expect(inFlight).rejects.toThrow(/disposed/i);
+
+		// Switching back to onnx-worker lazily spawns a fresh worker on next recognize()
+		store.setProviderId('onnx-worker');
+		const inFlight2 = store.recognize(dummyInput, null);
+		expect(workers).toHaveLength(2);
+		expect(workers[1].terminated).toBe(false);
+
+		// Calling store.dispose() cancels in-flight recognition and terminates the worker
+		store.dispose();
+		expect(workers[1].terminated).toBe(true);
+		await expect(inFlight2).rejects.toThrow();
+	});
+
+	it('shares a single store instance via getSharedOcrSettingsStore and resets on resetSharedOcrSettingsStore', () => {
+		resetSharedOcrSettingsStore();
+		const workers: FakeWorker[] = [];
+		const a = getSharedOcrSettingsStore({
+			workerFactory: () => {
+				const w = new FakeWorker();
+				workers.push(w);
+				return w;
+			}
+		});
+		const b = getSharedOcrSettingsStore();
+		expect(a).toBe(b);
+
+		const pending = a.recognize(dummyInput, null);
+		expect(workers).toHaveLength(1);
+
+		resetSharedOcrSettingsStore();
+		expect(workers[0].terminated).toBe(true);
+		void pending.catch(() => {});
+
+		const c = getSharedOcrSettingsStore();
+		expect(c).not.toBe(a);
+		resetSharedOcrSettingsStore();
 	});
 });

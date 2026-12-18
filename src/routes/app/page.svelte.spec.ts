@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-svelte';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { clearCanvasState } from '#lib/canvas/storage.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
+import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/tokens.css';
 import Page from './+page.svelte';
 
@@ -12,6 +13,7 @@ describe('+page.svelte', () => {
 		localStorage.clear();
 		await clearCanvasState();
 		resetAnnouncer();
+		resetSharedOcrSettingsStore();
 	});
 	it('renders the Deriv toolbar, bottom brand mark, theme switcher, and settings', async () => {
 		await page.viewport(1280, 800);

@@ -10,7 +10,7 @@
 	import Toast from '#lib/components/ui/Toast.svelte';
 	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
 	import { fetchSampleMathBlob, type SampleMathImage } from '#lib/ocr/samples.ts';
-	import { OcrSettingsStore, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
+	import { getSharedOcrSettingsStore, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelSelection } from '#lib/ocr/types.ts';
 	import { SimpleOcrController } from '#lib/simple/controller.svelte.ts';
 	import type { NormalizedRect, SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
@@ -22,7 +22,7 @@
 		type ThemePreference
 	} from '#lib/theme.ts';
 
-	const ocrSettings = new OcrSettingsStore();
+	const ocrSettings = getSharedOcrSettingsStore();
 
 	const controller = new SimpleOcrController({
 		recognizeWithModel: (input, override, options) =>
