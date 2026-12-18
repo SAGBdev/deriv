@@ -155,7 +155,7 @@
 					class="sample-dock-btn"
 					disabled={loadingSampleId !== null}
 					onclick={() => void handleTrySample(sample)}
-					aria-label="Insert sample: {sample.label}"
+					aria-label="{sample.caption} — insert {sample.label} sample"
 				>
 					<Icon name="image-plus" size={13} />
 					<span>{sample.caption}</span>
@@ -517,6 +517,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
+		min-inline-size: 24px;
+		min-block-size: 28px;
 		padding-block: var(--space-1);
 		padding-inline: var(--space-2);
 		border: 1px solid var(--color-border);

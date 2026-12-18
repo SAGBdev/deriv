@@ -82,11 +82,20 @@ describe('landing +page.svelte', () => {
 		await page.viewport(1440, 900);
 		await render(LandingPage);
 
-		const themeBtn = page.getByRole('button', { name: /theme:/i });
+		const themeBtn = page.getByRole('button', { name: /theme — click to switch/i });
 		await themeBtn.click();
+		await expect.element(themeBtn).toHaveAttribute('aria-label', 'Dark Theme — click to switch');
+	});
+
+	it('uses semantic landmarks/figures instead of aria-label on generic divs', async () => {
+		await page.viewport(1440, 900);
+		const { container } = await render(LandingPage);
+
+		await expect.element(page.getByRole('region', { name: 'Deriv features' })).toBeVisible();
 		await expect
-			.element(themeBtn)
-			.toHaveAttribute('aria-label', 'Theme: Dark. Click to switch theme.');
+			.element(page.getByRole('figure', { name: 'Simplified Mode mobile conversation preview' }))
+			.toBeVisible();
+		expect(container.querySelectorAll('div[aria-label]:not([role])').length).toBe(0);
 	});
 
 	it('supports roving tabindex, arrow-key navigation, and focusable scrollable math on landing widgets', async () => {

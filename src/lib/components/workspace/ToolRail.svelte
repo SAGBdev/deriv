@@ -118,7 +118,7 @@
 					>
 						<Icon name="select" />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Select</span>
-						<kbd class="btn-shortcut" aria-hidden="true">S</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="S"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -136,7 +136,7 @@
 					>
 						<Icon name="write" />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Write</span>
-						<kbd class="btn-shortcut" aria-hidden="true">W</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="W"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -154,7 +154,7 @@
 					>
 						<Icon name="erase" />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Erase</span>
-						<kbd class="btn-shortcut" aria-hidden="true">E</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="E"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -172,7 +172,7 @@
 					>
 						<Icon name="capture" />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Capture</span>
-						<kbd class="btn-shortcut" aria-hidden="true">C</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="C"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -190,7 +190,7 @@
 					>
 						<Icon name="link-2" />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Link</span>
-						<kbd class="btn-shortcut" aria-hidden="true">L</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="L"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -267,7 +267,7 @@
 					>
 						<Icon name="undo" />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Undo</span>
-						<kbd class="btn-shortcut" aria-hidden="true">Ctrl+Z</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="Ctrl+Z"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -285,7 +285,7 @@
 					>
 						<Icon name="redo" />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Redo</span>
-						<kbd class="btn-shortcut" aria-hidden="true">Ctrl+Y</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="Ctrl+Y"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -303,7 +303,7 @@
 					>
 						<Icon name="trash" />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Delete</span>
-						<kbd class="btn-shortcut" aria-hidden="true">Del</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="Del"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -321,7 +321,7 @@
 					>
 						<Icon name="x-circle" />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Clear</span>
-						<kbd class="btn-shortcut" aria-hidden="true">X</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="X"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -344,7 +344,7 @@
 					>
 						<Icon name="crosshair" />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Center</span>
-						<kbd class="btn-shortcut" aria-hidden="true">F</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="F"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -360,7 +360,7 @@
 						{...tooltipProps}
 					>
 						<span class="zoom-value">{zoomPercent}%</span>
-						<kbd class="btn-shortcut" aria-hidden="true">0</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="0"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -412,7 +412,7 @@
 					<a
 						class="tool-btn nav-link"
 						href={resolve('/simple')}
-						aria-label="Simplified mode"
+						aria-label="Simple mode"
 						title={sidebarThin ? undefined : 'Switch to Simplified Mode'}
 						{...tooltipProps}
 					>
@@ -458,7 +458,7 @@
 					>
 						<Icon name={sidebarThin ? 'panel-left-open' : 'panel-left-close'} />
 						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Collapse</span>
-						<kbd class="btn-shortcut" aria-hidden="true">[</kbd>
+						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="["></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -580,6 +580,10 @@
 		opacity: 0.65;
 	}
 
+	.btn-shortcut::after {
+		content: attr(data-shortcut);
+	}
+
 	.tool-btn.active .btn-shortcut {
 		background: transparent;
 		border-color: color-mix(in oklch, currentColor 32%, transparent);
@@ -659,6 +663,11 @@
 	}
 
 	button.size-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-inline-size: 28px;
+		min-block-size: 28px;
 		padding-block: var(--space-1);
 		padding-inline: var(--space-2);
 		font-size: var(--text-xs);
@@ -778,8 +787,8 @@
 
 		.size-group .size-btn {
 			flex: 1;
-			min-inline-size: 0;
-			min-block-size: 1.75rem;
+			min-inline-size: 24px;
+			min-block-size: max(1.75rem, 24px);
 			padding: 0;
 			text-align: center;
 		}
@@ -831,7 +840,7 @@
 		.tool-rail.thin .size-group .size-btn {
 			flex: none;
 			inline-size: 100%;
-			min-block-size: 1.6rem;
+			min-block-size: max(1.6rem, 24px);
 		}
 
 		.tool-rail.thin .zoom-btn {

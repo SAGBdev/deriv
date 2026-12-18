@@ -351,7 +351,7 @@ $$`
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		min-block-size: 1.5rem;
+		min-block-size: max(1.5rem, 24px);
 		padding-inline: var(--space-2);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-xs);

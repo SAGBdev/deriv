@@ -33,7 +33,7 @@
 		</div>
 	</div>
 
-	<div class="phone-bezel" aria-label="Simplified Mode mobile conversation preview">
+	<figure class="phone-bezel" aria-label="Simplified Mode mobile conversation preview">
 		<div class="phone-notch" aria-hidden="true"></div>
 
 		<div class="user-bubble">
@@ -63,7 +63,7 @@
 				<span class="pill">Edit</span>
 			</div>
 		</div>
-	</div>
+	</figure>
 </section>
 
 <style>
@@ -175,6 +175,7 @@
 	}
 
 	.phone-bezel {
+		margin: 0;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2-5);
