@@ -35,8 +35,25 @@ vi.mock('@huggingface/transformers', () => {
 		) {}
 	}
 
+	class MockInterruptableStoppingCriteria {
+		interrupted = false;
+
+		interrupt(): void {
+			this.interrupted = true;
+		}
+
+		reset(): void {
+			this.interrupted = false;
+		}
+
+		_call(inputIds: number[][]): boolean[] {
+			return new Array<boolean>(inputIds.length).fill(this.interrupted);
+		}
+	}
+
 	return {
 		env: { allowLocalModels: false, localModelPath: '' },
+		InterruptableStoppingCriteria: MockInterruptableStoppingCriteria,
 		pipeline: mocks.pipeline,
 		VisionEncoderDecoderModel: {
 			from_pretrained: mocks.modelFromPretrained
@@ -57,6 +74,7 @@ vi.mock('./preprocess', () => ({
 	preprocessBlobForFormulaNet: mocks.preprocessBlobForFormulaNet
 }));
 
+import { InterruptableStoppingCriteria } from '@huggingface/transformers';
 import { createOnnxWorkerController } from './onnx.worker';
 
 function makeRecognizeRequest(
@@ -312,5 +330,206 @@ describe('createOnnxWorkerController', () => {
 		expect(executedIds).toEqual(['img-1', 'img-5']);
 		expect(pipeFn).toHaveBeenCalledTimes(2);
 		expect(elapsedMs).toBeLessThan(inferenceDelayMs * 5);
+	});
+
+	it('passes an InterruptableStoppingCriteria instance in stopping_criteria for both formulanet and pipeline runners', async () => {
+		const pipeStoppingCriteria: unknown[] = [];
+		const pipeFn = vi.fn((_image: { tag: string }, options?: { stopping_criteria?: unknown[] }) => {
+			pipeStoppingCriteria.push(options?.stopping_criteria);
+			return Promise.resolve([{ generated_text: 'pipe-ok' }]);
+		});
+		mocks.pipeline.mockResolvedValue(
+			Object.assign(pipeFn, { dispose: vi.fn().mockResolvedValue(undefined) })
+		);
+
+		const modelStoppingCriteria: unknown[] = [];
+		const model = {
+			generate: vi.fn((options?: { stopping_criteria?: unknown[] }) => {
+				modelStoppingCriteria.push(options?.stopping_criteria);
+				return Promise.resolve({});
+			}),
+			dispose: vi.fn().mockResolvedValue([])
+		};
+		mocks.modelFromPretrained.mockResolvedValue(model);
+		mocks.tokenizerFromPretrained.mockResolvedValue({
+			batch_decode: vi.fn(() => ['formulanet-ok'])
+		});
+
+		const messages: OnnxWorkerResponse[] = [];
+		const controller = createOnnxWorkerController((msg) => messages.push(msg));
+
+		controller.handleMessage(makeRecognizeRequest(1, { runner: 'pipeline' }));
+		controller.handleMessage(
+			makeRecognizeRequest(2, {
+				modelId: 'alephpi/FormulaNet',
+				runner: 'formulanet',
+				dtype: 'fp32'
+			})
+		);
+
+		await vi.waitFor(() => {
+			expect(messages.filter((m) => m.type === 'result')).toHaveLength(2);
+		});
+
+		expect(pipeStoppingCriteria).toHaveLength(1);
+		expect(Array.isArray(pipeStoppingCriteria[0])).toBe(true);
+		expect((pipeStoppingCriteria[0] as unknown[])[0]).toBeInstanceOf(InterruptableStoppingCriteria);
+
+		expect(modelStoppingCriteria).toHaveLength(1);
+		expect(Array.isArray(modelStoppingCriteria[0])).toBe(true);
+		expect((modelStoppingCriteria[0] as unknown[])[0]).toBeInstanceOf(
+			InterruptableStoppingCriteria
+		);
+	});
+
+	it('interrupts active multi-step decoding after step 1, yields macrotasks between forward steps, suppresses cancelled output, and runs the next queued request', async () => {
+		const stepCountsByTag: Record<string, number> = {};
+		const seenCriteria: InterruptableStoppingCriteria[] = [];
+
+		const model = {
+			forward: vi.fn(() => Promise.resolve({ logits: [] })),
+			generate: vi.fn(
+				async (options?: {
+					max_new_tokens?: number;
+					stopping_criteria?: InterruptableStoppingCriteria[];
+				}) => {
+					const criteria = options?.stopping_criteria?.[0];
+					if (criteria) {
+						seenCriteria.push(criteria);
+					}
+					const tag = seenCriteria.length === 1 ? 'req-1' : 'req-2';
+					stepCountsByTag[tag] = 0;
+
+					const maxSteps = tag === 'req-1' ? (options?.max_new_tokens ?? 256) : 3;
+					for (let step = 0; step < maxSteps; step++) {
+						// Simulate a synchronous/microtask WASM forward step where cancellation
+						// arrives as a macrotask message on the worker event loop.
+						if (tag === 'req-1' && step === 0) {
+							setTimeout(() => {
+								controller.handleMessage({ type: 'cancel', id: 1 });
+							}, 0);
+						}
+						await model.forward();
+						stepCountsByTag[tag]++;
+						if (criteria?.interrupted) {
+							break;
+						}
+					}
+					return {};
+				}
+			),
+			dispose: vi.fn().mockResolvedValue([])
+		};
+
+		mocks.modelFromPretrained.mockResolvedValue(model);
+		mocks.tokenizerFromPretrained.mockResolvedValue({
+			batch_decode: vi.fn(() => ['x^2'])
+		});
+
+		const messages: OnnxWorkerResponse[] = [];
+		const controller = createOnnxWorkerController((msg) => messages.push(msg));
+
+		controller.handleMessage(
+			makeRecognizeRequest(1, {
+				modelId: 'alephpi/FormulaNet',
+				runner: 'formulanet',
+				dtype: 'fp32'
+			})
+		);
+		controller.handleMessage(
+			makeRecognizeRequest(2, {
+				modelId: 'alephpi/FormulaNet',
+				runner: 'formulanet',
+				dtype: 'fp32'
+			})
+		);
+
+		await vi.waitFor(() => {
+			expect(messages.some((m) => m.type === 'result' && m.id === 2)).toBe(true);
+		});
+
+		expect(seenCriteria).toHaveLength(2);
+		expect(seenCriteria[0].interrupted).toBe(true);
+		expect(seenCriteria[1].interrupted).toBe(false);
+		expect(stepCountsByTag['req-1']).toBe(1);
+		expect(stepCountsByTag['req-2']).toBe(3);
+
+		const resultIds = messages.filter((m) => m.type === 'result').map((m) => m.id);
+		const errorIds = messages.filter((m) => m.type === 'error').map((m) => m.id);
+		expect(resultIds).toEqual([2]);
+		expect(errorIds).toEqual([]);
+	});
+
+	it('before-and-after benchmark: cancelling a 256-step decoding job after step 1 unblocks the queued job in 1 step instead of 256', async () => {
+		const totalSteps = 256;
+		const stepDelayMs = 1;
+
+		async function runScenario(respectStoppingCriteria: boolean): Promise<{
+			cancelledSteps: number;
+			elapsedMs: number;
+			queuedCompleted: boolean;
+		}> {
+			let cancelledSteps = 0;
+
+			const pipeFn = vi.fn(
+				async (
+					image: { tag: string },
+					options?: {
+						max_new_tokens?: number;
+						stopping_criteria?: InterruptableStoppingCriteria[];
+					}
+				) => {
+					const criteria = options?.stopping_criteria?.[0];
+					if (image.tag === 'img-1') {
+						const maxSteps = options?.max_new_tokens ?? totalSteps;
+						for (let step = 0; step < maxSteps; step++) {
+							await new Promise((resolve) => setTimeout(resolve, stepDelayMs));
+							cancelledSteps++;
+							if (step === 0) {
+								controller.handleMessage({ type: 'cancel', id: 1 });
+							}
+							if (respectStoppingCriteria && criteria?.interrupted) {
+								break;
+							}
+						}
+					}
+					return [{ generated_text: `done:${image.tag}` }];
+				}
+			);
+			mocks.pipeline.mockResolvedValue(
+				Object.assign(pipeFn, { dispose: vi.fn().mockResolvedValue(undefined) })
+			);
+
+			const messages: OnnxWorkerResponse[] = [];
+			const controller = createOnnxWorkerController((msg) => messages.push(msg));
+
+			const start = performance.now();
+			controller.handleMessage(makeRecognizeRequest(1));
+			controller.handleMessage(makeRecognizeRequest(2));
+
+			await vi.waitFor(
+				() => {
+					expect(messages.some((m) => m.type === 'result' && m.id === 2)).toBe(true);
+				},
+				{ timeout: 5000 }
+			);
+			const elapsedMs = performance.now() - start;
+
+			return {
+				cancelledSteps,
+				elapsedMs,
+				queuedCompleted: messages.some((m) => m.type === 'result' && m.id === 2)
+			};
+		}
+
+		const baseline = await runScenario(false);
+		const postFix = await runScenario(true);
+
+		expect(baseline.queuedCompleted).toBe(true);
+		expect(baseline.cancelledSteps).toBe(256);
+
+		expect(postFix.queuedCompleted).toBe(true);
+		expect(postFix.cancelledSteps).toBeLessThanOrEqual(1);
+		expect(postFix.elapsedMs).toBeLessThan(baseline.elapsedMs);
 	});
 });

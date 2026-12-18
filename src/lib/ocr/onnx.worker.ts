@@ -1,6 +1,7 @@
 import {
 	cat,
 	env,
+	InterruptableStoppingCriteria,
 	pipeline,
 	PreTrainedTokenizer,
 	RawImage,
@@ -91,6 +92,26 @@ async function disposeRunner(runnerPromise: Promise<LoadedRunner>): Promise<void
 	}
 }
 
+interface ForwardableModel {
+	forward?: (...args: unknown[]) => Promise<unknown>;
+}
+
+function yieldToMacrotask(): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, 0);
+	});
+}
+
+function attachStepYield(model: ForwardableModel | undefined): void {
+	if (!model || typeof model.forward !== 'function') return;
+	const originalForward = model.forward.bind(model);
+	model.forward = async (...args: unknown[]): Promise<unknown> => {
+		const output = await originalForward(...args);
+		await yieldToMacrotask();
+		return output;
+	};
+}
+
 export function createOnnxWorkerController(
 	postMessage: (msg: OnnxWorkerResponse) => void
 ): OnnxWorkerController {
@@ -100,6 +121,7 @@ export function createOnnxWorkerController(
 	const queue: OnnxRecognizeRequest[] = [];
 	const cancelledIds = new Set<number>();
 	let activeRequestId: number | null = null;
+	let activeStoppingCriteria: InterruptableStoppingCriteria | null = null;
 	let isProcessing = false;
 
 	function postIfNotCancelled(msg: OnnxWorkerResponse): void {
@@ -181,6 +203,7 @@ export function createOnnxWorkerController(
 						}),
 						PreTrainedTokenizer.from_pretrained(modelId)
 					]);
+					attachStepYield(model);
 					return { kind: 'formulanet' as const, model, tokenizer, device: 'wasm' as const };
 				}
 
@@ -190,6 +213,7 @@ export function createOnnxWorkerController(
 					...subfolderOpt,
 					progress_callback
 				});
+				attachStepYield(pipe.model);
 				return { kind: 'pipeline' as const, pipe, device: 'wasm' as const };
 			} catch (err) {
 				if (cachedKey === key) {
@@ -227,6 +251,9 @@ export function createOnnxWorkerController(
 				}
 			});
 
+			const stoppingCriteria = new InterruptableStoppingCriteria();
+			activeStoppingCriteria = stoppingCriteria;
+
 			let rawText = '';
 
 			if (loaded.kind === 'formulanet') {
@@ -243,7 +270,8 @@ export function createOnnxWorkerController(
 
 				const outputs = await loaded.model.generate({
 					inputs: pixelValues,
-					max_new_tokens: 256
+					max_new_tokens: 256,
+					stopping_criteria: [stoppingCriteria]
 				});
 				if (cancelledIds.has(data.id)) return;
 
@@ -255,7 +283,10 @@ export function createOnnxWorkerController(
 				const image = await RawImage.fromBlob(data.blob);
 				if (cancelledIds.has(data.id)) return;
 
-				const output = await loaded.pipe(image, { max_new_tokens: 256 });
+				const output = await loaded.pipe(image, {
+					max_new_tokens: 256,
+					stopping_criteria: [stoppingCriteria]
+				});
 				if (cancelledIds.has(data.id)) return;
 
 				const first = Array.isArray(output) ? output[0] : output;
@@ -295,6 +326,7 @@ export function createOnnxWorkerController(
 				} finally {
 					cancelledIds.delete(next.id);
 					activeRequestId = null;
+					activeStoppingCriteria = null;
 				}
 			}
 		} finally {
@@ -317,6 +349,7 @@ export function createOnnxWorkerController(
 				}
 				if (activeRequestId === data.id) {
 					cancelledIds.add(data.id);
+					activeStoppingCriteria?.interrupt();
 				}
 				return;
 			}
