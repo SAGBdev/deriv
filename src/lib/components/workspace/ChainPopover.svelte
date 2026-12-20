@@ -417,9 +417,9 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
-		padding-block: var(--space-2);
-		padding-inline: var(--space-3);
-		background: var(--color-chain-subtle);
+		padding-block: var(--md-sys-space-2-5, 0.625rem);
+		padding-inline: var(--md-sys-space-4);
+		background: var(--md-sys-color-tertiary-container);
 		border-block-end: 1px solid color-mix(in oklch, var(--color-chain) 24%, transparent);
 		flex-wrap: wrap;
 	}
@@ -592,8 +592,8 @@
 	.chain-steps {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
-		padding: var(--space-3);
+		gap: var(--md-sys-space-3);
+		padding: var(--md-sys-space-4);
 	}
 
 	.step-row {
@@ -628,11 +628,11 @@
 	.step-comment {
 		width: 100%;
 		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--color-bg);
 		color: var(--color-fg);
-		padding-block: 5px;
-		padding-inline: 8px;
+		padding-block: var(--space-1-5);
+		padding-inline: var(--md-sys-space-2-5, 0.625rem);
 		transition: border-color var(--motion) ease;
 	}
 

@@ -222,8 +222,8 @@
 	.camera-dialog-body {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
-		padding: var(--space-4);
+		gap: var(--md-sys-space-4);
+		padding: var(--md-sys-space-5);
 	}
 
 	.camera-header {
@@ -311,8 +311,9 @@
 		align-items: center;
 		justify-content: center;
 		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
-		border-radius: var(--radius-md);
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-4);
+		border-radius: var(--md-sys-shape-corner-full);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		cursor: pointer;

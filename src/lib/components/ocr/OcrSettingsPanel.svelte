@@ -341,10 +341,10 @@
 		flex: 1;
 		min-block-size: 0;
 		overflow-y: auto;
-		padding: var(--space-3-5);
+		padding: var(--md-sys-space-4);
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		gap: var(--md-sys-space-4);
 	}
 
 	.popover-header {
@@ -433,10 +433,10 @@
 		gap: var(--space-2);
 		inline-size: 100%;
 		box-sizing: border-box;
-		padding-block: var(--space-2);
-		padding-inline: var(--space-2-5);
+		padding-block: var(--md-sys-space-3);
+		padding-inline: var(--md-sys-space-3);
 		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-md);
+		border-radius: var(--md-sys-shape-corner-medium);
 		background: var(--color-bg-subtle);
 		color: var(--color-fg);
 		text-align: start;
@@ -514,7 +514,7 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-0-5);
 		padding: var(--space-0-5);
-		border-radius: var(--radius-md);
+		border-radius: var(--md-sys-shape-corner-medium);
 		border: 1px solid var(--color-border-control);
 		background: var(--color-bg-muted);
 		transition: border-color var(--motion) ease;
@@ -599,7 +599,7 @@
 		color: var(--color-fg-muted);
 		background: var(--color-bg-muted);
 		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-full);
 		white-space: nowrap;
 		flex-shrink: 0;
 		cursor: pointer;
@@ -656,7 +656,7 @@
 		block-size: max(1.5rem, 24px);
 		padding: 2px;
 		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-pill);
+		border-radius: var(--md-sys-shape-corner-full);
 		background: var(--color-bg-muted);
 		cursor: pointer;
 		display: inline-flex;
@@ -683,7 +683,7 @@
 	.toggle-thumb {
 		inline-size: 0.9375rem;
 		block-size: 0.9375rem;
-		border-radius: var(--radius-pill);
+		border-radius: var(--md-sys-shape-corner-full);
 		background: var(--color-fg-subtle);
 		transform: translateX(0);
 		transition: transform var(--motion) ease;

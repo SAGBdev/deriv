@@ -456,10 +456,10 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-2-5);
-		border-block-end: 1px solid var(--color-border-subtle);
-		background: var(--color-bg);
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-3);
+		border-block-end: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface-container-low);
 		flex-shrink: 0;
 	}
 
@@ -468,8 +468,8 @@
 		align-items: center;
 		gap: var(--space-0-5);
 		padding: var(--space-0-5);
-		border-radius: var(--radius-sm);
-		background: var(--color-bg-muted);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface-container-high);
 	}
 
 	.inspector-tab {
@@ -570,10 +570,10 @@
 		flex: 1;
 		min-block-size: 0;
 		overflow-y: auto;
-		padding: var(--space-2-5);
+		padding: var(--md-sys-space-3);
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2-5);
+		gap: var(--md-sys-space-3);
 	}
 
 	.capture-stack {
@@ -674,10 +674,10 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-2-5);
-		border-block-start: 1px solid var(--color-border-subtle);
-		background: var(--color-bg);
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-3);
+		border-block-start: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface-container-low);
 		font-size: var(--text-xs);
 		color: var(--color-fg-subtle);
 		font-variant-numeric: tabular-nums;
@@ -745,14 +745,15 @@
 			block-size: calc(100dvh - 24px);
 			margin-block: 12px;
 			margin-inline-end: 12px;
-			border-radius: var(--radius-sheet);
-			border: 1px solid var(--color-border-subtle);
-			box-shadow: var(--shadow-sheet);
+			border-radius: var(--md-sys-shape-corner-large);
+			border: 1px solid var(--md-sys-color-outline-variant);
+			background: var(--md-sys-color-surface-container-lowest);
+			box-shadow: var(--md-sys-elevation-level2);
 			overflow: visible;
 		}
 
 		.inspector-surface {
-			border-radius: var(--radius-sheet);
+			border-radius: var(--md-sys-shape-corner-large);
 		}
 
 		.resize-handle {
