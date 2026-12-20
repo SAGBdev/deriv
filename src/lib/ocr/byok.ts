@@ -1,5 +1,6 @@
 import { isRecord, parseJsonResponse } from './http';
 import { resolveOcrImageBase64, resolveOcrImageDataUrl } from './image-encoding';
+import { MATH_OCR_PROMPT } from './latex';
 import { runOcrProvider } from './provider-runner';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
@@ -16,9 +17,6 @@ export const DEFAULT_BYOK_MODELS: Record<ByokVendor, string> = {
 	gemini: 'gemini-2.5-flash',
 	openai: 'gpt-4o-mini'
 };
-
-const PROMPT =
-	'Transcribe the handwritten or printed mathematical expression/derivation in this image into clean LaTeX. Use \\begin{aligned}...\\end{aligned} for multi-line derivations. Return ONLY the LaTeX without explanation or markdown fences.';
 
 interface GeminiResponsePayload {
 	candidates: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
@@ -78,7 +76,7 @@ async function recognizeWithGemini(
 			contents: [
 				{
 					parts: [
-						{ text: PROMPT },
+						{ text: MATH_OCR_PROMPT },
 						{
 							inlineData: {
 								mimeType: 'image/png',
@@ -128,7 +126,7 @@ async function recognizeWithOpenAi(
 				{
 					role: 'user',
 					content: [
-						{ type: 'text', text: PROMPT },
+						{ type: 'text', text: MATH_OCR_PROMPT },
 						{ type: 'image_url', image_url: { url: dataUrl } }
 					]
 				}

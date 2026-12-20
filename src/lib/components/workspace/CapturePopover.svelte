@@ -484,11 +484,14 @@
 	.popover-body :global(.katex-box) {
 		display: flex;
 		align-items: center;
-		justify-content: center;
 		border-radius: var(--md-sys-shape-corner-medium);
 		padding: var(--md-sys-space-4);
 		min-height: 56px;
 		background: var(--md-sys-color-surface-container-low);
+	}
+
+	.popover-body :global(.katex-box > *) {
+		margin-inline: auto;
 	}
 
 	.katex-fallback {

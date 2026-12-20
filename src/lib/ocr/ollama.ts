@@ -1,5 +1,6 @@
 import { isRecord, parseJsonResponse } from './http';
 import { resolveOcrImageBase64 } from './image-encoding';
+import { MATH_OCR_PROMPT } from './latex';
 import { runOcrProvider } from './provider-runner';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
@@ -16,9 +17,6 @@ export function getOllamaOriginExample(
 	}
 	return OLLAMA_ORIGIN_FALLBACK;
 }
-
-const SYSTEM_PROMPT =
-	'Transcribe the mathematical expression or derivation in this image into clean LaTeX. Return ONLY the LaTeX expression without explanation or markdown code fences.';
 
 export interface OllamaOcrConfig {
 	baseUrl: string;
@@ -67,7 +65,7 @@ export function createOllamaOcrProvider(
 							messages: [
 								{
 									role: 'user',
-									content: SYSTEM_PROMPT,
+									content: MATH_OCR_PROMPT,
 									images: [base64]
 								}
 							]

@@ -99,6 +99,273 @@ function normalizeUnicodeMath(text: string): string {
 	});
 }
 
+export const MATH_OCR_PROMPT =
+	'Transcribe the handwritten or printed mathematical expression or derivation in this image into clean LaTeX. For multi-line derivations, use \\begin{aligned}...\\end{aligned} and align rows with & before the main relation (e.g. &=). Return ONLY the LaTeX without explanation or markdown code fences.';
+
+const ALIGN_ENV_REGEX = /\\(begin|end)\{(?:align\*?|eqnarray\*?)\}/g;
+
+const RELATION_REGEX =
+	/(?<!\\)(?:\\(?:approx|equiv|simeq|cong|neq|ne|leq|le|geq|ge|implies|Rightarrow|iff|Leftrightarrow|propto)(?![A-Za-z])|=)/;
+
+interface RowPart {
+	content: string;
+	separator: string;
+}
+
+function readEnvName(text: string, start: number): { name: string; end: number } | null {
+	if (text[start] !== '{') return null;
+	const close = text.indexOf('}', start + 1);
+	if (close === -1) return null;
+	return { name: text.slice(start + 1, close).trim(), end: close + 1 };
+}
+
+function splitTopLevelRows(text: string): RowPart[] {
+	const parts: RowPart[] = [];
+	let rowStart = 0;
+	let envDepth = 0;
+	let braceDepth = 0;
+	let i = 0;
+
+	while (i < text.length) {
+		const ch = text[i];
+
+		if (ch === '\\') {
+			const next = text[i + 1];
+
+			if (next === '\\' && envDepth === 0 && braceDepth === 0) {
+				let sepEnd = i + 2;
+				// Preserve optional vertical spacing argument like \\[4pt]
+				let wsEnd = sepEnd;
+				while (wsEnd < text.length && /[ \t]/.test(text[wsEnd])) wsEnd++;
+				if (text[wsEnd] === '[') {
+					const closeBracket = text.indexOf(']', wsEnd + 1);
+					if (closeBracket !== -1) {
+						sepEnd = closeBracket + 1;
+					}
+				}
+				parts.push({
+					content: text.slice(rowStart, i),
+					separator: text.slice(i, sepEnd).replace(/\s+/g, '')
+				});
+				rowStart = sepEnd;
+				i = sepEnd;
+				continue;
+			}
+
+			if (text.startsWith('\\begin{', i)) {
+				const env = readEnvName(text, i + 6);
+				if (env) {
+					envDepth++;
+					i = env.end;
+					continue;
+				}
+			} else if (text.startsWith('\\end{', i)) {
+				const env = readEnvName(text, i + 4);
+				if (env) {
+					envDepth = Math.max(0, envDepth - 1);
+					i = env.end;
+					continue;
+				}
+			}
+
+			// Skip escaped single character (e.g. \{, \}, \&, \\)
+			i += next !== undefined ? 2 : 1;
+			continue;
+		}
+
+		if (ch === '{') braceDepth++;
+		else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
+
+		i++;
+	}
+
+	parts.push({
+		content: text.slice(rowStart),
+		separator: ''
+	});
+
+	return parts;
+}
+
+function hasTopLevelAmpersand(row: string): boolean {
+	let envDepth = 0;
+	let braceDepth = 0;
+	let i = 0;
+
+	while (i < row.length) {
+		const ch = row[i];
+		if (ch === '\\') {
+			if (row.startsWith('\\begin{', i)) {
+				const env = readEnvName(row, i + 6);
+				if (env) {
+					envDepth++;
+					i = env.end;
+					continue;
+				}
+			} else if (row.startsWith('\\end{', i)) {
+				const env = readEnvName(row, i + 4);
+				if (env) {
+					envDepth = Math.max(0, envDepth - 1);
+					i = env.end;
+					continue;
+				}
+			}
+			i += i + 1 < row.length ? 2 : 1;
+			continue;
+		}
+
+		if (ch === '{') braceDepth++;
+		else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
+		else if (ch === '&' && envDepth === 0 && braceDepth === 0) return true;
+
+		i++;
+	}
+
+	return false;
+}
+
+function insertTopLevelAlignmentAnchor(row: string): string {
+	let envDepth = 0;
+	let braceDepth = 0;
+	let i = 0;
+
+	while (i < row.length) {
+		const ch = row[i];
+		if (ch === '\\') {
+			if (row.startsWith('\\begin{', i)) {
+				const env = readEnvName(row, i + 6);
+				if (env) {
+					envDepth++;
+					i = env.end;
+					continue;
+				}
+			} else if (row.startsWith('\\end{', i)) {
+				const env = readEnvName(row, i + 4);
+				if (env) {
+					envDepth = Math.max(0, envDepth - 1);
+					i = env.end;
+					continue;
+				}
+			}
+
+			if (envDepth === 0 && braceDepth === 0) {
+				const slice = row.slice(i);
+				const match = slice.match(RELATION_REGEX);
+				if (match && match.index === 0) {
+					const before = row.slice(0, i).trimEnd();
+					const after = row.slice(i);
+					return before ? `${before} &${after}` : `&${after}`;
+				}
+			}
+
+			i += i + 1 < row.length ? 2 : 1;
+			continue;
+		}
+
+		if (ch === '{') braceDepth++;
+		else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
+		else if (ch === '=' && envDepth === 0 && braceDepth === 0) {
+			const before = row.slice(0, i).trimEnd();
+			const after = row.slice(i);
+			return before ? `${before} &${after}` : `&${after}`;
+		}
+
+		i++;
+	}
+
+	return row;
+}
+
+function formatAlignedBody(body: string): string {
+	const rawParts = splitTopLevelRows(body);
+	const rows = rawParts
+		.map((part) => ({
+			content: part.content.trim(),
+			separator: part.separator
+		}))
+		.filter((part) => part.content.length > 0);
+
+	if (rows.length === 0) return '';
+
+	const needsAnchor = rows.length > 1 && !rows.some((row) => hasTopLevelAmpersand(row.content));
+
+	const formattedLines = rows.map((row, idx) => {
+		const isLast = idx === rows.length - 1;
+		const content = needsAnchor ? insertTopLevelAlignmentAnchor(row.content) : row.content;
+		const sep = isLast ? '' : ` ${row.separator}`;
+		return `  ${content}${sep}`;
+	});
+
+	return `\\begin{aligned}\n${formattedLines.join('\n')}\n\\end{aligned}`;
+}
+
+function formatAlignedEnvironments(text: string): string {
+	let result = '';
+	let cursor = 0;
+
+	while (cursor < text.length) {
+		const start = text.indexOf('\\begin{aligned}', cursor);
+		if (start === -1) {
+			result += text.slice(cursor);
+			break;
+		}
+
+		result += text.slice(cursor, start);
+		const bodyStart = start + '\\begin{aligned}'.length;
+		let depth = 1;
+		let i = bodyStart;
+		let foundEnd = -1;
+
+		while (i < text.length) {
+			if (text.startsWith('\\begin{', i)) {
+				const env = readEnvName(text, i + 6);
+				if (env) {
+					if (env.name === 'aligned') depth++;
+					i = env.end;
+					continue;
+				}
+			} else if (text.startsWith('\\end{', i)) {
+				const env = readEnvName(text, i + 4);
+				if (env) {
+					if (env.name === 'aligned') {
+						depth--;
+						if (depth === 0) {
+							foundEnd = i;
+							break;
+						}
+					}
+					i = env.end;
+					continue;
+				}
+			}
+			i += text[i] === '\\' && i + 1 < text.length ? 2 : 1;
+		}
+
+		if (foundEnd === -1) {
+			result += text.slice(start);
+			break;
+		}
+
+		const body = text.slice(bodyStart, foundEnd);
+		result += formatAlignedBody(body);
+		cursor = foundEnd + '\\end{aligned}'.length;
+	}
+
+	return result;
+}
+
+function normalizeLatexAlignment(text: string): string {
+	const normalized = text.replace(/\r\n?/g, '\n').replace(ALIGN_ENV_REGEX, '\\$1{aligned}');
+
+	const topLevelParts = splitTopLevelRows(normalized);
+	const nonEmptyParts = topLevelParts.filter((part) => part.content.trim().length > 0);
+	if (topLevelParts.length > 1 && nonEmptyParts.length > 1) {
+		return formatAlignedBody(normalized);
+	}
+
+	return formatAlignedEnvironments(normalized);
+}
+
 export function cleanLatexOutput(raw: string): string {
 	let text = raw.trim();
 
@@ -124,7 +391,7 @@ export function cleanLatexOutput(raw: string): string {
 		text = text.slice(1, -1).trim();
 	}
 
-	return normalizeUnicodeMath(text);
+	return normalizeLatexAlignment(normalizeUnicodeMath(text));
 }
 
 export function formatForLlm(latex: string): string {
