@@ -5,17 +5,18 @@ import {
 	screenToWorld
 } from '#lib/canvas/camera.ts';
 import { StrokeSmoother } from '#lib/canvas/smoother.ts';
-import type { StorageSlice } from '#lib/canvas/storage.ts';
-import type { Camera, CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
+import type { Camera, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import { findCaptureGroupAt, findImageAt, findLinkAt } from './canvas-hit-testing.ts';
 import type { ViewportRect } from './canvas-viewport-adapter.ts';
+import type { StorageSlice } from './storage.ts';
 import {
 	MIN_CAPTURE_SIZE,
 	type CanvasImage,
 	type CaptureGroup,
 	type GroupDragState,
-	type LinkDragState
+	type LinkDragState,
+	type WorkspaceMode
 } from './types.ts';
 
 const STROKE_COLOR = '#171614';
@@ -30,8 +31,8 @@ export interface PointerRenderOverlayState {
 }
 
 export interface CanvasPointerStatePort {
-	readonly mode: CanvasMode;
-	readonly effectiveMode: CanvasMode;
+	readonly mode: WorkspaceMode;
+	readonly effectiveMode: WorkspaceMode;
 	readonly penWidth: number;
 	camera: Camera;
 	readonly spacePressed: boolean;

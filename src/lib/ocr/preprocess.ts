@@ -2,6 +2,18 @@ export const FORMULANET_SIZE = 384;
 export const UNIMERNET_MEAN = 0.7931;
 export const UNIMERNET_STD = 0.1738;
 
+/**
+ * Computes a normalized OCR stroke width (in world units) proportional to the
+ * captured region's height so thin S strokes don't break up and thick L strokes
+ * don't bleed together in vision/OCR models.
+ */
+export function computeOcrStrokeWidth(worldRectHeight: number, fallbackWidth = 3.5): number {
+	if (!Number.isFinite(worldRectHeight) || worldRectHeight <= 0) {
+		return fallbackWidth;
+	}
+	return Math.min(6, Math.max(2, worldRectHeight * 0.035));
+}
+
 export interface GrayImage {
 	width: number;
 	height: number;

@@ -1,17 +1,18 @@
 import { rectsIntersect, screenToWorld, shrinkRectToStrokes } from '#lib/canvas/camera.ts';
-import type { StorageSlice } from '#lib/canvas/storage.ts';
-import type { Camera, CanvasMode, Rect } from '#lib/canvas/types.ts';
+import type { Camera, Rect } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import {
 	browserPrefersReducedMotion,
 	getViewportCenter,
 	type ViewportRect
 } from './canvas-viewport-adapter.ts';
+import type { StorageSlice } from './storage.ts';
 import {
 	MIN_CAPTURE_SIZE,
 	type CanvasControllerHost,
 	type CaptureGroup,
-	type ShrinkAnim
+	type ShrinkAnim,
+	type WorkspaceMode
 } from './types.ts';
 
 const CAPTURE_PADDING = 16;
@@ -23,7 +24,7 @@ const DRAFT_MIN_SCREEN_SIZE = 32;
 export const DRAFT_CAPTURE_STEP_PX = 24;
 
 export interface CanvasDraftCaptureStatePort {
-	mode: CanvasMode;
+	mode: WorkspaceMode;
 	readonly camera: Camera;
 	selectedCaptureIds: string[];
 	selectedImageIds: string[];

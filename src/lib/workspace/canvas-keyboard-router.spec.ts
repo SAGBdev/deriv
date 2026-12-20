@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CanvasMode, Rect } from '#lib/canvas/types.ts';
+import type { Rect } from '#lib/canvas/types.ts';
 import { DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';
 import { CanvasKeyboardRouter } from './canvas-keyboard-router.ts';
+import type { WorkspaceMode } from './types.ts';
 
 function makeKeyEvent(
 	key: string,
@@ -33,8 +34,8 @@ function createHarness() {
 	let settingsOpen = false;
 
 	const state = {
-		mode: 'write' as CanvasMode,
-		get effectiveMode(): CanvasMode {
+		mode: 'write' as WorkspaceMode,
+		get effectiveMode(): WorkspaceMode {
 			return this.ctrlPressed ? 'select' : this.mode;
 		},
 		spacePressed: false,

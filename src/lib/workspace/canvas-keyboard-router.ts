@@ -1,4 +1,4 @@
-import type { CanvasMode, Rect } from '#lib/canvas/types.ts';
+import type { Rect } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import { DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';
 import { browserHasOpenNativeDialog, browserHasTextSelection } from './canvas-viewport-adapter.ts';
@@ -9,7 +9,7 @@ import {
 	isTypingTarget,
 	resolveWorkspaceCommand
 } from './keyboard.ts';
-import type { CanvasControllerHost } from './types.ts';
+import type { CanvasControllerHost, WorkspaceMode } from './types.ts';
 
 interface DirectionalModeConfig {
 	step: number;
@@ -20,8 +20,8 @@ interface DirectionalModeConfig {
 }
 
 export interface CanvasKeyboardStatePort {
-	mode: CanvasMode;
-	readonly effectiveMode: CanvasMode;
+	mode: WorkspaceMode;
+	readonly effectiveMode: WorkspaceMode;
 	spacePressed: boolean;
 	ctrlPressed: boolean;
 	readonly selectedCaptureIds: string[];

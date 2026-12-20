@@ -1,4 +1,4 @@
-import type { StorageSlice } from '#lib/canvas/storage.ts';
+import type { StorageSlice } from './storage.ts';
 import type { Rect } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 

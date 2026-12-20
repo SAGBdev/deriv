@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computeBounds } from '#lib/canvas/camera.ts';
-import type { SaveCanvasSlicesInput } from '#lib/canvas/storage.ts';
+import type { SaveCanvasSlicesInput } from './storage.ts';
 import type { Stroke } from '#lib/canvas/types.ts';
 import {
 	CanvasPersistenceManager,

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
-	import type { CanvasMode } from '#lib/canvas/types.ts';
+	import type { WorkspaceMode } from '#lib/workspace/types.ts';
 	import Tooltip from '#lib/components/ui/Tooltip.svelte';
 
 	interface Props {
-		mode: CanvasMode;
+		mode: WorkspaceMode;
 		hasSelectedImage?: boolean;
 		hasDraftCapture?: boolean;
 		onCaptureAction?: () => void;
@@ -43,7 +43,7 @@
 		}
 	}
 
-	const MODE_LABELS: Record<CanvasMode, string> = {
+	const MODE_LABELS: Record<WorkspaceMode, string> = {
 		select: 'Select',
 		write: 'Write',
 		erase: 'Erase',
@@ -51,7 +51,7 @@
 		link: 'Link'
 	};
 
-	let previousMode: CanvasMode | null = null;
+	let previousMode: WorkspaceMode | null = null;
 	$effect(() => {
 		const currentMode = mode;
 		if (previousMode !== null && previousMode !== currentMode) {

@@ -1,4 +1,4 @@
-import type { CanvasMode } from '#lib/canvas/types.ts';
+import type { WorkspaceMode } from './types.ts';
 
 export interface KeyboardInput {
 	key: string;
@@ -50,7 +50,7 @@ export type WorkspaceCommand =
 	| { type: 'undo' }
 	| { type: 'redo' }
 	| { type: 'copy' }
-	| { type: 'mode'; mode: CanvasMode }
+	| { type: 'mode'; mode: WorkspaceMode }
 	| { type: 'request-clear' }
 	| { type: 'delete-selected' }
 	| { type: 'fit-all' }

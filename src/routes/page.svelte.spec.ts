@@ -2,7 +2,7 @@ import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
-import { clearCanvasState } from '#lib/canvas/storage.ts';
+import { clearCanvasState } from '#lib/workspace/storage.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/tokens.css';

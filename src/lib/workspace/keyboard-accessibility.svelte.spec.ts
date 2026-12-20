@@ -1,7 +1,7 @@
 import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { clearCanvasState } from '#lib/canvas/storage.ts';
+import { clearCanvasState } from '#lib/workspace/storage.ts';
 import '#lib/styles/tokens.css';
 import AppPage from '../../routes/+page.svelte';
 

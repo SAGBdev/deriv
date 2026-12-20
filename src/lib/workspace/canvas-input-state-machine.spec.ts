@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { computeBounds } from '#lib/canvas/camera.ts';
-import type { CanvasMode, Stroke } from '#lib/canvas/types.ts';
+import type { Stroke } from '#lib/canvas/types.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import {
 	CanvasInputStateMachine,
 	type CanvasPointerStatePort
 } from './canvas-input-state-machine.ts';
-import type { CaptureGroup } from './types.ts';
+import type { CaptureGroup, WorkspaceMode } from './types.ts';
 
 function makeStroke(id: string, x: number, y: number): Stroke {
 	const points = [
@@ -79,7 +79,7 @@ function createHarness() {
 
 	const state: CanvasPointerStatePort = {
 		mode: 'write',
-		get effectiveMode(): CanvasMode {
+		get effectiveMode(): WorkspaceMode {
 			return ctrlPressed ? 'select' : this.mode;
 		},
 		penWidth: 4,
@@ -187,7 +187,7 @@ describe('CanvasInputStateMachine', () => {
 	it('erases strokes near pointer in erase mode and takes a single undo snapshot per gesture', () => {
 		const { doc, state, input, spies } = createHarness();
 		doc.setStrokes([makeStroke('s1', 100, 100), makeStroke('s2', 300, 300)]);
-		(state as { mode: CanvasMode }).mode = 'erase';
+		(state as { mode: WorkspaceMode }).mode = 'erase';
 
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 105, clientY: 102 }));
 		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 305, clientY: 302 }));
@@ -210,7 +210,7 @@ describe('CanvasInputStateMachine', () => {
 				canvas: {} as HTMLCanvasElement
 			}
 		];
-		(state as { mode: CanvasMode }).mode = 'select';
+		(state as { mode: WorkspaceMode }).mode = 'select';
 
 		// Drag capture group
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 80, clientY: 80 }));
@@ -250,7 +250,7 @@ describe('CanvasInputStateMachine', () => {
 
 	it('completes marquee capture gesture by delegating to createCaptureFromRect', () => {
 		const { state, input, spies } = createHarness();
-		(state as { mode: CanvasMode }).mode = 'capture';
+		(state as { mode: WorkspaceMode }).mode = 'capture';
 
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 40, clientY: 40 }));
 		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 180, clientY: 140 }));

@@ -2,8 +2,8 @@ import type {
 	PersistedCanvasImage,
 	PersistedCaptureGroup,
 	PersistedCaptureLink
-} from '#lib/canvas/storage.ts';
-import type { CanvasImage, CaptureGroup, CaptureLink } from './types.ts';
+} from './storage.ts';
+import type { CanvasImage, CaptureGroup } from './types.ts';
 
 export function hydratePersistedCapture(item: PersistedCaptureGroup): CaptureGroup {
 	return {
@@ -23,25 +23,40 @@ export function hydratePersistedCapture(item: PersistedCaptureGroup): CaptureGro
 	};
 }
 
-export function serializeCaptures(groups: readonly CaptureGroup[]): PersistedCaptureGroup[] {
-	return groups.map((g) => ({
-		id: g.id,
-		rect: { ...g.rect },
-		modelLabel: g.modelLabel,
-		modelOverride: g.modelOverride ? { ...g.modelOverride } : null,
-		latex: g.latex,
-		comment: g.comment,
-		ocrNote: g.ocrNote
-	}));
+export function serializeCaptureRecord(group: PersistedCaptureGroup): PersistedCaptureGroup {
+	return {
+		id: group.id,
+		rect: {
+			x: group.rect.x,
+			y: group.rect.y,
+			width: group.rect.width,
+			height: group.rect.height
+		},
+		modelLabel: group.modelLabel,
+		modelOverride: group.modelOverride ? { ...group.modelOverride } : null,
+		latex: group.latex,
+		comment: group.comment ?? '',
+		ocrNote: group.ocrNote
+	};
 }
 
-export function serializeLinks(links: readonly CaptureLink[]): PersistedCaptureLink[] {
-	return links.map((l) => ({
-		id: l.id,
-		fromId: l.fromId,
-		toId: l.toId,
-		label: l.label
-	}));
+export function serializeCaptures(
+	groups: readonly PersistedCaptureGroup[]
+): PersistedCaptureGroup[] {
+	return groups.map(serializeCaptureRecord);
+}
+
+export function serializeLinkRecord(link: PersistedCaptureLink): PersistedCaptureLink {
+	return {
+		id: link.id,
+		fromId: link.fromId,
+		toId: link.toId,
+		label: link.label
+	};
+}
+
+export function serializeLinks(links: readonly PersistedCaptureLink[]): PersistedCaptureLink[] {
+	return links.map(serializeLinkRecord);
 }
 
 export function serializeImages(images: readonly CanvasImage[]): PersistedCanvasImage[] {

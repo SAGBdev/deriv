@@ -7,7 +7,7 @@ import {
 	type PersistedCanvasState,
 	type SaveCanvasSlicesInput,
 	type StorageSlice
-} from '#lib/canvas/storage.ts';
+} from './storage.ts';
 import type { Camera, Stroke } from '#lib/canvas/types.ts';
 import {
 	hydratePersistedCapture,
