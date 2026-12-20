@@ -692,9 +692,9 @@
 		min-block-size: 0;
 		max-block-size: 100%;
 		overflow-y: auto;
-		gap: var(--space-3);
-		padding: var(--space-3-5);
-		padding-block-end: max(var(--space-3-5), env(safe-area-inset-bottom));
+		gap: var(--md-sys-space-3);
+		padding: var(--md-sys-space-4);
+		padding-block-end: max(var(--md-sys-space-4), env(safe-area-inset-bottom));
 	}
 
 	.crop-header {
@@ -970,7 +970,7 @@
 		gap: var(--space-2);
 		min-block-size: 2.625rem;
 		padding-inline: var(--space-3-5);
-		border-radius: var(--radius-md);
+		border-radius: var(--md-sys-shape-corner-full);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		cursor: pointer;

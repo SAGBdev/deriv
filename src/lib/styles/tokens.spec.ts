@@ -198,11 +198,12 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		}
 	});
 
-	it('meets WCAG 2.2 AA (3:1) for control border tokens across all surfaces in both themes', () => {
+	it('meets WCAG 2.2 AA (3:1) for control border tokens and off-state toggle thumb across surfaces in both themes', () => {
 		for (const mode of MODES) {
 			const bg = parseOklch(resolveVar('--color-bg', tokens, mode));
 			const subtle = parseOklch(resolveVar('--color-bg-subtle', tokens, mode));
 			const muted = parseOklch(resolveVar('--color-bg-muted', tokens, mode));
+			const fgSubtle = parseOklch(resolveVar('--color-fg-subtle', tokens, mode));
 			const borderControl = parseOklch(resolveVar('--color-border-control', tokens, mode));
 			const borderControlStrong = parseOklch(
 				resolveVar('--color-border-control-strong', tokens, mode)
@@ -226,6 +227,77 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 					contrastRatio(borderControlStrong, surface),
 					`${mode} border-control-strong on ${surfaceName}`
 				).toBeGreaterThanOrEqual(3);
+			}
+
+			// Off-state toggle thumb (--color-fg-subtle) on --color-bg-muted track
+			expect(
+				contrastRatio(fgSubtle, muted),
+				`${mode} fg-subtle (toggle-thumb) on bg-muted`
+			).toBeGreaterThanOrEqual(3);
+		}
+	});
+
+	it('maps interactive control selectors to accessible border and toggle thumb tokens', () => {
+		const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		const expectations: Record<
+			string,
+			ReadonlyArray<readonly [selector: string, token: string]>
+		> = {
+			'components/ocr/OcrSettingsPanel.svelte': [
+				['.model-radio-option', '--color-border-control'],
+				['.model-radio-option:hover:not(.active)', '--color-border-control-strong'],
+				['.segmented-group', '--color-border-control'],
+				['.segmented-group:hover', '--color-border-control-strong'],
+				['.flush-cache-btn', '--color-border-control'],
+				['.flush-cache-btn:hover:not(:disabled)', '--color-border-control-strong'],
+				['.toggle-switch', '--color-border-control'],
+				['.toggle-switch:hover:not(.on)', '--color-border-control-strong'],
+				['.toggle-thumb', '--color-fg-subtle']
+			],
+			'components/ui/ConfirmDialog.svelte': [
+				['.confirm-cancel-btn', '--color-border-control'],
+				['.confirm-cancel-btn:hover', '--color-border-control-strong']
+			],
+			'components/workspace/ToolRail.svelte': [
+				['.mode-group', '--color-border-control'],
+				['.size-group', '--color-border-control'],
+				['.model-trigger:not(.active)', '--color-border-control'],
+				['.model-trigger:not(.active):hover:not(:disabled)', '--color-border-control-strong']
+			],
+			'components/workspace/CanvasStage.svelte': [
+				['.sample-dock-btn', '--color-border-control'],
+				['.sample-dock-btn:hover:not(:disabled)', '--color-border-control-strong']
+			],
+			'components/simple/SimpleHeader.svelte': [
+				['.canvas-link', '--color-border-control'],
+				['.canvas-link:hover', '--color-border-control-strong'],
+				['.model-pill', '--color-border-control'],
+				['.model-pill:hover', '--color-border-control-strong']
+			],
+			'components/simple/SimpleFeed.svelte': [
+				['.sample-card', '--color-border-control'],
+				['.sample-card:hover', '--color-border-control-strong']
+			],
+			'components/simple/SimpleComposer.svelte': [
+				['.composer-btn', '--color-border-control'],
+				['.composer-btn:hover:not(:disabled)', '--color-border-control-strong']
+			]
+		};
+
+		for (const [relPath, rules] of Object.entries(expectations)) {
+			const style = (
+				readFileSync(resolve(import.meta.dirname, '..', relPath), 'utf-8').match(
+					/<style>([\s\S]*?)<\/style>/
+				)?.[1] ?? ''
+			).replace(/\/\*[\s\S]*?\*\//g, '');
+
+			for (const [selector, token] of rules) {
+				const ruleRe = new RegExp(
+					`(?:^|[}\\n,])\\s*${escapeRe(selector)}\\s*(?:,[^{]*)?\\{([^}]*)\\}`,
+					'g'
+				);
+				const decls = Array.from(style.matchAll(ruleRe), (m) => m[1]).join('\n');
+				expect(decls, `${relPath} ${selector}`).toContain(`var(${token})`);
 			}
 		}
 	});

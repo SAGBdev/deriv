@@ -165,12 +165,12 @@
 		inset: auto;
 		margin: 0;
 		z-index: 60;
-		padding-block: var(--space-1);
-		padding-inline: var(--space-2);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border);
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
+		padding-block: var(--md-sys-space-1);
+		padding-inline: var(--md-sys-space-2);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		border: 1px solid transparent;
+		background: var(--md-sys-color-inverse-surface);
+		color: var(--md-sys-color-inverse-on-surface);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		line-height: var(--leading-tight);

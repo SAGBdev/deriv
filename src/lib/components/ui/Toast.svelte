@@ -30,13 +30,13 @@
 		font-size: var(--text-sm);
 		font-weight: 500;
 		line-height: var(--leading-tight);
-		color: var(--color-accent-fg);
-		background: var(--color-accent);
-		border: 1px solid color-mix(in oklch, var(--color-accent-fg) 14%, transparent);
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-3-5);
-		border-radius: var(--radius-pill);
-		box-shadow: var(--shadow-popover);
+		color: var(--md-sys-color-inverse-on-surface);
+		background: var(--md-sys-color-inverse-surface);
+		border: 1px solid color-mix(in oklch, var(--md-sys-color-inverse-on-surface) 14%, transparent);
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-4);
+		border-radius: var(--md-sys-shape-corner-full);
+		box-shadow: var(--md-sys-elevation-level3);
 		animation: toast-in var(--motion) ease-out;
 	}
 

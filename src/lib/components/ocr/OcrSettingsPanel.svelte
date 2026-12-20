@@ -342,10 +342,10 @@
 		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow-y: auto;
-		padding: var(--space-3-5);
+		padding: var(--md-sys-space-4);
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		gap: var(--md-sys-space-4);
 	}
 
 	.popover-header {
@@ -434,10 +434,10 @@
 		gap: var(--space-2);
 		inline-size: 100%;
 		box-sizing: border-box;
-		padding-block: var(--space-2);
-		padding-inline: var(--space-2-5);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-md);
+		padding-block: var(--md-sys-space-3);
+		padding-inline: var(--md-sys-space-3);
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--md-sys-shape-corner-medium);
 		background: var(--color-bg-subtle);
 		color: var(--color-fg);
 		text-align: start;
@@ -449,7 +449,7 @@
 
 	.model-radio-option:hover:not(.active) {
 		background: var(--color-bg);
-		border-color: var(--color-border-control);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.model-radio-option.active {
@@ -515,9 +515,14 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-0-5);
 		padding: var(--space-0-5);
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--md-sys-shape-corner-medium);
+		border: 1px solid var(--color-border-control);
 		background: var(--color-bg-muted);
+		transition: border-color var(--motion) ease;
+	}
+
+	.segmented-group:hover {
+		border-color: var(--color-border-control-strong);
 	}
 
 	.segmented-btn {
@@ -594,8 +599,8 @@
 		font-weight: 500;
 		color: var(--color-fg-muted);
 		background: var(--color-bg-muted);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-sm);
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--md-sys-shape-corner-full);
 		white-space: nowrap;
 		flex-shrink: 0;
 		cursor: pointer;
@@ -604,7 +609,7 @@
 	.flush-cache-btn:hover:not(:disabled) {
 		color: var(--color-danger);
 		background: var(--color-danger-subtle);
-		border-color: color-mix(in oklch, var(--color-danger) 35%, transparent);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.flush-cache-btn:disabled {
@@ -651,8 +656,8 @@
 		inline-size: max(2.25rem, 36px);
 		block-size: max(1.5rem, 24px);
 		padding: 2px;
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-pill);
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--md-sys-shape-corner-full);
 		background: var(--color-bg-muted);
 		cursor: pointer;
 		display: inline-flex;
@@ -660,6 +665,10 @@
 		transition:
 			background-color var(--motion) ease,
 			border-color var(--motion) ease;
+	}
+
+	.toggle-switch:hover:not(.on) {
+		border-color: var(--color-border-control-strong);
 	}
 
 	.toggle-switch.on {
@@ -675,8 +684,8 @@
 	.toggle-thumb {
 		inline-size: 0.9375rem;
 		block-size: 0.9375rem;
-		border-radius: var(--radius-pill);
-		background: var(--color-bg-subtle);
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--color-fg-subtle);
 		transform: translateX(0);
 		transition: transform var(--motion) ease;
 	}

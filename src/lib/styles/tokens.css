@@ -163,13 +163,150 @@
 	--inspector-width-min: 17.5rem; /* 280px */
 	--inspector-width-max: 35rem; /* 560px */
 	--scrollbar-size: 8px;
-	--sidebar-pad-inline: var(--space-2-5); /* 10px */
-	--sidebar-pad-block: var(--space-3); /* 12px */
+	--sidebar-pad-inline: var(--md-sys-space-3); /* 12px */
+	--sidebar-pad-block: var(--md-sys-space-4); /* 16px */
 	--sidebar-icon-inset: 0.9375rem; /* 15px — shared vertical icon axis */
-	--sidebar-group-inset: calc(var(--space-0-5) + 1px); /* 3px: 2px pad + 1px border */
+	--sidebar-group-inset: calc(var(--md-sys-space-1) + 1px); /* 5px: 4px pad + 1px border */
 
 	/* Motion */
 	--motion: 150ms;
+
+	/* ==========================================================================
+	   Material 3–Inspired System Tokens (OKLCH, Light + Dark via light-dark())
+	   ========================================================================== */
+
+	/* --- 1. Tonal Surface Hierarchy --------------------------------------- */
+	/* Light: Warm Matte Paper (L 0.92–0.985) | Dark: Mid-Dark Graphite (L 0.185–0.32) */
+	--md-sys-color-surface: light-dark(var(--paper-50), var(--graphite-900));
+	--md-sys-color-surface-dim: light-dark(var(--paper-75), var(--graphite-950));
+	--md-sys-color-surface-bright: light-dark(var(--paper-0), var(--graphite-800));
+
+	--md-sys-color-surface-container-lowest: light-dark(
+		var(--paper-0),
+		oklch(0.165 0.003 var(--neutral-hue))
+	);
+	--md-sys-color-surface-container-low: light-dark(
+		oklch(0.972 0.005 var(--neutral-hue)),
+		oklch(0.205 0.003 var(--neutral-hue))
+	);
+	--md-sys-color-surface-container: light-dark(var(--paper-75), var(--graphite-850));
+	--md-sys-color-surface-container-high: light-dark(var(--paper-100), var(--graphite-800));
+	--md-sys-color-surface-container-highest: light-dark(
+		oklch(0.898 0.007 var(--neutral-hue)),
+		oklch(0.335 0.004 var(--neutral-hue))
+	);
+
+	--md-sys-color-on-surface: light-dark(var(--paper-900), var(--graphite-100));
+	--md-sys-color-on-surface-variant: light-dark(var(--paper-700), var(--graphite-300));
+	--md-sys-color-on-surface-subtle: light-dark(var(--paper-600), var(--graphite-400));
+
+	/* --- 2. Primary / Secondary / Tertiary & Containers ------------------- */
+	/* Primary stays Deriv's high-contrast monochrome ink/graphite */
+	--md-sys-color-primary: light-dark(var(--paper-900), var(--graphite-50));
+	--md-sys-color-on-primary: light-dark(var(--paper-50), var(--graphite-900));
+	--md-sys-color-primary-container: light-dark(var(--paper-100), var(--graphite-800));
+	--md-sys-color-on-primary-container: light-dark(var(--paper-900), var(--graphite-100));
+
+	/* Secondary (Capture / Info — Cyan) */
+	--md-sys-color-secondary: light-dark(var(--cyan-700), var(--cyan-300));
+	--md-sys-color-on-secondary: light-dark(var(--paper-50), var(--graphite-950));
+	--md-sys-color-secondary-container: light-dark(var(--cyan-50), var(--cyan-950));
+	--md-sys-color-on-secondary-container: light-dark(var(--cyan-700), var(--cyan-300));
+
+	/* Tertiary (Link / Chain — Violet) */
+	--md-sys-color-tertiary: light-dark(var(--violet-700), var(--violet-300));
+	--md-sys-color-on-tertiary: light-dark(var(--paper-50), var(--graphite-950));
+	--md-sys-color-tertiary-container: light-dark(var(--violet-50), var(--violet-950));
+	--md-sys-color-on-tertiary-container: light-dark(var(--violet-700), var(--violet-300));
+
+	/* Semantic Status Containers */
+	--md-sys-color-error: light-dark(var(--red-700), var(--red-300));
+	--md-sys-color-on-error: light-dark(var(--paper-50), var(--graphite-950));
+	--md-sys-color-error-container: light-dark(var(--red-50), var(--red-950));
+	--md-sys-color-on-error-container: light-dark(var(--red-700), var(--red-300));
+
+	--md-sys-color-success: light-dark(var(--green-700), var(--green-300));
+	--md-sys-color-success-container: light-dark(var(--green-50), var(--green-950));
+	--md-sys-color-warning: light-dark(var(--amber-700), var(--amber-300));
+	--md-sys-color-warning-container: light-dark(var(--amber-50), var(--amber-950));
+
+	/* Inverse Surface (Toasts / Tooltips) */
+	--md-sys-color-inverse-surface: light-dark(var(--paper-900), var(--graphite-100));
+	--md-sys-color-inverse-on-surface: light-dark(var(--paper-50), var(--graphite-900));
+
+	/* --- 3. Outlines & Dividers ------------------------------------------- */
+	--md-sys-color-outline: light-dark(var(--paper-border-control), var(--graphite-border-control));
+	--md-sys-color-outline-strong: light-dark(
+		var(--paper-border-control-strong),
+		var(--graphite-border-control-strong)
+	);
+	--md-sys-color-outline-variant: light-dark(
+		var(--paper-border-subtle),
+		var(--graphite-border-subtle)
+	);
+
+	/* --- 4. State Layers (Hover / Focus / Pressed) ------------------------ */
+	--md-sys-state-hover-opacity: 0.08;
+	--md-sys-state-focus-opacity: 0.12;
+	--md-sys-state-pressed-opacity: 0.14;
+
+	--md-sys-state-hover: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
+	--md-sys-state-focus: color-mix(in oklch, var(--md-sys-color-on-surface) 12%, transparent);
+	--md-sys-state-pressed: color-mix(in oklch, var(--md-sys-color-on-surface) 14%, transparent);
+	--md-sys-state-primary-hover: color-mix(
+		in oklch,
+		var(--md-sys-color-primary) 90%,
+		var(--md-sys-color-on-primary)
+	);
+
+	/* --- 5. Shape / Corner Radii Scale ------------------------------------ */
+	--md-sys-shape-corner-none: 0px;
+	--md-sys-shape-corner-extra-small: 6px;
+	--md-sys-shape-corner-small: 8px;
+	--md-sys-shape-corner-medium: 12px;
+	--md-sys-shape-corner-large: 16px;
+	--md-sys-shape-corner-extra-large: 24px;
+	--md-sys-shape-corner-full: 9999px;
+
+	/* --- 6. Relaxed Spacing Rhythm ---------------------------------------- */
+	--md-sys-space-1: 0.25rem; /* 4px */
+	--md-sys-space-2: 0.5rem; /* 8px */
+	--md-sys-space-3: 0.75rem; /* 12px */
+	--md-sys-space-4: 1rem; /* 16px */
+	--md-sys-space-5: 1.25rem; /* 20px */
+	--md-sys-space-6: 1.5rem; /* 24px */
+
+	/* --- 7. Typography Scale (Inter) -------------------------------------- */
+	--md-sys-typescale-title-medium-size: 1rem; /* 16px */
+	--md-sys-typescale-title-medium-weight: 600;
+	--md-sys-typescale-title-medium-tracking: -0.015em;
+
+	--md-sys-typescale-title-small-size: 0.875rem; /* 14px */
+	--md-sys-typescale-title-small-weight: 600;
+	--md-sys-typescale-title-small-tracking: -0.008em;
+
+	--md-sys-typescale-body-medium-size: 0.875rem; /* 14px */
+	--md-sys-typescale-body-medium-line: 1.5;
+
+	--md-sys-typescale-body-small-size: 0.75rem; /* 12px */
+	--md-sys-typescale-body-small-line: 1.45;
+
+	--md-sys-typescale-label-large-size: 0.875rem; /* 14px */
+	--md-sys-typescale-label-large-weight: 500;
+
+	--md-sys-typescale-label-medium-size: 0.75rem; /* 12px */
+	--md-sys-typescale-label-medium-weight: 500;
+	--md-sys-typescale-label-medium-tracking: 0.02em;
+
+	/* --- 8. Elevation Shadows (Softer, Tonal-First) ----------------------- */
+	--md-sys-elevation-level1: 0 1px 2px
+		light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.06), rgb(0 0 0 / 0.28));
+	--md-sys-elevation-level2:
+		0 1px 3px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.06), rgb(0 0 0 / 0.32)),
+		0 6px 18px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.07), rgb(0 0 0 / 0.36));
+	--md-sys-elevation-level3:
+		0 2px 6px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.08), rgb(0 0 0 / 0.4)),
+		0 12px 32px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.1), rgb(0 0 0 / 0.48));
 }
 
 *,
@@ -218,19 +355,19 @@ textarea {
 kbd {
 	font-family: var(--font-mono);
 	font-size: var(--text-xs);
-	padding: 1px 5px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-xs);
-	background: var(--color-bg-muted);
+	padding: 2px 6px;
+	border: 1px solid var(--md-sys-color-outline-variant);
+	border-radius: var(--md-sys-shape-corner-extra-small);
+	background: var(--md-sys-color-surface-container-high);
 	color: var(--color-fg);
 }
 
 code {
 	font-family: var(--font-mono);
 	font-size: var(--text-xs);
-	background: var(--color-bg-muted);
-	padding: 1px 5px;
-	border-radius: var(--radius-xs);
+	background: var(--md-sys-color-surface-container-high);
+	padding: 2px 6px;
+	border-radius: var(--md-sys-shape-corner-extra-small);
 }
 
 @media (prefers-reduced-motion: reduce) {

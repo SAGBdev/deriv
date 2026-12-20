@@ -327,10 +327,10 @@
 	.capture-tab {
 		display: inline-flex;
 		align-items: stretch;
-		background: var(--color-bg-subtle);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-popover);
+		background: var(--md-sys-color-surface-container-lowest);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-medium);
+		box-shadow: var(--md-sys-elevation-level2);
 		opacity: 0.68;
 		transition:
 			opacity var(--motion) ease,
@@ -361,8 +361,8 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 32px;
-		height: 28px;
+		inline-size: 34px;
+		block-size: 32px;
 		padding: 0;
 		border: none;
 		border-radius: 0;
@@ -372,13 +372,13 @@
 	}
 
 	.tab-btn:first-child {
-		border-start-start-radius: calc(var(--radius-md) - 1px);
-		border-end-start-radius: calc(var(--radius-md) - 1px);
+		border-start-start-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
+		border-end-start-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 	}
 
 	.tab-btn:last-child {
-		border-start-end-radius: calc(var(--radius-md) - 1px);
-		border-end-end-radius: calc(var(--radius-md) - 1px);
+		border-start-end-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
+		border-end-end-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 	}
 
 	.tab-btn:focus-visible {
@@ -391,7 +391,7 @@
 	}
 
 	.tab-btn:hover:not(:disabled) {
-		background: var(--color-bg-muted);
+		background: var(--md-sys-state-hover);
 		color: var(--color-fg);
 	}
 
@@ -436,11 +436,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		padding: var(--space-1);
-		background: var(--color-bg-subtle);
+		padding: var(--md-sys-space-2);
+		background: var(--md-sys-color-surface-container-lowest);
 		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-popover);
+		border-radius: var(--md-sys-shape-corner-medium);
+		box-shadow: var(--md-sys-elevation-level2);
 		font-size: var(--text-xs);
 		color: var(--color-fg);
 	}

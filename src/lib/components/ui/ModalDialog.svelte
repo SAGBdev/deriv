@@ -119,11 +119,11 @@
 	.modal-dialog {
 		margin: auto;
 		padding: 0;
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-		background: var(--color-bg-subtle);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-extra-large);
+		background: var(--md-sys-color-surface-container-lowest);
 		color: var(--color-fg);
-		box-shadow: var(--shadow-popover);
+		box-shadow: var(--md-sys-elevation-level3);
 	}
 
 	.modal-dialog[open] {

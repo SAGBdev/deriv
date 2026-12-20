@@ -338,8 +338,8 @@
 		width: 380px;
 		max-width: calc(100% - 32px);
 		background: var(--color-bg-subtle);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-medium);
 		box-shadow: var(--shadow-popover);
 		padding: 0;
 		display: flex;
@@ -436,8 +436,8 @@
 	.popover-body {
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
-		padding: 14px;
+		gap: var(--md-sys-space-3);
+		padding: var(--md-sys-space-4);
 		overflow-y: auto;
 		flex: 1;
 		min-height: 0;
@@ -485,10 +485,10 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		border-radius: var(--radius-md);
-		padding: 12px;
+		border-radius: var(--md-sys-shape-corner-medium);
+		padding: var(--md-sys-space-4);
 		min-height: 56px;
-		background: var(--color-bg);
+		background: var(--md-sys-color-surface-container-low);
 	}
 
 	.katex-fallback {
@@ -512,10 +512,11 @@
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
 		line-height: 1.5;
-		padding: 8px 10px;
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-3);
 		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-sm);
-		background: var(--color-bg-muted);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface-container-high);
 		color: var(--color-fg);
 		resize: none;
 		transition:
@@ -571,11 +572,11 @@
 		min-inline-size: 0;
 		font-family: var(--font-sans);
 		font-size: var(--text-xs);
-		padding-block: 4px;
-		padding-inline: var(--space-2);
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-3);
 		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-sm);
-		background: var(--color-bg-muted);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface-container-high);
 		color: var(--color-fg);
 		cursor: pointer;
 		text-overflow: ellipsis;
@@ -612,8 +613,8 @@
 		z-index: auto;
 		width: 100%;
 		max-width: none;
-		border-radius: var(--radius-md);
-		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--md-sys-shape-corner-medium);
+		border: 1px solid var(--md-sys-color-outline-variant);
 		box-shadow: none;
 		background: var(--color-bg);
 		overflow: hidden;

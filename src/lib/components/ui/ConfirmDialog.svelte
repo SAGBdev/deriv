@@ -53,8 +53,8 @@
 	.confirm-dialog-body {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2-5);
-		padding: var(--space-4);
+		gap: var(--md-sys-space-3);
+		padding: var(--md-sys-space-6);
 	}
 
 	.confirm-dialog-body h2 {
@@ -86,10 +86,10 @@
 		align-items: center;
 		justify-content: center;
 		gap: var(--space-1-5);
-		block-size: 2.125rem;
+		block-size: 2.5rem;
 		padding-block: 0;
-		padding-inline: var(--space-3);
-		border-radius: var(--radius-md);
+		padding-inline: var(--md-sys-space-4);
+		border-radius: var(--md-sys-shape-corner-full);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		line-height: 1;
@@ -107,13 +107,14 @@
 	}
 
 	.confirm-cancel-btn {
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-border-control);
 		background: var(--color-bg-muted);
 		color: var(--color-fg);
 	}
 
 	.confirm-cancel-btn:hover {
 		background: var(--color-bg);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.confirm-danger-btn {

@@ -514,16 +514,16 @@
 
 	.mode-group,
 	.size-group {
-		background: color-mix(in oklch, var(--color-fg) 3.5%, transparent);
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-md);
-		padding: var(--space-0-5);
+		background: var(--md-sys-color-surface-container-low);
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--md-sys-shape-corner-medium);
+		padding: var(--md-sys-space-1);
 	}
 
 	.rail-divider {
 		inline-size: 1px;
 		block-size: 1.125rem;
-		background: var(--color-border-subtle);
+		background: var(--md-sys-color-outline-variant);
 		flex-shrink: 0;
 	}
 
@@ -593,7 +593,7 @@
 
 	button:hover:not(:disabled):not(.active),
 	a.tool-btn:hover {
-		background: var(--color-accent-subtle);
+		background: var(--md-sys-state-hover);
 	}
 
 	button:active:not(:disabled),
@@ -617,8 +617,8 @@
 	}
 
 	button.mode-link.active {
-		background: var(--color-chain);
-		color: var(--color-accent-fg);
+		background: var(--md-sys-color-tertiary);
+		color: var(--md-sys-color-on-tertiary);
 	}
 
 	button.action-danger:hover:not(:disabled) {
@@ -641,9 +641,9 @@
 	}
 
 	button.mode-erase.active {
-		background: var(--color-warning-subtle);
+		background: var(--md-sys-color-warning-container);
 		border-color: color-mix(in oklch, var(--color-warning) 45%, transparent);
-		color: var(--color-warning);
+		color: var(--md-sys-color-warning);
 	}
 
 	button.mode-erase.active:hover:not(:disabled) {
@@ -652,9 +652,9 @@
 	}
 
 	button.mode-capture.active {
-		background: var(--color-info-subtle);
+		background: var(--md-sys-color-secondary-container);
 		border-color: color-mix(in oklch, var(--color-info) 45%, transparent);
-		color: var(--color-info);
+		color: var(--md-sys-color-on-secondary-container);
 	}
 
 	button.mode-capture.active:hover:not(:disabled) {
@@ -767,6 +767,7 @@
 			min-block-size: 2rem;
 			padding-block: var(--space-1);
 			padding-inline: var(--sidebar-icon-inset);
+			border-radius: var(--md-sys-shape-corner-small);
 			justify-content: flex-start;
 		}
 
@@ -805,8 +806,13 @@
 		}
 
 		.model-trigger:not(.active) {
-			background: color-mix(in oklch, var(--color-fg) 2.5%, transparent);
-			border-color: var(--color-border-subtle);
+			background: var(--md-sys-color-surface-container-lowest);
+			border-color: var(--color-border-control);
+			border-radius: var(--md-sys-shape-corner-medium);
+		}
+
+		.model-trigger:not(.active):hover:not(:disabled) {
+			border-color: var(--color-border-control-strong);
 		}
 
 		.rail-divider {

@@ -141,8 +141,8 @@
 		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow-y: auto;
-		padding-block: var(--space-4);
-		padding-inline: var(--space-3);
+		padding-block: var(--md-sys-space-6);
+		padding-inline: var(--md-sys-space-4);
 		display: flex;
 		flex-direction: column;
 	}
@@ -152,7 +152,7 @@
 		margin-inline: auto;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-4);
+		gap: var(--md-sys-space-5);
 	}
 
 	.empty-state {
@@ -260,10 +260,10 @@
 		flex-direction: column;
 		align-items: center;
 		gap: var(--space-1-5);
-		padding: var(--space-2);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		background: var(--color-bg-subtle);
+		padding: var(--md-sys-space-3);
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--md-sys-shape-corner-medium);
+		background: var(--md-sys-color-surface-container-lowest);
 		color: var(--color-fg);
 		cursor: pointer;
 		transition:
@@ -273,7 +273,7 @@
 	}
 
 	.sample-card:hover {
-		border-color: var(--color-border-strong);
+		border-color: var(--color-border-control-strong);
 		background: var(--color-bg);
 	}
 

@@ -392,11 +392,11 @@
 		inline-size: min(100%, 40rem);
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2-5);
-		padding: var(--space-3-5);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-		background: var(--color-bg-subtle);
+		gap: var(--md-sys-space-3);
+		padding: var(--md-sys-space-4);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-large);
+		background: var(--md-sys-color-surface-container-lowest);
 		color: var(--color-fg);
 		min-inline-size: 0;
 	}
@@ -506,10 +506,9 @@
 	}
 
 	.math-preview {
-		padding-block: var(--space-2);
-		padding-inline: var(--space-2-5);
-		border-radius: var(--radius-md);
-		background: var(--color-bg);
+		padding: var(--md-sys-space-3);
+		border-radius: var(--md-sys-shape-corner-medium);
+		background: var(--md-sys-color-surface-container-low);
 		border: 1px solid var(--color-border-subtle);
 		min-inline-size: 0;
 	}
@@ -554,11 +553,11 @@
 		align-items: center;
 		justify-content: center;
 		gap: var(--space-1-5);
-		min-block-size: 2rem;
+		min-block-size: 2.25rem;
 		padding-block: var(--space-1);
-		padding-inline: var(--space-2-5);
+		padding-inline: var(--md-sys-space-3);
 		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-full);
 		background: var(--color-bg);
 		color: var(--color-fg);
 		font-size: var(--text-xs);

@@ -110,11 +110,11 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
-		padding-block: var(--space-2);
-		padding-inline: var(--space-3);
+		padding-block: var(--md-sys-space-3);
+		padding-inline: var(--md-sys-space-4);
 		background: color-mix(in oklch, var(--color-shell) 92%, transparent);
 		backdrop-filter: blur(10px);
-		border-block-end: 1px solid var(--color-border-subtle);
+		border-block-end: 1px solid var(--md-sys-color-outline-variant);
 		flex-shrink: 0;
 	}
 
@@ -144,11 +144,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		min-block-size: 2rem;
-		padding-inline: var(--space-2-5);
+		min-block-size: 2.25rem;
+		padding-inline: var(--md-sys-space-3);
 		border-radius: var(--radius-pill);
-		border: 1px solid var(--color-border-subtle);
-		background: var(--color-bg-subtle);
+		border: 1px solid var(--color-border-control);
+		background: var(--md-sys-color-surface-container-lowest);
 		color: var(--color-fg-muted);
 		font-size: var(--text-xs);
 		font-weight: 500;
@@ -163,7 +163,7 @@
 	.canvas-link:hover {
 		background: var(--color-bg);
 		color: var(--color-fg);
-		border-color: var(--color-border);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.model-pill {
@@ -172,12 +172,12 @@
 		gap: var(--space-1-5);
 		flex: 0 1 auto;
 		min-inline-size: 0;
-		min-block-size: 2rem;
+		min-block-size: 2.25rem;
 		max-inline-size: 11rem;
-		padding-inline: var(--space-2-5);
-		border: 1px solid var(--color-border);
+		padding-inline: var(--md-sys-space-3);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-pill);
-		background: var(--color-bg-subtle);
+		background: var(--md-sys-color-surface-container-lowest);
 		color: var(--color-fg);
 		font-size: var(--text-xs);
 		font-weight: 500;
@@ -194,7 +194,7 @@
 
 	.model-pill:hover {
 		background: var(--color-bg);
-		border-color: var(--color-border-strong);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.model-pill.active {
@@ -245,7 +245,7 @@
 	}
 
 	.icon-btn:hover {
-		background: var(--color-accent-subtle);
+		background: var(--md-sys-state-hover);
 		color: var(--color-fg);
 	}
 
