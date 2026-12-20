@@ -1,5 +1,5 @@
 import { zoomAtPoint } from '#lib/canvas/camera.ts';
-import type { StorageSlice } from '#lib/canvas/storage.ts';
+import type { StorageSlice } from './storage.ts';
 import type { Camera, Rect } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import { getViewportCenter, type ViewportRect } from './canvas-viewport-adapter.ts';

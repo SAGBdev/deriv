@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { CanvasMode } from '#lib/canvas/types.ts';
 	import type { ActiveModelCacheState } from '#lib/ocr/settings.svelte.ts';
 	import type { ThemePreference } from '#lib/theme.ts';
-	import { PEN_SIZES } from '#lib/workspace/types.ts';
+	import { PEN_SIZES, type WorkspaceMode } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import Tooltip from '#lib/components/ui/Tooltip.svelte';
 	import BrandMark from './BrandMark.svelte';
 
 	interface Props {
-		effectiveMode: CanvasMode;
+		effectiveMode: WorkspaceMode;
 		penWidth: number;
 		zoomPercent: number;
 		canZoomIn?: boolean;
@@ -24,7 +23,7 @@
 		themePref: ThemePreference;
 		themeLabel: string;
 		sidebarThin: boolean;
-		onSetMode: (mode: CanvasMode) => void;
+		onSetMode: (mode: WorkspaceMode) => void;
 		onSetPenWidth: (width: number) => void;
 		onDeleteSelected: () => void;
 		onImportScreenshot: () => void;

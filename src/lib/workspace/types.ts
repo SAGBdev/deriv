@@ -1,4 +1,4 @@
-import type { Point, Rect, Stroke } from '#lib/canvas/types.ts';
+import type { CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import type {
 	OcrInput,
 	OcrModelSelection,
@@ -6,6 +6,8 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
+
+export type WorkspaceMode = CanvasMode | 'capture' | 'link';
 
 export interface CanvasControllerHost {
 	recognizeWithModel: (

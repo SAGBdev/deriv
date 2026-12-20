@@ -1,4 +1,4 @@
-export type CanvasMode = 'select' | 'write' | 'erase' | 'capture' | 'link';
+export type CanvasMode = 'select' | 'write' | 'erase';
 
 export interface Point {
 	x: number;
@@ -31,7 +31,8 @@ export interface ExportOptions {
 	padding?: number;
 	scale?: number;
 	background?: string;
-	normalizeForOcr?: boolean;
+	strokeColorOverride?: string;
+	strokeWidthOverride?: number;
 }
 
 export interface ExportedRegion {

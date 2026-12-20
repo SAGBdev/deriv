@@ -1,8 +1,10 @@
 import { flushSync } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
-import type { Camera, CanvasMode, Rect } from '#lib/canvas/types.ts';
+import { exportRegionToPng } from '#lib/canvas/export.ts';
+import type { Camera, Rect } from '#lib/canvas/types.ts';
 import { formatForLlm } from '#lib/ocr/latex.ts';
+import { computeOcrStrokeWidth } from '#lib/ocr/preprocess.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
 import {
 	CanvasCameraController,
@@ -29,14 +31,15 @@ import type {
 	CanvasImage,
 	CaptureGroup,
 	CaptureLink,
-	ChainFormat
+	ChainFormat,
+	WorkspaceMode
 } from './types.ts';
 import { PEN_SIZES } from './types.ts';
 
 export type { CanvasControllerHost } from './types.ts';
 
 export class CanvasController {
-	mode = $state<CanvasMode>('write');
+	mode = $state<WorkspaceMode>('write');
 	penWidth = $state<number>(PEN_SIZES[1].width);
 	camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
 	spacePressed = $state(false);
@@ -113,7 +116,7 @@ export class CanvasController {
 		return this.doc.hasContent;
 	}
 
-	readonly effectiveMode = $derived<CanvasMode>(this.ctrlPressed ? 'select' : this.mode);
+	readonly effectiveMode = $derived<WorkspaceMode>(this.ctrlPressed ? 'select' : this.mode);
 	readonly selectedImageSet = $derived(new SvelteSet(this.selectedImageIds));
 	readonly selectedCaptureSet = $derived(new SvelteSet(this.selectedCaptureIds));
 	readonly hasSelection = $derived(
@@ -145,6 +148,17 @@ export class CanvasController {
 			getStrokes: () => this.doc.strokes,
 			getImages: () => this.doc.images,
 			hasCaptureGroup: (id) => this.doc.captureGroups.some((g) => g.id === id),
+			exportRegion: (strokes, rect, options, images) =>
+				exportRegionToPng(
+					strokes,
+					rect,
+					{
+						...options,
+						strokeColorOverride: '#000000',
+						strokeWidthOverride: computeOcrStrokeWidth(rect.height)
+					},
+					images
+				),
 			onCaptureSettled: () => {
 				this.scheduleRender();
 				this.persistence.schedulePersist('captures');
@@ -285,7 +299,7 @@ export class CanvasController {
 		});
 	};
 
-	setMode = (nextMode: CanvasMode) => {
+	setMode = (nextMode: WorkspaceMode) => {
 		if (nextMode !== 'capture' && this.draftCaptureRect !== null) {
 			this.draftCapture.cancelDraftCapture(false);
 		}

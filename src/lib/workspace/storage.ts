@@ -1,6 +1,7 @@
+import type { Camera, Rect, Stroke } from '#lib/canvas/types.ts';
 import { parseModelSelectionObject } from '#lib/ocr/selection.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
-import type { Camera, Rect, Stroke } from './types';
+import { serializeCaptures, serializeLinks } from './persistence-codec.ts';
 
 const DB_NAME = 'deriv-v1';
 const DB_VERSION = 2;
@@ -263,6 +264,37 @@ export function parsePersistedCanvasState(value: unknown): PersistedCanvasState 
 	};
 }
 
+interface ImageBudgetSelection<T> {
+	kept: T[];
+	evicted: T[];
+}
+
+function selectImagesWithinBudget<T>(
+	items: readonly T[],
+	getByteSize: (item: T) => number,
+	maxBytes: number = MAX_PERSISTED_SCREENSHOT_BYTES
+): ImageBudgetSelection<T> {
+	const budget = Math.max(0, maxBytes);
+	let usedBytes = 0;
+	const kept: T[] = [];
+	const evicted: T[] = [];
+
+	for (let i = items.length - 1; i >= 0; i--) {
+		const item = items[i];
+		const size = getByteSize(item);
+		if (size > 0 && usedBytes + size <= budget) {
+			usedBytes += size;
+			kept.push(item);
+		} else {
+			evicted.push(item);
+		}
+	}
+
+	kept.reverse();
+	evicted.reverse();
+	return { kept, evicted };
+}
+
 /**
  * Enforces a strict total byte cap on persisted canvas images.
  * Retains the newest images first; older images exceeding the budget are dropped.
@@ -271,29 +303,8 @@ export function applyImageStorageBudget(
 	images: readonly PersistedCanvasImage[],
 	maxBytes: number = MAX_PERSISTED_SCREENSHOT_BYTES
 ): PersistedCanvasImage[] {
-	const budget = Math.max(0, maxBytes);
-	let usedBytes = 0;
-	const kept: PersistedCanvasImage[] = [];
-
-	for (let i = images.length - 1; i >= 0; i--) {
-		const item = images[i];
-		if (item.blob.size > 0 && usedBytes + item.blob.size <= budget) {
-			usedBytes += item.blob.size;
-			kept.push({
-				id: item.id,
-				rect: {
-					x: item.rect.x,
-					y: item.rect.y,
-					width: item.rect.width,
-					height: item.rect.height
-				},
-				blob: item.blob
-			});
-		}
-	}
-
-	kept.reverse();
-	return kept;
+	const { kept } = selectImagesWithinBudget(images, (item) => item.blob.size, maxBytes);
+	return kept.map(serializeImageRecord);
 }
 
 function serializeStrokeRecord(s: Stroke): Stroke {
@@ -321,27 +332,6 @@ function serializeImageRecord(img: PersistedCanvasImage): PersistedCanvasImage {
 			height: img.rect.height
 		},
 		blob: img.blob
-	};
-}
-
-function serializeCaptureRecord(c: PersistedCaptureGroup): PersistedCaptureGroup {
-	return {
-		id: c.id,
-		rect: { x: c.rect.x, y: c.rect.y, width: c.rect.width, height: c.rect.height },
-		modelLabel: c.modelLabel,
-		modelOverride: c.modelOverride ? { ...c.modelOverride } : null,
-		latex: c.latex,
-		comment: c.comment ?? '',
-		ocrNote: c.ocrNote
-	};
-}
-
-function serializeLinkRecord(l: PersistedCaptureLink): PersistedCaptureLink {
-	return {
-		id: l.id,
-		fromId: l.fromId,
-		toId: l.toId,
-		label: l.label
 	};
 }
 
@@ -565,8 +555,8 @@ async function migrateLegacyDataIfNeeded(db: IDBDatabase): Promise<void> {
 						{ x: parsed.camera.x, y: parsed.camera.y, zoom: parsed.camera.zoom },
 						SLICE_KEYS.camera
 					);
-					mainStore.put(parsed.captures.map(serializeCaptureRecord), SLICE_KEYS.captures);
-					mainStore.put(parsed.links.map(serializeLinkRecord), SLICE_KEYS.links);
+					mainStore.put(serializeCaptures(parsed.captures), SLICE_KEYS.captures);
+					mainStore.put(serializeLinks(parsed.links), SLICE_KEYS.links);
 					mainStore.put(
 						parsed.strokes.map((s) => s.id),
 						SLICE_KEYS.strokeOrder
@@ -721,22 +711,11 @@ async function resolveImagePlan(
 		}
 
 		// Enforce strict 10 MB total byte cap across ordered images (newest kept first)
-		let usedBytes = 0;
-		const keptOrder: string[] = [];
-		const keptSet = new Set<string>();
-		const evictedIds: string[] = [];
-		for (let i = order.length - 1; i >= 0; i--) {
-			const id = order[i];
-			const size = knownSizes[id] ?? 0;
-			if (size > 0 && usedBytes + size <= MAX_PERSISTED_SCREENSHOT_BYTES) {
-				usedBytes += size;
-				keptOrder.push(id);
-				keptSet.add(id);
-			} else {
-				evictedIds.push(id);
-			}
-		}
-		keptOrder.reverse();
+		const { kept: keptOrder, evicted: evictedIds } = selectImagesWithinBudget(
+			order,
+			(id) => knownSizes[id] ?? 0
+		);
+		const keptSet = new Set(keptOrder);
 
 		const keptSizes: Record<string, number> = {};
 		for (const id of keptOrder) {
@@ -869,11 +848,11 @@ export async function saveCanvasSlices(input: SaveCanvasSlicesInput): Promise<vo
 	}
 
 	if (input.captures !== undefined) {
-		mainEntries.push([SLICE_KEYS.captures, input.captures.map(serializeCaptureRecord)]);
+		mainEntries.push([SLICE_KEYS.captures, serializeCaptures(input.captures)]);
 	}
 
 	if (input.links !== undefined) {
-		mainEntries.push([SLICE_KEYS.links, input.links.map(serializeLinkRecord)]);
+		mainEntries.push([SLICE_KEYS.links, serializeLinks(input.links)]);
 	}
 
 	const imagePlan = await resolveImagePlan(db, input);

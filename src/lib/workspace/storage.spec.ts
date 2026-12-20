@@ -9,7 +9,7 @@ import {
 	saveCanvasSlices,
 	type PersistedCanvasImage
 } from './storage';
-import type { Stroke } from './types';
+import type { Stroke } from '#lib/canvas/types.ts';
 
 function makeImage(id: string, blobSize: number): PersistedCanvasImage {
 	return {

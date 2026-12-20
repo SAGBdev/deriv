@@ -4,7 +4,7 @@
 		announcePolite,
 		clearAnnouncerThrottle
 	} from '#lib/a11y/announcer.svelte.ts';
-	import type { Camera, CanvasMode } from '#lib/canvas/types.ts';
+	import type { Camera } from '#lib/canvas/types.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import {
@@ -13,7 +13,7 @@
 		loadKatex,
 		renderKatexSync
 	} from '#lib/workspace/popover-layout.ts';
-	import type { CaptureGroup } from '#lib/workspace/types.ts';
+	import type { CaptureGroup, WorkspaceMode } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
@@ -23,7 +23,7 @@
 		camera: Camera;
 		stageWidth: number;
 		stageHeight: number;
-		effectiveMode: CanvasMode;
+		effectiveMode: WorkspaceMode;
 		activeProviderLabel: string;
 		globalModelSummary: string;
 		modelOptions: readonly OcrModelOption[];

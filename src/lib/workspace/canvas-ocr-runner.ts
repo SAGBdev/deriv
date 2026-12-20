@@ -1,5 +1,5 @@
 import { exportRegionToPng } from '#lib/canvas/export.ts';
-import type { Rect, Stroke } from '#lib/canvas/types.ts';
+import type { ExportOptions, Rect, Stroke } from '#lib/canvas/types.ts';
 import type {
 	OcrInput,
 	OcrModelSelection,
@@ -11,7 +11,7 @@ import type { CanvasImage, CaptureGroup } from './types.ts';
 export type ExportRegionFn = (
 	strokes: readonly Stroke[],
 	rect: Rect,
-	options: { padding: number; scale: number; background: string },
+	options: ExportOptions,
 	images: readonly CanvasImage[]
 ) => Promise<OcrInput>;
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computeOcrStrokeWidth, exportRegionToPng, loadImageBlobAsRegion } from './export';
+import { exportRegionToPng, loadImageBlobAsRegion } from './export';
+import type { Stroke } from './types';
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -46,23 +47,6 @@ function createMockCanvas() {
 	return { canvas, ctx, toDataURL, toBlob };
 }
 
-describe('computeOcrStrokeWidth', () => {
-	it('scales OCR stroke width proportionally to capture height', () => {
-		expect(computeOcrStrokeWidth(100)).toBeCloseTo(3.5, 6);
-		expect(computeOcrStrokeWidth(140)).toBeCloseTo(4.9, 6);
-	});
-
-	it('clamps very small and very tall capture heights to safe bounds', () => {
-		expect(computeOcrStrokeWidth(20)).toBe(2);
-		expect(computeOcrStrokeWidth(400)).toBe(6);
-	});
-
-	it('returns fallback width for invalid heights', () => {
-		expect(computeOcrStrokeWidth(0)).toBe(3.5);
-		expect(computeOcrStrokeWidth(Number.NaN, 4)).toBe(4);
-	});
-});
-
 describe('single async PNG export', () => {
 	it('exportRegionToPng calls canvas.toBlob once and never calls canvas.toDataURL', async () => {
 		const { canvas, toBlob, toDataURL } = createMockCanvas();
@@ -84,6 +68,42 @@ describe('single async PNG export', () => {
 		expect(region.dataUrl).toBeUndefined();
 		expect(region.width).toBeGreaterThan(0);
 		expect(region.height).toBeGreaterThan(0);
+	});
+
+	it('preserves stroke style by default and applies generic stroke overrides when provided', async () => {
+		const sampleStroke: Stroke = {
+			id: 's1',
+			color: '#123456',
+			baseWidth: 7,
+			bounds: { x: 10, y: 10, width: 20, height: 10 },
+			points: [
+				{ x: 10, y: 10, pressure: 0.5 },
+				{ x: 30, y: 20, pressure: 0.5 }
+			]
+		};
+
+		const defaultMock = createMockCanvas();
+		vi.stubGlobal('document', {
+			createElement: vi.fn(() => defaultMock.canvas)
+		});
+		await exportRegionToPng([sampleStroke], { x: 0, y: 0, width: 100, height: 100 });
+		expect(defaultMock.ctx.strokeStyle).toBe('#123456');
+		expect(defaultMock.ctx.lineWidth).toBeCloseTo(5.95, 6);
+
+		const overrideMock = createMockCanvas();
+		vi.stubGlobal('document', {
+			createElement: vi.fn(() => overrideMock.canvas)
+		});
+		await exportRegionToPng(
+			[sampleStroke],
+			{ x: 0, y: 0, width: 100, height: 100 },
+			{
+				strokeColorOverride: '#000000',
+				strokeWidthOverride: 3.5
+			}
+		);
+		expect(overrideMock.ctx.strokeStyle).toBe('#000000');
+		expect(overrideMock.ctx.lineWidth).toBeCloseTo(3.5, 6);
 	});
 
 	it('loadImageBlobAsRegion calls canvas.toBlob once and never calls canvas.toDataURL', async () => {
