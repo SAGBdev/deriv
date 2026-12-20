@@ -89,9 +89,9 @@
 		inset-block-end: 0;
 		z-index: 20;
 		flex-shrink: 0;
-		padding-block-start: var(--space-2-5);
+		padding-block-start: var(--md-sys-space-3);
 		padding-block-end: max(var(--space-2-5), env(safe-area-inset-bottom));
-		padding-inline: var(--space-3);
+		padding-inline: var(--md-sys-space-4);
 		background: color-mix(in oklch, var(--color-shell) 94%, transparent);
 		backdrop-filter: blur(10px);
 		border-block-start: 1px solid var(--color-border-subtle);
@@ -119,10 +119,10 @@
 		justify-content: center;
 		gap: var(--space-2);
 		flex: 1 1 0;
-		min-block-size: 2.75rem;
+		min-block-size: 2.875rem;
 		padding-inline: var(--space-3-5);
 		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-md);
+		border-radius: var(--md-sys-shape-corner-full);
 		background: var(--color-bg-subtle);
 		color: var(--color-fg);
 		font-size: var(--text-sm);
