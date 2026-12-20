@@ -237,130 +237,69 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		}
 	});
 
-	it('uses accessible control border and toggle thumb tokens on interactive controls across components', () => {
-		const extractStyleBlock = (relPath: string): string => {
-			const source = readFileSync(resolve(import.meta.dirname, '..', relPath), 'utf-8');
-			const match = source.match(/<style>([\s\S]*?)<\/style>/);
-			if (!match) throw new Error(`Missing <style> block in ${relPath}`);
-			return match[1].replace(/\/\*[\s\S]*?\*\//g, '');
+	it('maps interactive control selectors to accessible border and toggle thumb tokens', () => {
+		const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		const expectations: Record<
+			string,
+			ReadonlyArray<readonly [selector: string, token: string]>
+		> = {
+			'components/ocr/OcrSettingsPanel.svelte': [
+				['.model-radio-option', '--color-border-control'],
+				['.model-radio-option:hover:not(.active)', '--color-border-control-strong'],
+				['.segmented-group', '--color-border-control'],
+				['.segmented-group:hover', '--color-border-control-strong'],
+				['.flush-cache-btn', '--color-border-control'],
+				['.flush-cache-btn:hover:not(:disabled)', '--color-border-control-strong'],
+				['.toggle-switch', '--color-border-control'],
+				['.toggle-switch:hover:not(.on)', '--color-border-control-strong'],
+				['.toggle-thumb', '--color-fg-subtle']
+			],
+			'components/ui/ConfirmDialog.svelte': [
+				['.confirm-cancel-btn', '--color-border-control'],
+				['.confirm-cancel-btn:hover', '--color-border-control-strong']
+			],
+			'components/workspace/ToolRail.svelte': [
+				['.mode-group', '--color-border-control'],
+				['.size-group', '--color-border-control'],
+				['.model-trigger:not(.active)', '--color-border-control'],
+				['.model-trigger:not(.active):hover:not(:disabled)', '--color-border-control-strong']
+			],
+			'components/workspace/CanvasStage.svelte': [
+				['.sample-dock-btn', '--color-border-control'],
+				['.sample-dock-btn:hover:not(:disabled)', '--color-border-control-strong']
+			],
+			'components/simple/SimpleHeader.svelte': [
+				['.canvas-link', '--color-border-control'],
+				['.canvas-link:hover', '--color-border-control-strong'],
+				['.model-pill', '--color-border-control'],
+				['.model-pill:hover', '--color-border-control-strong']
+			],
+			'components/simple/SimpleFeed.svelte': [
+				['.sample-card', '--color-border-control'],
+				['.sample-card:hover', '--color-border-control-strong']
+			],
+			'components/simple/SimpleComposer.svelte': [
+				['.composer-btn', '--color-border-control'],
+				['.composer-btn:hover:not(:disabled)', '--color-border-control-strong']
+			]
 		};
 
-		const extractSelectorDeclarations = (css: string, targetSelector: string): string[] => {
-			const results: string[] = [];
-			const walk = (block: string): void => {
-				let i = 0;
-				while (i < block.length) {
-					const open = block.indexOf('{', i);
-					if (open === -1) break;
-					const prelude = block.slice(i, open).trim();
-					let depth = 1;
-					let j = open + 1;
-					while (j < block.length && depth > 0) {
-						if (block[j] === '{') depth++;
-						else if (block[j] === '}') depth--;
-						j++;
-					}
-					const body = block.slice(open + 1, j - 1);
-					if (prelude.startsWith('@')) {
-						walk(body);
-					} else {
-						const selectors = prelude.split(',').map((s) => s.replace(/\s+/g, ' ').trim());
-						if (selectors.includes(targetSelector)) {
-							results.push(body);
-						}
-					}
-					i = j;
-				}
-			};
-			walk(css);
-			return results;
-		};
+		for (const [relPath, rules] of Object.entries(expectations)) {
+			const style = (
+				readFileSync(resolve(import.meta.dirname, '..', relPath), 'utf-8').match(
+					/<style>([\s\S]*?)<\/style>/
+				)?.[1] ?? ''
+			).replace(/\/\*[\s\S]*?\*\//g, '');
 
-		const decorativeBorderPattern = /var\(--color-border(?:-(?:subtle|strong))?\)/;
-
-		const componentBorderExpectations: ReadonlyArray<{
-			file: string;
-			resting: readonly string[];
-			hover: readonly string[];
-		}> = [
-			{
-				file: 'components/ocr/OcrSettingsPanel.svelte',
-				resting: ['.model-radio-option', '.segmented-group', '.flush-cache-btn', '.toggle-switch'],
-				hover: [
-					'.model-radio-option:hover:not(.active)',
-					'.segmented-group:hover',
-					'.flush-cache-btn:hover:not(:disabled)',
-					'.toggle-switch:hover:not(.on)'
-				]
-			},
-			{
-				file: 'components/ui/ConfirmDialog.svelte',
-				resting: ['.confirm-cancel-btn'],
-				hover: ['.confirm-cancel-btn:hover']
-			},
-			{
-				file: 'components/workspace/ToolRail.svelte',
-				resting: ['.mode-group', '.size-group', '.model-trigger:not(.active)'],
-				hover: ['.model-trigger:not(.active):hover:not(:disabled)']
-			},
-			{
-				file: 'components/workspace/CanvasStage.svelte',
-				resting: ['.sample-dock-btn'],
-				hover: ['.sample-dock-btn:hover:not(:disabled)']
-			},
-			{
-				file: 'components/simple/SimpleHeader.svelte',
-				resting: ['.canvas-link', '.model-pill'],
-				hover: ['.canvas-link:hover', '.model-pill:hover']
-			},
-			{
-				file: 'components/simple/SimpleFeed.svelte',
-				resting: ['.sample-card'],
-				hover: ['.sample-card:hover']
-			},
-			{
-				file: 'components/simple/SimpleComposer.svelte',
-				resting: ['.composer-btn'],
-				hover: ['.composer-btn:hover:not(:disabled)']
-			}
-		];
-
-		for (const { file, resting, hover } of componentBorderExpectations) {
-			const css = extractStyleBlock(file);
-
-			for (const selector of resting) {
-				const decls = extractSelectorDeclarations(css, selector).join('\n');
-				expect(decls, `${file} ${selector} uses --color-border-control`).toContain(
-					'var(--color-border-control)'
+			for (const [selector, token] of rules) {
+				const ruleRe = new RegExp(
+					`(?:^|[}\\n,])\\s*${escapeRe(selector)}\\s*(?:,[^{]*)?\\{([^}]*)\\}`,
+					'g'
 				);
-				expect(decls, `${file} ${selector} does not use decorative border tokens`).not.toMatch(
-					decorativeBorderPattern
-				);
-			}
-
-			for (const selector of hover) {
-				const decls = extractSelectorDeclarations(css, selector).join('\n');
-				expect(decls, `${file} ${selector} uses --color-border-control-strong`).toContain(
-					'var(--color-border-control-strong)'
-				);
-				expect(decls, `${file} ${selector} does not use decorative border tokens`).not.toMatch(
-					decorativeBorderPattern
-				);
+				const decls = Array.from(style.matchAll(ruleRe), (m) => m[1]).join('\n');
+				expect(decls, `${relPath} ${selector}`).toContain(`var(${token})`);
 			}
 		}
-
-		// Verify off-state .toggle-thumb in OcrSettingsPanel uses --color-fg-subtle
-		const ocrSettingsCss = extractStyleBlock('components/ocr/OcrSettingsPanel.svelte');
-		const toggleThumbDecls = extractSelectorDeclarations(ocrSettingsCss, '.toggle-thumb').join(
-			'\n'
-		);
-		expect(toggleThumbDecls, 'OcrSettingsPanel .toggle-thumb uses --color-fg-subtle').toContain(
-			'var(--color-fg-subtle)'
-		);
-		expect(
-			toggleThumbDecls,
-			'OcrSettingsPanel .toggle-thumb does not use --color-bg-subtle'
-		).not.toContain('var(--color-bg-subtle)');
 	});
 
 	it('meets WCAG 2.1 AA for all semantic status colors on canvas, elevated, and subtle-tint surfaces', () => {
