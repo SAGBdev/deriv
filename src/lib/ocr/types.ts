@@ -39,6 +39,7 @@ export interface OcrResult {
 export interface OcrRecognizeOptions {
 	signal?: AbortSignal;
 	onProgress?: (progress: OcrProgress) => void;
+	selection?: OcrModelSelection;
 }
 
 export interface OcrProvider {

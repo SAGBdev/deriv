@@ -1,5 +1,6 @@
+import { isRecord, parseJsonResponse } from './http';
 import { resolveOcrImageBase64, resolveOcrImageDataUrl } from './image-encoding';
-import { cleanLatexOutput } from './latex';
+import { runOcrProvider } from './provider-runner';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
 export type ByokVendor = 'gemini' | 'openai';
@@ -18,6 +19,42 @@ export const DEFAULT_BYOK_MODELS: Record<ByokVendor, string> = {
 
 const PROMPT =
 	'Transcribe the handwritten or printed mathematical expression/derivation in this image into clean LaTeX. Use \\begin{aligned}...\\end{aligned} for multi-line derivations. Return ONLY the LaTeX without explanation or markdown fences.';
+
+interface GeminiResponsePayload {
+	candidates: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+}
+
+interface OpenAiResponsePayload {
+	choices: Array<{ message?: { content?: string | null } }>;
+}
+
+function isGeminiResponse(value: unknown): value is GeminiResponsePayload {
+	if (!isRecord(value) || !Array.isArray(value.candidates)) return false;
+	return value.candidates.every((candidate) => {
+		if (!isRecord(candidate)) return false;
+		if (candidate.content === undefined) return true;
+		if (!isRecord(candidate.content)) return false;
+		if (candidate.content.parts === undefined) return true;
+		if (!Array.isArray(candidate.content.parts)) return false;
+		return candidate.content.parts.every(
+			(part) => isRecord(part) && (part.text === undefined || typeof part.text === 'string')
+		);
+	});
+}
+
+function isOpenAiResponse(value: unknown): value is OpenAiResponsePayload {
+	if (!isRecord(value) || !Array.isArray(value.choices)) return false;
+	return value.choices.every((choice) => {
+		if (!isRecord(choice)) return false;
+		if (choice.message === undefined) return true;
+		if (!isRecord(choice.message)) return false;
+		return (
+			choice.message.content === undefined ||
+			choice.message.content === null ||
+			typeof choice.message.content === 'string'
+		);
+	});
+}
 
 async function recognizeWithGemini(
 	input: OcrInput,
@@ -54,16 +91,13 @@ async function recognizeWithGemini(
 		})
 	});
 
-	if (!response.ok) {
-		const detail = await response.text().catch(() => '');
-		throw new Error(`Gemini error (${response.status}): ${detail.trim() || response.statusText}`);
-	}
+	const payload = await parseJsonResponse(response, {
+		providerName: 'Gemini',
+		validate: isGeminiResponse
+	});
 
-	const payload = (await response.json()) as {
-		candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-	};
 	return (
-		payload.candidates?.[0]?.content?.parts
+		payload.candidates[0]?.content?.parts
 			?.map((p) => p.text ?? '')
 			.join('')
 			.trim() ?? ''
@@ -102,15 +136,12 @@ async function recognizeWithOpenAi(
 		})
 	});
 
-	if (!response.ok) {
-		const detail = await response.text().catch(() => '');
-		throw new Error(`OpenAI error (${response.status}): ${detail.trim() || response.statusText}`);
-	}
+	const payload = await parseJsonResponse(response, {
+		providerName: 'OpenAI',
+		validate: isOpenAiResponse
+	});
 
-	const payload = (await response.json()) as {
-		choices?: Array<{ message?: { content?: string } }>;
-	};
-	return payload.choices?.[0]?.message?.content ?? '';
+	return payload.choices[0]?.message?.content ?? '';
 }
 
 export function createByokOcrProvider(
@@ -120,41 +151,34 @@ export function createByokOcrProvider(
 	return {
 		id: 'byok',
 		label: 'BYOK (Gemini / OpenAI)',
-		async recognize(
+		recognize(
 			input: OcrInput,
 			signalOrOptions?: AbortSignal | OcrRecognizeOptions
 		): Promise<OcrResult> {
-			const signal =
-				signalOrOptions instanceof AbortSignal ? signalOrOptions : signalOrOptions?.signal;
-			const onProgress =
-				signalOrOptions instanceof AbortSignal ? undefined : signalOrOptions?.onProgress;
+			return runOcrProvider('byok', signalOrOptions, async ({ signal, onProgress }) => {
+				const config = getConfig();
+				if (!config.apiKey.trim()) {
+					throw new Error(
+						'No API key configured. Click the settings icon next to the provider selector to add your Gemini or OpenAI API key (stored only in your browser).'
+					);
+				}
 
-			const config = getConfig();
-			if (!config.apiKey.trim()) {
-				throw new Error(
-					'No API key configured. Click the settings icon next to the provider selector to add your Gemini or OpenAI API key (stored only in your browser).'
-				);
-			}
+				const vendorName = config.vendor === 'gemini' ? 'Gemini' : 'OpenAI';
+				onProgress?.({
+					status: 'recognizing',
+					message: `Recognizing with ${vendorName} (${config.model})…`
+				});
 
-			const start = performance.now();
-			onProgress?.({
-				status: 'recognizing',
-				message: `Recognizing with ${config.vendor === 'gemini' ? 'Gemini' : 'OpenAI'} (${config.model})…`
+				const rawText =
+					config.vendor === 'gemini'
+						? await recognizeWithGemini(input, config, fetchImpl, signal)
+						: await recognizeWithOpenAi(input, config, fetchImpl, signal);
+
+				return {
+					rawText,
+					note: (durationMs) => `${vendorName} · ${config.model} · ${durationMs}ms`
+				};
 			});
-
-			const rawText =
-				config.vendor === 'gemini'
-					? await recognizeWithGemini(input, config, fetchImpl, signal)
-					: await recognizeWithOpenAi(input, config, fetchImpl, signal);
-
-			const durationMs = Math.round(performance.now() - start);
-			return {
-				latex: cleanLatexOutput(rawText),
-				rawText,
-				providerId: 'byok',
-				durationMs,
-				note: `${config.vendor === 'gemini' ? 'Gemini' : 'OpenAI'} · ${config.model} · ${durationMs}ms`
-			};
 		}
 	};
 }

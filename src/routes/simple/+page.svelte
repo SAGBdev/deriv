@@ -44,13 +44,7 @@
 		themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'
 	);
 
-	const activeModelSelection = $derived.by<OcrModelSelection>(() => {
-		if (ocrSettings.activeProviderId === 'onnx-worker') {
-			return { providerId: 'onnx-worker', onnxPresetId: ocrSettings.onnxPresetId };
-		}
-		return { providerId: ocrSettings.activeProviderId };
-	});
-	const activeModelValue = $derived(serializeModelSelection(activeModelSelection));
+	const activeModelValue = $derived(serializeModelSelection(ocrSettings.activeModelSelection));
 	const activeToast = $derived(controller.toastMessage ?? ocrSettings.cacheToast);
 
 	$effect(() => {
