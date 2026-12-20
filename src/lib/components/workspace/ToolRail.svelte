@@ -12,6 +12,8 @@
 		effectiveMode: CanvasMode;
 		penWidth: number;
 		zoomPercent: number;
+		canZoomIn?: boolean;
+		canZoomOut?: boolean;
 		undoCount: number;
 		redoCount: number;
 		hasContent: boolean;
@@ -31,6 +33,8 @@
 		onRedo: () => void;
 		onRequestClear: () => void;
 		onFitAll: () => void;
+		onZoomIn: () => void;
+		onZoomOut: () => void;
 		onResetView: () => void;
 		onToggleSettings: () => void;
 		onCycleTheme: () => void;
@@ -41,6 +45,8 @@
 		effectiveMode,
 		penWidth,
 		zoomPercent,
+		canZoomIn = zoomPercent < 800,
+		canZoomOut = zoomPercent > 10,
 		undoCount,
 		redoCount,
 		hasContent,
@@ -60,6 +66,8 @@
 		onRedo,
 		onRequestClear,
 		onFitAll,
+		onZoomIn,
+		onZoomOut,
 		onResetView,
 		onToggleSettings,
 		onCycleTheme,
@@ -348,22 +356,56 @@
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Reset view (0)" enabled={sidebarThin} tooltipClass="rail-tooltip">
-				{#snippet trigger(tooltipProps)}
-					<button
-						type="button"
-						class="zoom-btn"
-						onclick={onResetView}
-						aria-label="{zoomPercent}% reset zoom"
-						aria-keyshortcuts="0"
-						title={sidebarThin ? undefined : 'Reset view (0)'}
-						{...tooltipProps}
-					>
-						<span class="zoom-value">{zoomPercent}%</span>
-						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="0"></kbd>
-					</button>
-				{/snippet}
-			</Tooltip>
+			<div class="zoom-controls" role="group" aria-label="Zoom controls">
+				<Tooltip text="Zoom out (-)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+					{#snippet trigger(tooltipProps)}
+						<button
+							type="button"
+							class="zoom-step-btn"
+							onclick={onZoomOut}
+							disabled={!canZoomOut}
+							aria-label="Zoom out"
+							aria-keyshortcuts="-"
+							title={sidebarThin ? undefined : 'Zoom out (-)'}
+							{...tooltipProps}
+						>
+							<Icon name="zoom-out" size={14} />
+						</button>
+					{/snippet}
+				</Tooltip>
+				<Tooltip text="Reset view (0)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+					{#snippet trigger(tooltipProps)}
+						<button
+							type="button"
+							class="zoom-btn"
+							onclick={onResetView}
+							aria-label="{zoomPercent}% reset zoom"
+							aria-keyshortcuts="0"
+							title={sidebarThin ? undefined : 'Reset view (0)'}
+							{...tooltipProps}
+						>
+							<span class="zoom-value">{zoomPercent}%</span>
+							<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="0"></kbd>
+						</button>
+					{/snippet}
+				</Tooltip>
+				<Tooltip text="Zoom in (+)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+					{#snippet trigger(tooltipProps)}
+						<button
+							type="button"
+							class="zoom-step-btn"
+							onclick={onZoomIn}
+							disabled={!canZoomIn}
+							aria-label="Zoom in"
+							aria-keyshortcuts="+ ="
+							title={sidebarThin ? undefined : 'Zoom in (+)'}
+							{...tooltipProps}
+						>
+							<Icon name="zoom-in" size={14} />
+						</button>
+					{/snippet}
+				</Tooltip>
+			</div>
 		</div>
 
 		<div class="rail-divider" aria-hidden="true"></div>
@@ -674,6 +716,22 @@
 		font-weight: 600;
 	}
 
+	.zoom-controls {
+		display: flex;
+		align-items: center;
+		gap: var(--space-0-5);
+	}
+
+	.zoom-step-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-inline-size: 28px;
+		min-block-size: 28px;
+		padding: 0;
+		color: var(--color-fg-muted);
+	}
+
 	.model-trigger-icon {
 		position: relative;
 		display: inline-flex;
@@ -794,13 +852,28 @@
 			text-align: center;
 		}
 
+		.zoom-controls {
+			display: flex;
+			flex-direction: row;
+			align-items: center;
+			gap: var(--space-0-5);
+		}
+
+		.zoom-step-btn {
+			min-inline-size: 1.75rem;
+			min-block-size: 1.75rem;
+			flex-shrink: 0;
+		}
+
 		.zoom-btn {
+			flex: 1;
+			min-inline-size: 24px;
 			display: flex;
 			align-items: center;
 			justify-content: space-between;
 			min-block-size: 1.75rem;
 			padding-block: var(--space-1);
-			padding-inline: var(--sidebar-icon-inset);
+			padding-inline: var(--space-2);
 			font-size: var(--text-xs);
 			color: var(--color-fg-muted);
 		}
@@ -849,9 +922,26 @@
 			min-block-size: max(1.6rem, 24px);
 		}
 
+		.tool-rail.thin .zoom-controls {
+			display: grid;
+			grid-template-columns: repeat(2, 1.5rem);
+			justify-content: center;
+			gap: var(--space-0-5);
+		}
+
+		.tool-rail.thin .zoom-step-btn {
+			inline-size: 1.5rem;
+			min-inline-size: 24px;
+			min-block-size: 24px;
+		}
+
 		.tool-rail.thin .zoom-btn {
+			grid-column: 1 / -1;
+			grid-row: 1;
+			flex: none;
 			justify-content: center;
 			padding-inline: 0;
+			min-block-size: 24px;
 		}
 
 		.tool-rail.thin .zoom-btn .btn-shortcut {

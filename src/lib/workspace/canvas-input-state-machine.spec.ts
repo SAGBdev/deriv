@@ -135,6 +135,7 @@ function createHarness() {
 		zoomedChainId: null,
 		movingCaptureId: null,
 		linkingFromCaptureId: null,
+		draftCaptureRect: null,
 		isDragOver: false
 	};
 
@@ -149,6 +150,7 @@ function createHarness() {
 	const requestClear = vi.fn();
 	const toggleSidebar = vi.fn();
 	const announce = vi.fn();
+	const runCaptureGroup = vi.fn(() => Promise.resolve());
 
 	const input = new CanvasInputStateMachine({
 		doc,
@@ -180,7 +182,7 @@ function createHarness() {
 			prefersReducedMotion: () => true,
 			hasTextSelection: () => false
 		},
-		runCaptureGroup: () => Promise.resolve(),
+		runCaptureGroup,
 		nudgeCapture,
 		toggleCapturePopover: vi.fn(),
 		undo,
@@ -209,7 +211,8 @@ function createHarness() {
 			nudgeCapture,
 			undo,
 			redo,
-			announce
+			announce,
+			runCaptureGroup
 		}
 	};
 }
@@ -323,5 +326,69 @@ describe('CanvasInputStateMachine', () => {
 		expect(spies.scheduleRender).not.toHaveBeenCalled();
 		expect(spies.schedulePersist).not.toHaveBeenCalled();
 		expect(spies.announce).not.toHaveBeenCalled();
+	});
+
+	it('zooms around viewport center with discrete 1.25x and 0.8x steps clamped between 0.1 and 8', () => {
+		const { state, input } = createHarness();
+
+		input.zoomIn();
+		expect(state.camera.zoom).toBeCloseTo(1.25, 5);
+		input.zoomOut();
+		expect(state.camera.zoom).toBeCloseTo(1, 5);
+
+		// Clamp at max zoom 8
+		for (let i = 0; i < 20; i++) input.zoomIn();
+		expect(state.camera.zoom).toBe(8);
+
+		// Clamp at min zoom 0.1
+		for (let i = 0; i < 40; i++) input.zoomOut();
+		expect(state.camera.zoom).toBe(0.1);
+		input.dispose();
+	});
+
+	it('captures selected images directly or opens and adjusts a viewport-centered draft capture box', () => {
+		const { doc, state, input, spies } = createHarness();
+
+		// Selected image capture
+		doc.images = [
+			{
+				id: 'img-1',
+				rect: { x: 100, y: 120, width: 180, height: 90 },
+				canvas: {} as HTMLCanvasElement
+			}
+		];
+		state.selectedImageIds = ['img-1'];
+		const created = input.captureSelectedOrStartDraft();
+		expect(created).not.toBeNull();
+		expect(created?.rect).toEqual({ x: 100, y: 120, width: 180, height: 90 });
+		expect(doc.captureGroups).toHaveLength(1);
+		expect(spies.runCaptureGroup).toHaveBeenCalledTimes(1);
+
+		// Draft capture box when no image is selected
+		doc.images = [];
+		doc.addStroke(makeStroke('s1', 390, 295));
+		state.selectedImageIds = [];
+		input.captureSelectedOrStartDraft();
+		expect(state.draftCaptureRect).not.toBeNull();
+		const initialDraft = { ...state.draftCaptureRect! };
+
+		input.handleKeyDown(makeKeyEvent('ArrowRight'));
+		expect(state.draftCaptureRect!.x).toBeGreaterThan(initialDraft.x);
+
+		const widthBefore = state.draftCaptureRect!.width;
+		input.handleKeyDown(makeKeyEvent('ArrowRight', { shiftKey: true }));
+		expect(state.draftCaptureRect!.width).toBeGreaterThan(widthBefore);
+
+		// Commit via Enter
+		input.handleKeyDown(makeKeyEvent('Enter'));
+		expect(state.draftCaptureRect).toBeNull();
+		expect(doc.captureGroups).toHaveLength(2);
+		expect(spies.runCaptureGroup).toHaveBeenCalledTimes(2);
+
+		// Open again and cancel via Escape
+		input.captureSelectedOrStartDraft();
+		expect(state.draftCaptureRect).not.toBeNull();
+		input.handleKeyDown(makeKeyEvent('Escape'));
+		expect(state.draftCaptureRect).toBeNull();
 	});
 });

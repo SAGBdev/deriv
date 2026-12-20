@@ -234,4 +234,121 @@ describe('Workspace keyboard accessibility', () => {
 			.poll(() => Math.round(firstTabAnchor.getBoundingClientRect().left))
 			.toBe(Math.round(leftBeforePan));
 	});
+
+	it('captures selected sample image and supports draft capture box move, resize, commit, and cancel', async () => {
+		await page.viewport(1280, 800);
+		await render(AppPage);
+
+		// Switch to Mock OCR so capture runs deterministically
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		// Click a sample image, then enter capture mode and activate Capture selected
+		await page.getByRole('button', { name: /Integral — insert/i }).click();
+		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
+
+		await page.getByRole('button', { name: 'Capture' }).click();
+		const captureSelectedBtn = page.getByRole('button', { name: 'Capture selected' });
+		await expect.element(captureSelectedBtn).toBeVisible();
+		await captureSelectedBtn.click();
+
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
+
+		// Draw a stroke near the center of the canvas, then open draft capture box with no image selected
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const cx = stageRect.left + stageRect.width / 2;
+		const cy = stageRect.top + stageRect.height / 2;
+		await page.getByRole('button', { name: 'Write' }).click();
+		drawStroke(cx - 30, cy - 10, cx + 30, cy + 10, 21);
+
+		await page.getByRole('button', { name: 'Capture' }).click();
+		await page.getByRole('button', { name: 'Capture region' }).click();
+
+		const draftPanel = page.getByRole('group', { name: 'Draft capture box controls' });
+		await expect.element(draftPanel).toBeVisible();
+
+		// Verify >= 24x24px target size on draft controls (WCAG 2.5.8)
+		for (const btn of draftPanel.element().querySelectorAll('button')) {
+			const rect = btn.getBoundingClientRect();
+			expect(rect.width).toBeGreaterThanOrEqual(24);
+			expect(rect.height).toBeGreaterThanOrEqual(24);
+		}
+
+		// Move and resize with single-pointer buttons, then commit via Run OCR
+		await page.getByRole('button', { name: 'Move capture box right' }).click();
+		await page.getByRole('button', { name: 'Wider capture box' }).click();
+		await page.getByRole('button', { name: 'Run OCR on capture box' }).click();
+
+		await expect.element(draftPanel).not.toBeInTheDocument();
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
+
+		// Trigger draft box via focused-canvas Enter even with singleKeyShortcuts disabled, then cancel with Escape
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await page.getByRole('switch', { name: /single-key shortcuts/i }).click();
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		const canvasEl = document.querySelector('canvas')!;
+		canvasEl.focus();
+		canvasEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+		await expect.element(draftPanel).toBeVisible();
+
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		await expect.element(draftPanel).not.toBeInTheDocument();
+	});
+
+	it('supports toolbar and keyboard zoom controls, disables at limits, and respects singleKeyShortcuts', async () => {
+		await page.viewport(1280, 800);
+		await render(AppPage);
+
+		const zoomInBtn = page.getByRole('button', { name: 'Zoom in' });
+		const zoomOutBtn = page.getByRole('button', { name: 'Zoom out' });
+		await expect.element(zoomInBtn).toBeVisible();
+		await expect.element(zoomOutBtn).toBeVisible();
+
+		// Verify >= 24x24px target size on zoom buttons (WCAG 2.5.8)
+		expect(zoomInBtn.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
+		expect(zoomInBtn.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+		expect(zoomOutBtn.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(24);
+		expect(zoomOutBtn.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+
+		// Toolbar Zoom in / Zoom out
+		await zoomInBtn.click();
+		await expect.element(page.getByRole('button', { name: '125% reset zoom' })).toBeVisible();
+		await zoomOutBtn.click();
+		await expect.element(page.getByRole('button', { name: '100% reset zoom' })).toBeVisible();
+
+		// Keyboard +, =, - zoom
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', shiftKey: true, bubbles: true }));
+		await expect.element(page.getByRole('button', { name: '125% reset zoom' })).toBeVisible();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: '=', bubbles: true }));
+		await expect.element(page.getByRole('button', { name: '156% reset zoom' })).toBeVisible();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: '-', bubbles: true }));
+		await expect.element(page.getByRole('button', { name: '125% reset zoom' })).toBeVisible();
+
+		// Disable singleKeyShortcuts: keyboard +/- ignored, toolbar zoom buttons still work
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await page.getByRole('switch', { name: /single-key shortcuts/i }).click();
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: '+', shiftKey: true, bubbles: true }));
+		await expect.element(page.getByRole('button', { name: '125% reset zoom' })).toBeVisible();
+
+		// Zoom in to 800% limit disables Zoom in button
+		for (let i = 0; i < 12; i++) {
+			if ((zoomInBtn.element() as HTMLButtonElement).disabled) break;
+			await zoomInBtn.click();
+		}
+		await expect.element(page.getByRole('button', { name: '800% reset zoom' })).toBeVisible();
+		await expect.element(zoomInBtn).toBeDisabled();
+
+		// Zoom out to 10% limit disables Zoom out button
+		await page.getByRole('button', { name: '800% reset zoom' }).click();
+		for (let i = 0; i < 15; i++) {
+			if ((zoomOutBtn.element() as HTMLButtonElement).disabled) break;
+			await zoomOutBtn.click();
+		}
+		await expect.element(page.getByRole('button', { name: '10% reset zoom' })).toBeVisible();
+		await expect.element(zoomOutBtn).toBeDisabled();
+	});
 });

@@ -32,6 +32,7 @@ export function isInteractiveControlTarget(target: EventTarget | null): boolean 
 export type WorkspaceCommand =
 	| { type: 'pan-hold' }
 	| { type: 'pan'; dx: number; dy: number }
+	| { type: 'canvas-capture' }
 	| { type: 'undo' }
 	| { type: 'redo' }
 	| { type: 'copy' }
@@ -40,6 +41,8 @@ export type WorkspaceCommand =
 	| { type: 'delete-selected' }
 	| { type: 'fit-all' }
 	| { type: 'reset-view' }
+	| { type: 'zoom-in' }
+	| { type: 'zoom-out' }
 	| { type: 'toggle-sidebar' };
 
 export function resolveWorkspaceCommand(
@@ -77,6 +80,7 @@ export function resolveWorkspaceCommand(
 		if (e.key === 'ArrowDown') return { type: 'pan', dx: 0, dy: step };
 		if (e.key === 'ArrowLeft') return { type: 'pan', dx: -step, dy: 0 };
 		if (e.key === 'ArrowRight') return { type: 'pan', dx: step, dy: 0 };
+		if (e.key === 'Enter' && !e.shiftKey) return { type: 'canvas-capture' };
 	}
 
 	if (!singleKeyShortcuts || isInteractiveTarget || !unmodified) {
@@ -106,6 +110,12 @@ export function resolveWorkspaceCommand(
 	}
 	if (e.key === '0') {
 		return { type: 'reset-view' };
+	}
+	if (e.key === '+' || e.key === '=') {
+		return { type: 'zoom-in' };
+	}
+	if (e.key === '-') {
+		return { type: 'zoom-out' };
 	}
 	if (e.key === '[') {
 		return { type: 'toggle-sidebar' };
