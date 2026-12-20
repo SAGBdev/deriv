@@ -16,7 +16,43 @@ const MODEL_CONTENT_TYPES: Record<string, string> = {
 	'.wasm': 'application/wasm'
 };
 
-function localDevModelsPlugin(): Plugin {
+export type LocalModelResolution =
+	{ status: 'ok'; path: string } | { status: 'forbidden' } | { status: 'not_found' };
+
+function isPathWithin(rootDir: string, targetPath: string): boolean {
+	const prefix = rootDir.endsWith(path.sep) ? rootDir : `${rootDir}${path.sep}`;
+	return targetPath === rootDir || targetPath.startsWith(prefix);
+}
+
+export function resolveLocalModelPath(modelsDir: string, relPath: string): LocalModelResolution {
+	const normalizedRoot = path.resolve(modelsDir);
+	const resolved = path.resolve(normalizedRoot, relPath);
+	if (!isPathWithin(normalizedRoot, resolved)) {
+		return { status: 'forbidden' };
+	}
+
+	let realModelsDir: string;
+	try {
+		realModelsDir = fs.realpathSync(normalizedRoot);
+	} catch {
+		return { status: 'not_found' };
+	}
+
+	let realTarget: string;
+	try {
+		realTarget = fs.realpathSync(resolved);
+	} catch {
+		return { status: 'not_found' };
+	}
+
+	if (!isPathWithin(realModelsDir, realTarget)) {
+		return { status: 'forbidden' };
+	}
+
+	return { status: 'ok', path: realTarget };
+}
+
+export function localDevModelsPlugin(modelsDir = LOCAL_MODELS_DIR): Plugin {
 	return {
 		name: 'deriv-local-dev-models',
 		apply: 'serve',
@@ -43,36 +79,62 @@ function localDevModelsPlugin(): Plugin {
 					return;
 				}
 
-				const resolved = path.resolve(LOCAL_MODELS_DIR, relPath);
-				if (
-					resolved !== LOCAL_MODELS_DIR &&
-					!resolved.startsWith(`${LOCAL_MODELS_DIR}${path.sep}`)
-				) {
+				const resolution = resolveLocalModelPath(modelsDir, relPath);
+				if (resolution.status === 'forbidden') {
 					res.statusCode = 403;
 					res.end('Forbidden');
+					return;
+				}
+				if (resolution.status === 'not_found') {
+					next();
+					return;
+				}
+
+				let fd: number;
+				try {
+					fd = fs.openSync(resolution.path, 'r');
+				} catch {
+					next();
 					return;
 				}
 
 				let stat: fs.Stats;
 				try {
-					stat = fs.statSync(resolved);
+					stat = fs.fstatSync(fd);
 				} catch {
+					fs.closeSync(fd);
 					next();
 					return;
 				}
 				if (!stat.isFile()) {
+					fs.closeSync(fd);
 					next();
 					return;
 				}
 
-				const ext = path.extname(resolved).toLowerCase();
+				const ext = path.extname(resolution.path).toLowerCase();
 				res.setHeader('Content-Type', MODEL_CONTENT_TYPES[ext] ?? 'application/octet-stream');
 				res.setHeader('Content-Length', String(stat.size));
 				if (req.method === 'HEAD') {
+					fs.closeSync(fd);
 					res.end();
 					return;
 				}
-				fs.createReadStream(resolved).pipe(res);
+				const stream = fs.createReadStream(resolution.path, { fd, autoClose: true });
+				stream.on('error', () => {
+					if (!res.headersSent) {
+						res.statusCode = 500;
+						res.end('Internal Server Error');
+					} else {
+						res.destroy();
+					}
+				});
+				res.on('close', () => {
+					if (!stream.destroyed) {
+						stream.destroy();
+					}
+				});
+				stream.pipe(res);
 			});
 		}
 	};
