@@ -110,4 +110,32 @@ describe('createOllamaOcrProvider', () => {
 		expect(browserMsg).toContain('OLLAMA_ORIGINS="https://deriv.example"');
 		expect(browserMsg).not.toContain('OLLAMA_ORIGINS="*"');
 	});
+
+	it('rejects malformed Ollama JSON payloads and formats non-OK HTTP errors', async () => {
+		const malformedFetch = vi
+			.fn<typeof fetch>()
+			.mockResolvedValue(
+				new Response(JSON.stringify({ message: { content: 42 } }), { status: 200 })
+			);
+		const provider = createOllamaOcrProvider(
+			() => ({ baseUrl: 'http://localhost:11434', model: 'qwen2.5vl' }),
+			malformedFetch
+		);
+
+		await expect(provider.recognize(dummyInput)).rejects.toThrow(
+			/Ollama returned an unexpected response shape/
+		);
+
+		const notFoundFetch = vi
+			.fn<typeof fetch>()
+			.mockResolvedValue(new Response('model not found', { status: 404 }));
+		const failingProvider = createOllamaOcrProvider(
+			() => ({ baseUrl: 'http://localhost:11434', model: 'qwen2.5vl' }),
+			notFoundFetch
+		);
+
+		await expect(failingProvider.recognize(dummyInput)).rejects.toThrow(
+			'Ollama error (404): model not found. Check that model "qwen2.5vl" is pulled.'
+		);
+	});
 });

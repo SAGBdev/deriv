@@ -173,4 +173,41 @@ describe('createByokOcrProvider', () => {
 		).rejects.toMatchObject({ name: 'AbortError' });
 		expect(fakeFetch).not.toHaveBeenCalled();
 	});
+
+	it('rejects malformed Gemini and OpenAI JSON payloads and surfaces non-OK errors', async () => {
+		const malformedGeminiFetch = vi
+			.fn<typeof fetch>()
+			.mockResolvedValue(
+				new Response(JSON.stringify({ candidates: 'not-an-array' }), { status: 200 })
+			);
+		const geminiProvider = createByokOcrProvider(
+			() => ({ vendor: 'gemini', apiKey: 'test-key', model: 'gemini-2.5-flash' }),
+			malformedGeminiFetch
+		);
+		await expect(geminiProvider.recognize(dummyInput)).rejects.toThrow(
+			/Gemini returned an unexpected response shape/
+		);
+
+		const malformedOpenAiFetch = vi
+			.fn<typeof fetch>()
+			.mockResolvedValue(new Response(JSON.stringify({ unexpected: true }), { status: 200 }));
+		const openAiProvider = createByokOcrProvider(
+			() => ({ vendor: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini' }),
+			malformedOpenAiFetch
+		);
+		await expect(openAiProvider.recognize(dummyInput)).rejects.toThrow(
+			/OpenAI returned an unexpected response shape/
+		);
+
+		const errorFetch = vi
+			.fn<typeof fetch>()
+			.mockResolvedValue(new Response('invalid api key', { status: 401 }));
+		const failingProvider = createByokOcrProvider(
+			() => ({ vendor: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini' }),
+			errorFetch
+		);
+		await expect(failingProvider.recognize(dummyInput)).rejects.toThrow(
+			'OpenAI error (401): invalid api key'
+		);
+	});
 });

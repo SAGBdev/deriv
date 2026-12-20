@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOnnxOcrProvider, DEFAULT_ONNX_MODEL_ID, type WorkerLike } from './onnx';
+import {
+	createOnnxOcrProvider,
+	DEFAULT_ONNX_MODEL_ID,
+	ONNX_MODEL_PRESETS,
+	type WorkerLike
+} from './onnx';
 import type { OnnxWorkerRequest, OnnxWorkerResponse } from './onnx.worker';
 import type { OcrProgress } from './types';
 
@@ -147,5 +152,26 @@ describe('createOnnxOcrProvider', () => {
 		expect(fakeWorker.terminated).toBe(true);
 		await expect(pendingA).rejects.toThrow(/disposed/i);
 		await expect(pendingB).rejects.toThrow(/disposed/i);
+	});
+
+	it('resolves preset overrides from OcrRecognizeOptions.selection', async () => {
+		const fakeWorker = new FakeWorker();
+		const provider = createOnnxOcrProvider({ workerFactory: () => fakeWorker });
+		const secondPreset = ONNX_MODEL_PRESETS[1];
+
+		const promise = provider.recognize(dummyInput, {
+			selection: { providerId: 'onnx-worker', onnxPresetId: secondPreset.id }
+		});
+
+		const req = fakeWorker.posted[0];
+		expect(req.type).toBe('recognize');
+		if (req.type !== 'recognize') throw new Error('Expected recognize request');
+		expect(req.modelId).toBe(secondPreset.modelId);
+		expect(req.runner).toBe(secondPreset.runner);
+
+		fakeWorker.emitMessage({ type: 'result', id: req.id, rawText: 'z^2', device: 'wasm' });
+		const result = await promise;
+		expect(result.latex).toBe('z^2');
+		expect(result.note).toContain(secondPreset.modelId);
 	});
 });

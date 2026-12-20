@@ -1,11 +1,11 @@
-import { cleanLatexOutput } from './latex';
+import { runOcrProvider } from './provider-runner';
 import type {
 	OnnxDtype,
 	OnnxRunnerMode,
 	OnnxWorkerRequest,
 	OnnxWorkerResponse
 } from './onnx.worker';
-import type { OcrInput, OcrProgress, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
+import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
 export interface OnnxModelPreset {
 	id: string;
@@ -90,30 +90,7 @@ export interface OnnxOcrOptions {
 	workerFactory?: () => WorkerLike;
 }
 
-export interface OnnxRecognizeOptions extends OcrRecognizeOptions {
-	preset?: Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype' | 'subfolder'>;
-}
-
-export interface OnnxOcrProvider extends OcrProvider {
-	recognize(
-		input: OcrInput,
-		signalOrOptions?: AbortSignal | OnnxRecognizeOptions
-	): Promise<OcrResult>;
-}
-
-function normalizeOptions(signalOrOptions?: AbortSignal | OnnxRecognizeOptions): {
-	signal?: AbortSignal;
-	onProgress?: (progress: OcrProgress) => void;
-	preset?: Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype' | 'subfolder'>;
-} {
-	if (!signalOrOptions) return {};
-	if (signalOrOptions instanceof AbortSignal) {
-		return { signal: signalOrOptions };
-	}
-	return signalOrOptions;
-}
-
-export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OnnxOcrProvider {
+export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider {
 	const fallbackPreset: Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype' | 'subfolder'> = {
 		modelId: options.modelId ?? DEFAULT_ONNX_MODEL_ID,
 		runner: options.runner ?? ONNX_MODEL_PRESETS[0].runner,
@@ -144,78 +121,76 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OnnxOcrProv
 		label,
 		recognize(
 			input: OcrInput,
-			signalOrOptions?: AbortSignal | OnnxRecognizeOptions
+			signalOrOptions?: AbortSignal | OcrRecognizeOptions
 		): Promise<OcrResult> {
-			const { signal, onProgress, preset: presetOverride } = normalizeOptions(signalOrOptions);
-			if (signal?.aborted) {
-				return Promise.reject(new DOMException('OCR aborted', 'AbortError'));
-			}
+			return runOcrProvider('onnx-worker', signalOrOptions, ({ signal, onProgress, selection }) => {
+				const selectionPreset =
+					selection?.providerId === 'onnx-worker'
+						? ONNX_MODEL_PRESETS.find((p) => p.id === selection.onnxPresetId)
+						: undefined;
+				const preset =
+					selectionPreset ?? (options.getPreset ? options.getPreset() : fallbackPreset);
+				const activeWorker = getWorker();
+				const requestId = nextRequestId++;
 
-			const preset = presetOverride ?? (options.getPreset ? options.getPreset() : fallbackPreset);
-			const activeWorker = getWorker();
-			const requestId = nextRequestId++;
-			const start = performance.now();
+				return new Promise((resolve, reject) => {
+					const cleanup = () => {
+						pendingRequests.delete(requestId);
+						activeWorker.removeEventListener('message', onMessage);
+						activeWorker.removeEventListener('error', onError);
+						signal?.removeEventListener('abort', onAbort);
+					};
 
-			return new Promise<OcrResult>((resolve, reject) => {
-				const cleanup = () => {
-					pendingRequests.delete(requestId);
-					activeWorker.removeEventListener('message', onMessage);
-					activeWorker.removeEventListener('error', onError);
-					signal?.removeEventListener('abort', onAbort);
-				};
+					const onAbort = () => {
+						cleanup();
+						if (worker === activeWorker) {
+							activeWorker.postMessage({ type: 'cancel', id: requestId });
+						}
+						reject(new DOMException('OCR aborted', 'AbortError'));
+					};
 
-				const onAbort = () => {
-					cleanup();
-					if (worker === activeWorker) {
-						activeWorker.postMessage({ type: 'cancel', id: requestId });
-					}
-					reject(new DOMException('OCR aborted', 'AbortError'));
-				};
+					const onError = (event: ErrorEvent) => {
+						cleanup();
+						reject(new Error(event.message || 'ONNX worker crashed.'));
+					};
 
-				const onError = (event: ErrorEvent) => {
-					cleanup();
-					reject(new Error(event.message || 'ONNX worker crashed.'));
-				};
+					const onMessage = (event: MessageEvent<OnnxWorkerResponse>) => {
+						const msg = event.data;
+						if (!msg || msg.id !== requestId) return;
 
-				const onMessage = (event: MessageEvent<OnnxWorkerResponse>) => {
-					const msg = event.data;
-					if (!msg || msg.id !== requestId) return;
+						if (msg.type === 'progress') {
+							onProgress?.(msg.progress);
+							return;
+						}
 
-					if (msg.type === 'progress') {
-						onProgress?.(msg.progress);
-						return;
-					}
+						cleanup();
 
-					cleanup();
+						if (msg.type === 'error') {
+							reject(new Error(msg.message));
+							return;
+						}
 
-					if (msg.type === 'error') {
-						reject(new Error(msg.message));
-						return;
-					}
+						resolve({
+							rawText: msg.rawText,
+							note: (durationMs) =>
+								`${preset.modelId} · ${msg.device.toUpperCase()} · ${durationMs}ms`
+						});
+					};
 
-					const durationMs = Math.round(performance.now() - start);
-					resolve({
-						latex: cleanLatexOutput(msg.rawText),
-						rawText: msg.rawText,
-						providerId: 'onnx-worker',
-						durationMs,
-						note: `${preset.modelId} · ${msg.device.toUpperCase()} · ${durationMs}ms`
+					pendingRequests.set(requestId, { cleanup, reject });
+					activeWorker.addEventListener('message', onMessage);
+					activeWorker.addEventListener('error', onError);
+					signal?.addEventListener('abort', onAbort, { once: true });
+
+					activeWorker.postMessage({
+						type: 'recognize',
+						id: requestId,
+						modelId: preset.modelId,
+						runner: preset.runner,
+						dtype: preset.dtype,
+						subfolder: preset.subfolder,
+						blob: input.blob
 					});
-				};
-
-				pendingRequests.set(requestId, { cleanup, reject });
-				activeWorker.addEventListener('message', onMessage);
-				activeWorker.addEventListener('error', onError);
-				signal?.addEventListener('abort', onAbort, { once: true });
-
-				activeWorker.postMessage({
-					type: 'recognize',
-					id: requestId,
-					modelId: preset.modelId,
-					runner: preset.runner,
-					dtype: preset.dtype,
-					subfolder: preset.subfolder,
-					blob: input.blob
 				});
 			});
 		},

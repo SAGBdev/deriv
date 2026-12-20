@@ -1,4 +1,4 @@
-import { cleanLatexOutput } from './latex';
+import { runOcrProvider } from './provider-runner';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
 export interface MockOcrOptions {
@@ -42,23 +42,17 @@ export function createMockOcrProvider(options: MockOcrOptions = {}): OcrProvider
 	return {
 		id: 'mock',
 		label: 'Mock OCR',
-		async recognize(
+		recognize(
 			input: OcrInput,
 			signalOrOptions?: AbortSignal | OcrRecognizeOptions
 		): Promise<OcrResult> {
-			const signal =
-				signalOrOptions instanceof AbortSignal ? signalOrOptions : signalOrOptions?.signal;
-			const start = performance.now();
-			await wait(delayMs, signal);
-
-			const rawText = `$$\n${sampleLatex}\n$$`;
-			return {
-				latex: cleanLatexOutput(rawText),
-				rawText,
-				providerId: 'mock',
-				durationMs: Math.round(performance.now() - start),
-				note: `Mock provider active (${input.width}×${input.height}px PNG captured). Edit LaTeX below or wire a real OcrProvider later.`
-			};
+			return runOcrProvider('mock', signalOrOptions, async ({ signal }) => {
+				await wait(delayMs, signal);
+				return {
+					rawText: `$$\n${sampleLatex}\n$$`,
+					note: `Mock provider active (${input.width}×${input.height}px PNG captured). Edit LaTeX below or wire a real OcrProvider later.`
+				};
+			});
 		}
 	};
 }

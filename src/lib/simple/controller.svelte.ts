@@ -6,6 +6,7 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
+import { ToastStore } from '#lib/ui/toast.svelte.ts';
 import { cropAndResizeForOcr, type ImageDimensions } from './image.ts';
 import type { NormalizedRect, SimpleCopyMode, SimpleTurn, StagedImage } from './types.ts';
 
@@ -29,7 +30,6 @@ export interface SimpleOcrControllerDeps {
 }
 
 const COPY_FEEDBACK_MS = 1600;
-const TOAST_DURATION_MS = 2400;
 
 interface ResolvedControllerDeps {
 	recognizeWithModel: SimpleOcrControllerDeps['recognizeWithModel'];
@@ -47,13 +47,16 @@ export class SimpleOcrController {
 	staged = $state<StagedImage | null>(null);
 	isStaging = $state(false);
 	isSubmitting = $state(false);
-	toastMessage = $state<string | null>(null);
 
 	private readonly deps: ResolvedControllerDeps;
 	private readonly abortControllers = new SvelteMap<string, AbortController>();
 	private readonly copyTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
-	private toastTimer: ReturnType<typeof setTimeout> | null = null;
+	private readonly toast = new ToastStore();
 	private stageSeq = 0;
+
+	get toastMessage(): string | null {
+		return this.toast.message;
+	}
 
 	constructor(deps: SimpleOcrControllerDeps) {
 		this.deps = {
@@ -76,16 +79,7 @@ export class SimpleOcrController {
 	}
 
 	private showToast(message: string): void {
-		this.toastMessage = message;
-		if (this.toastTimer !== null) {
-			clearTimeout(this.toastTimer);
-		}
-		this.toastTimer = setTimeout(() => {
-			if (this.toastMessage === message) {
-				this.toastMessage = null;
-			}
-			this.toastTimer = null;
-		}, TOAST_DURATION_MS);
+		this.toast.show(message);
 	}
 
 	stageBlob = async (blob: Blob, name?: string): Promise<void> => {
@@ -347,9 +341,6 @@ export class SimpleOcrController {
 	dispose = (): void => {
 		this.cancelStaged();
 		this.clear();
-		if (this.toastTimer !== null) {
-			clearTimeout(this.toastTimer);
-			this.toastTimer = null;
-		}
+		this.toast.dispose();
 	};
 }
