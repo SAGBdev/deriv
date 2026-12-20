@@ -515,7 +515,7 @@
 	.mode-group,
 	.size-group {
 		background: color-mix(in oklch, var(--color-fg) 3.5%, transparent);
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-md);
 		padding: var(--space-0-5);
 	}
@@ -806,7 +806,11 @@
 
 		.model-trigger:not(.active) {
 			background: color-mix(in oklch, var(--color-fg) 2.5%, transparent);
-			border-color: var(--color-border-subtle);
+			border-color: var(--color-border-control);
+		}
+
+		.model-trigger:not(.active):hover:not(:disabled) {
+			border-color: var(--color-border-control-strong);
 		}
 
 		.rail-divider {

@@ -121,7 +121,7 @@
 		flex: 1 1 0;
 		min-block-size: 2.75rem;
 		padding-inline: var(--space-3-5);
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--color-border-control);
 		border-radius: var(--radius-md);
 		background: var(--color-bg-subtle);
 		color: var(--color-fg);
@@ -138,7 +138,7 @@
 
 	.composer-btn:hover:not(:disabled) {
 		background: var(--color-bg);
-		border-color: var(--color-border-strong);
+		border-color: var(--color-border-control-strong);
 	}
 
 	.composer-btn:active:not(:disabled) {
