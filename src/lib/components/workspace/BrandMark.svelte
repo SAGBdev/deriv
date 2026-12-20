@@ -41,7 +41,7 @@
 		inline-size: 1.375rem;
 		block-size: 1.875rem;
 		overflow: hidden;
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 		transition: inline-size var(--motion) ease;
 	}
 
