@@ -19,18 +19,18 @@ import {
 } from './canvas-viewport-adapter.ts';
 import { computeLinkCurve, distanceToLinkCurve, isPointWithinCurveBounds } from './graph.ts';
 import { isInteractiveControlTarget, isTypingTarget, resolveWorkspaceCommand } from './keyboard.ts';
-import type {
-	CanvasControllerHost,
-	CanvasImage,
-	CaptureGroup,
-	CaptureLink,
-	GroupDragState,
-	LinkDragState,
-	ShrinkAnim
+import {
+	MIN_CAPTURE_SIZE,
+	type CanvasControllerHost,
+	type CanvasImage,
+	type CaptureGroup,
+	type CaptureLink,
+	type GroupDragState,
+	type LinkDragState,
+	type ShrinkAnim
 } from './types.ts';
 
 const STROKE_COLOR = '#171614';
-const MIN_CAPTURE_SIZE = 8;
 const CAPTURE_PADDING = 16;
 const ERASER_SCREEN_RADIUS = 12;
 const MIN_STROKE_SCREEN_SPACING = 1.5;
@@ -243,9 +243,8 @@ export class CanvasInputStateMachine {
 	};
 
 	createLink = (fromId: string, toId: string, label = ''): boolean => {
+		if (!this.ctx.doc.canCreateLink(fromId, toId)) return false;
 		const joined = this.ctx.doc.createLink(fromId, toId, label);
-		if (!joined && !this.ctx.doc.links.some((l) => l.fromId === fromId && l.toId === toId))
-			return false;
 		if (joined) this.state.openChainId = joined.id;
 		this.state.selectedLinkId = null;
 		this.ctx.viewport.scheduleRender();

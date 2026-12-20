@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
-import type { Camera, CanvasMode, Stroke } from '#lib/canvas/types.ts';
+import type { Camera, CanvasMode } from '#lib/canvas/types.ts';
 import { formatForLlm } from '#lib/ocr/latex.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
@@ -96,12 +96,6 @@ export class CanvasController {
 	}
 	get hasContent() {
 		return this.doc.hasContent;
-	}
-	private get strokes() {
-		return this.doc.strokes;
-	}
-	private set strokes(v: Stroke[]) {
-		this.doc.setStrokes(v, false);
 	}
 
 	readonly effectiveMode = $derived<CanvasMode>(this.ctrlPressed ? 'select' : this.mode);

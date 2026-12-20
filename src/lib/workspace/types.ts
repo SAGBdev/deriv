@@ -33,6 +33,8 @@ export interface CanvasControllerHost {
 	hasTextSelection?: () => boolean;
 }
 
+export const MIN_CAPTURE_SIZE = 8;
+
 export const PEN_SIZES = [
 	{ label: 'S', width: 2 },
 	{ label: 'M', width: 4.5 },

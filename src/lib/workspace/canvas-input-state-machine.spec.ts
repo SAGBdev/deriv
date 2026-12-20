@@ -148,6 +148,7 @@ function createHarness() {
 	const redo = vi.fn();
 	const requestClear = vi.fn();
 	const toggleSidebar = vi.fn();
+	const announce = vi.fn();
 
 	const input = new CanvasInputStateMachine({
 		doc,
@@ -187,7 +188,7 @@ function createHarness() {
 		pasteCopiedCaptures: vi.fn(),
 		addCanvasImage: () => Promise.resolve(),
 		deleteSelectedCaptureGroups: vi.fn(),
-		announce: vi.fn()
+		announce
 	});
 
 	return {
@@ -207,7 +208,8 @@ function createHarness() {
 			markStrokesDeleted,
 			nudgeCapture,
 			undo,
-			redo
+			redo,
+			announce
 		}
 	};
 }
@@ -298,5 +300,28 @@ describe('CanvasInputStateMachine', () => {
 		input.handleKeyDown(makeKeyEvent('Escape'));
 		expect(doc.captureGroups[0].rect.x).toBe(100);
 		expect(doc.captureGroups[0].rect.y).toBe(100);
+	});
+
+	it('returns false without side effects when creating a link that already exists', () => {
+		const { doc, state, input, spies } = createHarness();
+		doc.captureGroups = [makeGroup('g1', 0, 0), makeGroup('g2', 200, 0)];
+
+		expect(input.createLink('g1', 'g2')).toBe(true);
+		expect(doc.links).toHaveLength(1);
+		expect(state.openChainId).not.toBeNull();
+
+		const existingLinkId = doc.links[0].id;
+		state.selectedLinkId = existingLinkId;
+		state.linkingFromCaptureId = 'g1';
+		spies.scheduleRender.mockClear();
+		spies.schedulePersist.mockClear();
+		spies.announce.mockClear();
+
+		expect(input.completeLinkSelection('g2')).toBe(false);
+		expect(doc.links).toHaveLength(1);
+		expect(state.selectedLinkId).toBe(existingLinkId);
+		expect(spies.scheduleRender).not.toHaveBeenCalled();
+		expect(spies.schedulePersist).not.toHaveBeenCalled();
+		expect(spies.announce).not.toHaveBeenCalled();
 	});
 });

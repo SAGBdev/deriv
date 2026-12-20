@@ -19,13 +19,14 @@ import {
 	pruneSelectionToSnapshot,
 	pushBoundedSnapshot
 } from './history.ts';
-import type {
-	CanvasImage,
-	CaptureGroup,
-	CaptureLink,
-	ChainFormat,
-	CopiedCaptureBundle,
-	HistorySnapshot
+import {
+	MIN_CAPTURE_SIZE,
+	type CanvasImage,
+	type CaptureGroup,
+	type CaptureLink,
+	type ChainFormat,
+	type CopiedCaptureBundle,
+	type HistorySnapshot
 } from './types.ts';
 
 export interface EntityDiff {
@@ -563,8 +564,8 @@ export class CanvasDocumentState {
 		const origin = screenToWorld(0, 0, camera);
 		const rect = placeTiledRect(
 			anchor,
-			Math.max(8, canvas.width * scale),
-			Math.max(8, canvas.height * scale),
+			Math.max(MIN_CAPTURE_SIZE, canvas.width * scale),
+			Math.max(MIN_CAPTURE_SIZE, canvas.height * scale),
 			[...this.images.map((i) => i.rect), ...this.captureGroups.map((g) => g.rect)],
 			{
 				x: origin.x,
