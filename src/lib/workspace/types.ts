@@ -1,5 +1,39 @@
 import type { Point, Rect, Stroke } from '#lib/canvas/types.ts';
-import type { OcrModelSelection, OcrProgress } from '#lib/ocr/types.ts';
+import type {
+	OcrInput,
+	OcrModelSelection,
+	OcrProgress,
+	OcrRecognizeOptions,
+	OcrResult
+} from '#lib/ocr/types.ts';
+
+export interface CanvasControllerHost {
+	recognizeWithModel: (
+		input: OcrInput,
+		override: OcrModelSelection | null,
+		options?: OcrRecognizeOptions
+	) => Promise<OcrResult>;
+	getModelLabel: (override: OcrModelSelection | null) => string;
+	getActiveModelSummary: () => string;
+	getResolvedTheme: () => 'light' | 'dark';
+	isSettingsOpen: () => boolean;
+	closeSettings: () => void;
+	isModalOpen: () => boolean;
+	areSingleKeyShortcutsEnabled?: () => boolean;
+	requestClear: () => void;
+	toggleSidebar: () => void;
+	runViewTransition?: (
+		apply: () => void,
+		onBeforeStart: () => void,
+		onFinished: () => void
+	) => void;
+	openImageFilePicker?: (onFileSelected: (file: File) => void) => void;
+	hasOpenNativeDialog?: () => boolean;
+	prefersReducedMotion?: () => boolean;
+	hasTextSelection?: () => boolean;
+}
+
+export const MIN_CAPTURE_SIZE = 8;
 
 export const PEN_SIZES = [
 	{ label: 'S', width: 2 },

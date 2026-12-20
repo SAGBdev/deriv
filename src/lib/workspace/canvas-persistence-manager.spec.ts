@@ -1,0 +1,185 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { computeBounds } from '#lib/canvas/camera.ts';
+import type { SaveCanvasSlicesInput } from '#lib/canvas/storage.ts';
+import type { Stroke } from '#lib/canvas/types.ts';
+import {
+	CanvasPersistenceManager,
+	type PersistenceSourceState
+} from './canvas-persistence-manager.ts';
+import type { CanvasImage } from './types.ts';
+
+function makeStroke(id: string): Stroke {
+	const points = [
+		{ x: 0, y: 0, pressure: 0.5 },
+		{ x: 10, y: 10, pressure: 0.5 }
+	];
+	return {
+		id,
+		points,
+		bounds: computeBounds(points, 4),
+		color: '#171614',
+		baseWidth: 4
+	};
+}
+
+function makeImage(id: string, blob?: Blob): CanvasImage {
+	return {
+		id,
+		rect: { x: 10, y: 20, width: 100, height: 50 },
+		canvas: {} as HTMLCanvasElement,
+		persistedBlob: blob
+	};
+}
+
+describe('CanvasPersistenceManager', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('coalesces debounced slice saves and emits stroke and image deltas', () => {
+		const savedPayloads: SaveCanvasSlicesInput[] = [];
+		const s1 = makeStroke('s1');
+		const s2 = makeStroke('s2');
+		const blob1 = new Blob(['png-bytes']);
+		const img1 = makeImage('img1', blob1);
+
+		const state: PersistenceSourceState = {
+			camera: { x: 10, y: 20, zoom: 1.5 },
+			strokes: [s1, s2],
+			images: [img1],
+			captureGroups: [],
+			links: []
+		};
+
+		const persistence = new CanvasPersistenceManager({
+			getState: () => state,
+			debounceMs: 350,
+			saveSlices: (payload) => {
+				savedPayloads.push(payload);
+			}
+		});
+
+		persistence.markStrokesDirty(['s2']);
+		persistence.markStrokesDeleted(['s0']);
+		persistence.markImagesDirty(['img1']);
+		persistence.markImagesDeleted(['img0']);
+		persistence.schedulePersist('strokes');
+		vi.advanceTimersByTime(200);
+		persistence.schedulePersist('images', 'camera');
+		vi.advanceTimersByTime(349);
+		expect(savedPayloads).toHaveLength(0);
+
+		vi.advanceTimersByTime(1);
+		expect(savedPayloads).toHaveLength(1);
+		expect(savedPayloads[0].camera).toEqual({ x: 10, y: 20, zoom: 1.5 });
+		expect(savedPayloads[0].strokeDelta).toEqual({
+			put: [s2],
+			deleteIds: ['s0'],
+			order: ['s1', 's2']
+		});
+		expect(savedPayloads[0].imageDelta).toEqual({
+			put: [{ id: 'img1', rect: img1.rect, blob: blob1 }],
+			deleteIds: ['img0'],
+			order: ['img1'],
+			sizesById: { img1: blob1.size }
+		});
+	});
+
+	it('performs full sync when schedulePersist is called with no slices', () => {
+		const savedPayloads: SaveCanvasSlicesInput[] = [];
+		const s1 = makeStroke('s1');
+		const blob1 = new Blob(['data']);
+		const img1 = makeImage('img1', blob1);
+
+		const persistence = new CanvasPersistenceManager({
+			getState: () => ({
+				camera: { x: 0, y: 0, zoom: 1 },
+				strokes: [s1],
+				images: [img1],
+				captureGroups: [],
+				links: []
+			}),
+			saveSlices: (payload) => {
+				savedPayloads.push(payload);
+			}
+		});
+
+		persistence.schedulePersist();
+		vi.advanceTimersByTime(350);
+
+		expect(savedPayloads).toHaveLength(1);
+		expect(savedPayloads[0].strokes).toEqual([s1]);
+		expect(savedPayloads[0].images).toEqual([{ id: 'img1', rect: img1.rect, blob: blob1 }]);
+		expect(savedPayloads[0].captures).toEqual([]);
+		expect(savedPayloads[0].links).toEqual([]);
+		expect(savedPayloads[0].camera).toEqual({ x: 0, y: 0, zoom: 1 });
+	});
+
+	it('cancels pending saves and deletes database on clearAllAndDeleteDatabase', async () => {
+		const saveSlices = vi.fn();
+		const deleteDatabase = vi.fn(async () => {});
+		const persistence = new CanvasPersistenceManager({
+			getState: () => ({
+				camera: { x: 0, y: 0, zoom: 1 },
+				strokes: [],
+				images: [],
+				captureGroups: [],
+				links: []
+			}),
+			saveSlices,
+			deleteDatabase
+		});
+
+		persistence.markStrokesDirty(['s1']);
+		persistence.schedulePersist('strokes');
+		await persistence.clearAllAndDeleteDatabase();
+		vi.advanceTimersByTime(500);
+
+		expect(saveSlices).not.toHaveBeenCalled();
+		expect(deleteDatabase).toHaveBeenCalledTimes(1);
+	});
+
+	it('hydrates saved state and skips images that fail decoding', async () => {
+		const goodBlob = new Blob(['ok']);
+		const badBlob = new Blob(['corrupt']);
+		const fakeCanvas = { width: 10, height: 10 } as HTMLCanvasElement;
+
+		const persistence = new CanvasPersistenceManager({
+			getState: () => ({
+				camera: { x: 0, y: 0, zoom: 1 },
+				strokes: [],
+				images: [],
+				captureGroups: [],
+				links: []
+			}),
+			loadState: () =>
+				Promise.resolve({
+					camera: { x: 5, y: 6, zoom: 2 },
+					strokes: [makeStroke('s1')],
+					captures: [],
+					links: [{ id: 'l1', fromId: 'a', toId: 'b', label: '' }],
+					images: [
+						{ id: 'good', rect: { x: 0, y: 0, width: 10, height: 10 }, blob: goodBlob },
+						{ id: 'bad', rect: { x: 0, y: 0, width: 10, height: 10 }, blob: badBlob }
+					],
+					updatedAt: 1
+				}),
+			decodeImageBlob: (blob) => {
+				if (blob === badBlob) return Promise.reject(new Error('decode failed'));
+				return Promise.resolve(fakeCanvas);
+			}
+		});
+
+		const hydrated = await persistence.loadHydratedState();
+		expect(hydrated).not.toBeNull();
+		expect(hydrated!.camera).toEqual({ x: 5, y: 6, zoom: 2 });
+		expect(hydrated!.strokes).toHaveLength(1);
+		expect(hydrated!.images).toHaveLength(1);
+		expect(hydrated!.images[0].id).toBe('good');
+		expect(hydrated!.images[0].canvas).toBe(fakeCanvas);
+	});
+});
