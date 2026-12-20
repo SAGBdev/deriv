@@ -126,6 +126,12 @@
 		box-shadow: var(--md-sys-elevation-level3);
 	}
 
+	.modal-dialog[open] {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
 	.modal-dialog::backdrop {
 		background: var(--color-backdrop);
 		backdrop-filter: blur(4px);

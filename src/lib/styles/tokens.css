@@ -309,6 +309,12 @@
 		0 12px 32px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.1), rgb(0 0 0 / 0.48));
 }
 
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
 html,
 body {
 	margin: 0;

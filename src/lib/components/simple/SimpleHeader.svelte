@@ -106,6 +106,7 @@
 		inset-block-start: 0;
 		z-index: 20;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-2);
@@ -123,6 +124,7 @@
 		align-items: center;
 		gap: var(--space-1-5);
 		min-inline-size: 0;
+		max-inline-size: 100%;
 	}
 
 	.brand-link {
@@ -168,6 +170,8 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1-5);
+		flex: 0 1 auto;
+		min-inline-size: 0;
 		min-block-size: 2.25rem;
 		max-inline-size: 11rem;
 		padding-inline: var(--md-sys-space-3);
@@ -184,6 +188,10 @@
 			color var(--motion) ease;
 	}
 
+	.model-pill > :global(svg) {
+		flex-shrink: 0;
+	}
+
 	.model-pill:hover {
 		background: var(--color-bg);
 		border-color: var(--color-border-control-strong);
@@ -196,6 +204,7 @@
 	}
 
 	.model-pill-label {
+		min-inline-size: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -260,6 +269,12 @@
 
 		.clear-label {
 			display: inline;
+		}
+	}
+
+	@media (max-height: 30rem) {
+		.simple-header {
+			position: static;
 		}
 	}
 </style>
