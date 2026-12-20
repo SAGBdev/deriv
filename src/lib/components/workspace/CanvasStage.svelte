@@ -10,6 +10,7 @@
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import CaptureTabBar from './CaptureTabBar.svelte';
+	import DraftCaptureControls from './DraftCaptureControls.svelte';
 	import ModeGuide from './ModeGuide.svelte';
 
 	interface Props {
@@ -24,7 +25,7 @@
 	const captureById = $derived(new Map(captureGroups.map((g) => [g.id, g])));
 	const chains = $derived(controller.chains);
 	const canvasLabel = $derived(
-		`Math scratchpad canvas, ${controller.effectiveMode} mode, ${controller.strokeCount} ${controller.strokeCount === 1 ? 'stroke' : 'strokes'}, ${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}. Use arrow keys to pan, 0 to reset view.`
+		`Math scratchpad canvas, ${controller.effectiveMode} mode, ${controller.strokeCount} ${controller.strokeCount === 1 ? 'stroke' : 'strokes'}, ${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}. Use arrow keys to pan, plus or minus to zoom, 0 to reset view, and Enter in capture mode to capture.`
 	);
 
 	let wasDragOver = false;
@@ -137,7 +138,26 @@
 		</div>
 	{/if}
 
-	<ModeGuide mode={controller.effectiveMode} />
+	<ModeGuide
+		mode={controller.effectiveMode}
+		hasSelectedImage={controller.selectedImageIds.length > 0}
+		hasDraftCapture={controller.draftCaptureRect !== null}
+		onCaptureAction={controller.captureSelectedOrStartDraft}
+		onCommitDraft={controller.commitDraftCapture}
+	/>
+
+	{#if controller.draftCaptureRect}
+		<DraftCaptureControls
+			rect={controller.draftCaptureRect}
+			camera={controller.camera}
+			viewportWidth={controller.viewportWidth}
+			viewportHeight={controller.viewportHeight}
+			onNudge={controller.nudgeDraftCapture}
+			onResize={controller.resizeDraftCapture}
+			onCommit={controller.commitDraftCapture}
+			onCancel={() => controller.cancelDraftCapture()}
+		/>
+	{/if}
 
 	{#if !controller.hasContent}
 		<div

@@ -5,6 +5,10 @@
 
 	interface Props {
 		mode: CanvasMode;
+		hasSelectedImage?: boolean;
+		hasDraftCapture?: boolean;
+		onCaptureAction?: () => void;
+		onCommitDraft?: () => void;
 	}
 
 	const STORAGE_KEY = 'deriv:mode-guide-collapsed:v1';
@@ -18,7 +22,13 @@
 		}
 	}
 
-	let { mode }: Props = $props();
+	let {
+		mode,
+		hasSelectedImage = false,
+		hasDraftCapture = false,
+		onCaptureAction,
+		onCommitDraft
+	}: Props = $props();
 	let collapsed = $state(loadCollapsed());
 
 	const showGuide = $derived(mode === 'capture' || mode === 'link');
@@ -62,11 +72,22 @@
 					<span>Click arrow + <kbd>Del</kbd> unlink</span>
 					<span><kbd>W</kbd> write</span>
 				{:else}
-					<span>Drag a box around math for OCR</span>
+					<span>Drag a box or press <kbd>Enter</kbd> to capture</span>
+					<span><kbd>+</kbd>/<kbd>-</kbd> zoom</span>
 					<span><kbd>Esc</kbd> cancel</span>
 					<span><kbd>W</kbd> write</span>
 				{/if}
 			</div>
+		{/if}
+
+		{#if mode === 'capture' && onCaptureAction}
+			{#if hasDraftCapture && onCommitDraft}
+				<button type="button" class="guide-action" onclick={onCommitDraft}> Run OCR </button>
+			{:else}
+				<button type="button" class="guide-action" onclick={onCaptureAction}>
+					{hasSelectedImage ? 'Capture selected' : 'Capture region'}
+				</button>
+			{/if}
 		{/if}
 
 		<Tooltip text={collapsed ? 'Show shortcuts' : 'Hide shortcuts'} placement="top">
@@ -155,6 +176,37 @@
 		min-inline-size: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+
+	.guide-action {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-block-size: 24px;
+		min-inline-size: 24px;
+		border: 1px solid var(--color-info);
+		background: var(--md-sys-color-secondary);
+		color: var(--md-sys-color-on-secondary);
+		font-size: var(--text-xs);
+		font-weight: 600;
+		line-height: var(--leading-tight);
+		padding-block: var(--space-0-5);
+		padding-inline: var(--space-2);
+		border-radius: var(--radius-pill);
+		cursor: pointer;
+		flex-shrink: 0;
+		transition:
+			opacity var(--motion) ease,
+			background-color var(--motion) ease;
+	}
+
+	.guide-action:hover {
+		opacity: 0.9;
+	}
+
+	.guide-action:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 1px;
 	}
 
 	.guide-toggle {

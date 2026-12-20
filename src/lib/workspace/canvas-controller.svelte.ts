@@ -1,11 +1,15 @@
 import { flushSync } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
-import type { Camera, CanvasMode } from '#lib/canvas/types.ts';
+import type { Camera, CanvasMode, Rect } from '#lib/canvas/types.ts';
 import { formatForLlm } from '#lib/ocr/latex.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
-import { CanvasInputStateMachine } from './canvas-input-state-machine.ts';
+import {
+	CanvasInputStateMachine,
+	MAX_CAMERA_ZOOM,
+	MIN_CAMERA_ZOOM
+} from './canvas-input-state-machine.ts';
 import { CanvasOcrRunner } from './canvas-ocr-runner.ts';
 import { CanvasPersistenceManager } from './canvas-persistence-manager.ts';
 import {
@@ -46,6 +50,7 @@ export class CanvasController {
 	transitioningCaptureId = $state<string | null>(null);
 	movingCaptureId = $state<string | null>(null);
 	linkingFromCaptureId = $state<string | null>(null);
+	draftCaptureRect = $state<Rect | null>(null);
 	statusAnnouncement = $state<string>('');
 	isDragOver = $state(false);
 	viewportWidth = $state(0);
@@ -110,6 +115,8 @@ export class CanvasController {
 		this.hoveredCaptureId !== null || this.hoveredImageId !== null || this.hoveredLinkId !== null
 	);
 	readonly zoomPercent = $derived(Math.round(this.camera.zoom * 100));
+	readonly canZoomIn = $derived(this.camera.zoom < MAX_CAMERA_ZOOM - 1e-6);
+	readonly canZoomOut = $derived(this.camera.zoom > MIN_CAMERA_ZOOM + 1e-6);
 
 	constructor(host: CanvasControllerHost) {
 		this.host = host;
@@ -207,11 +214,25 @@ export class CanvasController {
 		});
 	};
 
-	setMode = (nextMode: CanvasMode) => (this.mode = nextMode);
+	setMode = (nextMode: CanvasMode) => {
+		if (nextMode !== 'capture' && this.draftCaptureRect !== null) {
+			this.input.cancelDraftCapture(false);
+		}
+		this.mode = nextMode;
+	};
 	setPenWidth = (width: number) => {
+		if (this.draftCaptureRect !== null) {
+			this.input.cancelDraftCapture(false);
+		}
 		this.penWidth = width;
 		this.mode = 'write';
 	};
+	createCaptureFromRect = (rect: Rect) => this.input.createCaptureFromRect(rect);
+	captureSelectedOrStartDraft = () => this.input.captureSelectedOrStartDraft();
+	nudgeDraftCapture = (dx: number, dy: number) => this.input.nudgeDraftCapture(dx, dy);
+	resizeDraftCapture = (dw: number, dh: number) => this.input.resizeDraftCapture(dw, dh);
+	commitDraftCapture = () => this.input.commitDraftCapture();
+	cancelDraftCapture = (announceCancel = true) => this.input.cancelDraftCapture(announceCancel);
 	selectCapture = (id: string) => this.input.selectCapture(id);
 	updateCaptureLatex = (id: string, latex: string) => {
 		if (this.doc.updateCaptureLatex(id, latex)) this.persistence.schedulePersist('captures');
@@ -391,6 +412,8 @@ export class CanvasController {
 	};
 
 	panBy = (dx: number, dy: number) => this.input.panBy(dx, dy);
+	zoomIn = () => this.input.zoomIn();
+	zoomOut = () => this.input.zoomOut();
 	resetView = () => this.input.resetView();
 	fitAllContent = () => this.input.fitAllContent();
 	focusCapture = (id: string) => this.input.focusCapture(id);
@@ -429,6 +452,7 @@ export class CanvasController {
 
 	dispose = () => {
 		this.disposed = true;
+		this.input.dispose();
 		this.ocr.abortAll();
 		this.persistence.cancelPendingSave();
 		if (this.announcementTimer !== null) {

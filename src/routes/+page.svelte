@@ -214,6 +214,8 @@
 			effectiveMode={controller.effectiveMode}
 			penWidth={controller.penWidth}
 			zoomPercent={controller.zoomPercent}
+			canZoomIn={controller.canZoomIn}
+			canZoomOut={controller.canZoomOut}
 			undoCount={controller.undoCount}
 			redoCount={controller.redoCount}
 			hasContent={controller.hasContent}
@@ -235,6 +237,8 @@
 				if (controller.hasContent) clearConfirmOpen = true;
 			}}
 			onFitAll={controller.fitAllContent}
+			onZoomIn={controller.zoomIn}
+			onZoomOut={controller.zoomOut}
 			onResetView={controller.resetView}
 			onToggleSettings={() => (settingsOpen = !settingsOpen)}
 			onCycleTheme={cycleTheme}

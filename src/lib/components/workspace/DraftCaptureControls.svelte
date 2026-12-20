@@ -1,0 +1,271 @@
+<script lang="ts">
+	import { worldToScreen } from '#lib/canvas/camera.ts';
+	import type { Camera, Rect } from '#lib/canvas/types.ts';
+	import Icon from '#lib/components/ui/Icon.svelte';
+
+	interface Props {
+		rect: Rect;
+		camera: Camera;
+		viewportWidth: number;
+		viewportHeight: number;
+		onNudge: (dx: number, dy: number) => void;
+		onResize: (dw: number, dh: number) => void;
+		onCommit: () => void;
+		onCancel: () => void;
+	}
+
+	const STEP_PX = 24;
+	const EDGE_MARGIN = 12;
+
+	let {
+		rect,
+		camera,
+		viewportWidth,
+		viewportHeight,
+		onNudge,
+		onResize,
+		onCommit,
+		onCancel
+	}: Props = $props();
+
+	const position = $derived.by(() => {
+		const bottomCenter = worldToScreen(rect.x + rect.width / 2, rect.y + rect.height, camera);
+		const x =
+			viewportWidth > 0
+				? Math.min(Math.max(bottomCenter.x, EDGE_MARGIN + 140), viewportWidth - EDGE_MARGIN - 140)
+				: bottomCenter.x;
+		const y =
+			viewportHeight > 0
+				? Math.min(Math.max(bottomCenter.y + 10, EDGE_MARGIN), viewportHeight - 96)
+				: bottomCenter.y + 10;
+		return { x, y };
+	});
+</script>
+
+<div
+	class="draft-capture-anchor"
+	role="presentation"
+	style:transform="translate3d({position.x}px, {position.y}px, 0) translateX(-50%)"
+	onpointerdown={(e) => e.stopPropagation()}
+>
+	<div class="inline-panel draft-panel" role="group" aria-label="Draft capture box controls">
+		<div class="control-cluster" role="group" aria-label="Move capture box">
+			<button
+				type="button"
+				class="inline-btn"
+				data-draft-control
+				onclick={() => onNudge(0, -STEP_PX)}
+				aria-label="Move capture box up"
+				title="Move up (ArrowUp)"
+			>
+				<Icon name="arrow-up" size={13} />
+			</button>
+			<button
+				type="button"
+				class="inline-btn"
+				data-draft-control
+				onclick={() => onNudge(0, STEP_PX)}
+				aria-label="Move capture box down"
+				title="Move down (ArrowDown)"
+			>
+				<Icon name="arrow-down" size={13} />
+			</button>
+			<button
+				type="button"
+				class="inline-btn"
+				data-draft-control
+				onclick={() => onNudge(-STEP_PX, 0)}
+				aria-label="Move capture box left"
+				title="Move left (ArrowLeft)"
+			>
+				<Icon name="arrow-left" size={13} />
+			</button>
+			<button
+				type="button"
+				class="inline-btn"
+				data-draft-control
+				onclick={() => onNudge(STEP_PX, 0)}
+				aria-label="Move capture box right"
+				title="Move right (ArrowRight)"
+			>
+				<Icon name="arrow-right" size={13} />
+			</button>
+		</div>
+
+		<span class="panel-divider" aria-hidden="true"></span>
+
+		<div class="control-cluster" role="group" aria-label="Resize capture box">
+			<button
+				type="button"
+				class="inline-btn resize-btn"
+				data-draft-control
+				onclick={() => onResize(-STEP_PX, 0)}
+				aria-label="Narrower capture box"
+				title="Narrower (Shift+ArrowLeft)"
+			>
+				W−
+			</button>
+			<button
+				type="button"
+				class="inline-btn resize-btn"
+				data-draft-control
+				onclick={() => onResize(STEP_PX, 0)}
+				aria-label="Wider capture box"
+				title="Wider (Shift+ArrowRight)"
+			>
+				W+
+			</button>
+			<button
+				type="button"
+				class="inline-btn resize-btn"
+				data-draft-control
+				onclick={() => onResize(0, -STEP_PX)}
+				aria-label="Shorter capture box"
+				title="Shorter (Shift+ArrowUp)"
+			>
+				H−
+			</button>
+			<button
+				type="button"
+				class="inline-btn resize-btn"
+				data-draft-control
+				onclick={() => onResize(0, STEP_PX)}
+				aria-label="Taller capture box"
+				title="Taller (Shift+ArrowDown)"
+			>
+				H+
+			</button>
+		</div>
+
+		<span class="panel-divider" aria-hidden="true"></span>
+
+		<button
+			type="button"
+			class="inline-primary-btn"
+			onclick={onCommit}
+			aria-label="Run OCR on capture box"
+			title="Run OCR (Enter)"
+		>
+			Run OCR
+		</button>
+		<button
+			type="button"
+			class="inline-done-btn"
+			onclick={onCancel}
+			aria-label="Cancel draft capture box"
+			title="Cancel (Escape)"
+		>
+			Cancel
+		</button>
+	</div>
+</div>
+
+<style>
+	.draft-capture-anchor {
+		position: absolute;
+		inset-inline-start: 0;
+		inset-block-start: 0;
+		z-index: 28;
+		will-change: transform;
+		pointer-events: auto;
+	}
+
+	.inline-panel {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1);
+		padding: var(--md-sys-space-2);
+		background: var(--md-sys-color-surface-container-lowest);
+		border: 1px solid var(--color-border);
+		border-radius: var(--md-sys-shape-corner-medium);
+		box-shadow: var(--md-sys-elevation-level2);
+		font-size: var(--text-xs);
+		color: var(--color-fg);
+		max-inline-size: calc(100vw - var(--space-4));
+	}
+
+	.control-cluster {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+
+	.panel-divider {
+		inline-size: 1px;
+		block-size: 1.125rem;
+		background: var(--color-border-subtle);
+		margin-inline: var(--space-0-5);
+	}
+
+	.inline-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-inline-size: 1.625rem;
+		min-block-size: 1.625rem;
+		padding-block: 0;
+		padding-inline: var(--space-1);
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--radius-xs);
+		background: var(--color-bg);
+		color: var(--color-fg-muted);
+		font-size: var(--text-xs);
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		line-height: var(--leading-tight);
+		cursor: pointer;
+	}
+
+	.inline-btn:hover {
+		background: var(--color-bg-muted);
+		border-color: var(--color-border-control-strong);
+		color: var(--color-fg);
+	}
+
+	.inline-primary-btn {
+		min-inline-size: 24px;
+		min-block-size: 1.625rem;
+		border: 1px solid var(--color-info);
+		border-radius: var(--radius-xs);
+		background: var(--md-sys-color-secondary);
+		color: var(--md-sys-color-on-secondary);
+		font-size: var(--text-xs);
+		font-weight: 600;
+		line-height: var(--leading-tight);
+		padding-block: var(--space-0-5);
+		padding-inline: var(--space-2);
+		cursor: pointer;
+	}
+
+	.inline-primary-btn:hover {
+		opacity: 0.9;
+	}
+
+	.inline-done-btn {
+		min-inline-size: 24px;
+		min-block-size: 1.625rem;
+		border: 1px solid var(--color-border-control);
+		border-radius: var(--radius-xs);
+		background: var(--color-bg-muted);
+		color: var(--color-fg);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		line-height: var(--leading-tight);
+		padding-block: var(--space-0-5);
+		padding-inline: var(--space-2);
+		cursor: pointer;
+	}
+
+	.inline-done-btn:hover {
+		background: var(--color-bg);
+		border-color: var(--color-border-control-strong);
+	}
+
+	.inline-btn:focus-visible,
+	.inline-primary-btn:focus-visible,
+	.inline-done-btn:focus-visible {
+		outline: 2px solid var(--color-focus);
+		outline-offset: 1px;
+	}
+</style>

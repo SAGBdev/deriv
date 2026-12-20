@@ -44,7 +44,7 @@ describe('resolveWorkspaceCommand', () => {
 		expect(
 			resolveWorkspaceCommand(key({ key: ' ', code: 'Space' }), { isInteractiveTarget: true })
 		).toBeNull();
-		for (const ch of ['s', 'w', 'e', 'c', 'l', 'x', 'f', '0', '[']) {
+		for (const ch of ['s', 'w', 'e', 'c', 'l', 'x', 'f', '0', '[', '+', '=', '-']) {
 			expect(resolveWorkspaceCommand(key({ key: ch }), { isInteractiveTarget: true })).toBeNull();
 		}
 		expect(
@@ -53,7 +53,7 @@ describe('resolveWorkspaceCommand', () => {
 	});
 
 	it('disables single-character shortcuts when singleKeyShortcuts is false while keeping modifiers and pan-hold', () => {
-		for (const ch of ['s', 'w', 'e', 'c', 'l', 'x', 'f', '0', '[']) {
+		for (const ch of ['s', 'w', 'e', 'c', 'l', 'x', 'f', '0', '[', '+', '=', '-']) {
 			expect(resolveWorkspaceCommand(key({ key: ch }), { singleKeyShortcuts: false })).toBeNull();
 		}
 		expect(
@@ -76,8 +76,33 @@ describe('resolveWorkspaceCommand', () => {
 		).toEqual({ type: 'delete-selected' });
 	});
 
-	it('maps Arrow keys to canvas panning only when canvas is focused', () => {
+	it('maps +, =, and - to zoom commands without intercepting Ctrl/Meta browser zoom shortcuts', () => {
+		expect(resolveWorkspaceCommand(key({ key: '+', shiftKey: true }))).toEqual({ type: 'zoom-in' });
+		expect(resolveWorkspaceCommand(key({ key: '=' }))).toEqual({ type: 'zoom-in' });
+		expect(resolveWorkspaceCommand(key({ key: '-' }))).toEqual({ type: 'zoom-out' });
+
+		// Browser zoom shortcuts must pass through untouched
+		expect(resolveWorkspaceCommand(key({ key: '+', ctrlKey: true }))).toBeNull();
+		expect(resolveWorkspaceCommand(key({ key: '=', ctrlKey: true }))).toBeNull();
+		expect(resolveWorkspaceCommand(key({ key: '-', ctrlKey: true }))).toBeNull();
+		expect(resolveWorkspaceCommand(key({ key: '0', ctrlKey: true }))).toBeNull();
+		expect(resolveWorkspaceCommand(key({ key: '+', metaKey: true }))).toBeNull();
+		expect(resolveWorkspaceCommand(key({ key: '-', metaKey: true }))).toBeNull();
+		expect(resolveWorkspaceCommand(key({ key: '0', metaKey: true }))).toBeNull();
+	});
+
+	it('maps Arrow keys and Enter to canvas commands only when canvas is focused', () => {
 		expect(resolveWorkspaceCommand(key({ key: 'ArrowRight' }))).toBeNull();
+		expect(resolveWorkspaceCommand(key({ key: 'Enter' }))).toBeNull();
+		expect(resolveWorkspaceCommand(key({ key: 'Enter' }), { isCanvasFocused: true })).toEqual({
+			type: 'canvas-capture'
+		});
+		expect(
+			resolveWorkspaceCommand(key({ key: 'Enter' }), {
+				isCanvasFocused: true,
+				singleKeyShortcuts: false
+			})
+		).toEqual({ type: 'canvas-capture' });
 		expect(resolveWorkspaceCommand(key({ key: 'ArrowRight' }), { isCanvasFocused: true })).toEqual({
 			type: 'pan',
 			dx: 64,

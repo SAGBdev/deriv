@@ -34,6 +34,16 @@ const STROKE_COLOR = '#171614';
 const CAPTURE_PADDING = 16;
 const ERASER_SCREEN_RADIUS = 12;
 const MIN_STROKE_SCREEN_SPACING = 1.5;
+export const MIN_CAMERA_ZOOM = 0.1;
+export const MAX_CAMERA_ZOOM = 8;
+const ZOOM_IN_STEP = 1.25;
+const ZOOM_OUT_STEP = 0.8;
+const ZOOM_ANNOUNCE_DEBOUNCE_MS = 150;
+const DRAFT_DEFAULT_MIN_WIDTH = 200;
+const DRAFT_DEFAULT_MAX_WIDTH = 360;
+const DRAFT_DEFAULT_MIN_HEIGHT = 120;
+const DRAFT_DEFAULT_MAX_HEIGHT = 200;
+const DRAFT_MIN_SCREEN_SIZE = 32;
 
 export interface InputRenderOverlayState {
 	activeStroke: Stroke | null;
@@ -64,6 +74,7 @@ export interface CanvasInputMutableState {
 	zoomedChainId: string | null;
 	movingCaptureId: string | null;
 	linkingFromCaptureId: string | null;
+	draftCaptureRect: Rect | null;
 	isDragOver: boolean;
 }
 
@@ -73,6 +84,7 @@ export interface CanvasInputViewportPort {
 	isEventTargetCanvas: (target: EventTarget | null) => boolean;
 	refreshCanvasRect: () => void;
 	getCanvasRect: () => ViewportRect;
+	getStageSize?: () => { width: number; height: number };
 	fitRects: (rects: readonly Rect[]) => Camera | null;
 	scheduleRender: () => void;
 }
@@ -132,6 +144,7 @@ export class CanvasInputStateMachine {
 	private lastHandleDragMoved = false;
 	private lastLinkDragStart: { x: number; y: number } | null = null;
 	private lastLinkDragMoved = false;
+	private zoomAnnounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 	private readonly ctx: CanvasInputStateContext;
 
@@ -148,7 +161,7 @@ export class CanvasInputStateMachine {
 			activeStroke: this.activeStroke,
 			linkDrag: this.linkDrag,
 			shrinkAnims: this.shrinkAnims,
-			selectionRect: this.selectionRect,
+			selectionRect: this.selectionRect ?? this.state.draftCaptureRect,
 			draggedStrokeOffset:
 				this.draggingGroup &&
 				this.draggingGroup.moved &&
@@ -186,7 +199,227 @@ export class CanvasInputStateMachine {
 		for (const id of Object.keys(this.shrinkAnims)) {
 			delete this.shrinkAnims[id];
 		}
+		this.clearZoomAnnounceTimer();
 	}
+
+	dispose(): void {
+		this.clearZoomAnnounceTimer();
+	}
+
+	private clearZoomAnnounceTimer(): void {
+		if (this.zoomAnnounceTimer !== null) {
+			clearTimeout(this.zoomAnnounceTimer);
+			this.zoomAnnounceTimer = null;
+		}
+	}
+
+	private announceZoomDebounced(message: string): void {
+		this.clearZoomAnnounceTimer();
+		this.zoomAnnounceTimer = setTimeout(() => {
+			this.zoomAnnounceTimer = null;
+			this.ctx.announce(message);
+		}, ZOOM_ANNOUNCE_DEBOUNCE_MS);
+	}
+
+	private getViewportCenter(): { x: number; y: number; width: number; height: number } {
+		const size = this.ctx.viewport.getStageSize?.();
+		const rect = this.ctx.viewport.getCanvasRect();
+		const width = size && size.width > 0 ? size.width : rect.width > 0 ? rect.width : 800;
+		const height = size && size.height > 0 ? size.height : rect.height > 0 ? rect.height : 600;
+		return { x: width / 2, y: height / 2, width, height };
+	}
+
+	createCaptureFromRect = (
+		rect: Rect,
+		options?: { animateFrom?: Rect | null; announceMessage?: string }
+	): CaptureGroup | null => {
+		if (rect.width < MIN_CAPTURE_SIZE || rect.height < MIN_CAPTURE_SIZE) {
+			return null;
+		}
+		const intersectsImage = this.ctx.doc.images.some((img) => rectsIntersect(img.rect, rect));
+		if (intersectsImage) {
+			const group: CaptureGroup = {
+				id: crypto.randomUUID(),
+				rect: { ...rect },
+				modelLabel: this.ctx.host.getActiveModelSummary(),
+				modelOverride: null,
+				latex: '',
+				comment: '',
+				ocrNote: null,
+				ocrError: null,
+				ocrProgress: null,
+				isRecognizing: true,
+				open: false,
+				zoomed: false,
+				copied: false
+			};
+			const reactiveGroup = this.ctx.doc.addCaptureGroup(group);
+			this.state.selectedCaptureIds = [group.id];
+			this.state.selectedImageIds = [];
+			this.ctx.viewport.scheduleRender();
+			this.ctx.persistence.schedulePersist('captures');
+			void this.ctx.runCaptureGroup(reactiveGroup);
+			this.ctx.announce(options?.announceMessage ?? 'Created capture region and started OCR.');
+			return reactiveGroup;
+		}
+
+		const tightRect = shrinkRectToStrokes(this.ctx.doc.strokes, rect);
+		if (!tightRect) {
+			return null;
+		}
+
+		const paddedRect: Rect = {
+			x: tightRect.x - CAPTURE_PADDING,
+			y: tightRect.y - CAPTURE_PADDING,
+			width: tightRect.width + CAPTURE_PADDING * 2,
+			height: tightRect.height + CAPTURE_PADDING * 2
+		};
+		const group: CaptureGroup = {
+			id: crypto.randomUUID(),
+			rect: paddedRect,
+			modelLabel: this.ctx.host.getActiveModelSummary(),
+			modelOverride: null,
+			latex: '',
+			comment: '',
+			ocrNote: null,
+			ocrError: null,
+			ocrProgress: null,
+			isRecognizing: true,
+			open: false,
+			zoomed: false,
+			copied: false
+		};
+		const reactiveGroup = this.ctx.doc.addCaptureGroup(group);
+		this.state.selectedCaptureIds = [group.id];
+		this.state.selectedImageIds = [];
+		const animateFrom = options?.animateFrom ?? rect;
+		if (animateFrom && !(this.ctx.host.prefersReducedMotion ?? browserPrefersReducedMotion)()) {
+			this.shrinkAnims[group.id] = {
+				from: animateFrom,
+				to: paddedRect,
+				start: performance.now(),
+				duration: 180
+			};
+		}
+		this.ctx.viewport.scheduleRender();
+		this.ctx.persistence.schedulePersist('captures');
+		void this.ctx.runCaptureGroup(reactiveGroup);
+		this.ctx.announce(options?.announceMessage ?? 'Created capture region and started OCR.');
+		return reactiveGroup;
+	};
+
+	captureSelectedOrStartDraft = (): CaptureGroup | null => {
+		const selectedImages = this.ctx.doc.images.filter((img) =>
+			this.state.selectedImageSet.has(img.id)
+		);
+		if (selectedImages.length > 0) {
+			let minX = Infinity;
+			let minY = Infinity;
+			let maxX = -Infinity;
+			let maxY = -Infinity;
+			for (const img of selectedImages) {
+				if (img.rect.x < minX) minX = img.rect.x;
+				if (img.rect.y < minY) minY = img.rect.y;
+				if (img.rect.x + img.rect.width > maxX) maxX = img.rect.x + img.rect.width;
+				if (img.rect.y + img.rect.height > maxY) maxY = img.rect.y + img.rect.height;
+			}
+			this.state.draftCaptureRect = null;
+			return this.createCaptureFromRect(
+				{ x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+				{
+					animateFrom: null,
+					announceMessage: 'Captured selected image and started OCR.'
+				}
+			);
+		}
+
+		this.state.mode = 'capture';
+		this.state.movingCaptureId = null;
+		this.state.linkingFromCaptureId = null;
+
+		const { x: centerX, y: centerY, width, height } = this.getViewportCenter();
+		const boxScreenW = Math.min(
+			Math.max(width * 0.4, DRAFT_DEFAULT_MIN_WIDTH),
+			Math.min(DRAFT_DEFAULT_MAX_WIDTH, Math.max(DRAFT_MIN_SCREEN_SIZE, width - 32))
+		);
+		const boxScreenH = Math.min(
+			Math.max(height * 0.28, DRAFT_DEFAULT_MIN_HEIGHT),
+			Math.min(DRAFT_DEFAULT_MAX_HEIGHT, Math.max(DRAFT_MIN_SCREEN_SIZE, height - 32))
+		);
+		const worldCenter = screenToWorld(centerX, centerY, this.state.camera);
+		const worldW = Math.max(MIN_CAPTURE_SIZE * 2, boxScreenW / this.state.camera.zoom);
+		const worldH = Math.max(MIN_CAPTURE_SIZE * 2, boxScreenH / this.state.camera.zoom);
+		this.state.draftCaptureRect = {
+			x: worldCenter.x - worldW / 2,
+			y: worldCenter.y - worldH / 2,
+			width: worldW,
+			height: worldH
+		};
+		this.ctx.viewport.scheduleRender();
+		this.ctx.announce(
+			'Draft capture box placed. Use arrow keys to move, Shift plus arrow keys to resize, Enter to run OCR, or Escape to cancel.'
+		);
+		return null;
+	};
+
+	nudgeDraftCapture = (screenDx: number, screenDy: number): void => {
+		const rect = this.state.draftCaptureRect;
+		if (!rect) return;
+		const zoom = this.state.camera.zoom;
+		this.state.draftCaptureRect = {
+			...rect,
+			x: rect.x + screenDx / zoom,
+			y: rect.y + screenDy / zoom
+		};
+		this.ctx.viewport.scheduleRender();
+		const direction = screenDy < 0 ? 'up' : screenDy > 0 ? 'down' : screenDx < 0 ? 'left' : 'right';
+		this.ctx.announce(`Moved capture box ${direction}.`);
+	};
+
+	resizeDraftCapture = (screenDw: number, screenDh: number): void => {
+		const rect = this.state.draftCaptureRect;
+		if (!rect) return;
+		const zoom = this.state.camera.zoom;
+		const minWorldSize = Math.max(MIN_CAPTURE_SIZE * 2, DRAFT_MIN_SCREEN_SIZE / zoom);
+		const nextWidth = Math.max(minWorldSize, rect.width + screenDw / zoom);
+		const nextHeight = Math.max(minWorldSize, rect.height + screenDh / zoom);
+		if (nextWidth === rect.width && nextHeight === rect.height) {
+			this.ctx.announce('Capture box is at minimum size.');
+			return;
+		}
+		this.state.draftCaptureRect = {
+			x: rect.x - (nextWidth - rect.width) / 2,
+			y: rect.y - (nextHeight - rect.height) / 2,
+			width: nextWidth,
+			height: nextHeight
+		};
+		this.ctx.viewport.scheduleRender();
+		const action =
+			screenDw > 0 ? 'wider' : screenDw < 0 ? 'narrower' : screenDh > 0 ? 'taller' : 'shorter';
+		this.ctx.announce(`Resized capture box ${action}.`);
+	};
+
+	commitDraftCapture = (): CaptureGroup | null => {
+		const rect = this.state.draftCaptureRect;
+		if (!rect) return null;
+		const group = this.createCaptureFromRect(rect, { animateFrom: rect });
+		if (group) {
+			this.state.draftCaptureRect = null;
+			this.ctx.viewport.scheduleRender();
+			return group;
+		}
+		this.ctx.announce(
+			'No strokes or image found in the capture box. Move or resize the box over math before running OCR.'
+		);
+		return null;
+	};
+
+	cancelDraftCapture = (announceCancel = true): void => {
+		if (this.state.draftCaptureRect === null) return;
+		this.state.draftCaptureRect = null;
+		this.ctx.viewport.scheduleRender();
+		if (announceCancel) this.ctx.announce('Cancelled draft capture box.');
+	};
 
 	toggleMoveMode = (id: string): void => {
 		if (this.state.movingCaptureId === id) {
@@ -281,7 +514,35 @@ export class CanvasInputStateMachine {
 		});
 	};
 
+	private zoomByFactor(factor: number): void {
+		const { x: centerX, y: centerY } = this.getViewportCenter();
+		const nextCamera = zoomAtPoint(
+			this.state.camera,
+			centerX,
+			centerY,
+			factor,
+			MIN_CAMERA_ZOOM,
+			MAX_CAMERA_ZOOM
+		);
+		if (nextCamera === this.state.camera) {
+			const limitPercent = Math.round((factor > 1 ? MAX_CAMERA_ZOOM : MIN_CAMERA_ZOOM) * 100);
+			this.announceZoomDebounced(`Zoom at ${limitPercent}% limit.`);
+			return;
+		}
+		this.setCamera(nextCamera);
+		this.announceZoomDebounced(`Zoom ${Math.round(nextCamera.zoom * 100)}%.`);
+	}
+
+	zoomIn = (): void => {
+		this.zoomByFactor(ZOOM_IN_STEP);
+	};
+
+	zoomOut = (): void => {
+		this.zoomByFactor(ZOOM_OUT_STEP);
+	};
+
 	resetView = (): void => {
+		this.clearZoomAnnounceTimer();
 		this.ctx.announce('Canvas view reset to 100%.');
 		this.setCamera({ x: 0, y: 0, zoom: 1 });
 	};
@@ -361,6 +622,7 @@ export class CanvasInputStateMachine {
 		this.state.zoomedChainId = null;
 		this.state.movingCaptureId = null;
 		this.state.linkingFromCaptureId = null;
+		this.state.draftCaptureRect = null;
 	}
 
 	toggleChainPopover = (chainId: string): void => {
@@ -964,6 +1226,7 @@ export class CanvasInputStateMachine {
 			this.eraseSnapshotTaken = false;
 			this.eraseAt(wx, wy);
 		} else {
+			this.state.draftCaptureRect = null;
 			this.selectionStart = { x: wx, y: wy };
 			this.selectionRect = { x: wx, y: wy, width: 0, height: 0 };
 			this.ctx.viewport.scheduleRender();
@@ -1141,71 +1404,7 @@ export class CanvasInputStateMachine {
 			this.ctx.viewport.scheduleRender();
 
 			if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
-				const intersectsImage = this.ctx.doc.images.some((img) =>
-					rectsIntersect(img.rect, finalRect)
-				);
-				if (intersectsImage) {
-					const group: CaptureGroup = {
-						id: crypto.randomUUID(),
-						rect: finalRect,
-						modelLabel: this.ctx.host.getActiveModelSummary(),
-						modelOverride: null,
-						latex: '',
-						comment: '',
-						ocrNote: null,
-						ocrError: null,
-						ocrProgress: null,
-						isRecognizing: true,
-						open: false,
-						zoomed: false,
-						copied: false
-					};
-					const reactiveGroup = this.ctx.doc.addCaptureGroup(group);
-					this.state.selectedCaptureIds = [group.id];
-					this.state.selectedImageIds = [];
-					this.ctx.viewport.scheduleRender();
-					this.ctx.persistence.schedulePersist('captures');
-					void this.ctx.runCaptureGroup(reactiveGroup);
-				} else {
-					const tightRect = shrinkRectToStrokes(this.ctx.doc.strokes, finalRect);
-					if (tightRect) {
-						const paddedRect: Rect = {
-							x: tightRect.x - CAPTURE_PADDING,
-							y: tightRect.y - CAPTURE_PADDING,
-							width: tightRect.width + CAPTURE_PADDING * 2,
-							height: tightRect.height + CAPTURE_PADDING * 2
-						};
-						const group: CaptureGroup = {
-							id: crypto.randomUUID(),
-							rect: paddedRect,
-							modelLabel: this.ctx.host.getActiveModelSummary(),
-							modelOverride: null,
-							latex: '',
-							comment: '',
-							ocrNote: null,
-							ocrError: null,
-							ocrProgress: null,
-							isRecognizing: true,
-							open: false,
-							zoomed: false,
-							copied: false
-						};
-						const reactiveGroup = this.ctx.doc.addCaptureGroup(group);
-						this.state.selectedCaptureIds = [group.id];
-						this.state.selectedImageIds = [];
-						if (!(this.ctx.host.prefersReducedMotion ?? browserPrefersReducedMotion)()) {
-							this.shrinkAnims[group.id] = {
-								from: finalRect,
-								to: paddedRect,
-								start: performance.now(),
-								duration: 180
-							};
-						}
-						this.ctx.viewport.scheduleRender();
-						this.ctx.persistence.schedulePersist('captures');
-						void this.ctx.runCaptureGroup(reactiveGroup);
-					}
-				}
+				this.createCaptureFromRect(finalRect, { animateFrom: finalRect });
 			} else {
 				const captureHit = this.findCaptureGroupAt(finalRect.x, finalRect.y);
 				if (captureHit) {
@@ -1319,6 +1518,63 @@ export class CanvasInputStateMachine {
 			(this.ctx.host.hasOpenNativeDialog ?? browserHasOpenNativeDialog)()
 		) {
 			return;
+		}
+
+		if (this.state.draftCaptureRect !== null && !isTypingTarget(e.target)) {
+			const step = 24;
+			if (e.key === 'ArrowUp') {
+				e.preventDefault();
+				if (e.shiftKey) {
+					this.resizeDraftCapture(0, -step);
+				} else {
+					this.nudgeDraftCapture(0, -step);
+				}
+				return;
+			}
+			if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				if (e.shiftKey) {
+					this.resizeDraftCapture(0, step);
+				} else {
+					this.nudgeDraftCapture(0, step);
+				}
+				return;
+			}
+			if (e.key === 'ArrowLeft') {
+				e.preventDefault();
+				if (e.shiftKey) {
+					this.resizeDraftCapture(-step, 0);
+				} else {
+					this.nudgeDraftCapture(-step, 0);
+				}
+				return;
+			}
+			if (e.key === 'ArrowRight') {
+				e.preventDefault();
+				if (e.shiftKey) {
+					this.resizeDraftCapture(step, 0);
+				} else {
+					this.nudgeDraftCapture(step, 0);
+				}
+				return;
+			}
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				this.cancelDraftCapture();
+				return;
+			}
+			if (
+				e.key === 'Enter' &&
+				!(
+					typeof Element !== 'undefined' &&
+					e.target instanceof Element &&
+					e.target.closest('[data-draft-control]')
+				)
+			) {
+				e.preventDefault();
+				this.commitDraftCapture();
+				return;
+			}
 		}
 
 		const movingCaptureId = this.state.movingCaptureId;
@@ -1444,6 +1700,11 @@ export class CanvasInputStateMachine {
 				e.preventDefault();
 				this.panBy(command.dx, command.dy);
 				break;
+			case 'canvas-capture':
+				if (this.state.effectiveMode !== 'capture') return;
+				e.preventDefault();
+				this.captureSelectedOrStartDraft();
+				break;
 			case 'undo':
 				e.preventDefault();
 				this.ctx.undo();
@@ -1462,6 +1723,9 @@ export class CanvasInputStateMachine {
 				});
 				break;
 			case 'mode':
+				if (command.mode !== 'capture' && this.state.draftCaptureRect !== null) {
+					this.cancelDraftCapture(false);
+				}
 				this.state.mode = command.mode;
 				break;
 			case 'request-clear':
@@ -1479,6 +1743,14 @@ export class CanvasInputStateMachine {
 				break;
 			case 'reset-view':
 				this.resetView();
+				break;
+			case 'zoom-in':
+				e.preventDefault();
+				this.zoomIn();
+				break;
+			case 'zoom-out':
+				e.preventDefault();
+				this.zoomOut();
 				break;
 			case 'toggle-sidebar':
 				this.ctx.host.toggleSidebar();
