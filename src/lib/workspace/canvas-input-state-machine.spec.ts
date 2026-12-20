@@ -4,7 +4,7 @@ import type { CanvasMode, Stroke } from '#lib/canvas/types.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import {
 	CanvasInputStateMachine,
-	type CanvasInputMutableState
+	type CanvasPointerStatePort
 } from './canvas-input-state-machine.ts';
 import type { CaptureGroup } from './types.ts';
 
@@ -73,44 +73,18 @@ function makePointerEvent(
 	} as unknown as PointerEvent;
 }
 
-function makeKeyEvent(
-	key: string,
-	overrides: Partial<{
-		code: string;
-		ctrlKey: boolean;
-		metaKey: boolean;
-		shiftKey: boolean;
-		altKey: boolean;
-		target: EventTarget | null;
-	}> = {}
-): KeyboardEvent {
-	return {
-		key,
-		code: overrides.code ?? '',
-		ctrlKey: false,
-		metaKey: false,
-		shiftKey: false,
-		altKey: false,
-		target: null,
-		preventDefault: vi.fn(),
-		...overrides
-	} as unknown as KeyboardEvent;
-}
-
 function createHarness() {
 	const doc = new CanvasDocumentState();
-	let modalOpen = false;
-	let nativeDialogOpen = false;
+	let ctrlPressed = false;
 
-	const state: CanvasInputMutableState = {
+	const state: CanvasPointerStatePort = {
 		mode: 'write',
 		get effectiveMode(): CanvasMode {
-			return this.ctrlPressed ? 'select' : this.mode;
+			return ctrlPressed ? 'select' : this.mode;
 		},
 		penWidth: 4,
 		camera: { x: 0, y: 0, zoom: 1 },
 		spacePressed: false,
-		ctrlPressed: false,
 		isPanning: false,
 		selectedCaptureIds: [],
 		get selectedCaptureSet() {
@@ -124,19 +98,8 @@ function createHarness() {
 		hoveredCaptureId: null,
 		hoveredImageId: null,
 		hoveredLinkId: null,
-		get hasSelection() {
-			return (
-				this.selectedCaptureIds.length > 0 ||
-				this.selectedImageIds.length > 0 ||
-				this.selectedLinkId !== null
-			);
-		},
-		openChainId: null,
-		zoomedChainId: null,
-		movingCaptureId: null,
 		linkingFromCaptureId: null,
-		draftCaptureRect: null,
-		isDragOver: false
+		draftCaptureRect: null
 	};
 
 	const scheduleRender = vi.fn();
@@ -144,13 +107,13 @@ function createHarness() {
 	const markStrokesDirty = vi.fn();
 	const markStrokesDeleted = vi.fn();
 	const markImagesDirty = vi.fn();
-	const nudgeCapture = vi.fn();
-	const undo = vi.fn();
-	const redo = vi.fn();
-	const requestClear = vi.fn();
-	const toggleSidebar = vi.fn();
+	const createCaptureFromRect = vi.fn(() => null);
+	const createLink = vi.fn(() => true);
+	const completeLinkSelection = vi.fn(() => true);
+	const cancelLinkPicker = vi.fn();
+	const toggleCapturePopover = vi.fn();
 	const announce = vi.fn();
-	const runCaptureGroup = vi.fn(() => Promise.resolve());
+	const flushSync = vi.fn((fn: () => void) => fn());
 
 	const input = new CanvasInputStateMachine({
 		doc,
@@ -158,10 +121,8 @@ function createHarness() {
 		viewport: {
 			canvas: null,
 			hasCanvas: () => true,
-			isEventTargetCanvas: () => false,
 			refreshCanvasRect: vi.fn(),
 			getCanvasRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
-			fitRects: () => ({ x: 0, y: 0, zoom: 1 }),
 			scheduleRender
 		},
 		persistence: {
@@ -170,49 +131,35 @@ function createHarness() {
 			markStrokesDeleted,
 			markImagesDirty
 		},
-		host: {
-			getActiveModelSummary: () => 'Mock',
-			isSettingsOpen: () => false,
-			closeSettings: vi.fn(),
-			isModalOpen: () => modalOpen,
-			areSingleKeyShortcutsEnabled: () => true,
-			requestClear,
-			toggleSidebar,
-			hasOpenNativeDialog: () => nativeDialogOpen,
-			prefersReducedMotion: () => true,
-			hasTextSelection: () => false
-		},
-		runCaptureGroup,
-		nudgeCapture,
-		toggleCapturePopover: vi.fn(),
-		undo,
-		redo,
-		pasteCopiedCaptures: vi.fn(),
-		addCanvasImage: () => Promise.resolve(),
-		deleteSelectedCaptureGroups: vi.fn(),
-		announce
+		createCaptureFromRect,
+		createLink,
+		completeLinkSelection,
+		cancelLinkPicker,
+		toggleCapturePopover,
+		announce,
+		flushSync
 	});
 
 	return {
 		doc,
 		state,
 		input,
-		setModalOpen: (v: boolean) => {
-			modalOpen = v;
-		},
-		setNativeDialogOpen: (v: boolean) => {
-			nativeDialogOpen = v;
+		setCtrlPressed: (v: boolean) => {
+			ctrlPressed = v;
 		},
 		spies: {
 			scheduleRender,
 			schedulePersist,
 			markStrokesDirty,
 			markStrokesDeleted,
-			nudgeCapture,
-			undo,
-			redo,
+			markImagesDirty,
+			createCaptureFromRect,
+			createLink,
+			completeLinkSelection,
+			cancelLinkPicker,
+			toggleCapturePopover,
 			announce,
-			runCaptureGroup
+			flushSync
 		}
 	};
 }
@@ -240,7 +187,7 @@ describe('CanvasInputStateMachine', () => {
 	it('erases strokes near pointer in erase mode and takes a single undo snapshot per gesture', () => {
 		const { doc, state, input, spies } = createHarness();
 		doc.setStrokes([makeStroke('s1', 100, 100), makeStroke('s2', 300, 300)]);
-		state.mode = 'erase';
+		(state as { mode: CanvasMode }).mode = 'erase';
 
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 105, clientY: 102 }));
 		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 305, clientY: 302 }));
@@ -252,143 +199,73 @@ describe('CanvasInputStateMachine', () => {
 		expect(spies.markStrokesDeleted).toHaveBeenCalledWith(['s2']);
 	});
 
-	it('zooms camera at pointer coordinates on wheel events', () => {
-		const { state, input, spies } = createHarness();
-		const preventDefault = vi.fn();
-		const wheelEvent = {
-			clientX: 200,
-			clientY: 150,
-			deltaY: -120,
-			preventDefault
-		} as unknown as WheelEvent;
+	it('selects and drags capture groups and images through the shared drag setup with flushSync', () => {
+		const { doc, state, input, spies } = createHarness();
+		const g1 = makeGroup('g1', 50, 50);
+		doc.captureGroups = [g1];
+		doc.images = [
+			{
+				id: 'img-1',
+				rect: { x: 250, y: 50, width: 100, height: 80 },
+				canvas: {} as HTMLCanvasElement
+			}
+		];
+		(state as { mode: CanvasMode }).mode = 'select';
 
-		input.handleWheel(wheelEvent);
+		// Drag capture group
+		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 80, clientY: 80 }));
+		expect(spies.flushSync).toHaveBeenCalledTimes(1);
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 110, clientY: 100 }));
+		input.finishPointer(makePointerEvent('pointerup', { clientX: 110, clientY: 100 }));
+		expect(g1.rect.x).toBe(80);
+		expect(g1.rect.y).toBe(70);
 
-		expect(preventDefault).toHaveBeenCalledTimes(1);
-		expect(state.camera.zoom).toBeGreaterThan(1);
-		expect(spies.schedulePersist).toHaveBeenCalledWith('camera');
+		// Multi-select image with Shift and drag both
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { clientX: 280, clientY: 80, shiftKey: true })
+		);
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+		expect(state.selectedImageIds).toEqual(['img-1']);
+		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 300, clientY: 90 }));
+		input.finishPointer(makePointerEvent('pointerup', { clientX: 300, clientY: 90 }));
+		expect(doc.images[0].rect.x).toBe(270);
+		expect(g1.rect.x).toBe(100);
 	});
 
-	it('dispatches keyboard shortcuts and blocks them when native dialogs are open', () => {
-		const { state, input, setNativeDialogOpen, spies } = createHarness();
-
-		input.handleKeyDown(makeKeyEvent('e', { code: 'KeyE' }));
-		expect(state.mode).toBe('erase');
-
-		setNativeDialogOpen(true);
-		input.handleKeyDown(makeKeyEvent('w', { code: 'KeyW' }));
-		expect(state.mode).toBe('erase');
-
-		setNativeDialogOpen(false);
-		state.movingCaptureId = 'g1';
-		input.handleKeyDown(makeKeyEvent('ArrowRight', { shiftKey: true }));
-		expect(spies.nudgeCapture).toHaveBeenCalledWith('g1', 40, 0);
-
-		input.handleKeyDown(makeKeyEvent('Escape'));
-		expect(state.movingCaptureId).toBeNull();
-	});
-
-	it('hit-tests capture groups and cancels handle drag cleanly on Escape', () => {
+	it('cancels handle drag cleanly via cancelActiveGesture', () => {
 		const { doc, input } = createHarness();
 		const g1 = makeGroup('g1', 100, 100);
 		doc.captureGroups = [g1];
-
-		expect(input.findCaptureGroupAt(120, 120)?.id).toBe('g1');
-		expect(input.findCaptureGroupAt(10, 10)).toBeUndefined();
 
 		input.startHandleDrag(makePointerEvent('pointerdown', { clientX: 100, clientY: 100 }), g1);
 		input.moveHandleDrag(makePointerEvent('pointermove', { clientX: 160, clientY: 140 }));
 		expect(doc.captureGroups[0].rect.x).toBe(160);
 
-		input.handleKeyDown(makeKeyEvent('Escape'));
+		expect(input.cancelActiveGesture()).toBe(true);
 		expect(doc.captureGroups[0].rect.x).toBe(100);
 		expect(doc.captureGroups[0].rect.y).toBe(100);
+		expect(input.cancelActiveGesture()).toBe(false);
 	});
 
-	it('returns false without side effects when creating a link that already exists', () => {
-		const { doc, state, input, spies } = createHarness();
-		doc.captureGroups = [makeGroup('g1', 0, 0), makeGroup('g2', 200, 0)];
+	it('completes marquee capture gesture by delegating to createCaptureFromRect', () => {
+		const { state, input, spies } = createHarness();
+		(state as { mode: CanvasMode }).mode = 'capture';
 
-		expect(input.createLink('g1', 'g2')).toBe(true);
-		expect(doc.links).toHaveLength(1);
-		expect(state.openChainId).not.toBeNull();
+		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 40, clientY: 40 }));
+		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 180, clientY: 140 }));
+		expect(input.getRenderOverlayState().selectionRect).toEqual({
+			x: 40,
+			y: 40,
+			width: 140,
+			height: 100
+		});
 
-		const existingLinkId = doc.links[0].id;
-		state.selectedLinkId = existingLinkId;
-		state.linkingFromCaptureId = 'g1';
-		spies.scheduleRender.mockClear();
-		spies.schedulePersist.mockClear();
-		spies.announce.mockClear();
-
-		expect(input.completeLinkSelection('g2')).toBe(false);
-		expect(doc.links).toHaveLength(1);
-		expect(state.selectedLinkId).toBe(existingLinkId);
-		expect(spies.scheduleRender).not.toHaveBeenCalled();
-		expect(spies.schedulePersist).not.toHaveBeenCalled();
-		expect(spies.announce).not.toHaveBeenCalled();
-	});
-
-	it('zooms around viewport center with discrete 1.25x and 0.8x steps clamped between 0.1 and 8', () => {
-		const { state, input } = createHarness();
-
-		input.zoomIn();
-		expect(state.camera.zoom).toBeCloseTo(1.25, 5);
-		input.zoomOut();
-		expect(state.camera.zoom).toBeCloseTo(1, 5);
-
-		// Clamp at max zoom 8
-		for (let i = 0; i < 20; i++) input.zoomIn();
-		expect(state.camera.zoom).toBe(8);
-
-		// Clamp at min zoom 0.1
-		for (let i = 0; i < 40; i++) input.zoomOut();
-		expect(state.camera.zoom).toBe(0.1);
-		input.dispose();
-	});
-
-	it('captures selected images directly or opens and adjusts a viewport-centered draft capture box', () => {
-		const { doc, state, input, spies } = createHarness();
-
-		// Selected image capture
-		doc.images = [
-			{
-				id: 'img-1',
-				rect: { x: 100, y: 120, width: 180, height: 90 },
-				canvas: {} as HTMLCanvasElement
-			}
-		];
-		state.selectedImageIds = ['img-1'];
-		const created = input.captureSelectedOrStartDraft();
-		expect(created).not.toBeNull();
-		expect(created?.rect).toEqual({ x: 100, y: 120, width: 180, height: 90 });
-		expect(doc.captureGroups).toHaveLength(1);
-		expect(spies.runCaptureGroup).toHaveBeenCalledTimes(1);
-
-		// Draft capture box when no image is selected
-		doc.images = [];
-		doc.addStroke(makeStroke('s1', 390, 295));
-		state.selectedImageIds = [];
-		input.captureSelectedOrStartDraft();
-		expect(state.draftCaptureRect).not.toBeNull();
-		const initialDraft = { ...state.draftCaptureRect! };
-
-		input.handleKeyDown(makeKeyEvent('ArrowRight'));
-		expect(state.draftCaptureRect!.x).toBeGreaterThan(initialDraft.x);
-
-		const widthBefore = state.draftCaptureRect!.width;
-		input.handleKeyDown(makeKeyEvent('ArrowRight', { shiftKey: true }));
-		expect(state.draftCaptureRect!.width).toBeGreaterThan(widthBefore);
-
-		// Commit via Enter
-		input.handleKeyDown(makeKeyEvent('Enter'));
-		expect(state.draftCaptureRect).toBeNull();
-		expect(doc.captureGroups).toHaveLength(2);
-		expect(spies.runCaptureGroup).toHaveBeenCalledTimes(2);
-
-		// Open again and cancel via Escape
-		input.captureSelectedOrStartDraft();
-		expect(state.draftCaptureRect).not.toBeNull();
-		input.handleKeyDown(makeKeyEvent('Escape'));
-		expect(state.draftCaptureRect).toBeNull();
+		input.finishPointer(makePointerEvent('pointerup', { clientX: 180, clientY: 140 }));
+		expect(input.getRenderOverlayState().selectionRect).toBeNull();
+		expect(spies.createCaptureFromRect).toHaveBeenCalledWith(
+			{ x: 40, y: 40, width: 140, height: 100 },
+			{ animateFrom: { x: 40, y: 40, width: 140, height: 100 } }
+		);
 	});
 });

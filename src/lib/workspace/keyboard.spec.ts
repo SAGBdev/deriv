@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { resolveWorkspaceCommand, type KeyboardInput } from './keyboard.ts';
+import {
+	isDraftControlTarget,
+	isMoveNudgeTarget,
+	resolveWorkspaceCommand,
+	type KeyboardInput
+} from './keyboard.ts';
 
 function key(overrides: Partial<KeyboardInput>): KeyboardInput {
 	return {
@@ -122,5 +127,44 @@ describe('resolveWorkspaceCommand', () => {
 			dx: 0,
 			dy: 64
 		});
+	});
+});
+
+describe('DOM control target helpers', () => {
+	it('returns false for null or non-Element targets and matches closest selectors when Element exists', () => {
+		expect(isDraftControlTarget(null)).toBe(false);
+		expect(isMoveNudgeTarget(null)).toBe(false);
+
+		const originalElement = globalThis.Element;
+		class FakeElement {
+			constructor(private readonly matchedSelector: string | null) {}
+			closest(selector: string) {
+				return selector === this.matchedSelector ? this : null;
+			}
+		}
+		Object.defineProperty(globalThis, 'Element', {
+			value: FakeElement,
+			configurable: true,
+			writable: true
+		});
+		try {
+			const draftEl = new FakeElement('[data-draft-control]') as unknown as EventTarget;
+			const moveEl = new FakeElement('[data-move-nudge]') as unknown as EventTarget;
+			const otherEl = new FakeElement(null) as unknown as EventTarget;
+
+			expect(isDraftControlTarget(draftEl)).toBe(true);
+			expect(isDraftControlTarget(moveEl)).toBe(false);
+			expect(isDraftControlTarget(otherEl)).toBe(false);
+
+			expect(isMoveNudgeTarget(moveEl)).toBe(true);
+			expect(isMoveNudgeTarget(draftEl)).toBe(false);
+			expect(isMoveNudgeTarget(otherEl)).toBe(false);
+		} finally {
+			Object.defineProperty(globalThis, 'Element', {
+				value: originalElement,
+				configurable: true,
+				writable: true
+			});
+		}
 	});
 });

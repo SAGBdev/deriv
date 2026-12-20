@@ -17,6 +17,13 @@ export interface ResolveWorkspaceCommandOptions {
 
 const INTERACTIVE_CONTROL_SELECTOR =
 	'button, a[href], summary, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"]';
+const DRAFT_CONTROL_SELECTOR = '[data-draft-control]';
+const MOVE_NUDGE_SELECTOR = '[data-move-nudge]';
+
+function matchesSelector(target: EventTarget | null, selector: string): boolean {
+	if (typeof Element === 'undefined' || !(target instanceof Element)) return false;
+	return target.closest(selector) !== null;
+}
 
 export function isTypingTarget(target: EventTarget | null): boolean {
 	if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
@@ -25,8 +32,15 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 export function isInteractiveControlTarget(target: EventTarget | null): boolean {
-	if (typeof Element === 'undefined' || !(target instanceof Element)) return false;
-	return target.closest(INTERACTIVE_CONTROL_SELECTOR) !== null;
+	return matchesSelector(target, INTERACTIVE_CONTROL_SELECTOR);
+}
+
+export function isDraftControlTarget(target: EventTarget | null): boolean {
+	return matchesSelector(target, DRAFT_CONTROL_SELECTOR);
+}
+
+export function isMoveNudgeTarget(target: EventTarget | null): boolean {
+	return matchesSelector(target, MOVE_NUDGE_SELECTOR);
 }
 
 export type WorkspaceCommand =

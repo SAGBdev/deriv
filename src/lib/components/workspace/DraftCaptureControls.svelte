@@ -2,6 +2,7 @@
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera, Rect } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import { DRAFT_CAPTURE_STEP_PX } from '#lib/workspace/canvas-draft-capture.ts';
 
 	interface Props {
 		rect: Rect;
@@ -14,7 +15,7 @@
 		onCancel: () => void;
 	}
 
-	const STEP_PX = 24;
+	const STEP_PX = DRAFT_CAPTURE_STEP_PX;
 	const EDGE_MARGIN = 12;
 
 	let {

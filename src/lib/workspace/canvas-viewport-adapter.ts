@@ -250,6 +250,17 @@ export function browserHasOpenNativeDialog(): boolean {
 	return typeof document !== 'undefined' && document.querySelector('dialog[open]') !== null;
 }
 
+export function getViewportCenter(viewport: {
+	getStageSize?: () => { width: number; height: number };
+	getCanvasRect: () => ViewportRect;
+}): { x: number; y: number; width: number; height: number } {
+	const size = viewport.getStageSize?.();
+	const rect = viewport.getCanvasRect();
+	const width = size && size.width > 0 ? size.width : rect.width > 0 ? rect.width : 800;
+	const height = size && size.height > 0 ? size.height : rect.height > 0 ? rect.height : 600;
+	return { x: width / 2, y: height / 2, width, height };
+}
+
 export function browserHasTextSelection(): boolean {
 	return typeof window !== 'undefined' && Boolean(window.getSelection()?.toString());
 }
