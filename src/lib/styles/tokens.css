@@ -166,7 +166,7 @@
 	--sidebar-pad-inline: var(--md-sys-space-3); /* 12px */
 	--sidebar-pad-block: var(--md-sys-space-4); /* 16px */
 	--sidebar-icon-inset: 0.9375rem; /* 15px — shared vertical icon axis */
-	--sidebar-group-inset: calc(var(--space-0-5) + 1px); /* 3px: 2px pad + 1px border */
+	--sidebar-group-inset: calc(var(--md-sys-space-1) + 1px); /* 5px: 4px pad + 1px border */
 
 	/* Motion */
 	--motion: 150ms;

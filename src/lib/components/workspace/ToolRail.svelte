@@ -747,7 +747,7 @@
 			flex-direction: column;
 			flex-wrap: nowrap;
 			align-items: stretch;
-			gap: var(--md-sys-space-2);
+			gap: var(--space-1-5);
 			padding: 0;
 			overflow-x: visible;
 		}
@@ -764,7 +764,7 @@
 
 		/* Keep identical height & left icon inset in both wide and thin modes */
 		.tool-btn {
-			min-block-size: 2.25rem;
+			min-block-size: 2rem;
 			padding-block: var(--space-1);
 			padding-inline: var(--sidebar-icon-inset);
 			border-radius: var(--md-sys-shape-corner-small);
@@ -818,7 +818,7 @@
 		.rail-divider {
 			inline-size: 100%;
 			block-size: 1px;
-			margin-block: var(--md-sys-space-1);
+			margin-block: var(--space-0-5);
 		}
 
 		.rail-footer {
