@@ -163,6 +163,7 @@ export class CanvasController {
 	private cachedCanvasRect: DOMRect | null = null;
 	private disposed = false;
 	private clearGeneration = 0;
+	private baseSceneVersion = 0;
 	private strokes: Stroke[] = [];
 	private undoStack: HistorySnapshot[] = [];
 	private redoStack: HistorySnapshot[] = [];
@@ -516,7 +517,8 @@ export class CanvasController {
 							dx: this.draggingGroup.offsetX,
 							dy: this.draggingGroup.offsetY
 						}
-					: null
+					: null,
+			baseSceneVersion: this.baseSceneVersion
 		});
 
 		if (needsAnotherFrame) {
@@ -586,6 +588,7 @@ export class CanvasController {
 			this.strokeCount = this.strokes.length;
 			this.camera = saved.camera;
 			this.images = restoredImages;
+			this.baseSceneVersion += 1;
 			this.captureGroups = restoredCaptures;
 			this.links = saved.links.map((l) => ({ ...l }));
 			this.scheduleRender();
@@ -793,6 +796,7 @@ export class CanvasController {
 		}
 		this.strokes = remaining;
 		this.strokeCount = this.strokes.length;
+		this.baseSceneVersion += 1;
 		this.markStrokesDeleted(erasedIds);
 		this.scheduleRender();
 		this.schedulePersist('strokes');
@@ -974,6 +978,9 @@ export class CanvasController {
 				l.id !== this.selectedLinkId && !deleteCaptureIds[l.fromId] && !deleteCaptureIds[l.toId]
 		);
 		this.images = this.images.filter((img) => !this.selectedImageSet.has(img.id));
+		if (removeStrokes.length > 0 || selectedImages.length > 0) {
+			this.baseSceneVersion += 1;
+		}
 		this.selectedCaptureIds = [];
 		this.selectedImageIds = [];
 		this.selectedLinkId = null;
@@ -1085,6 +1092,9 @@ export class CanvasController {
 			this.strokeCount = this.strokes.length;
 		}
 		this.images.push(...pasted.images);
+		if (pasted.images.length > 0) {
+			this.baseSceneVersion += 1;
+		}
 		this.captureGroups.push(...pasted.captureGroups);
 		this.links.push(...pasted.links);
 		this.selectedImageIds = pasted.images.map((img) => img.id);
@@ -1181,6 +1191,7 @@ export class CanvasController {
 			persistedBlob: sourceBlob
 		};
 		this.images.push(image);
+		this.baseSceneVersion += 1;
 		this.selectedImageIds = [image.id];
 		this.selectedCaptureIds = [];
 		this.scheduleRender();
@@ -1394,6 +1405,9 @@ export class CanvasController {
 				height: item.origRect.height
 			};
 		}
+		if (state.imageItems.length > 0) {
+			this.baseSceneVersion += 1;
+		}
 		for (const item of state.items) {
 			item.group.rect = {
 				x: item.origRect.x + dx,
@@ -1447,6 +1461,10 @@ export class CanvasController {
 						this.strokes[i] = replacement;
 					}
 				}
+				this.baseSceneVersion += 1;
+			}
+			if (state.imageItems.length > 0) {
+				this.baseSceneVersion += 1;
 			}
 			const dirty: StorageSlice[] = [];
 			if (state.items.length > 0) dirty.push('captures');
@@ -1466,6 +1484,9 @@ export class CanvasController {
 	private cancelGroupDragState(state: GroupDragState): void {
 		for (const item of state.imageItems) {
 			item.image.rect = { ...item.origRect };
+		}
+		if (state.imageItems.length > 0 || state.origStrokes.length > 0) {
+			this.baseSceneVersion += 1;
 		}
 		for (const item of state.items) {
 			item.group.rect = { ...item.origRect };
@@ -2129,6 +2150,7 @@ export class CanvasController {
 		this.strokes = snapshot.strokes;
 		this.strokeCount = this.strokes.length;
 		this.images = snapshot.images;
+		this.baseSceneVersion += 1;
 		this.captureGroups = snapshot.captureGroups;
 		this.links = snapshot.links;
 		const pruned = pruneSelectionToSnapshot(
@@ -2193,6 +2215,7 @@ export class CanvasController {
 			delete this.shrinkAnims[id];
 		}
 		this.images = [];
+		this.baseSceneVersion += 1;
 		this.selectedImageIds = [];
 		this.hoveredImageId = null;
 		this.captureGroups = [];
@@ -2230,6 +2253,7 @@ export class CanvasController {
 		this.strokeSmoother = null;
 		this.strokeCount = 0;
 		this.images = [];
+		this.baseSceneVersion += 1;
 		this.selectedImageIds = [];
 		this.hoveredImageId = null;
 		this.captureGroups = [];
