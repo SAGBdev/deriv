@@ -431,7 +431,16 @@ describe('Workspace keyboard accessibility', () => {
 		expect(document.activeElement?.classList.contains('toggle-capture-btn')).toBe(true);
 
 		// 6. InspectorPanel close -> .inspector-reopen, reopen -> active tab in .inspector-tabs
-		await page.getByRole('button', { name: 'Open captured formula' }).first().click();
+		// Wait for both captures' Mock OCR runs to settle so onCaptureSettled does not reopen
+		// the inspector and detach .inspector-reopen mid-click.
+		await expect
+			.poll(
+				() =>
+					Array.from(
+						document.querySelectorAll<HTMLButtonElement>('.capture-tab [aria-label="Re-run OCR"]')
+					).filter((btn) => !btn.disabled).length
+			)
+			.toBe(2);
 		await page.getByRole('button', { name: 'Close inspector' }).click();
 		await expect
 			.poll(() => document.activeElement)
