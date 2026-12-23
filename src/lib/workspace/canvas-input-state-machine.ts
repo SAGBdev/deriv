@@ -445,10 +445,10 @@ export class CanvasInputStateMachine {
 		if (!drag.moved && Math.hypot(dx, dy) > 2 / this.state.camera.zoom) {
 			drag.moved = true;
 		}
+		if (!drag.moved) return;
 		if (
-			drag.moved &&
 			!drag.undoTaken &&
-			(drag.origStrokes.length > 0 || drag.imageItems.length > 0)
+			(drag.origStrokes.length > 0 || drag.imageItems.length > 0 || drag.items.length > 0)
 		) {
 			this.ctx.doc.pushUndoSnapshot();
 			drag.undoTaken = true;
@@ -461,7 +461,7 @@ export class CanvasInputStateMachine {
 				height: item.origRect.height
 			};
 		}
-		if (drag.moved && (drag.origStrokes.length > 0 || drag.imageItems.length > 0)) {
+		if (drag.origStrokes.length > 0 || drag.imageItems.length > 0) {
 			drag.offsetX = dx;
 			drag.offsetY = dy;
 		}

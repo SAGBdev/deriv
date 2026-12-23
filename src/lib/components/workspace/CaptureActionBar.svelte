@@ -72,7 +72,7 @@
 	aria-label={zoomAriaLabel}
 	title={zoomTitle}
 >
-	<Icon name={mode === 'modal' ? 'minimize-2' : 'maximize-2'} size={14} />
+	<Icon name={mode === 'modal' || isZoomed ? 'minimize-2' : 'maximize-2'} size={14} />
 </button>
 <button
 	type="button"

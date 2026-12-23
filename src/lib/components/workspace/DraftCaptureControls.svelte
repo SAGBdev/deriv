@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { activeFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera, Rect } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -42,23 +41,6 @@
 				: bottomCenter.y + 10;
 		return { x, y };
 	});
-
-	function handleCommit() {
-		onCommit();
-		void restoreFocusAfterTick([
-			activeFocusableElement,
-			'.capture-tab.selected .toggle-capture-btn',
-			'.inspector-tab.active',
-			'.mode-guide .guide-action',
-			'canvas',
-			'#workspace-main'
-		]);
-	}
-
-	function handleCancel() {
-		onCancel();
-		void restoreFocusAfterTick([activeFocusableElement, 'canvas', '#workspace-main']);
-	}
 </script>
 
 <div
@@ -165,7 +147,7 @@
 		<button
 			type="button"
 			class="ui-btn ui-btn-sm inline-primary-btn"
-			onclick={handleCommit}
+			onclick={onCommit}
 			aria-label="Run OCR on capture box"
 			title="Run OCR (Enter)"
 		>
@@ -174,7 +156,7 @@
 		<button
 			type="button"
 			class="ui-btn ui-btn-sm inline-done-btn"
-			onclick={handleCancel}
+			onclick={onCancel}
 			aria-label="Cancel draft capture box"
 			title="Cancel (Escape)"
 		>

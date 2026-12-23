@@ -159,8 +159,8 @@ export async function exportRegionToPng(
 		const rawSpanX = Math.max(1, worldRect.width + padding * 2);
 		const rawSpanY = Math.max(1, worldRect.height + padding * 2);
 		const maxScaleForEdge = MAX_EXPORT_EDGE / Math.max(rawSpanX, rawSpanY);
-		if (scale > baseScale && scale > maxScaleForEdge) {
-			scale = Math.max(baseScale, maxScaleForEdge);
+		if (scale > maxScaleForEdge) {
+			scale = Math.max(0.01, maxScaleForEdge);
 		}
 
 		const width = Math.max(1, Math.ceil((worldRect.width + padding * 2) * scale));
@@ -267,23 +267,4 @@ export async function decodeImageBlobToCanvas(sourceBlob: Blob): Promise<HTMLCan
 	} finally {
 		URL.revokeObjectURL(objectUrl);
 	}
-}
-
-export interface LoadedScreenshot {
-	canvas: HTMLCanvasElement;
-	region: ExportedRegion;
-}
-
-export async function loadImageBlobAsRegion(sourceBlob: Blob): Promise<LoadedScreenshot> {
-	const canvas = await decodeImageBlobToCanvas(sourceBlob);
-	const blob = await canvasToBlob(canvas, 'image/png');
-
-	return {
-		canvas,
-		region: {
-			blob,
-			width: canvas.width,
-			height: canvas.height
-		}
-	};
 }

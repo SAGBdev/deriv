@@ -78,9 +78,8 @@
 			: null
 	);
 
-	const hasActiveContent = $derived(
-		settingsOpen || openChain !== null || openCaptures.length > 0 || outlineExpanded
-	);
+	const hasInspectorTarget = $derived(openChain !== null || openCaptures.length > 0);
+	const hasActiveContent = $derived(settingsOpen || hasInspectorTarget || outlineExpanded);
 
 	const canWiden = $derived(width < MAX_WIDTH);
 	const canNarrow = $derived(width > MIN_WIDTH);
@@ -197,10 +196,13 @@
 		outlineExpanded = false;
 		if (settingsOpen) {
 			onCloseSettings();
-		} else if (openChain) {
-			controller.closeChainPopover();
-		} else if (openCaptures.length > 0) {
-			controller.closePopover();
+		} else {
+			if (openChain) {
+				controller.closeChainPopover();
+			}
+			if (openCaptures.length > 0) {
+				controller.closePopover();
+			}
 		}
 		void restoreFocusAfterTick(['.inspector-reopen', 'canvas', '#workspace-main']);
 	}
@@ -341,37 +343,40 @@
 			{:else}
 				<header class="ui-panel-header inspector-header">
 					<div class="inspector-tabs" role="tablist" aria-label="Inspector views">
-						<button
-							id={inspectorTabId}
-							type="button"
-							role="tab"
-							aria-selected={!outlineExpanded}
-							aria-controls={panelId}
-							tabindex={!outlineExpanded ? 0 : -1}
-							class={['inspector-tab', { active: !outlineExpanded }]}
-							onclick={() => (outlineExpanded = false)}
-							onkeydown={(e) =>
-								handleRovingKeydown(e, {
-									currentIndex: 0,
-									count: 2,
-									orientation: 'horizontal',
-									onSelect: (next) => {
-										outlineExpanded = next === 1;
-									}
-								})}
-						>
-							{openChain ? 'Group' : 'Inspector'}
-						</button>
+						{#if hasInspectorTarget}
+							<button
+								id={inspectorTabId}
+								type="button"
+								role="tab"
+								aria-selected={!outlineExpanded}
+								aria-controls={panelId}
+								tabindex={!outlineExpanded ? 0 : -1}
+								class={['inspector-tab', { active: !outlineExpanded }]}
+								onclick={() => (outlineExpanded = false)}
+								onkeydown={(e) =>
+									handleRovingKeydown(e, {
+										currentIndex: 0,
+										count: 2,
+										orientation: 'horizontal',
+										onSelect: (next) => {
+											outlineExpanded = next === 1;
+										}
+									})}
+							>
+								{openChain ? 'Group' : 'Inspector'}
+							</button>
+						{/if}
 						<button
 							id={outlineTabId}
 							type="button"
 							role="tab"
-							aria-selected={outlineExpanded}
+							aria-selected={!hasInspectorTarget || outlineExpanded}
 							aria-controls={panelId}
-							tabindex={outlineExpanded ? 0 : -1}
-							class={['inspector-tab', { active: outlineExpanded }]}
+							tabindex={!hasInspectorTarget || outlineExpanded ? 0 : -1}
+							class={['inspector-tab', { active: !hasInspectorTarget || outlineExpanded }]}
 							onclick={() => (outlineExpanded = true)}
-							onkeydown={(e) =>
+							onkeydown={(e) => {
+								if (!hasInspectorTarget) return;
 								handleRovingKeydown(e, {
 									currentIndex: 1,
 									count: 2,
@@ -379,7 +384,8 @@
 									onSelect: (next) => {
 										outlineExpanded = next === 1;
 									}
-								})}
+								});
+							}}
 						>
 							Outline
 							{#if captureGroups.length > 0}
@@ -513,13 +519,15 @@
 							· {chains.length} {chains.length === 1 ? 'group' : 'groups'}
 						{/if}
 					</span>
-					<button
-						type="button"
-						class="footer-link"
-						onclick={() => (outlineExpanded = !outlineExpanded)}
-					>
-						{outlineExpanded ? 'Back to inspector' : 'Browse outline'}
-					</button>
+					{#if hasInspectorTarget}
+						<button
+							type="button"
+							class="footer-link"
+							onclick={() => (outlineExpanded = !outlineExpanded)}
+						>
+							{outlineExpanded ? 'Back to inspector' : 'Browse outline'}
+						</button>
+					{/if}
 				</footer>
 			{/if}
 		</div>
@@ -929,6 +937,7 @@
 			inset-inline-start: -12px;
 			inline-size: 24px;
 			cursor: col-resize;
+			touch-action: none;
 			z-index: var(--z-chrome);
 			border-radius: var(--md-sys-shape-corner-full);
 			background: transparent;

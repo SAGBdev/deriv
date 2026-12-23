@@ -223,6 +223,7 @@ export function handleKeyUp(rt: KeyboardRouterRuntime, e: KeyboardEvent): void {
 
 export function handleWindowBlur(rt: KeyboardRouterRuntime): void {
 	rt.state.clearModifierKeys();
+	rt.input.cancelActiveGesture();
 	rt.selection.exitMoveMode(false);
 	rt.selection.cancelLinkPicker(false);
 }

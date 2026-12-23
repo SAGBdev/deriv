@@ -6,6 +6,7 @@ import {
 	resetSharedOcrSettingsStore
 } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/index.css';
+import { computeCaptureChains } from '#lib/workspace/graph.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import type { InspectorController } from './contracts.ts';
 import InspectorPanel from './InspectorPanel.svelte';
@@ -269,5 +270,54 @@ describe('InspectorPanel', () => {
 		} finally {
 			workspaceMain.remove();
 		}
+	});
+
+	it('closes both an open chain and open captures on Close inspector and hides empty Inspector tab', async () => {
+		await page.viewport(1280, 800);
+		const c1 = makeOpenCapture('c1');
+		const c2 = makeOpenCapture('c2');
+		let openCaptureSet = $state(new Set<string>([c1.id, c2.id]));
+		const chain = computeCaptureChains(
+			[c1, c2],
+			[{ id: 'l1', fromId: c1.id, toId: c2.id, label: '' }]
+		)[0];
+		let openChainId = $state<string | null>(chain.id);
+		const closeChainPopover = vi.fn(() => {
+			openChainId = null;
+		});
+		const closePopover = vi.fn(() => {
+			openCaptureSet = new Set();
+		});
+		const baseController = createMockController([c1, c2]);
+		const controller: InspectorController = {
+			...baseController,
+			chains: [chain],
+			get openChainId() {
+				return openChainId;
+			},
+			get openCaptureSet() {
+				return openCaptureSet;
+			},
+			closeChainPopover,
+			closePopover
+		};
+
+		await render(InspectorPanel, {
+			controller,
+			ocrSettings: getSharedOcrSettingsStore(),
+			settingsOpen: false,
+			width: 360,
+			onResize: vi.fn(),
+			onCloseSettings: vi.fn(),
+			onRequestClearAllData: vi.fn()
+		});
+
+		await page.getByRole('button', { name: 'Close inspector' }).click();
+		expect(closeChainPopover).toHaveBeenCalledTimes(1);
+		expect(closePopover).toHaveBeenCalledTimes(1);
+
+		await page.getByRole('button', { name: /open inspector outline/i }).click();
+		expect(document.querySelectorAll('.inspector-tabs [role="tab"]')).toHaveLength(1);
+		expect(document.querySelector('.footer-link')).toBeNull();
 	});
 });

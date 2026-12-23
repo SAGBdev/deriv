@@ -91,6 +91,30 @@
 		return `Capture ${num}`;
 	}
 
+	let activeHandleCaptureId = $state<string | null>(null);
+
+	function startDragHandle(e: PointerEvent, group: CaptureGroup) {
+		activeHandleCaptureId = group.id;
+		actions.onStartDrag(e, group);
+	}
+
+	function finishDragHandle(e: PointerEvent, groupId: string, onlyIfActive = false) {
+		if (onlyIfActive && activeHandleCaptureId !== groupId) return;
+		if (activeHandleCaptureId === groupId) activeHandleCaptureId = null;
+		actions.onFinishDrag(e);
+	}
+
+	function startLinkHandle(e: PointerEvent, group: CaptureGroup) {
+		activeHandleCaptureId = group.id;
+		actions.onStartLink(e, group);
+	}
+
+	function finishLinkHandle(e: PointerEvent, groupId: string, onlyIfActive = false) {
+		if (onlyIfActive && activeHandleCaptureId !== groupId) return;
+		if (activeHandleCaptureId === groupId) activeHandleCaptureId = null;
+		actions.onFinishLink(e);
+	}
+
 	const visibleGroups = $derived.by(() => {
 		const canCull = viewportWidth > 0 && viewportHeight > 0;
 		const items: { group: CaptureGroup; x: number; y: number }[] = [];
@@ -100,7 +124,11 @@
 				group.rect.y + group.rect.height,
 				camera
 			);
-			if (canCull) {
+			const keepMounted =
+				group.id === movingCaptureId ||
+				group.id === linkingFromCaptureId ||
+				group.id === activeHandleCaptureId;
+			if (canCull && !keepMounted) {
 				const screenLeft = (group.rect.x - camera.x) * camera.zoom;
 				const screenTop = (group.rect.y - camera.y) * camera.zoom;
 				const screenRight = screenLeft + group.rect.width * camera.zoom;
@@ -154,10 +182,11 @@
 					<button
 						type="button"
 						class={['ui-btn-icon', 'tab-btn', 'tab-drag-handle', { active: isMoving }]}
-						onpointerdown={(e) => actions.onStartDrag(e, group)}
+						onpointerdown={(e) => startDragHandle(e, group)}
 						onpointermove={actions.onMoveDrag}
-						onpointerup={actions.onFinishDrag}
-						onpointercancel={actions.onFinishDrag}
+						onpointerup={(e) => finishDragHandle(e, group.id)}
+						onpointercancel={(e) => finishDragHandle(e, group.id)}
+						onlostpointercapture={(e) => finishDragHandle(e, group.id, true)}
 						onclick={() => actions.onToggleMoveMode?.(group.id)}
 						aria-pressed={isMoving}
 						aria-label="Move capture"
@@ -168,10 +197,11 @@
 					<button
 						type="button"
 						class={['ui-btn-icon', 'tab-btn', 'tab-link-handle', { active: isLinking }]}
-						onpointerdown={(e) => actions.onStartLink(e, group)}
+						onpointerdown={(e) => startLinkHandle(e, group)}
 						onpointermove={actions.onMoveLink}
-						onpointerup={actions.onFinishLink}
-						onpointercancel={actions.onFinishLink}
+						onpointerup={(e) => finishLinkHandle(e, group.id)}
+						onpointercancel={(e) => finishLinkHandle(e, group.id)}
+						onlostpointercapture={(e) => finishLinkHandle(e, group.id, true)}
 						onclick={() => actions.onToggleLinkPicker?.(group.id)}
 						aria-pressed={isLinking}
 						aria-label="Link to another capture"
@@ -379,6 +409,10 @@
 
 	.tab-drag-handle {
 		cursor: grab;
+		touch-action: none;
+	}
+
+	.tab-link-handle {
 		touch-action: none;
 	}
 

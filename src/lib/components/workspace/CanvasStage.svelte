@@ -139,6 +139,7 @@
 		onpointermove={controller.handlePointerMove}
 		onpointerup={controller.finishPointer}
 		onpointercancel={controller.finishPointer}
+		onlostpointercapture={controller.finishPointer}
 		ondblclick={controller.handleCanvasDblClick}
 		onwheel={controller.handleWheel}
 	>

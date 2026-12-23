@@ -1,5 +1,15 @@
 <script module lang="ts">
+	const MAX_SCROLL_OFFSETS = 32;
 	const scrollOffsets: Record<string, number> = {};
+
+	function saveScrollOffset(chainId: string, top: number) {
+		delete scrollOffsets[chainId];
+		scrollOffsets[chainId] = top;
+		const keys = Object.keys(scrollOffsets);
+		if (keys.length > MAX_SCROLL_OFFSETS) {
+			delete scrollOffsets[keys[0]];
+		}
+	}
 </script>
 
 <script lang="ts">
@@ -40,11 +50,11 @@
 			el.scrollTop = saved;
 		}
 		const onScroll = () => {
-			scrollOffsets[chain.id] = el.scrollTop;
+			saveScrollOffset(chain.id, el.scrollTop);
 		};
 		el.addEventListener('scroll', onScroll, { passive: true });
 		return () => {
-			scrollOffsets[chain.id] = el.scrollTop;
+			saveScrollOffset(chain.id, el.scrollTop);
 			el.removeEventListener('scroll', onScroll);
 		};
 	}
@@ -231,8 +241,6 @@
 											label={`Step ${idx + 1} formula`}
 											class="md-math"
 										/>
-									{:else if !step.comment.trim()}
-										<span class="empty-step">Step {idx + 1} empty</span>
 									{/if}
 								</div>
 							{/if}
@@ -474,8 +482,7 @@
 		overflow-x: auto;
 	}
 
-	.empty-preview,
-	.empty-step {
+	.empty-preview {
 		margin: 0;
 		font-size: var(--text-sm);
 		color: var(--md-sys-color-on-surface-subtle);

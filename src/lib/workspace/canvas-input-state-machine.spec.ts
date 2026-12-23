@@ -561,4 +561,27 @@ describe('CanvasInputStateMachine', () => {
 			globalThis.HTMLElement = originalHTMLElement;
 		}
 	});
+
+	it('ignores micro-jitter before the deadzone and records undo when dragging an empty capture', () => {
+		const { doc, input } = createHarness();
+		const g1 = makeGroup('g1', 100, 100);
+		doc.captureGroups = [g1];
+
+		// 1px jitter does not shift the capture rect or push undo history
+		input.startHandleDrag(makePointerEvent('pointerdown', { clientX: 120, clientY: 120 }), g1);
+		input.moveHandleDrag(makePointerEvent('pointermove', { clientX: 121, clientY: 120 }));
+		expect(g1.rect).toEqual({ x: 100, y: 100, width: 100, height: 60 });
+		expect(doc.undoCount).toBe(0);
+		input.finishHandleDrag(makePointerEvent('pointerup', { clientX: 121, clientY: 120 }));
+		expect(g1.rect).toEqual({ x: 100, y: 100, width: 100, height: 60 });
+		expect(doc.undoCount).toBe(0);
+
+		// Dragging an empty capture beyond deadzone pushes an undo snapshot
+		input.startHandleDrag(makePointerEvent('pointerdown', { clientX: 120, clientY: 120 }), g1);
+		input.moveHandleDrag(makePointerEvent('pointermove', { clientX: 150, clientY: 140 }));
+		input.finishHandleDrag(makePointerEvent('pointerup', { clientX: 150, clientY: 140 }));
+		expect(g1.rect.x).toBe(130);
+		expect(g1.rect.y).toBe(120);
+		expect(doc.undoCount).toBe(1);
+	});
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { exportRegionToPng, loadImageBlobAsRegion } from './export';
+import { compressCanvasForStorage, exportRegionToPng } from './export';
 import type { Stroke } from './types';
 
 afterEach(() => {
@@ -106,47 +106,71 @@ describe('single async PNG export', () => {
 		expect(overrideMock.ctx.lineWidth).toBeCloseTo(3.5, 6);
 	});
 
-	it('loadImageBlobAsRegion calls canvas.toBlob once and never calls canvas.toDataURL', async () => {
-		const { canvas, toBlob, toDataURL } = createMockCanvas();
+	it('caps oversized zoomed-out export regions to MAX_EXPORT_EDGE (2048px)', async () => {
+		const { canvas } = createMockCanvas();
 		vi.stubGlobal('document', {
-			createElement: vi.fn((tag: string) => {
-				if (tag !== 'canvas') throw new Error(`Unexpected tag: ${tag}`);
-				return canvas;
+			createElement: vi.fn(() => canvas)
+		});
+
+		const region = await exportRegionToPng([], { x: 0, y: 0, width: 5000, height: 3000 });
+
+		expect(region.width).toBeLessThanOrEqual(2048);
+		expect(region.height).toBeLessThanOrEqual(2048);
+		expect(region.width).toBe(2048);
+	});
+
+	it('compressCanvasForStorage downscales above maxEdge and handles WebP, JPEG, and PNG fallbacks', async () => {
+		const created: ReturnType<typeof createMockCanvas>[] = [];
+		vi.stubGlobal('document', {
+			createElement: vi.fn(() => {
+				const mock = createMockCanvas();
+				created.push(mock);
+				return mock.canvas;
 			})
 		});
 
-		const createObjectURL = vi.fn(() => 'blob:mock-image');
-		const revokeObjectURL = vi.fn();
-		vi.stubGlobal('URL', {
-			createObjectURL,
-			revokeObjectURL
+		// 1. Downscales > maxEdge and returns WebP when supported
+		const source = createMockCanvas();
+		source.canvas.width = 2800;
+		source.canvas.height = 1400;
+		const webpBlob = await compressCanvasForStorage(source.canvas as unknown as HTMLCanvasElement);
+		expect(webpBlob.type).toBe('image/webp');
+		expect(created[0].canvas.width).toBe(1400);
+		expect(created[0].canvas.height).toBe(700);
+
+		// 2. Falls back to JPEG over a white background when WebP returns wrong MIME type
+		created.length = 0;
+		const nonWebpSource = createMockCanvas();
+		nonWebpSource.canvas.width = 200;
+		nonWebpSource.canvas.height = 100;
+		nonWebpSource.toBlob.mockImplementationOnce((cb: BlobCallback) => {
+			cb(new Blob(['fallback'], { type: 'image/png' }));
 		});
+		const jpegBlob = await compressCanvasForStorage(
+			nonWebpSource.canvas as unknown as HTMLCanvasElement
+		);
+		expect(jpegBlob.type).toBe('image/jpeg');
+		expect(created[0].ctx.fillStyle).toBe('#ffffff');
+		expect(created[0].ctx.fillRect).toHaveBeenCalledWith(0, 0, 200, 100);
 
-		class MockImage {
-			naturalWidth = 320;
-			naturalHeight = 160;
-			width = 320;
-			height = 160;
-			onload: (() => void) | null = null;
-			onerror: (() => void) | null = null;
-
-			set src(_value: string) {
-				queueMicrotask(() => this.onload?.());
-			}
-		}
-		vi.stubGlobal('Image', MockImage);
-
-		const loaded = await loadImageBlobAsRegion(new Blob(['src'], { type: 'image/png' }));
-
-		expect(toBlob).toHaveBeenCalledTimes(1);
-		expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png', undefined);
-		expect(toDataURL).not.toHaveBeenCalled();
-		expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-image');
-		expect(loaded.region.blob).toBeInstanceOf(Blob);
-		expect(loaded.region.base64).toBeUndefined();
-		expect(loaded.region.dataUrl).toBeUndefined();
-		expect(loaded.region.width).toBe(320);
-		expect(loaded.region.height).toBe(160);
+		// 3. Falls back to PNG when both WebP and JPEG encoding fail
+		created.length = 0;
+		const pngOnlySource = createMockCanvas();
+		pngOnlySource.canvas.width = 100;
+		pngOnlySource.canvas.height = 50;
+		pngOnlySource.toBlob.mockImplementationOnce((cb: BlobCallback) => cb(null));
+		vi.stubGlobal('document', {
+			createElement: vi.fn(() => {
+				const mock = createMockCanvas();
+				mock.toBlob.mockImplementationOnce((cb: BlobCallback) => cb(null));
+				created.push(mock);
+				return mock.canvas;
+			})
+		});
+		const pngBlob = await compressCanvasForStorage(
+			pngOnlySource.canvas as unknown as HTMLCanvasElement
+		);
+		expect(pngBlob.type).toBe('image/png');
 	});
 
 	it('decodes intersecting unhydrated images on demand from getImageBlob and closes temporary bitmaps', async () => {
