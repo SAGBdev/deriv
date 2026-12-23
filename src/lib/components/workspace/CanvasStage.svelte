@@ -5,13 +5,13 @@
 	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
 	import { SAMPLE_MATH_IMAGES } from '#lib/ocr/samples.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
-	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
+	import type { CanvasStageController } from './contracts.ts';
 	import CaptureTabBar from './CaptureTabBar.svelte';
 	import DraftCaptureControls from './DraftCaptureControls.svelte';
 	import ModeGuide from './ModeGuide.svelte';
 
 	interface Props {
-		controller: CanvasController;
+		controller: CanvasStageController;
 	}
 
 	let { controller }: Props = $props();
@@ -221,44 +221,48 @@
 
 	<CaptureTabBar
 		groups={captureGroups}
-		selectedIds={controller.selectedCaptureSet}
-		openIds={controller.openCaptureSet}
-		zoomedCaptureId={controller.zoomedCaptureId}
-		copiedCaptureId={controller.copiedCaptureId}
 		camera={controller.camera}
-		movingCaptureId={controller.movingCaptureId}
-		linkingFromCaptureId={controller.linkingFromCaptureId}
-		eligibleLinkTargets={controller.linkingFromCaptureId
-			? controller.getEligibleLinkTargets(controller.linkingFromCaptureId)
-			: []}
-		viewportWidth={controller.viewportWidth}
-		viewportHeight={controller.viewportHeight}
-		onSelect={controller.selectCapture}
-		onStartDrag={controller.startHandleDrag}
-		onMoveDrag={controller.moveHandleDrag}
-		onFinishDrag={controller.finishHandleDrag}
-		onStartLink={controller.startHandleLinkDrag}
-		onMoveLink={controller.moveHandleLinkDrag}
-		onFinishLink={controller.finishHandleLinkDrag}
-		onToggleMoveMode={(id: string) => {
-			if (!controller.consumeLastHandleDragMoved()) {
-				controller.toggleMoveMode(id);
-			}
+		state={{
+			selectedIds: controller.selectedCaptureSet,
+			openIds: controller.openCaptureSet,
+			zoomedCaptureId: controller.zoomedCaptureId,
+			copiedCaptureId: controller.copiedCaptureId,
+			movingCaptureId: controller.movingCaptureId,
+			linkingFromCaptureId: controller.linkingFromCaptureId,
+			eligibleLinkTargets: controller.linkingFromCaptureId
+				? controller.getEligibleLinkTargets(controller.linkingFromCaptureId)
+				: [],
+			viewportWidth: controller.viewportWidth,
+			viewportHeight: controller.viewportHeight
 		}}
-		onNudgeCapture={controller.nudgeCapture}
-		onExitMoveMode={() => controller.exitMoveMode()}
-		onToggleLinkPicker={(id: string) => {
-			if (!controller.consumeLastLinkDragMoved()) {
-				controller.toggleLinkPicker(id);
-			}
+		actions={{
+			onSelect: controller.selectCapture,
+			onStartDrag: controller.startHandleDrag,
+			onMoveDrag: controller.moveHandleDrag,
+			onFinishDrag: controller.finishHandleDrag,
+			onStartLink: controller.startHandleLinkDrag,
+			onMoveLink: controller.moveHandleLinkDrag,
+			onFinishLink: controller.finishHandleLinkDrag,
+			onToggleMoveMode: (id: string) => {
+				if (!controller.consumeLastHandleDragMoved()) {
+					controller.toggleMoveMode(id);
+				}
+			},
+			onNudgeCapture: controller.nudgeCapture,
+			onExitMoveMode: () => controller.exitMoveMode(),
+			onToggleLinkPicker: (id: string) => {
+				if (!controller.consumeLastLinkDragMoved()) {
+					controller.toggleLinkPicker(id);
+				}
+			},
+			onCompleteLink: controller.completeLinkSelection,
+			onCancelLinkPicker: () => controller.cancelLinkPicker(),
+			onRerun: controller.rerunCaptureGroup,
+			onCopy: (group: CaptureGroup) => void controller.copyForLlm(group),
+			onToggleZoom: controller.toggleCaptureZoom,
+			onDelete: controller.deleteCaptureGroup,
+			onToggleOpen: controller.toggleCapturePopover
 		}}
-		onCompleteLink={controller.completeLinkSelection}
-		onCancelLinkPicker={() => controller.cancelLinkPicker()}
-		onRerun={controller.rerunCaptureGroup}
-		onCopy={(group: CaptureGroup) => void controller.copyForLlm(group)}
-		onToggleZoom={controller.toggleCaptureZoom}
-		onDelete={controller.deleteCaptureGroup}
-		onToggleOpen={controller.toggleCapturePopover}
 	/>
 
 	{#each visibleChains as { chain, x, y } (chain.id)}

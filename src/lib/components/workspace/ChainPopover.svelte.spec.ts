@@ -44,21 +44,19 @@ describe('ChainPopover KaTeX memoization', () => {
 		const props = {
 			chain,
 			groups: [g1, g2],
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
+			presentation: 'docked' as const,
 			format: 'markdown' as const,
-			zoomed: false,
-			docked: true,
 			copied: false,
-			onSetFormat: vi.fn(),
-			onLatexChange: vi.fn(),
-			onCommentChange: vi.fn(),
-			onRerunCapture: vi.fn(),
-			onUnlinkCapture: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onClose: vi.fn()
+			actions: {
+				onSetFormat: vi.fn(),
+				onLatexChange: vi.fn(),
+				onCommentChange: vi.fn(),
+				onRerunCapture: vi.fn(),
+				onUnlinkCapture: vi.fn(),
+				onCopy: vi.fn(),
+				onToggleZoom: vi.fn(),
+				onClose: vi.fn()
+			}
 		};
 
 		const view = await render(ChainPopover, props);
@@ -99,21 +97,19 @@ describe('ChainPopover KaTeX memoization', () => {
 		const props = {
 			chain,
 			groups: [g1, g2],
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
+			presentation: 'docked' as const,
 			format: 'aligned' as const,
-			zoomed: false,
-			docked: true,
 			copied: false,
-			onSetFormat: vi.fn(),
-			onLatexChange: vi.fn(),
-			onCommentChange: vi.fn(),
-			onRerunCapture: vi.fn(),
-			onUnlinkCapture: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onClose: vi.fn()
+			actions: {
+				onSetFormat: vi.fn(),
+				onLatexChange: vi.fn(),
+				onCommentChange: vi.fn(),
+				onRerunCapture: vi.fn(),
+				onUnlinkCapture: vi.fn(),
+				onCopy: vi.fn(),
+				onToggleZoom: vi.fn(),
+				onClose: vi.fn()
+			}
 		};
 
 		const view = await render(ChainPopover, props);

@@ -4,12 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
-import { computePopoverLayout } from '#lib/workspace/popover-layout.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import CapturePopover from './CapturePopover.svelte';
+import type { CapturePopoverActions, CapturePopoverOcrContext } from './contracts.ts';
 
 vi.mock('#lib/ocr/katex.ts', { spy: true });
-vi.mock('#lib/workspace/popover-layout.ts', { spy: true });
 
 const SAMPLE_OPTIONS: OcrModelOption[] = [
 	{
@@ -38,6 +37,28 @@ const SAMPLE_OPTIONS: OcrModelOption[] = [
 	}
 ];
 
+function makeOcr(summary = 'Pix2Text MFR 1.5 (~73 MB · Handwritten)'): CapturePopoverOcrContext {
+	return {
+		activeProviderLabel: 'In-Browser ONNX',
+		globalModelSummary: summary,
+		modelOptions: SAMPLE_OPTIONS
+	};
+}
+
+function makeActions(overrides: Partial<CapturePopoverActions> = {}): CapturePopoverActions {
+	return {
+		onLatexChange: vi.fn(),
+		onChangeModel: vi.fn(),
+		onDblClick: vi.fn(),
+		onRerun: vi.fn(),
+		onCopy: vi.fn(),
+		onToggleZoom: vi.fn(),
+		onDelete: vi.fn(),
+		onClose: vi.fn(),
+		...overrides
+	};
+}
+
 function makeGroup(overrides: Partial<CaptureGroup> = {}): CaptureGroup {
 	return {
 		id: 'cap-1',
@@ -64,22 +85,9 @@ describe('CapturePopover model selector', () => {
 
 		const { container } = await render(CapturePopover, {
 			group: makeGroup(),
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
-			effectiveMode: 'write',
-			activeProviderLabel: 'In-Browser ONNX',
-			globalModelSummary: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
-			modelOptions: SAMPLE_OPTIONS,
-			isTransitioning: false,
-			onLatexChange: vi.fn(),
-			onChangeModel,
-			onDblClick: vi.fn(),
-			onRerun: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onDelete: vi.fn(),
-			onClose: vi.fn()
+			presentation: 'docked',
+			ocr: makeOcr(),
+			actions: makeActions({ onChangeModel })
 		});
 
 		await expect.element(page.getByText('Global', { exact: true })).toBeVisible();
@@ -98,22 +106,9 @@ describe('CapturePopover model selector', () => {
 			group: makeGroup({
 				modelOverride: { providerId: 'onnx-worker', onnxPresetId: 'texify' }
 			}),
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
-			effectiveMode: 'write',
-			activeProviderLabel: 'In-Browser ONNX',
-			globalModelSummary: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
-			modelOptions: SAMPLE_OPTIONS,
-			isTransitioning: false,
-			onLatexChange: vi.fn(),
-			onChangeModel,
-			onDblClick: vi.fn(),
-			onRerun: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onDelete: vi.fn(),
-			onClose: vi.fn()
+			presentation: 'docked',
+			ocr: makeOcr(),
+			actions: makeActions({ onChangeModel })
 		});
 
 		await expect.element(page.getByText('This capture', { exact: true })).toBeVisible();
@@ -123,26 +118,13 @@ describe('CapturePopover model selector', () => {
 		await select.selectOptions('');
 		expect(onChangeModel).toHaveBeenCalledWith(null);
 	});
-	it('renders a non-landmark div when docked and an indexed aside when undocked', async () => {
+
+	it('renders a non-landmark div when docked and a labeled dialog when modal', async () => {
 		const dockedRender = await render(CapturePopover, {
 			group: makeGroup(),
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
-			effectiveMode: 'write',
-			activeProviderLabel: 'In-Browser ONNX',
-			globalModelSummary: 'Pix2Text MFR 1.5',
-			modelOptions: SAMPLE_OPTIONS,
-			isTransitioning: false,
-			docked: true,
-			onLatexChange: vi.fn(),
-			onChangeModel: vi.fn(),
-			onDblClick: vi.fn(),
-			onRerun: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onDelete: vi.fn(),
-			onClose: vi.fn()
+			presentation: 'docked',
+			ocr: makeOcr('Pix2Text MFR 1.5'),
+			actions: makeActions()
 		});
 
 		expect(dockedRender.container.querySelector('aside')).toBeNull();
@@ -151,29 +133,14 @@ describe('CapturePopover model selector', () => {
 
 		await render(CapturePopover, {
 			group: makeGroup(),
-			zoomed: false,
+			presentation: 'modal',
 			captureIndex: 2,
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
-			effectiveMode: 'write',
-			activeProviderLabel: 'In-Browser ONNX',
-			globalModelSummary: 'Pix2Text MFR 1.5',
-			modelOptions: SAMPLE_OPTIONS,
-			isTransitioning: false,
-			docked: false,
-			onLatexChange: vi.fn(),
-			onChangeModel: vi.fn(),
-			onDblClick: vi.fn(),
-			onRerun: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onDelete: vi.fn(),
-			onClose: vi.fn()
+			ocr: makeOcr('Pix2Text MFR 1.5'),
+			actions: makeActions()
 		});
 
 		await expect
-			.element(page.getByRole('complementary', { name: 'Captured LaTeX result 2' }))
+			.element(page.getByRole('dialog', { name: 'Captured LaTeX result 2' }))
 			.toBeVisible();
 	});
 
@@ -183,22 +150,9 @@ describe('CapturePopover model selector', () => {
 				isRecognizing: true,
 				ocrProgress: { status: 'loading', message: 'Downloading weights…', progress: 42 }
 			}),
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
-			effectiveMode: 'write',
-			activeProviderLabel: 'In-Browser ONNX',
-			globalModelSummary: 'Pix2Text MFR 1.5',
-			modelOptions: SAMPLE_OPTIONS,
-			isTransitioning: false,
-			onLatexChange: vi.fn(),
-			onChangeModel: vi.fn(),
-			onDblClick: vi.fn(),
-			onRerun: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onDelete: vi.fn(),
-			onClose: vi.fn()
+			presentation: 'docked',
+			ocr: makeOcr('Pix2Text MFR 1.5'),
+			actions: makeActions()
 		});
 
 		const progress = recognizingRender.container.querySelector('progress');
@@ -211,29 +165,16 @@ describe('CapturePopover model selector', () => {
 
 		await render(CapturePopover, {
 			group: makeGroup({ isRecognizing: false, ocrError: 'Model load failed' }),
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
-			effectiveMode: 'write',
-			activeProviderLabel: 'In-Browser ONNX',
-			globalModelSummary: 'Pix2Text MFR 1.5',
-			modelOptions: SAMPLE_OPTIONS,
-			isTransitioning: false,
-			onLatexChange: vi.fn(),
-			onChangeModel: vi.fn(),
-			onDblClick: vi.fn(),
-			onRerun: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onDelete: vi.fn(),
-			onClose: vi.fn()
+			presentation: 'docked',
+			ocr: makeOcr('Pix2Text MFR 1.5'),
+			actions: makeActions()
 		});
 
 		await expect.element(page.getByRole('alert')).toHaveTextContent('Model load failed');
 		await expect.poll(() => announcer.assertiveMessage).toBe('OCR error: Model load failed');
 	});
 
-	it('renders zoomed view as a native modal dialog, moves focus inside, and restores focus on close', async () => {
+	it('renders modal view as a native dialog, moves focus inside, and restores focus on close', async () => {
 		const trigger = document.createElement('button');
 		trigger.type = 'button';
 		trigger.textContent = 'Zoom capture';
@@ -242,28 +183,14 @@ describe('CapturePopover model selector', () => {
 
 		const onToggleZoom = vi.fn();
 		const baseProps = {
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
-			effectiveMode: 'write' as const,
-			activeProviderLabel: 'In-Browser ONNX',
-			globalModelSummary: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
-			modelOptions: SAMPLE_OPTIONS,
-			isTransitioning: false,
-			onLatexChange: vi.fn(),
-			onChangeModel: vi.fn(),
-			onDblClick: vi.fn(),
-			onRerun: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom,
-			onDelete: vi.fn(),
-			onClose: vi.fn()
+			ocr: makeOcr(),
+			actions: makeActions({ onToggleZoom })
 		};
 
 		const rendered = await render(CapturePopover, {
 			...baseProps,
 			group: makeGroup(),
-			zoomed: true
+			presentation: 'modal' as const
 		});
 
 		const dialog = page.getByRole('dialog', { name: 'Captured LaTeX result' });
@@ -279,66 +206,12 @@ describe('CapturePopover model selector', () => {
 		await rendered.rerender({
 			...baseProps,
 			group: makeGroup(),
-			zoomed: false
+			presentation: 'docked' as const
 		});
 		expect(document.activeElement).toBe(trigger);
-		await expect
-			.element(page.getByRole('complementary', { name: 'Captured LaTeX result' }))
-			.toBeVisible();
+		expect(rendered.container.querySelector('div.popover.docked')).not.toBeNull();
 
 		trigger.remove();
-	});
-
-	it('skips computePopoverLayout when docked or zoomed across camera updates', async () => {
-		const layoutSpy = vi.mocked(computePopoverLayout);
-		layoutSpy.mockClear();
-		const baseProps = {
-			group: makeGroup(),
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
-			effectiveMode: 'write' as const,
-			activeProviderLabel: 'In-Browser ONNX',
-			globalModelSummary: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
-			modelOptions: SAMPLE_OPTIONS,
-			isTransitioning: false,
-			docked: true,
-			onLatexChange: vi.fn(),
-			onChangeModel: vi.fn(),
-			onDblClick: vi.fn(),
-			onRerun: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onDelete: vi.fn(),
-			onClose: vi.fn()
-		};
-
-		const view = await render(CapturePopover, baseProps);
-		expect(layoutSpy).not.toHaveBeenCalled();
-
-		// Camera pan/zoom while docked must not call computePopoverLayout
-		await view.rerender({ ...baseProps, camera: { x: 120, y: -80, zoom: 2 } });
-		expect(layoutSpy).not.toHaveBeenCalled();
-
-		// Zoomed modal must also skip computePopoverLayout
-		await view.rerender({
-			...baseProps,
-			docked: false,
-			zoomed: true,
-			group: makeGroup(),
-			camera: { x: 240, y: -160, zoom: 1.5 }
-		});
-		expect(layoutSpy).not.toHaveBeenCalled();
-
-		// Floating (non-docked, non-zoomed) popover computes layout
-		await view.rerender({
-			...baseProps,
-			docked: false,
-			zoomed: false,
-			group: makeGroup(),
-			camera: { x: 10, y: 20, zoom: 1 }
-		});
-		expect(layoutSpy).toHaveBeenCalledTimes(1);
 	});
 
 	it('calls renderKatexSync once per LaTeX edit instead of twice', async () => {
@@ -348,23 +221,9 @@ describe('CapturePopover model selector', () => {
 
 		const baseProps = {
 			group: makeGroup({ latex: 'x^2 + 1' }),
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
-			effectiveMode: 'write' as const,
-			activeProviderLabel: 'In-Browser ONNX',
-			globalModelSummary: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
-			modelOptions: SAMPLE_OPTIONS,
-			isTransitioning: false,
-			docked: true,
-			onLatexChange: vi.fn(),
-			onChangeModel: vi.fn(),
-			onDblClick: vi.fn(),
-			onRerun: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onDelete: vi.fn(),
-			onClose: vi.fn()
+			presentation: 'docked' as const,
+			ocr: makeOcr(),
+			actions: makeActions()
 		};
 
 		const view = await render(CapturePopover, baseProps);

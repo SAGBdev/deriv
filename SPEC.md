@@ -14,7 +14,7 @@ This document describes the app as it works today. It is a client-side math scra
 - `src/routes/+page.svelte` is the workspace composition root. It owns page-level UI state such as settings visibility, clear-confirmation visibility, theme, sidebar width, and the provider store, then wires the controller and composable components together.
 - `src/lib/workspace/canvas-controller.svelte.ts` owns the canvas runtime: Svelte runes state, pointer and keyboard event flow, capture groups and selection/movement/copy behavior, undo/redo history, persistence scheduling, OCR lifecycle, and temporary interaction state.
 - `src/lib/components/layout/WorkspaceShell.svelte` provides the responsive application shell. `CanvasStage`, `ToolRail`, `OcrSettingsPanel`, `CapturePopover`, `ConfirmDialog`, and `Toast` consume callbacks and state from the page/controller rather than coordinating the application globally.
-- `src/lib/workspace/renderer.ts` owns Canvas2D workspace rendering (dot grid, strokes, capture rectangles, screenshots, selection, hover, and shrink animations). `popover-layout.ts` owns inline-versus-floating capture-popover layout.
+- `src/lib/workspace/renderer.ts` owns Canvas2D workspace rendering (dot grid, strokes, capture rectangles, screenshots, selection, hover, and shrink animations).
 - `src/lib/canvas/` contains the reusable canvas primitives: types and persistence in `types.ts` and `storage.ts`, world/screen and hit-test math in `camera.ts`, smoothing in `smoother.ts`, and image/crop helpers in `export.ts`.
 - `src/lib/ocr/` implements provider contracts and adapters behind `OcrProvider`. `types.ts` is the shared boundary; each provider translates a common `OcrInput` into a provider-specific request and returns a common `OcrResult`.
 - `src/lib/ocr/settings.svelte.ts` owns provider/model state and localStorage persistence behind the `OcrSettingsStore` used by the page and settings panel.
@@ -164,7 +164,6 @@ Shortcuts other than Escape are ignored while focus is in a text input, select, 
 - `src/lib/components/ui/` — shared icon, confirmation dialog, and toast primitives.
 - `src/lib/workspace/canvas-controller.svelte.ts` — canvas state machine, interactions, history, persistence, capture lifecycle, and keyboard/paste handling.
 - `src/lib/workspace/renderer.ts` — Canvas2D rendering loop.
-- `src/lib/workspace/popover-layout.ts` — capture-popover positioning and KaTeX rendering.
 - `src/lib/workspace/types.ts` — workspace-only capture, history, drag, and copy types.
 - `src/lib/canvas/types.ts` — canvas, stroke, camera, and export data types.
 - `src/lib/canvas/camera.ts` — world/screen transforms, zoom, bounds, stroke hit testing, and drawing helpers.
@@ -186,7 +185,7 @@ Shortcuts other than Escape are ignored while focus is in a text input, select, 
 
 - `src/routes/page.svelte.spec.ts` — browser/component coverage for the composed toolbar, canvas shell, theme, settings, sidebar, screenshot paste, capture copy/paste, and clear behavior.
 - `src/lib/canvas/*.spec.ts` — world/screen transforms, rectangle operations, stroke hit testing and drawing, smoothing, and screenshot tiling behavior.
-- `src/lib/workspace/popover-layout.spec.ts` — inline/floating popover layout behavior.
+- `src/lib/ocr/katex.spec.ts` — KaTeX lazy loading, safety bounds, and bundle-isolation checks.
 - `src/lib/ocr/*.spec.ts` — provider request shapes and failures, OCR output cleanup, FormulaNet preprocessing, cache management, and in-browser provider behavior.
 - `src/lib/theme.spec.ts` — theme preference cycling, system resolution, and localStorage fallback behavior.
 - Pure logic specifications run in Vitest's Node project. Component specifications run in headless Chromium through `vitest-browser-svelte` and Playwright.

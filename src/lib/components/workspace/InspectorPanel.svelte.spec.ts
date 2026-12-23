@@ -6,14 +6,12 @@ import {
 	resetSharedOcrSettingsStore
 } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/tokens.css';
-import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
+import type { InspectorController } from './contracts.ts';
 import InspectorPanel from './InspectorPanel.svelte';
 
-function createMockController(captureGroups: CaptureGroup[] = []): CanvasController {
+function createMockController(captureGroups: CaptureGroup[] = []): InspectorController {
 	return {
-		viewportWidth: 1280,
-		viewportHeight: 800,
 		captureGroups,
 		chains: [],
 		openChainId: null,
@@ -21,8 +19,6 @@ function createMockController(captureGroups: CaptureGroup[] = []): CanvasControl
 		openCaptureSet: new Set(captureGroups.map((g) => g.id)),
 		zoomedCaptureId: null,
 		copiedCaptureId: null,
-		camera: { x: 0, y: 0, zoom: 1 },
-		effectiveMode: 'write',
 		transitioningCaptureId: null,
 		selectedCaptureSet: new Set<string>(),
 		chainFormat: 'aligned',
@@ -36,14 +32,14 @@ function createMockController(captureGroups: CaptureGroup[] = []): CanvasControl
 		updateCaptureComment: vi.fn(),
 		rerunCaptureGroup: vi.fn(),
 		unlinkCapture: vi.fn(),
-		copyChainOutput: vi.fn(),
+		copyChainOutput: vi.fn().mockResolvedValue(undefined),
 		toggleChainZoom: vi.fn(),
 		setCaptureModelOverride: vi.fn(),
 		handlePopoverDblClick: vi.fn(),
-		copyForLlm: vi.fn(),
+		copyForLlm: vi.fn().mockResolvedValue(undefined),
 		toggleCaptureZoom: vi.fn(),
 		deleteCaptureGroup: vi.fn()
-	} as unknown as CanvasController;
+	};
 }
 
 function makeOpenCapture(id = 'cap-1'): CaptureGroup {
@@ -78,9 +74,6 @@ describe('InspectorPanel', () => {
 			ocrSettings,
 			settingsOpen: false,
 			width: 360,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize,
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()
@@ -111,9 +104,6 @@ describe('InspectorPanel', () => {
 			ocrSettings,
 			settingsOpen: false,
 			width: 560,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize,
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()
@@ -132,9 +122,6 @@ describe('InspectorPanel', () => {
 			ocrSettings,
 			settingsOpen: false,
 			width: 280,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize,
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()
@@ -159,9 +146,6 @@ describe('InspectorPanel', () => {
 			ocrSettings,
 			settingsOpen: true,
 			width: 360,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize,
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()
@@ -189,9 +173,6 @@ describe('InspectorPanel', () => {
 			ocrSettings,
 			settingsOpen: false,
 			width: 360,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize: vi.fn(),
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()

@@ -5,11 +5,14 @@
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
 	import CapturePopover from '#lib/components/workspace/CapturePopover.svelte';
 	import ChainPopover from '#lib/components/workspace/ChainPopover.svelte';
+	import {
+		createCapturePopoverActions,
+		createChainPopoverActions
+	} from '#lib/components/workspace/contracts.ts';
 	import InspectorPanel from '#lib/components/workspace/InspectorPanel.svelte';
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
 	import CameraCaptureModal from '#lib/components/shared/CameraCaptureModal.svelte';
 	import { getSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
-	import type { OcrModelSelection } from '#lib/ocr/types.ts';
 	import { themeStore } from '#lib/theme.svelte.ts';
 	import { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 
@@ -146,13 +149,12 @@
 		controller.scheduleRender();
 	}
 
-	const stageWidth = $derived(
-		controller.viewportWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
-	);
-	const stageHeight = $derived(
-		controller.viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 0)
-	);
 	const captureGroups = $derived(controller.captureGroups);
+	const ocrContext = $derived({
+		activeProviderLabel: ocrSettings.activeProvider.label,
+		globalModelSummary: ocrSettings.activeModelSummary,
+		modelOptions: ocrSettings.modelOptions
+	});
 	const zoomedChainIndex = $derived(
 		controller.zoomedChainId
 			? controller.chains.findIndex((c) => c.id === controller.zoomedChainId)
@@ -175,38 +177,42 @@
 <WorkspaceShell {sidebarThin} theme={themeStore.resolvedTheme}>
 	{#snippet rail()}
 		<ToolRail
-			effectiveMode={controller.effectiveMode}
-			penWidth={controller.penWidth}
-			zoomPercent={controller.zoomPercent}
-			canZoomIn={controller.canZoomIn}
-			canZoomOut={controller.canZoomOut}
-			undoCount={controller.undoCount}
-			redoCount={controller.redoCount}
-			hasContent={controller.hasContent}
-			hasSelection={controller.hasSelection}
-			{settingsOpen}
-			activeModelSummary={ocrSettings.activeModelSummary}
-			activeModelCacheState={ocrSettings.activeModelCacheState}
-			themePref={themeStore.themePref}
-			themeLabel={themeStore.themeLabel}
-			{sidebarThin}
-			onSetMode={controller.setMode}
-			onSetPenWidth={controller.setPenWidth}
-			onDeleteSelected={controller.deleteSelectedCaptureGroups}
-			onImportScreenshot={controller.openScreenshotPicker}
-			onCaptureCamera={() => (cameraOpen = true)}
-			onUndo={controller.undo}
-			onRedo={controller.redo}
-			onRequestClear={() => {
-				if (controller.hasContent) clearConfirmOpen = true;
+			state={{
+				effectiveMode: controller.effectiveMode,
+				penWidth: controller.penWidth,
+				zoomPercent: controller.zoomPercent,
+				canZoomIn: controller.canZoomIn,
+				canZoomOut: controller.canZoomOut,
+				undoCount: controller.undoCount,
+				redoCount: controller.redoCount,
+				hasContent: controller.hasContent,
+				hasSelection: controller.hasSelection,
+				settingsOpen,
+				activeModelSummary: ocrSettings.activeModelSummary,
+				activeModelCacheState: ocrSettings.activeModelCacheState,
+				themePref: themeStore.themePref,
+				themeLabel: themeStore.themeLabel,
+				sidebarThin
 			}}
-			onFitAll={controller.fitAllContent}
-			onZoomIn={controller.zoomIn}
-			onZoomOut={controller.zoomOut}
-			onResetView={controller.resetView}
-			onToggleSettings={() => (settingsOpen = !settingsOpen)}
-			onCycleTheme={() => themeStore.cycle()}
-			onToggleSidebar={toggleSidebar}
+			actions={{
+				onSetMode: controller.setMode,
+				onSetPenWidth: controller.setPenWidth,
+				onDeleteSelected: controller.deleteSelectedCaptureGroups,
+				onImportScreenshot: controller.openScreenshotPicker,
+				onCaptureCamera: () => (cameraOpen = true),
+				onUndo: controller.undo,
+				onRedo: controller.redo,
+				onRequestClear: () => {
+					if (controller.hasContent) clearConfirmOpen = true;
+				},
+				onFitAll: controller.fitAllContent,
+				onZoomIn: controller.zoomIn,
+				onZoomOut: controller.zoomOut,
+				onResetView: controller.resetView,
+				onToggleSettings: () => (settingsOpen = !settingsOpen),
+				onCycleTheme: () => themeStore.cycle(),
+				onToggleSidebar: toggleSidebar
+			}}
 		/>
 	{/snippet}
 
@@ -221,9 +227,6 @@
 			{settingsOpen}
 			{singleKeyShortcuts}
 			width={inspectorWidth}
-			activeProviderLabel={ocrSettings.activeProvider.label}
-			globalModelSummary={ocrSettings.activeModelSummary}
-			modelOptions={ocrSettings.modelOptions}
 			onResize={setInspectorWidth}
 			onToggleSingleKeyShortcuts={toggleSingleKeyShortcuts}
 			onCloseSettings={() => (settingsOpen = false)}
@@ -237,25 +240,11 @@
 				<CapturePopover
 					{group}
 					captureIndex={idx + 1}
-					camera={controller.camera}
-					{stageWidth}
-					{stageHeight}
-					effectiveMode={controller.effectiveMode}
-					activeProviderLabel={ocrSettings.activeProvider.label}
-					globalModelSummary={ocrSettings.activeModelSummary}
-					modelOptions={ocrSettings.modelOptions}
+					presentation="modal"
+					ocr={ocrContext}
 					isTransitioning={controller.transitioningCaptureId === group.id}
-					zoomed={true}
 					copied={controller.copiedCaptureId === group.id}
-					onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
-					onChangeModel={(override: OcrModelSelection | null) =>
-						controller.setCaptureModelOverride(group, override)}
-					onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
-					onRerun={() => controller.rerunCaptureGroup(group)}
-					onCopy={() => void controller.copyForLlm(group)}
-					onToggleZoom={() => controller.toggleCaptureZoom(group.id)}
-					onDelete={() => controller.deleteCaptureGroup(group.id)}
-					onClose={() => controller.closePopover(group.id)}
+					actions={createCapturePopoverActions(controller, group)}
 				/>
 			{/if}
 		{/each}
@@ -265,20 +254,10 @@
 				chain={zoomedChain}
 				groupIndex={zoomedChainIndex + 1}
 				groups={captureGroups}
-				camera={controller.camera}
-				{stageWidth}
-				{stageHeight}
+				presentation="modal"
 				format={controller.chainFormat}
-				zoomed={true}
 				copied={controller.copiedChainId === zoomedChain.id}
-				onSetFormat={controller.setChainFormat}
-				onLatexChange={controller.updateCaptureLatex}
-				onCommentChange={controller.updateCaptureComment}
-				onRerunCapture={controller.rerunCaptureGroup}
-				onUnlinkCapture={controller.unlinkCapture}
-				onCopy={() => void controller.copyChainOutput(zoomedChain)}
-				onToggleZoom={() => controller.toggleChainZoom(zoomedChain.id)}
-				onClose={controller.closeChainPopover}
+				actions={createChainPopoverActions(controller, zoomedChain)}
 			/>
 		{/if}
 

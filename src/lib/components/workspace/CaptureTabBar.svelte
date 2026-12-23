@@ -3,72 +3,28 @@
 	import type { Camera } from '#lib/canvas/types.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import CaptureActionBar from './CaptureActionBar.svelte';
+	import type { CaptureTabBarActions, CaptureTabBarState } from './contracts.ts';
 
 	interface Props {
 		groups: CaptureGroup[];
-		selectedIds: ReadonlySet<string>;
-		openIds?: ReadonlySet<string>;
-		zoomedCaptureId?: string | null;
-		copiedCaptureId?: string | null;
 		camera: Camera;
-		movingCaptureId?: string | null;
-		linkingFromCaptureId?: string | null;
-		eligibleLinkTargets?: CaptureGroup[];
-		viewportWidth?: number;
-		viewportHeight?: number;
-		onSelect: (id: string) => void;
-		onStartDrag: (e: PointerEvent, group: CaptureGroup) => void;
-		onMoveDrag: (e: PointerEvent) => void;
-		onFinishDrag: (e: PointerEvent) => void;
-		onStartLink: (e: PointerEvent, group: CaptureGroup) => void;
-		onMoveLink: (e: PointerEvent) => void;
-		onFinishLink: (e: PointerEvent) => void;
-		onToggleMoveMode?: (id: string) => void;
-		onNudgeCapture?: (id: string, dx: number, dy: number) => void;
-		onExitMoveMode?: () => void;
-		onToggleLinkPicker?: (id: string) => void;
-		onCompleteLink?: (toId: string) => boolean;
-		onCancelLinkPicker?: () => void;
-		onRerun: (group: CaptureGroup) => void;
-		onCopy: (group: CaptureGroup) => void;
-		onToggleZoom: (id: string) => void;
-		onDelete: (id: string) => void;
-		onToggleOpen: (id: string) => void;
+		state: CaptureTabBarState;
+		actions: CaptureTabBarActions;
 	}
 
 	const OVERLAY_CULL_MARGIN = 120;
 
-	let {
-		groups,
-		selectedIds,
-		openIds = new Set<string>(),
-		zoomedCaptureId = null,
-		copiedCaptureId = null,
-		camera,
-		movingCaptureId = null,
-		linkingFromCaptureId = null,
-		eligibleLinkTargets = [],
-		viewportWidth = 0,
-		viewportHeight = 0,
-		onSelect,
-		onStartDrag,
-		onMoveDrag,
-		onFinishDrag,
-		onStartLink,
-		onMoveLink,
-		onFinishLink,
-		onToggleMoveMode,
-		onNudgeCapture,
-		onExitMoveMode,
-		onToggleLinkPicker,
-		onCompleteLink,
-		onCancelLinkPicker,
-		onRerun,
-		onCopy,
-		onToggleZoom,
-		onDelete,
-		onToggleOpen
-	}: Props = $props();
+	let { groups, camera, state: tabState, actions }: Props = $props();
+
+	const openIds = $derived(tabState.openIds ?? new Set<string>());
+	const zoomedCaptureId = $derived(tabState.zoomedCaptureId ?? null);
+	const copiedCaptureId = $derived(tabState.copiedCaptureId ?? null);
+	const movingCaptureId = $derived(tabState.movingCaptureId ?? null);
+	const linkingFromCaptureId = $derived(tabState.linkingFromCaptureId ?? null);
+	const eligibleLinkTargets = $derived(tabState.eligibleLinkTargets ?? []);
+	const viewportWidth = $derived(tabState.viewportWidth ?? 0);
+	const viewportHeight = $derived(tabState.viewportHeight ?? 0);
 	function formatTargetLabel(target: CaptureGroup): string {
 		const idx = groups.findIndex((g) => g.id === target.id);
 		const num = idx >= 0 ? idx + 1 : 1;
@@ -123,7 +79,7 @@
 				style:transform="translate3d({x}px, {y - 10}px, 0) translate(-50%, -100%)"
 				onpointerdown={(e) => {
 					e.stopPropagation();
-					onSelect(group.id);
+					actions.onSelect(group.id);
 				}}
 			>
 				<div
@@ -131,7 +87,7 @@
 						'capture-tab',
 						{
 							open: isOpen,
-							selected: selectedIds.has(group.id) || isMoving || isLinking,
+							selected: tabState.selectedIds.has(group.id) || isMoving || isLinking,
 							error: Boolean(group.ocrError)
 						}
 					]}
@@ -141,11 +97,11 @@
 					<button
 						type="button"
 						class={['tab-btn', 'tab-drag-handle', { active: isMoving }]}
-						onpointerdown={(e) => onStartDrag(e, group)}
-						onpointermove={onMoveDrag}
-						onpointerup={onFinishDrag}
-						onpointercancel={onFinishDrag}
-						onclick={() => onToggleMoveMode?.(group.id)}
+						onpointerdown={(e) => actions.onStartDrag(e, group)}
+						onpointermove={actions.onMoveDrag}
+						onpointerup={actions.onFinishDrag}
+						onpointercancel={actions.onFinishDrag}
+						onclick={() => actions.onToggleMoveMode?.(group.id)}
 						aria-pressed={isMoving}
 						aria-label="Move capture"
 						title="Drag or click to move with keys"
@@ -155,71 +111,33 @@
 					<button
 						type="button"
 						class={['tab-btn', 'tab-link-handle', { active: isLinking }]}
-						onpointerdown={(e) => onStartLink(e, group)}
-						onpointermove={onMoveLink}
-						onpointerup={onFinishLink}
-						onpointercancel={onFinishLink}
-						onclick={() => onToggleLinkPicker?.(group.id)}
+						onpointerdown={(e) => actions.onStartLink(e, group)}
+						onpointermove={actions.onMoveLink}
+						onpointerup={actions.onFinishLink}
+						onpointercancel={actions.onFinishLink}
+						onclick={() => actions.onToggleLinkPicker?.(group.id)}
 						aria-pressed={isLinking}
 						aria-label="Link to another capture"
 						title="Drag or click to link to another capture"
 					>
 						<Icon name="link-2" size={14} />
 					</button>
-					<button
-						type="button"
-						class="tab-btn"
-						onclick={() => onRerun(group)}
-						disabled={group.isRecognizing}
-						aria-label="Re-run OCR"
-						title="Re-run OCR"
-					>
-						<Icon name="refresh-cw" size={14} class={group.isRecognizing ? 'blob-spin' : ''} />
-					</button>
-					<button
-						type="button"
-						class={['tab-btn', 'copy-capture-btn', { copied: isCopied }]}
-						onclick={() => onCopy(group)}
-						disabled={group.isRecognizing || !group.latex.trim()}
-						aria-label={isCopied ? 'Copied for LLM' : 'Copy for LLM'}
-						title={isCopied ? 'Copied!' : 'Copy for LLM'}
-					>
-						<Icon name={isCopied ? 'check' : 'copy'} size={14} />
-					</button>
-					<button
-						type="button"
-						class="tab-btn"
-						onclick={() => onToggleZoom(group.id)}
-						aria-label={isZoomed ? 'Exit zoomed view' : 'Zoom formula to modal'}
-						title={isZoomed ? 'Exit zoomed view' : 'Zoom to modal'}
-					>
-						<Icon name="maximize-2" size={14} />
-					</button>
-					<button
-						type="button"
-						class="tab-btn delete-capture-btn"
-						onclick={() => onDelete(group.id)}
-						aria-label="Delete capture"
-						title="Delete capture"
-					>
-						<Icon name="trash" size={14} />
-					</button>
-					<button
-						type="button"
-						class={['tab-btn', 'toggle-capture-btn', { open: isOpen }]}
-						onclick={() => onToggleOpen(group.id)}
-						aria-label={isOpen ? 'Close captured formula' : 'Open captured formula'}
-						aria-expanded={isOpen}
-						title={isOpen ? 'Collapse' : 'Open captured formula'}
-					>
-						{#if isOpen}
-							<Icon name="x" size={14} />
-						{:else if group.ocrError}
-							<Icon name="alert-circle" size={14} />
-						{:else}
-							<Icon name="sigma" size={14} />
-						{/if}
-					</button>
+					<CaptureActionBar
+						mode="tab"
+						isRecognizing={group.isRecognizing}
+						canCopy={Boolean(group.latex.trim())}
+						copied={isCopied}
+						{isOpen}
+						{isZoomed}
+						hasError={Boolean(group.ocrError)}
+						actions={{
+							onRerun: () => actions.onRerun(group),
+							onCopy: () => actions.onCopy(group),
+							onToggleZoom: () => actions.onToggleZoom(group.id),
+							onDelete: () => actions.onDelete(group.id),
+							onClose: () => actions.onToggleOpen(group.id)
+						}}
+					/>
 				</div>
 
 				{#if isMoving}
@@ -228,7 +146,7 @@
 							type="button"
 							class="inline-btn"
 							data-move-nudge
-							onclick={() => onNudgeCapture?.(group.id, 0, -24)}
+							onclick={() => actions.onNudgeCapture?.(group.id, 0, -24)}
 							aria-label="Move capture up"
 							title="Move up (ArrowUp)"
 						>
@@ -238,7 +156,7 @@
 							type="button"
 							class="inline-btn"
 							data-move-nudge
-							onclick={() => onNudgeCapture?.(group.id, 0, 24)}
+							onclick={() => actions.onNudgeCapture?.(group.id, 0, 24)}
 							aria-label="Move capture down"
 							title="Move down (ArrowDown)"
 						>
@@ -248,7 +166,7 @@
 							type="button"
 							class="inline-btn"
 							data-move-nudge
-							onclick={() => onNudgeCapture?.(group.id, -24, 0)}
+							onclick={() => actions.onNudgeCapture?.(group.id, -24, 0)}
 							aria-label="Move capture left"
 							title="Move left (ArrowLeft)"
 						>
@@ -258,7 +176,7 @@
 							type="button"
 							class="inline-btn"
 							data-move-nudge
-							onclick={() => onNudgeCapture?.(group.id, 24, 0)}
+							onclick={() => actions.onNudgeCapture?.(group.id, 24, 0)}
 							aria-label="Move capture right"
 							title="Move right (ArrowRight)"
 						>
@@ -267,7 +185,7 @@
 						<button
 							type="button"
 							class="inline-done-btn"
-							onclick={() => onExitMoveMode?.()}
+							onclick={() => actions.onExitMoveMode?.()}
 							aria-label="Finish moving capture"
 						>
 							Done
@@ -290,7 +208,7 @@
 									<button
 										type="button"
 										class="link-target-btn"
-										onclick={() => onCompleteLink?.(target.id)}
+										onclick={() => actions.onCompleteLink?.(target.id)}
 									>
 										{formatTargetLabel(target)}
 									</button>
@@ -300,7 +218,7 @@
 						<button
 							type="button"
 							class="inline-done-btn"
-							onclick={() => onCancelLinkPicker?.()}
+							onclick={() => actions.onCancelLinkPicker?.()}
 							aria-label="Cancel linking"
 						>
 							Cancel
@@ -366,7 +284,7 @@
 		border-color: var(--md-sys-color-error);
 	}
 
-	.tab-btn {
+	.capture-tab :global(.tab-btn) {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -380,26 +298,26 @@
 		cursor: pointer;
 	}
 
-	.tab-btn:first-child {
+	.capture-tab :global(.tab-btn:first-child) {
 		border-start-start-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 		border-end-start-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 	}
 
-	.tab-btn:last-child {
+	.capture-tab :global(.tab-btn:last-child) {
 		border-start-end-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 		border-end-end-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 	}
 
-	.tab-btn:focus-visible {
+	.capture-tab :global(.tab-btn:focus-visible) {
 		position: relative;
 		z-index: 1;
 	}
 
-	.tab-btn + .tab-btn {
-		border-left: 1px solid var(--md-sys-color-outline-variant);
+	.capture-tab :global(.tab-btn + .tab-btn) {
+		border-inline-start: 1px solid var(--md-sys-color-outline-variant);
 	}
 
-	.tab-btn:hover:not(:disabled) {
+	.capture-tab :global(.tab-btn:hover:not(:disabled)) {
 		background: var(--md-sys-state-hover);
 		color: var(--md-sys-color-on-surface);
 	}
@@ -409,7 +327,7 @@
 		color: var(--md-sys-color-secondary);
 	}
 
-	.tab-btn:disabled {
+	.capture-tab :global(.tab-btn:disabled) {
 		opacity: 0.38;
 		cursor: not-allowed;
 	}
@@ -423,22 +341,8 @@
 		cursor: grabbing;
 	}
 
-	.toggle-capture-btn {
-		color: var(--md-sys-color-primary);
-	}
-
-	.capture-tab.error .toggle-capture-btn {
+	.capture-tab.error :global(.toggle-capture-btn) {
 		color: var(--md-sys-color-error);
-	}
-
-	.copy-capture-btn.copied {
-		color: var(--md-sys-color-success);
-		background: var(--md-sys-color-success-container);
-	}
-
-	.delete-capture-btn:hover:not(:disabled) {
-		color: var(--md-sys-color-error);
-		background: var(--md-sys-color-error-container);
 	}
 
 	.inline-panel {

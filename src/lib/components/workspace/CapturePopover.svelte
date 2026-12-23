@@ -4,76 +4,49 @@
 		announcePolite,
 		clearAnnouncerThrottle
 	} from '#lib/a11y/announcer.svelte.ts';
-	import type { Camera } from '#lib/canvas/types.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
-	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
-	import { computePopoverLayout } from '#lib/workspace/popover-layout.ts';
-	import type { CaptureGroup, WorkspaceMode } from '#lib/workspace/types.ts';
+	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
-	import Icon from '#lib/components/ui/Icon.svelte';
 	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
+	import CaptureActionBar from './CaptureActionBar.svelte';
+	import type {
+		CapturePopoverActions,
+		CapturePopoverOcrContext,
+		PopoverPresentation
+	} from './contracts.ts';
 
 	interface Props {
 		group: CaptureGroup;
-		camera: Camera;
-		stageWidth: number;
-		stageHeight: number;
-		effectiveMode: WorkspaceMode;
-		activeProviderLabel: string;
-		globalModelSummary: string;
-		modelOptions: readonly OcrModelOption[];
-		isTransitioning: boolean;
-		docked?: boolean;
-		zoomed?: boolean;
+		presentation: PopoverPresentation;
+		ocr: CapturePopoverOcrContext;
+		isTransitioning?: boolean;
 		copied?: boolean;
 		captureIndex?: number;
-		onLatexChange: (latex: string) => void;
-		onChangeModel: (override: OcrModelSelection | null) => void;
-		onDblClick: (e: MouseEvent) => void;
-		onRerun: () => void;
-		onCopy: () => void;
-		onToggleZoom: () => void;
-		onDelete: () => void;
-		onClose: () => void;
+		actions: CapturePopoverActions;
 	}
 
 	let {
 		group,
-		camera,
-		stageWidth,
-		stageHeight,
-		effectiveMode,
-		activeProviderLabel,
-		globalModelSummary,
-		modelOptions,
-		isTransitioning,
-		docked = false,
-		zoomed = false,
+		presentation,
+		ocr,
+		isTransitioning = false,
 		copied = false,
 		captureIndex,
-		onLatexChange,
-		onChangeModel,
-		onDblClick,
-		onRerun,
-		onCopy,
-		onToggleZoom,
-		onDelete,
-		onClose
+		actions
 	}: Props = $props();
 
 	const statusId = $props.id();
 
-	const layout = $derived(
-		docked || zoomed ? null : computePopoverLayout(group.rect, camera, stageWidth, stageHeight)
-	);
+	const isModal = $derived(presentation === 'modal');
 	const selectedModelValue = $derived(serializeModelSelection(group.modelOverride));
 	const isOverridden = $derived(group.modelOverride !== null);
-	const isDockedView = $derived(docked && !zoomed);
-	const undockedLabel = $derived(
+	const modalLabel = $derived(
 		captureIndex !== undefined ? `Captured LaTeX result ${captureIndex}` : 'Captured LaTeX result'
 	);
-	const progressMessage = $derived(group.ocrProgress?.message ?? `Running ${activeProviderLabel}…`);
+	const progressMessage = $derived(
+		group.ocrProgress?.message ?? `Running ${ocr.activeProviderLabel}…`
+	);
 
 	let wasRecognizing = false;
 	let lastAnnouncedError: string | null = null;
@@ -102,96 +75,27 @@
 </script>
 
 {#snippet popoverContent()}
-	{#if zoomed}
+	{#if isModal}
 		<div class="modal-actions" role="group" aria-label="Capture actions">
-			<button
-				type="button"
-				class="tab-btn"
-				onclick={onRerun}
-				disabled={group.isRecognizing}
-				aria-label="Re-run OCR"
-				title="Re-run OCR"
-			>
-				<Icon name="refresh-cw" size={14} class={group.isRecognizing ? 'blob-spin' : ''} />
-			</button>
-			<button
-				type="button"
-				class={['tab-btn', 'copy-capture-btn', { copied }]}
-				onclick={onCopy}
-				disabled={group.isRecognizing || !group.latex.trim()}
-				aria-label={copied ? 'Copied for LLM' : 'Copy for LLM'}
-				title={copied ? 'Copied!' : 'Copy for LLM'}
-			>
-				<Icon name={copied ? 'check' : 'copy'} size={14} />
-			</button>
-			<button
-				type="button"
-				class="tab-btn"
-				onclick={onToggleZoom}
-				aria-label="Exit zoomed view"
-				title="Exit zoomed view"
-			>
-				<Icon name="minimize-2" size={14} />
-			</button>
-			<button
-				type="button"
-				class="tab-btn delete-capture-btn"
-				onclick={onDelete}
-				aria-label="Delete capture"
-				title="Delete capture"
-			>
-				<Icon name="trash" size={14} />
-			</button>
-			<button type="button" class="tab-btn" onclick={onClose} aria-label="Close" title="Close">
-				<Icon name="x" size={14} />
-			</button>
+			<CaptureActionBar
+				mode="modal"
+				isRecognizing={group.isRecognizing}
+				canCopy={Boolean(group.latex.trim())}
+				{copied}
+				{actions}
+			/>
 		</div>
-	{/if}
-	{#if docked && !zoomed}
+	{:else}
 		<div class="docked-header">
 			<span class="docked-title">Capture</span>
 			<div class="docked-actions" role="group" aria-label="Capture actions">
-				<button
-					type="button"
-					class="tab-btn"
-					onclick={onRerun}
-					disabled={group.isRecognizing}
-					aria-label="Re-run OCR"
-					title="Re-run OCR"
-				>
-					<Icon name="refresh-cw" size={14} class={group.isRecognizing ? 'blob-spin' : ''} />
-				</button>
-				<button
-					type="button"
-					class={['tab-btn', 'copy-capture-btn', { copied }]}
-					onclick={onCopy}
-					disabled={group.isRecognizing || !group.latex.trim()}
-					aria-label={copied ? 'Copied for LLM' : 'Copy for LLM'}
-					title={copied ? 'Copied!' : 'Copy for LLM'}
-				>
-					<Icon name={copied ? 'check' : 'copy'} size={14} />
-				</button>
-				<button
-					type="button"
-					class="tab-btn"
-					onclick={onToggleZoom}
-					aria-label="Expand capture view"
-					title="Expand capture view"
-				>
-					<Icon name="maximize-2" size={14} />
-				</button>
-				<button
-					type="button"
-					class="tab-btn delete-capture-btn"
-					onclick={onDelete}
-					aria-label="Delete capture"
-					title="Delete capture"
-				>
-					<Icon name="trash" size={14} />
-				</button>
-				<button type="button" class="tab-btn" onclick={onClose} aria-label="Close" title="Close">
-					<Icon name="x" size={14} />
-				</button>
+				<CaptureActionBar
+					mode="docked"
+					isRecognizing={group.isRecognizing}
+					canCopy={Boolean(group.latex.trim())}
+					{copied}
+					{actions}
+				/>
 			</div>
 		</div>
 	{/if}
@@ -220,7 +124,7 @@
 				aria-label="LaTeX source"
 				placeholder="Edit LaTeX…"
 				value={group.latex}
-				oninput={(e) => onLatexChange(e.currentTarget.value)}
+				oninput={(e) => actions.onLatexChange(e.currentTarget.value)}
 				rows="2"
 				spellcheck="false"></textarea>
 		{/if}
@@ -239,10 +143,10 @@
 					class={['model-select', { overridden: isOverridden }]}
 					ariaLabel="OCR model for this capture"
 					value={selectedModelValue}
-					options={modelOptions}
-					defaultLabel="Default ({globalModelSummary})"
+					options={ocr.modelOptions}
+					defaultLabel="Default ({ocr.globalModelSummary})"
 					ondblclick={(e: MouseEvent) => e.stopPropagation()}
-					onchange={(val: string) => onChangeModel(parseModelSelection(val))}
+					onchange={(val: string) => actions.onChangeModel(parseModelSelection(val))}
 				/>
 			</div>
 			{#if group.ocrNote}
@@ -254,65 +158,34 @@
 	</div>
 {/snippet}
 
-{#if zoomed}
+{#if isModal}
 	<ModalDialog
 		open={true}
-		onClose={onToggleZoom}
-		ariaLabel={undockedLabel}
+		onClose={actions.onToggleZoom}
+		ariaLabel={modalLabel}
 		class="popover zoomed"
 		viewTransitionName={isTransitioning ? 'capture-popover-zoom' : undefined}
-		ondblclick={onDblClick}
+		ondblclick={actions.onDblClick}
 	>
 		{@render popoverContent()}
 	</ModalDialog>
 {:else}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<svelte:element
-		this={isDockedView ? 'div' : 'aside'}
-		class={[
-			'popover',
-			{
-				docked: isDockedView,
-				inline: !docked && Boolean(layout?.inline),
-				'select-passthrough': !docked && effectiveMode === 'select'
-			}
-		]}
+	<div
+		class="popover docked"
 		style:view-transition-name={isTransitioning ? 'capture-popover-zoom' : undefined}
-		style:left={layout ? `${layout.left}px` : undefined}
-		style:top={layout ? `${layout.top}px` : undefined}
-		style:width={layout && layout.width !== null ? `${layout.width}px` : undefined}
-		style:height={layout && layout.height !== null ? `${layout.height}px` : undefined}
-		aria-label={isDockedView ? undefined : undockedLabel}
-		ondblclick={onDblClick}
+		ondblclick={actions.onDblClick}
 	>
 		{@render popoverContent()}
-	</svelte:element>
+	</div>
 {/if}
 
 <style>
 	.popover {
-		position: absolute;
-		z-index: 26;
 		box-sizing: border-box;
-		width: 380px;
-		max-width: calc(100% - 32px);
-		background: var(--md-sys-color-surface-container);
-		border: 1px solid var(--md-sys-color-outline-variant);
-		border-radius: var(--md-sys-shape-corner-medium);
-		box-shadow: var(--md-sys-elevation-level2);
-		padding: 0;
 		display: flex;
 		flex-direction: column;
 		user-select: text;
-	}
-
-	.popover.inline {
-		box-sizing: border-box;
-		max-width: none;
-	}
-
-	.popover.select-passthrough {
-		pointer-events: none;
 	}
 
 	:global(dialog.popover.zoomed) {
@@ -339,57 +212,18 @@
 		background: var(--md-sys-color-surface-container);
 	}
 
-	.tab-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 28px;
-		padding: 0;
-		border: none;
-		border-radius: 0;
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
-	}
-
-	.modal-actions .tab-btn:first-child {
+	.modal-actions :global(.tab-btn:first-child) {
 		border-start-start-radius: calc(var(--md-sys-shape-corner-small) - 1px);
 		border-end-start-radius: calc(var(--md-sys-shape-corner-small) - 1px);
 	}
 
-	.modal-actions .tab-btn:last-child {
+	.modal-actions :global(.tab-btn:last-child) {
 		border-start-end-radius: calc(var(--md-sys-shape-corner-small) - 1px);
 		border-end-end-radius: calc(var(--md-sys-shape-corner-small) - 1px);
 	}
 
-	.tab-btn:focus-visible {
-		position: relative;
-		z-index: 1;
-	}
-
-	.tab-btn + .tab-btn {
-		border-left: 1px solid var(--md-sys-color-outline-variant);
-	}
-
-	.tab-btn:hover:not(:disabled) {
-		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.tab-btn:disabled {
-		opacity: 0.38;
-		cursor: not-allowed;
-	}
-
-	.copy-capture-btn.copied {
-		color: var(--md-sys-color-success);
-		background: var(--md-sys-color-success-container);
-	}
-
-	.delete-capture-btn:hover:not(:disabled) {
-		color: var(--md-sys-color-error);
-		background: var(--md-sys-color-error-container);
+	.modal-actions :global(.tab-btn + .tab-btn) {
+		border-inline-start: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.popover-body {
@@ -402,7 +236,6 @@
 		min-height: 0;
 	}
 
-	.popover.inline .popover-body,
 	:global(dialog.popover.zoomed) .popover-body {
 		padding: 14px 14px 50px;
 	}

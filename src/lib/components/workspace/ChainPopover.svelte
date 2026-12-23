@@ -4,8 +4,6 @@
 
 <script lang="ts">
 	import { announcePolite, clearAnnouncerThrottle } from '#lib/a11y/announcer.svelte.ts';
-	import { worldToScreen } from '#lib/canvas/camera.ts';
-	import type { Camera } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
@@ -13,47 +11,26 @@
 	import { composeChainLatex, composeChainOutput } from '#lib/workspace/chain-format.ts';
 	import type { CaptureChain } from '#lib/workspace/graph.ts';
 	import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
+	import type { ChainPopoverActions, PopoverPresentation } from './contracts.ts';
 
 	interface Props {
 		chain: CaptureChain;
 		groups: CaptureGroup[];
-		camera: Camera;
-		stageWidth: number;
-		stageHeight: number;
+		presentation: PopoverPresentation;
 		format: ChainFormat;
-		zoomed: boolean;
-		docked?: boolean;
 		groupIndex?: number;
-		copied: boolean;
-		onSetFormat: (format: ChainFormat) => void;
-		onLatexChange: (id: string, latex: string) => void;
-		onCommentChange: (id: string, comment: string) => void;
-		onRerunCapture: (group: CaptureGroup) => void;
-		onUnlinkCapture: (id: string) => void;
-		onCopy: () => void;
-		onToggleZoom: () => void;
-		onClose: () => void;
+		copied?: boolean;
+		actions: ChainPopoverActions;
 	}
 
 	let {
 		chain,
 		groups,
-		camera,
-		stageWidth,
-		stageHeight,
+		presentation,
 		format,
-		zoomed,
-		docked = false,
 		groupIndex,
-		copied,
-		onSetFormat,
-		onLatexChange,
-		onCommentChange,
-		onRerunCapture,
-		onUnlinkCapture,
-		onCopy,
-		onToggleZoom,
-		onClose
+		copied = false,
+		actions
 	}: Props = $props();
 
 	function attachChainScroll(el: HTMLElement) {
@@ -77,8 +54,8 @@
 	});
 
 	const isRecognizingAny = $derived(orderedGroups.some((g) => g.isRecognizing));
-	const isDockedView = $derived(docked && !zoomed);
-	const undockedLabel = $derived(
+	const isModal = $derived(presentation === 'modal');
+	const modalLabel = $derived(
 		groupIndex !== undefined ? `Joined capture group ${groupIndex}` : 'Joined capture group'
 	);
 
@@ -107,27 +84,6 @@
 	);
 
 	const combinedOutput = $derived(composeChainOutput(chainNodes, format));
-
-	const anchorPos = $derived.by(() => {
-		const terminal = orderedGroups[orderedGroups.length - 1];
-		const targetRect = terminal ? terminal.rect : chain.bounds;
-		const screenRight = worldToScreen(targetRect.x + targetRect.width, targetRect.y, camera);
-		const panelW = Math.min(460, Math.max(300, stageWidth - 32));
-		const panelH = Math.min(440, Math.max(260, stageHeight - 32));
-		const margin = 16;
-
-		let left = screenRight.x + 16;
-		if (left + panelW > stageWidth - margin) {
-			const screenLeft = worldToScreen(targetRect.x, targetRect.y, camera);
-			left = screenLeft.x - panelW - 16;
-		}
-		left = Math.max(margin, Math.min(left, stageWidth - panelW - margin));
-
-		let top = screenRight.y;
-		top = Math.max(margin, Math.min(top, stageHeight - panelH - margin));
-
-		return { left, top };
-	});
 
 	const FORMAT_OPTIONS: { value: ChainFormat; label: string; title: string }[] = [
 		{
@@ -162,7 +118,7 @@
 						class={['format-btn', { active: format === opt.value }]}
 						aria-pressed={format === opt.value}
 						title={opt.title}
-						onclick={() => onSetFormat(opt.value)}
+						onclick={() => actions.onSetFormat(opt.value)}
 					>
 						{opt.label}
 					</button>
@@ -174,7 +130,7 @@
 			<button
 				type="button"
 				class={['icon-btn', 'copy-btn', { copied }]}
-				onclick={onCopy}
+				onclick={actions.onCopy}
 				disabled={!combinedOutput.trim()}
 				aria-label={copied ? 'Copied group output' : 'Copy joined output'}
 				title={copied ? 'Copied!' : 'Copy joined output'}
@@ -184,16 +140,16 @@
 			<button
 				type="button"
 				class="icon-btn"
-				onclick={onToggleZoom}
-				aria-label={zoomed ? 'Exit expanded view' : 'Expand group view'}
-				title={zoomed ? 'Exit expanded view' : 'Expand group view'}
+				onclick={actions.onToggleZoom}
+				aria-label={isModal ? 'Exit expanded view' : 'Expand group view'}
+				title={isModal ? 'Exit expanded view' : 'Expand group view'}
 			>
-				<Icon name={zoomed ? 'minimize-2' : 'maximize-2'} size={14} />
+				<Icon name={isModal ? 'minimize-2' : 'maximize-2'} size={14} />
 			</button>
 			<button
 				type="button"
 				class="icon-btn"
-				onclick={onClose}
+				onclick={actions.onClose}
 				aria-label="Close group"
 				title="Close"
 			>
@@ -251,7 +207,7 @@
 							type="text"
 							class="step-latex"
 							value={step.latex}
-							oninput={(e) => onLatexChange(step.id, e.currentTarget.value)}
+							oninput={(e) => actions.onLatexChange(step.id, e.currentTarget.value)}
 							placeholder="LaTeX expression…"
 							aria-label={`Step ${idx + 1} LaTeX`}
 							spellcheck="false"
@@ -260,7 +216,7 @@
 							type="text"
 							class="step-comment"
 							value={step.comment}
-							oninput={(e) => onCommentChange(step.id, e.currentTarget.value)}
+							oninput={(e) => actions.onCommentChange(step.id, e.currentTarget.value)}
 							placeholder="Add comment (optional)…"
 							aria-label={`Step ${idx + 1} comment`}
 						/>
@@ -269,7 +225,7 @@
 						<button
 							type="button"
 							class="step-btn"
-							onclick={() => onRerunCapture(step)}
+							onclick={() => actions.onRerunCapture(step)}
 							disabled={step.isRecognizing}
 							aria-label={`Re-run OCR for step ${idx + 1}`}
 							title="Re-run OCR"
@@ -279,7 +235,7 @@
 						<button
 							type="button"
 							class="step-btn unlink-btn"
-							onclick={() => onUnlinkCapture(step.id)}
+							onclick={() => actions.onUnlinkCapture(step.id)}
 							aria-label={`Unlink step ${idx + 1}`}
 							title="Unlink from group"
 						>
@@ -292,11 +248,11 @@
 	</div>
 {/snippet}
 
-{#if zoomed}
+{#if isModal}
 	<ModalDialog
 		open={true}
-		onClose={onToggleZoom}
-		ariaLabel={undockedLabel}
+		onClose={actions.onToggleZoom}
+		ariaLabel={modalLabel}
 		class="chain-popover zoomed"
 		onpointerdown={(e: PointerEvent) => e.stopPropagation()}
 	>
@@ -304,30 +260,16 @@
 	</ModalDialog>
 {:else}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<svelte:element
-		this={isDockedView ? 'div' : 'aside'}
-		class={['chain-popover', { docked: isDockedView }]}
-		style:left={docked ? undefined : `${anchorPos.left}px`}
-		style:top={docked ? undefined : `${anchorPos.top}px`}
-		aria-label={isDockedView ? undefined : undockedLabel}
-		onpointerdown={(e: PointerEvent) => e.stopPropagation()}
-	>
+	<div class="chain-popover docked" onpointerdown={(e: PointerEvent) => e.stopPropagation()}>
 		{@render chainContent()}
-	</svelte:element>
+	</div>
 {/if}
 
 <style>
 	.chain-popover {
-		position: absolute;
-		z-index: 32;
-		width: min(460px, calc(100vw - 32px));
-		max-height: min(520px, calc(100dvh - 40px));
 		display: flex;
 		flex-direction: column;
-		border-radius: var(--md-sys-shape-corner-large);
 		border: 1.5px solid color-mix(in oklch, var(--md-sys-color-tertiary) 48%, transparent);
-		background: var(--md-sys-color-surface-container);
-		box-shadow: var(--md-sys-elevation-level2);
 		overflow: hidden;
 		color: var(--md-sys-color-on-surface);
 	}

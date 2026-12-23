@@ -3,21 +3,21 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
-	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
-	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import CapturePopover from './CapturePopover.svelte';
 	import ChainPopover from './ChainPopover.svelte';
+	import {
+		createCapturePopoverActions,
+		createChainPopoverActions,
+		type InspectorController
+	} from './contracts.ts';
 
 	interface Props {
-		controller: CanvasController;
+		controller: InspectorController;
 		ocrSettings: OcrSettingsStore;
 		settingsOpen: boolean;
 		singleKeyShortcuts?: boolean;
 		width: number;
-		activeProviderLabel: string;
-		globalModelSummary: string;
-		modelOptions: readonly OcrModelOption[];
 		onResize: (nextWidth: number) => void;
 		onToggleSingleKeyShortcuts?: () => void;
 		onCloseSettings: () => void;
@@ -34,9 +34,6 @@
 		settingsOpen,
 		singleKeyShortcuts = true,
 		width,
-		activeProviderLabel,
-		globalModelSummary,
-		modelOptions,
 		onResize,
 		onToggleSingleKeyShortcuts,
 		onCloseSettings,
@@ -53,12 +50,11 @@
 	let dragStartX = 0;
 	let dragStartWidth = 0;
 
-	const stageWidth = $derived(
-		controller.viewportWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
-	);
-	const stageHeight = $derived(
-		controller.viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 0)
-	);
+	const ocrContext = $derived({
+		activeProviderLabel: ocrSettings.activeProvider.label,
+		globalModelSummary: ocrSettings.activeModelSummary,
+		modelOptions: ocrSettings.modelOptions
+	});
 
 	const captureGroups = $derived(controller.captureGroups);
 	const chains = $derived(controller.chains);
@@ -388,47 +384,21 @@
 						<ChainPopover
 							chain={openChain}
 							groups={captureGroups}
-							camera={controller.camera}
-							{stageWidth}
-							{stageHeight}
+							presentation="docked"
 							format={controller.chainFormat}
-							zoomed={false}
-							docked={true}
 							copied={controller.copiedChainId === openChain.id}
-							onSetFormat={controller.setChainFormat}
-							onLatexChange={controller.updateCaptureLatex}
-							onCommentChange={controller.updateCaptureComment}
-							onRerunCapture={controller.rerunCaptureGroup}
-							onUnlinkCapture={controller.unlinkCapture}
-							onCopy={() => void controller.copyChainOutput(openChain)}
-							onToggleZoom={() => controller.toggleChainZoom(openChain.id)}
-							onClose={controller.closeChainPopover}
+							actions={createChainPopoverActions(controller, openChain)}
 						/>
 					{:else if openCaptures.length > 0}
 						<div class="capture-stack">
 							{#each openCaptures as group (group.id)}
 								<CapturePopover
 									{group}
-									camera={controller.camera}
-									{stageWidth}
-									{stageHeight}
-									effectiveMode={controller.effectiveMode}
-									{activeProviderLabel}
-									{globalModelSummary}
-									{modelOptions}
+									presentation="docked"
+									ocr={ocrContext}
 									isTransitioning={controller.transitioningCaptureId === group.id}
-									docked={true}
-									zoomed={false}
 									copied={controller.copiedCaptureId === group.id}
-									onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
-									onChangeModel={(override: OcrModelSelection | null) =>
-										controller.setCaptureModelOverride(group, override)}
-									onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
-									onRerun={() => controller.rerunCaptureGroup(group)}
-									onCopy={() => void controller.copyForLlm(group)}
-									onToggleZoom={() => controller.toggleCaptureZoom(group.id)}
-									onDelete={() => controller.deleteCaptureGroup(group.id)}
-									onClose={() => controller.closePopover(group.id)}
+									actions={createCapturePopoverActions(controller, group)}
 								/>
 							{/each}
 						</div>

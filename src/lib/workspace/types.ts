@@ -81,14 +81,6 @@ export interface LinkDragState {
 	invalidTargetId: string | null;
 }
 
-export interface PopoverLayout {
-	inline: boolean;
-	left: number;
-	top: number;
-	width: number | null;
-	height: number | null;
-}
-
 export interface HistorySnapshot {
 	strokes: Stroke[];
 	images: CanvasImage[];
