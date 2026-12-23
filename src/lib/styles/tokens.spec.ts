@@ -300,7 +300,9 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 				['.segmented-group', '--md-sys-color-outline'],
 				['.segmented-group:hover', '--md-sys-color-outline-strong'],
 				['.flush-cache-btn', '--md-sys-color-outline'],
-				['.flush-cache-btn:hover:not(:disabled)', '--md-sys-color-outline-strong'],
+				['.flush-cache-btn:hover:not(:disabled)', '--md-sys-color-outline-strong']
+			],
+			'components/workspace/InspectorPanel.svelte': [
 				['.toggle-switch', '--md-sys-color-outline'],
 				['.toggle-switch:hover:not(.on)', '--md-sys-color-outline-strong'],
 				['.toggle-thumb', '--md-sys-color-on-surface-subtle']
@@ -327,7 +329,7 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			],
 			'components/simple/SimpleFeed.svelte': [
 				['.sample-card', '--md-sys-color-outline'],
-				['.sample-card:hover', '--md-sys-color-outline-strong']
+				['.sample-card:hover:not(:disabled)', '--md-sys-color-outline-strong']
 			],
 			'components/simple/SimpleComposer.svelte': [
 				['.composer-btn', '--md-sys-color-outline'],

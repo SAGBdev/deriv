@@ -7,22 +7,17 @@
 	import SimpleHeader from '#lib/components/simple/SimpleHeader.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
-	import Toast from '#lib/components/ui/Toast.svelte';
-	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
-	import { fetchSampleMathBlob, type SampleMathImage } from '#lib/ocr/samples.ts';
+	import CameraCaptureModal from '#lib/components/shared/CameraCaptureModal.svelte';
+	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
+	import type { SampleMathImage } from '#lib/ocr/samples.ts';
 	import { getSharedOcrSettingsStore, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelSelection } from '#lib/ocr/types.ts';
 	import { SimpleOcrController } from '#lib/simple/controller.svelte.ts';
 	import type { NormalizedRect, SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
-	import {
-		loadThemePreference,
-		nextThemePreference,
-		resolveTheme,
-		saveThemePreference,
-		type ThemePreference
-	} from '#lib/theme.ts';
+	import { themeStore } from '#lib/theme.svelte.ts';
 
 	const ocrSettings = getSharedOcrSettingsStore();
+	const sampleLoader = new SampleLoader();
 
 	const controller = new SimpleOcrController({
 		recognizeWithModel: (input, override, options) =>
@@ -30,47 +25,16 @@
 		getModelLabel: (override) => ocrSettings.getSelectionLabel(override)
 	});
 
-	let themePref = $state<ThemePreference>(loadThemePreference());
-	let systemPrefersDark = $state(
-		typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
-	);
 	let settingsOpen = $state(false);
 	let cameraOpen = $state(false);
 	let inspectedTurn = $state<SimpleTurn | null>(null);
 	let dragDepth = $state(0);
 
-	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
-	const themeLabel = $derived(
-		themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'
-	);
-
 	const activeModelValue = $derived(serializeModelSelection(ocrSettings.activeModelSelection));
-	const activeToast = $derived(controller.toastMessage ?? ocrSettings.cacheToast);
-
-	$effect(() => {
-		if (typeof document !== 'undefined') {
-			document.documentElement.dataset.theme = resolvedTheme;
-		}
-	});
-
-	$effect(() => {
-		if (typeof window === 'undefined') return;
-		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-		const onThemeChange = (e: MediaQueryListEvent) => {
-			systemPrefersDark = e.matches;
-		};
-		mediaQuery.addEventListener('change', onThemeChange);
-		return () => mediaQuery.removeEventListener('change', onThemeChange);
-	});
 
 	onDestroy(() => {
 		controller.dispose();
 	});
-
-	function cycleTheme() {
-		themePref = nextThemePreference(themePref);
-		saveThemePreference(themePref);
-	}
 
 	function handlePaste(event: ClipboardEvent) {
 		const items = event.clipboardData?.items;
@@ -132,13 +96,8 @@
 		controller.clear();
 	}
 
-	async function handleTrySample(sample: SampleMathImage) {
-		try {
-			const blob = await fetchSampleMathBlob(sample);
-			await controller.stageBlob(blob, sample.fileName);
-		} catch {
-			// Ignore fetch failure; user can still pick or paste an image
-		}
+	function handleTrySample(sample: SampleMathImage) {
+		void sampleLoader.load(sample, (blob, s) => controller.stageBlob(blob, s.fileName));
 	}
 </script>
 
@@ -158,18 +117,18 @@
 	/>
 </svelte:head>
 
-<div class="simple-shell" data-theme={resolvedTheme}>
+<div class="simple-shell" data-theme={themeStore.resolvedTheme}>
 	<a class="skip-link" href="#simple-main">Skip to feed</a>
 
 	<SimpleHeader
 		activeModelSummary={ocrSettings.activeModelSummary}
 		activeModelCacheState={ocrSettings.activeModelCacheState}
 		{settingsOpen}
-		{themePref}
-		{themeLabel}
+		themePref={themeStore.themePref}
+		themeLabel={themeStore.themeLabel}
 		hasTurns={controller.turns.length > 0}
 		onOpenSettings={() => (settingsOpen = !settingsOpen)}
-		onCycleTheme={cycleTheme}
+		onCycleTheme={() => themeStore.cycle()}
 		onClear={handleClear}
 	/>
 
@@ -178,6 +137,7 @@
 		{activeModelValue}
 		modelOptions={ocrSettings.modelOptions}
 		activeModelCacheStatus={ocrSettings.activeOnnxCacheStatus}
+		loadingSampleId={sampleLoader.loadingSampleId}
 		onInspectImage={(turn: SimpleTurn) => (inspectedTurn = turn)}
 		onCancel={controller.cancelTurn}
 		onUpdateLatex={controller.updateLatex}
@@ -185,7 +145,7 @@
 		onRerun={controller.rerunTurn}
 		onDelete={handleDeleteTurn}
 		onOpenSettings={() => (settingsOpen = true)}
-		onTrySample={(sample: SampleMathImage) => void handleTrySample(sample)}
+		onTrySample={handleTrySample}
 	/>
 
 	<SimpleComposer
@@ -202,8 +162,6 @@
 			</div>
 		</div>
 	{/if}
-
-	<Toast message={activeToast} />
 
 	<SimpleCropModal
 		staged={controller.staged}

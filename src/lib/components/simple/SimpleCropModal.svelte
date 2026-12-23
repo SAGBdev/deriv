@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
+	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import { parseModelSelection } from '#lib/ocr/settings.svelte.ts';
@@ -69,9 +70,6 @@
 		originRect: NormalizedRect;
 		surfaceRect: DOMRect;
 	} | null = null;
-
-	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
-	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
 
 	function refreshSurfaceRect(): DOMRect | null {
 		if (!surfaceEl) {
@@ -540,22 +538,13 @@
 				{/if}
 
 				<footer class="crop-footer">
-					<select
+					<OcrModelSelect
 						class="crop-model-select"
-						aria-label="Model for this image"
-						bind:value={selectedModelValue}
-					>
-						<optgroup label="In-Browser ONNX">
-							{#each onnxOptions as opt (opt.value)}
-								<option value={opt.value}>{opt.label}</option>
-							{/each}
-						</optgroup>
-						<optgroup label="Providers">
-							{#each providerOptions as opt (opt.value)}
-								<option value={opt.value}>{opt.label}</option>
-							{/each}
-						</optgroup>
-					</select>
+						ariaLabel="Model for this image"
+						value={selectedModelValue}
+						options={modelOptions}
+						onchange={(val: string) => (selectedModelValue = val)}
+					/>
 
 					<div class="crop-cta-group">
 						<button type="button" class="secondary-btn" onclick={onCancel} disabled={isSubmitting}>
@@ -855,16 +844,11 @@
 		flex-shrink: 0;
 	}
 
-	.crop-model-select {
+	.crop-footer :global(.crop-model-select) {
 		box-sizing: border-box;
 		inline-size: 100%;
 		min-block-size: 2.375rem;
 		padding-inline: var(--md-sys-space-2-5);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface);
-		font-size: var(--text-xs);
 	}
 
 	.crop-cta-group {
@@ -928,7 +912,7 @@
 			justify-content: space-between;
 		}
 
-		.crop-model-select {
+		.crop-footer :global(.crop-model-select) {
 			max-inline-size: 13.5rem;
 		}
 

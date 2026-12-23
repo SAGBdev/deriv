@@ -11,26 +11,24 @@
 
 	interface Props {
 		settings: OcrSettingsStore;
-		sidebarThin?: boolean;
 		docked?: boolean;
-		singleKeyShortcuts?: boolean;
-		onToggleSingleKeyShortcuts?: () => void;
+		scopeHint?: string;
 		onClose: () => void;
 		onProviderChange?: () => void;
-		onRequestClearAllData?: () => void;
 		headerActions?: Snippet;
+		extraSections?: Snippet;
+		footer?: Snippet;
 	}
 
 	let {
 		settings,
-		sidebarThin = false,
 		docked = false,
-		singleKeyShortcuts = true,
-		onToggleSingleKeyShortcuts,
+		scopeHint,
 		onClose,
 		onProviderChange,
-		onRequestClearAllData,
-		headerActions
+		headerActions,
+		extraSections,
+		footer
 	}: Props = $props();
 
 	const BYOK_VENDORS: { id: ByokVendor; label: string }[] = [
@@ -84,7 +82,6 @@
 	this={docked ? 'div' : 'aside'}
 	id="ocr-settings-panel"
 	class={['settings-panel', { docked }]}
-	data-sidebar-thin={sidebarThin || undefined}
 	aria-labelledby={docked ? undefined : 'ocr-settings-title'}
 	tabindex="-1"
 	{@attach attachPanel}
@@ -100,9 +97,9 @@
 			</div>
 		</div>
 
-		<p class="scope-hint">
-			Global default for new captures. You can override individual captures from the inspector.
-		</p>
+		{#if scopeHint}
+			<p class="scope-hint">{scopeHint}</p>
+		{/if}
 
 		<label class="field">
 			<span>Default OCR Provider</span>
@@ -257,49 +254,12 @@
 			<p class="note">Mock OCR returns a sample integral for UI testing without any model.</p>
 		{/if}
 
-		{#if onToggleSingleKeyShortcuts}
-			<section class="shortcuts-section" aria-labelledby="keyboard-shortcuts-heading">
-				<div class="shortcut-row">
-					<div class="shortcut-copy">
-						<span id="keyboard-shortcuts-heading" class="shortcut-label">
-							Single-key shortcuts
-						</span>
-						<p class="shortcut-desc">
-							Allow unmodified keys (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>C</kbd>, <kbd>S</kbd>,
-							<kbd>X</kbd>) on the canvas. <kbd>Ctrl+Z</kbd> and <kbd>Del</kbd> stay enabled.
-						</p>
-					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={singleKeyShortcuts}
-						aria-labelledby="keyboard-shortcuts-heading"
-						class={['toggle-switch', { on: singleKeyShortcuts }]}
-						onclick={onToggleSingleKeyShortcuts}
-					>
-						<span class="toggle-thumb" aria-hidden="true"></span>
-					</button>
-				</div>
-			</section>
-		{/if}
+		{@render extraSections?.()}
 	</div>
 
-	{#if onRequestClearAllData}
+	{#if footer}
 		<footer class="settings-footer">
-			<div class="cache-row">
-				<p class="note">
-					All canvas data, screenshots (10 MB cap), and settings stay in this browser.
-				</p>
-				<button
-					type="button"
-					class="flush-cache-btn"
-					onclick={onRequestClearAllData}
-					aria-label="Clear all data"
-				>
-					<Icon name="trash-2" size={14} />
-					<span>Clear all data</span>
-				</button>
-			</div>
+			{@render footer()}
 		</footer>
 	{/if}
 </svelte:element>
@@ -615,84 +575,6 @@
 	.flush-cache-btn:disabled {
 		opacity: 0.48;
 		cursor: not-allowed;
-	}
-
-	.shortcuts-section {
-		border-block-start: 1px solid var(--md-sys-color-outline-variant);
-		padding-block-start: var(--md-sys-space-3);
-	}
-
-	.shortcut-row {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--md-sys-space-3);
-	}
-
-	.shortcut-copy {
-		display: flex;
-		flex-direction: column;
-		gap: var(--md-sys-space-1);
-		min-inline-size: 0;
-	}
-
-	.shortcut-label {
-		font-size: var(--text-sm);
-		font-weight: 500;
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.shortcut-desc {
-		margin: 0;
-		font-size: var(--text-xs);
-		line-height: 1.45;
-		color: var(--md-sys-color-on-surface-variant);
-		text-wrap: pretty;
-	}
-
-	.toggle-switch {
-		position: relative;
-		flex-shrink: 0;
-		inline-size: max(2.25rem, 36px);
-		block-size: max(1.5rem, 24px);
-		padding: 2px;
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--md-sys-color-surface-container-high);
-		cursor: pointer;
-		display: inline-flex;
-		align-items: center;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease;
-	}
-
-	.toggle-switch:hover:not(.on) {
-		border-color: var(--md-sys-color-outline-strong);
-	}
-
-	.toggle-switch.on {
-		background: var(--md-sys-color-primary);
-		border-color: var(--md-sys-color-primary);
-	}
-
-	.toggle-switch:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 2px;
-	}
-
-	.toggle-thumb {
-		inline-size: 0.9375rem;
-		block-size: 0.9375rem;
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--md-sys-color-on-surface-subtle);
-		transform: translateX(0);
-		transition: transform var(--motion) ease;
-	}
-
-	.toggle-switch.on .toggle-thumb {
-		background: var(--md-sys-color-on-primary);
-		transform: translateX(0.875rem);
 	}
 
 	@media (min-width: 48rem) {

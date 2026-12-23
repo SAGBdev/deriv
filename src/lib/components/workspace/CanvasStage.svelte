@@ -2,11 +2,8 @@
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import {
-		fetchSampleMathBlob,
-		SAMPLE_MATH_IMAGES,
-		type SampleMathImage
-	} from '#lib/ocr/samples.ts';
+	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
+	import { SAMPLE_MATH_IMAGES } from '#lib/ocr/samples.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import CaptureTabBar from './CaptureTabBar.svelte';
@@ -64,20 +61,7 @@
 		return items;
 	});
 
-	let loadingSampleId = $state<string | null>(null);
-
-	async function handleTrySample(sample: SampleMathImage) {
-		if (loadingSampleId) return;
-		loadingSampleId = sample.id;
-		try {
-			const blob = await fetchSampleMathBlob(sample);
-			await controller.importImageBlob(blob);
-		} catch {
-			// Ignore sample load errors
-		} finally {
-			loadingSampleId = null;
-		}
-	}
+	const sampleLoader = new SampleLoader();
 </script>
 
 <main
@@ -171,8 +155,8 @@
 				<button
 					type="button"
 					class="sample-dock-btn"
-					disabled={loadingSampleId !== null}
-					onclick={() => void handleTrySample(sample)}
+					disabled={sampleLoader.loadingSampleId !== null}
+					onclick={() => void sampleLoader.load(sample, (blob) => controller.importImageBlob(blob))}
 					aria-label="{sample.caption} — insert {sample.label} sample"
 				>
 					<Icon name="image-plus" size={13} />

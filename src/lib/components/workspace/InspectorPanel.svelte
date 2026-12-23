@@ -13,7 +13,6 @@
 		controller: CanvasController;
 		ocrSettings: OcrSettingsStore;
 		settingsOpen: boolean;
-		sidebarThin: boolean;
 		singleKeyShortcuts?: boolean;
 		width: number;
 		activeProviderLabel: string;
@@ -33,7 +32,6 @@
 		controller,
 		ocrSettings,
 		settingsOpen,
-		sidebarThin,
 		singleKeyShortcuts = true,
 		width,
 		activeProviderLabel,
@@ -206,15 +204,56 @@
 			{#if settingsOpen}
 				<OcrSettingsPanel
 					settings={ocrSettings}
-					{sidebarThin}
-					{singleKeyShortcuts}
 					docked={true}
+					scopeHint="Global default for new captures. You can override individual captures from the inspector."
 					headerActions={resizeButtons}
-					{onToggleSingleKeyShortcuts}
 					onClose={onCloseSettings}
 					onProviderChange={() => controller.closePopover()}
-					{onRequestClearAllData}
-				/>
+				>
+					{#snippet extraSections()}
+						{#if onToggleSingleKeyShortcuts}
+							<section class="shortcuts-section" aria-labelledby="keyboard-shortcuts-heading">
+								<div class="shortcut-row">
+									<div class="shortcut-copy">
+										<span id="keyboard-shortcuts-heading" class="shortcut-label">
+											Single-key shortcuts
+										</span>
+										<p class="shortcut-desc">
+											Allow unmodified keys (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>C</kbd>, <kbd>S</kbd>,
+											<kbd>X</kbd>) on the canvas. <kbd>Ctrl+Z</kbd> and <kbd>Del</kbd> stay enabled.
+										</p>
+									</div>
+									<button
+										type="button"
+										role="switch"
+										aria-checked={singleKeyShortcuts}
+										aria-labelledby="keyboard-shortcuts-heading"
+										class={['toggle-switch', { on: singleKeyShortcuts }]}
+										onclick={onToggleSingleKeyShortcuts}
+									>
+										<span class="toggle-thumb" aria-hidden="true"></span>
+									</button>
+								</div>
+							</section>
+						{/if}
+					{/snippet}
+					{#snippet footer()}
+						<div class="settings-clear-row">
+							<p class="settings-note">
+								All canvas data, screenshots (10 MB cap), and settings stay in this browser.
+							</p>
+							<button
+								type="button"
+								class="clear-all-btn"
+								onclick={onRequestClearAllData}
+								aria-label="Clear all data"
+							>
+								<Icon name="trash-2" size={14} />
+								<span>Clear all data</span>
+							</button>
+						</div>
+					{/snippet}
+				</OcrSettingsPanel>
 			{:else}
 				<header class="inspector-header">
 					<div class="inspector-tabs" role="tablist" aria-label="Inspector views">
@@ -738,6 +777,126 @@
 	.inspector-reopen:hover {
 		background: var(--md-sys-color-primary-container);
 		border-color: var(--md-sys-color-outline);
+	}
+
+	.shortcuts-section {
+		border-block-start: 1px solid var(--md-sys-color-outline-variant);
+		padding-block-start: var(--md-sys-space-3);
+	}
+
+	.shortcut-row {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--md-sys-space-3);
+	}
+
+	.shortcut-copy {
+		display: flex;
+		flex-direction: column;
+		gap: var(--md-sys-space-1);
+		min-inline-size: 0;
+	}
+
+	.shortcut-label {
+		font-size: var(--text-sm);
+		font-weight: 500;
+		color: var(--md-sys-color-on-surface);
+	}
+
+	.shortcut-desc {
+		margin: 0;
+		font-size: var(--text-xs);
+		line-height: 1.45;
+		color: var(--md-sys-color-on-surface-variant);
+		text-wrap: pretty;
+	}
+
+	.toggle-switch {
+		position: relative;
+		flex-shrink: 0;
+		inline-size: max(2.25rem, 36px);
+		block-size: max(1.5rem, 24px);
+		padding: 2px;
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--md-sys-color-surface-container-high);
+		cursor: pointer;
+		display: inline-flex;
+		align-items: center;
+		transition:
+			background-color var(--motion) ease,
+			border-color var(--motion) ease;
+	}
+
+	.toggle-switch:hover:not(.on) {
+		border-color: var(--md-sys-color-outline-strong);
+	}
+
+	.toggle-switch.on {
+		background: var(--md-sys-color-primary);
+		border-color: var(--md-sys-color-primary);
+	}
+
+	.toggle-switch:focus-visible {
+		outline: 2px solid var(--md-sys-color-primary);
+		outline-offset: 2px;
+	}
+
+	.toggle-thumb {
+		inline-size: 0.9375rem;
+		block-size: 0.9375rem;
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--md-sys-color-on-surface-subtle);
+		transform: translateX(0);
+		transition: transform var(--motion) ease;
+	}
+
+	.toggle-switch.on .toggle-thumb {
+		background: var(--md-sys-color-on-primary);
+		transform: translateX(0.875rem);
+	}
+
+	.settings-clear-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--md-sys-space-2);
+	}
+
+	.settings-note {
+		flex: 1;
+		margin: 0;
+		font-size: var(--text-xs);
+		line-height: 1.4;
+		color: var(--md-sys-color-on-surface-variant);
+		background: var(--md-sys-color-surface-container-high);
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-2-5);
+		border-radius: var(--md-sys-shape-corner-small);
+	}
+
+	.clear-all-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--md-sys-space-1-5);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2-5);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		color: var(--md-sys-color-on-surface-variant);
+		background: var(--md-sys-color-surface-container-high);
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-full);
+		white-space: nowrap;
+		flex-shrink: 0;
+		cursor: pointer;
+	}
+
+	.clear-all-btn:hover {
+		color: var(--md-sys-color-error);
+		background: var(--md-sys-color-error-container);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	@media (min-width: 48rem) {

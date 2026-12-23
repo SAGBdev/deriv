@@ -1,11 +1,11 @@
 import { render } from 'vitest-browser-svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
+import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
 import type { CaptureChain } from '#lib/workspace/graph.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import ChainPopover from './ChainPopover.svelte';
 
-vi.mock('#lib/workspace/popover-layout.ts', { spy: true });
+vi.mock('#lib/ocr/katex.ts', { spy: true });
 
 function makeGroup(id: string, latex: string, comment = ''): CaptureGroup {
 	return {

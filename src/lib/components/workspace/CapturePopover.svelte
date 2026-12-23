@@ -7,16 +7,12 @@
 	import type { Camera } from '#lib/canvas/types.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
-	import {
-		computePopoverLayout,
-		isKatexLoaded,
-		loadKatex,
-		renderKatexSync
-	} from '#lib/workspace/popover-layout.ts';
+	import { computePopoverLayout } from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup, WorkspaceMode } from '#lib/workspace/types.ts';
+	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
-	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
 
 	interface Props {
 		group: CaptureGroup;
@@ -67,36 +63,12 @@
 	}: Props = $props();
 
 	const statusId = $props.id();
-	let katexLoaded = $state(isKatexLoaded());
-
-	$effect(() => {
-		if (!group.latex.trim()) return;
-		if (isKatexLoaded()) {
-			katexLoaded = true;
-			return;
-		}
-		let cancelled = false;
-		void loadKatex()
-			.then(() => {
-				if (!cancelled) katexLoaded = true;
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	});
 
 	const layout = $derived(
 		docked || zoomed ? null : computePopoverLayout(group.rect, camera, stageWidth, stageHeight)
 	);
-	const katexHtml = $derived.by(() => {
-		void katexLoaded;
-		return renderKatexSync(group.latex);
-	});
 	const selectedModelValue = $derived(serializeModelSelection(group.modelOverride));
 	const isOverridden = $derived(group.modelOverride !== null);
-	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
-	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
 	const isDockedView = $derived(docked && !zoomed);
 	const undockedLabel = $derived(
 		captureIndex !== undefined ? `Captured LaTeX result ${captureIndex}` : 'Captured LaTeX result'
@@ -237,16 +209,11 @@
 		{:else if group.ocrError}
 			<p class="error" role="alert" aria-live="off">{group.ocrError}</p>
 		{:else}
-			<ScrollableMath class="katex-box" label="Rendered math formula">
-				{#if katexHtml}
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html katexHtml}
-				{:else if group.latex.trim()}
-					<code class="katex-fallback">{group.latex}</code>
-				{:else}
+			<MathPreview latex={group.latex} label="Rendered math formula" class="katex-box">
+				{#snippet empty()}
 					<span class="placeholder">Type LaTeX below to preview…</span>
-				{/if}
-			</ScrollableMath>
+				{/snippet}
+			</MathPreview>
 
 			<textarea
 				class="latex-input"
@@ -268,25 +235,15 @@
 				>
 					{isOverridden ? 'This capture' : 'Global'}
 				</span>
-				<select
+				<OcrModelSelect
 					class={['model-select', { overridden: isOverridden }]}
-					aria-label="OCR model for this capture"
+					ariaLabel="OCR model for this capture"
 					value={selectedModelValue}
-					ondblclick={(e) => e.stopPropagation()}
-					onchange={(e) => onChangeModel(parseModelSelection(e.currentTarget.value))}
-				>
-					<option value="">Default ({globalModelSummary})</option>
-					<optgroup label="In-Browser ONNX">
-						{#each onnxOptions as opt (opt.value)}
-							<option value={opt.value}>{opt.label}</option>
-						{/each}
-					</optgroup>
-					<optgroup label="Other Providers">
-						{#each providerOptions as opt (opt.value)}
-							<option value={opt.value}>{opt.label}</option>
-						{/each}
-					</optgroup>
-				</select>
+					options={modelOptions}
+					defaultLabel="Default ({globalModelSummary})"
+					ondblclick={(e: MouseEvent) => e.stopPropagation()}
+					onchange={(val: string) => onChangeModel(parseModelSelection(val))}
+				/>
 			</div>
 			{#if group.ocrNote}
 				<span class="popover-note" title={group.ocrNote}>
@@ -496,14 +453,6 @@
 		margin-inline: auto;
 	}
 
-	.katex-fallback {
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		color: var(--md-sys-color-on-surface-variant);
-		background: transparent;
-		padding: 0;
-	}
-
 	.placeholder {
 		font-size: var(--text-sm);
 		color: var(--md-sys-color-on-surface-subtle);
@@ -572,37 +521,21 @@
 		border-color: color-mix(in oklch, var(--md-sys-color-primary) 32%, transparent);
 	}
 
-	.model-select {
+	.model-picker-row :global(.model-select) {
 		flex: 1;
 		min-inline-size: 0;
-		font-family: var(--font-sans);
-		font-size: var(--text-xs);
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
-		cursor: pointer;
-		text-overflow: ellipsis;
-		transition:
-			border-color var(--motion) ease,
-			background-color var(--motion) ease;
 	}
 
-	.model-select:hover {
-		border-color: var(--md-sys-color-outline-strong);
+	.model-picker-row :global(.model-select:hover) {
 		background: var(--md-sys-color-surface-container);
 	}
 
-	.model-select.overridden {
+	.model-picker-row :global(.model-select.overridden) {
 		border-color: color-mix(in oklch, var(--md-sys-color-primary) 45%, transparent);
 		background: var(--md-sys-color-surface-container);
-	}
-
-	.model-select:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
 	}
 
 	.popover-note {

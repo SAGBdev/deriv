@@ -6,7 +6,7 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
-import { ToastStore } from '#lib/ui/toast.svelte.ts';
+import { toastStore } from '#lib/ui/toast.svelte.ts';
 import { cropAndResizeForOcr, type ImageDimensions } from './image.ts';
 import type { NormalizedRect, SimpleCopyMode, SimpleTurn, StagedImage } from './types.ts';
 
@@ -51,11 +51,10 @@ export class SimpleOcrController {
 	private readonly deps: ResolvedControllerDeps;
 	private readonly abortControllers = new SvelteMap<string, AbortController>();
 	private readonly copyTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
-	private readonly toast = new ToastStore();
 	private stageSeq = 0;
 
 	get toastMessage(): string | null {
-		return this.toast.message;
+		return toastStore.message;
 	}
 
 	constructor(deps: SimpleOcrControllerDeps) {
@@ -79,7 +78,7 @@ export class SimpleOcrController {
 	}
 
 	private showToast(message: string): void {
-		this.toast.show(message);
+		toastStore.show(message);
 	}
 
 	stageBlob = async (blob: Blob, name?: string): Promise<void> => {
@@ -341,6 +340,5 @@ export class SimpleOcrController {
 	dispose = (): void => {
 		this.cancelStaged();
 		this.clear();
-		this.toast.dispose();
 	};
 }

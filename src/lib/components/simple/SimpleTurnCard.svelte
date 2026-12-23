@@ -4,9 +4,9 @@
 		announcePolite,
 		clearAnnouncerThrottle
 	} from '#lib/a11y/announcer.svelte.ts';
+	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
-	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
+	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
@@ -40,31 +40,8 @@
 	}: Props = $props();
 
 	let editing = $state(false);
-	let katexLoaded = $state(isKatexLoaded());
 
 	const editorId = $props.id();
-
-	$effect(() => {
-		if (!turn.latex.trim()) return;
-		if (isKatexLoaded()) {
-			katexLoaded = true;
-			return;
-		}
-		let cancelled = false;
-		void loadKatex()
-			.then(() => {
-				if (!cancelled) katexLoaded = true;
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	const katexHtml = $derived.by(() => {
-		void katexLoaded;
-		return renderKatexSync(turn.latex);
-	});
 
 	const committedModelValue = $derived(
 		turn.modelOverride ? serializeModelSelection(turn.modelOverride) : activeModelValue
@@ -77,8 +54,6 @@
 		void committedModelValue;
 		pendingModelValue = null;
 	});
-	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
-	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
 
 	const progressPercent = $derived.by(() => {
 		const raw = turn.progress?.progress;
@@ -115,9 +90,8 @@
 		lastAnnouncedError = turn.error;
 	});
 
-	function handleModelChange(event: Event) {
-		const select = event.currentTarget as HTMLSelectElement;
-		pendingModelValue = select.value === committedModelValue ? null : select.value;
+	function handleModelChange(nextValue: string) {
+		pendingModelValue = nextValue === committedModelValue ? null : nextValue;
 	}
 
 	function handleRerun() {
@@ -238,14 +212,7 @@
 			{:else}
 				<div class="math-preview">
 					{#if turn.latex.trim()}
-						{#if katexHtml}
-							<ScrollableMath label="Rendered formula {index}">
-								<!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered by KaTeX with trust: false -->
-								{@html katexHtml}
-							</ScrollableMath>
-						{:else}
-							<code class="latex-fallback">{turn.latex}</code>
-						{/if}
+						<MathPreview latex={turn.latex} label="Rendered formula {index}" />
 					{:else}
 						<p class="empty-latex">Empty LaTeX output. Edit below or retry with another model.</p>
 					{/if}
@@ -298,23 +265,13 @@
 					</button>
 
 					<div class="rerun-group">
-						<select
+						<OcrModelSelect
 							class="turn-model-select"
-							aria-label="Model for recognition {index}"
+							ariaLabel="Model for recognition {index}"
 							value={selectedModelValue}
+							options={modelOptions}
 							onchange={handleModelChange}
-						>
-							<optgroup label="In-Browser ONNX">
-								{#each onnxOptions as opt (opt.value)}
-									<option value={opt.value}>{opt.label}</option>
-								{/each}
-							</optgroup>
-							<optgroup label="Providers">
-								{#each providerOptions as opt (opt.value)}
-									<option value={opt.value}>{opt.label}</option>
-								{/each}
-							</optgroup>
-						</select>
+						/>
 						<button
 							type="button"
 							class="action-btn icon-only"
@@ -535,13 +492,11 @@
 		min-inline-size: 0;
 	}
 
-	.latex-fallback {
+	.math-preview :global(.katex-fallback) {
 		display: block;
 		overflow-x: auto;
 		white-space: pre-wrap;
 		word-break: break-word;
-		background: transparent;
-		padding: 0;
 	}
 
 	.latex-editor {
@@ -643,15 +598,10 @@
 		min-inline-size: 0;
 	}
 
-	.turn-model-select {
+	.rerun-group :global(.turn-model-select) {
 		min-block-size: 2rem;
 		max-inline-size: 10rem;
 		padding-inline: var(--md-sys-space-2);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface);
-		font-size: var(--text-xs);
 	}
 
 	.sr-only {

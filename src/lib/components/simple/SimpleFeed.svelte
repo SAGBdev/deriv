@@ -11,6 +11,7 @@
 		activeModelValue: string;
 		modelOptions: readonly OcrModelOption[];
 		activeModelCacheStatus?: ActiveOnnxCacheStatus | null;
+		loadingSampleId?: string | null;
 		onInspectImage: (turn: SimpleTurn) => void;
 		onCancel: (turnId: string) => void;
 		onUpdateLatex: (turnId: string, latex: string) => void;
@@ -26,6 +27,7 @@
 		activeModelValue,
 		modelOptions,
 		activeModelCacheStatus = null,
+		loadingSampleId = null,
 		onInspectImage,
 		onCancel,
 		onUpdateLatex,
@@ -96,6 +98,7 @@
 						<button
 							type="button"
 							class="sample-card"
+							disabled={loadingSampleId !== null}
 							onclick={() => onTrySample(sample)}
 							aria-label="Try sample: {sample.label}"
 						>
@@ -272,13 +275,18 @@
 			transform var(--motion) ease;
 	}
 
-	.sample-card:hover {
+	.sample-card:hover:not(:disabled) {
 		border-color: var(--md-sys-color-outline-strong);
 		background: var(--md-sys-color-surface);
 	}
 
-	.sample-card:active {
+	.sample-card:active:not(:disabled) {
 		transform: scale(0.985);
+	}
+
+	.sample-card:disabled {
+		opacity: 0.5;
+		cursor: wait;
 	}
 
 	.sample-thumb {

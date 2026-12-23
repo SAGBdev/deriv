@@ -7,11 +7,11 @@
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
 	import { composeChainLatex, composeChainOutput } from '#lib/workspace/chain-format.ts';
 	import type { CaptureChain } from '#lib/workspace/graph.ts';
-	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
 
 	interface Props {
@@ -107,61 +107,6 @@
 	);
 
 	const combinedOutput = $derived(composeChainOutput(chainNodes, format));
-
-	let katexLoaded = $state(isKatexLoaded());
-
-	const hasAnyLatex = $derived(
-		Boolean(combinedLatex) || orderedGroups.some((g) => Boolean(g.latex.trim()))
-	);
-
-	$effect(() => {
-		if (!hasAnyLatex) return;
-		if (isKatexLoaded()) {
-			katexLoaded = true;
-			return;
-		}
-		let cancelled = false;
-		void loadKatex()
-			.then(() => {
-				if (!cancelled) katexLoaded = true;
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	const katexHtml = $derived.by(() => {
-		void katexLoaded;
-		return combinedLatex ? renderKatexSync(combinedLatex) : '';
-	});
-
-	let prevStepKatex: Record<string, { latex: string; html: string } | undefined> = {};
-	const stepKatexById = $derived.by<Record<string, string | null>>(() => {
-		void katexLoaded;
-		if (format !== 'markdown') return {};
-		const nextCache: Record<string, { latex: string; html: string } | undefined> = {};
-		const result: Record<string, string | null> = {};
-		for (const step of orderedGroups) {
-			if (!step.latex.trim()) {
-				result[step.id] = '';
-				continue;
-			}
-			const cached = prevStepKatex[step.id];
-			if (cached && cached.latex === step.latex) {
-				nextCache[step.id] = cached;
-				result[step.id] = cached.html;
-			} else {
-				const html = renderKatexSync(step.latex);
-				if (html !== null) {
-					nextCache[step.id] = { latex: step.latex, html };
-				}
-				result[step.id] = html;
-			}
-		}
-		prevStepKatex = nextCache;
-		return result;
-	});
 
 	const anchorPos = $derived.by(() => {
 		const terminal = orderedGroups[orderedGroups.length - 1];
@@ -273,15 +218,11 @@
 										<p class="md-comment">{step.comment}</p>
 									{/if}
 									{#if step.latex.trim()}
-										{@const stepHtml = stepKatexById[step.id] ?? null}
-										<ScrollableMath class="md-math" label={`Step ${idx + 1} formula`}>
-											{#if stepHtml}
-												<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-												{@html stepHtml}
-											{:else}
-												<code class="katex-fallback">{step.latex}</code>
-											{/if}
-										</ScrollableMath>
+										<MathPreview
+											latex={step.latex}
+											label={`Step ${idx + 1} formula`}
+											class="md-math"
+										/>
 									{:else if !step.comment.trim()}
 										<span class="empty-step">Step {idx + 1} empty</span>
 									{/if}
@@ -292,14 +233,9 @@
 				{:else}
 					<p class="empty-preview">No LaTeX recognized yet.</p>
 				{/if}
-			{:else if katexHtml}
-				<div class="katex-output">
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html katexHtml}
-				</div>
 			{:else if combinedLatex}
 				<div class="katex-output">
-					<code class="katex-fallback">{combinedLatex}</code>
+					<MathPreview latex={combinedLatex} scrollable={false} />
 				</div>
 			{:else}
 				<p class="empty-preview">No LaTeX recognized yet.</p>
@@ -544,14 +480,6 @@
 	.katex-output {
 		font-size: var(--text-base);
 		text-align: center;
-	}
-
-	.katex-fallback {
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		color: var(--md-sys-color-on-surface-variant);
-		background: transparent;
-		padding: 0;
 	}
 
 	.markdown-preview {

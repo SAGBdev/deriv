@@ -5,7 +5,7 @@
 	import { PEN_SIZES, type WorkspaceMode } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import Tooltip from '#lib/components/ui/Tooltip.svelte';
-	import BrandMark from './BrandMark.svelte';
+	import BrandMark from '#lib/components/shared/BrandMark.svelte';
 
 	interface Props {
 		effectiveMode: WorkspaceMode;

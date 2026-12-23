@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ToastStore } from './toast.svelte';
+import { resetToast, toastStore, ToastStore } from './toast.svelte';
 
 describe('ToastStore', () => {
 	afterEach(() => {
@@ -48,5 +48,13 @@ describe('ToastStore', () => {
 		toast.dispose();
 		vi.advanceTimersByTime(2000);
 		expect(toast.message).toBe('Second');
+	});
+
+	it('resets the shared toastStore singleton via resetToast()', () => {
+		vi.useFakeTimers();
+		toastStore.show('Shared');
+		expect(toastStore.message).toBe('Shared');
+		resetToast();
+		expect(toastStore.message).toBeNull();
 	});
 });

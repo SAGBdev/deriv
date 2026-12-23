@@ -2,23 +2,15 @@
 	import { onDestroy } from 'svelte';
 	import WorkspaceShell from '#lib/components/layout/WorkspaceShell.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
-	import Toast from '#lib/components/ui/Toast.svelte';
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
 	import CapturePopover from '#lib/components/workspace/CapturePopover.svelte';
 	import ChainPopover from '#lib/components/workspace/ChainPopover.svelte';
 	import InspectorPanel from '#lib/components/workspace/InspectorPanel.svelte';
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
-	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
+	import CameraCaptureModal from '#lib/components/shared/CameraCaptureModal.svelte';
 	import { getSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelSelection } from '#lib/ocr/types.ts';
-	import {
-		clearThemePreference,
-		loadThemePreference,
-		nextThemePreference,
-		resolveTheme,
-		saveThemePreference,
-		type ThemePreference
-	} from '#lib/theme.ts';
+	import { themeStore } from '#lib/theme.svelte.ts';
 	import { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 
 	const SIDEBAR_STORAGE_KEY = 'deriv:sidebar-thin:v1';
@@ -63,19 +55,10 @@
 	let sidebarThin = $state<boolean>(loadSidebarThin());
 	let inspectorWidth = $state<number>(loadInspectorWidth());
 	let singleKeyShortcuts = $state<boolean>(loadSingleKeyShortcuts());
-	let themePref = $state<ThemePreference>(loadThemePreference());
-	let systemPrefersDark = $state(
-		typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
-	);
 	let settingsOpen = $state(false);
 	let clearConfirmOpen = $state(false);
 	let clearAllConfirmOpen = $state(false);
 	let cameraOpen = $state(false);
-
-	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
-	const themeLabel = $derived(
-		themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'
-	);
 
 	function toggleSidebar() {
 		sidebarThin = !sidebarThin;
@@ -112,7 +95,7 @@
 			ocrSettings.recognize(input, override, options),
 		getModelLabel: (override) => ocrSettings.getSelectionLabel(override),
 		getActiveModelSummary: () => ocrSettings.activeModelSummary,
-		getResolvedTheme: () => resolvedTheme,
+		getResolvedTheme: () => themeStore.resolvedTheme,
 		isSettingsOpen: () => settingsOpen,
 		closeSettings: () => {
 			settingsOpen = false;
@@ -128,31 +111,13 @@
 	});
 
 	$effect(() => {
-		if (typeof document !== 'undefined') {
-			document.documentElement.dataset.theme = resolvedTheme;
-		}
-	});
-
-	$effect(() => {
-		if (typeof window === 'undefined') return;
-		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-		const onThemeChange = (e: MediaQueryListEvent) => {
-			systemPrefersDark = e.matches;
-			controller.scheduleRender();
-		};
-		mediaQuery.addEventListener('change', onThemeChange);
-		return () => mediaQuery.removeEventListener('change', onThemeChange);
+		void themeStore.resolvedTheme;
+		controller.scheduleRender();
 	});
 
 	onDestroy(() => {
 		controller.dispose();
 	});
-
-	function cycleTheme() {
-		themePref = nextThemePreference(themePref);
-		saveThemePreference(themePref);
-		controller.scheduleRender();
-	}
 
 	function confirmClearCanvas() {
 		clearConfirmOpen = false;
@@ -164,8 +129,7 @@
 		settingsOpen = false;
 		await controller.clearAllData();
 		await ocrSettings.resetAll();
-		clearThemePreference();
-		themePref = 'system';
+		themeStore.clear();
 		sidebarThin = false;
 		inspectorWidth = DEFAULT_INSPECTOR_WIDTH;
 		singleKeyShortcuts = true;
@@ -208,7 +172,7 @@
 	<title>Deriv — Math Scratchpad</title>
 </svelte:head>
 
-<WorkspaceShell {sidebarThin} theme={resolvedTheme}>
+<WorkspaceShell {sidebarThin} theme={themeStore.resolvedTheme}>
 	{#snippet rail()}
 		<ToolRail
 			effectiveMode={controller.effectiveMode}
@@ -223,8 +187,8 @@
 			{settingsOpen}
 			activeModelSummary={ocrSettings.activeModelSummary}
 			activeModelCacheState={ocrSettings.activeModelCacheState}
-			{themePref}
-			{themeLabel}
+			themePref={themeStore.themePref}
+			themeLabel={themeStore.themeLabel}
 			{sidebarThin}
 			onSetMode={controller.setMode}
 			onSetPenWidth={controller.setPenWidth}
@@ -241,7 +205,7 @@
 			onZoomOut={controller.zoomOut}
 			onResetView={controller.resetView}
 			onToggleSettings={() => (settingsOpen = !settingsOpen)}
-			onCycleTheme={cycleTheme}
+			onCycleTheme={() => themeStore.cycle()}
 			onToggleSidebar={toggleSidebar}
 		/>
 	{/snippet}
@@ -255,7 +219,6 @@
 			{controller}
 			{ocrSettings}
 			{settingsOpen}
-			{sidebarThin}
 			{singleKeyShortcuts}
 			width={inspectorWidth}
 			activeProviderLabel={ocrSettings.activeProvider.label}
@@ -269,8 +232,6 @@
 	{/snippet}
 
 	{#snippet overlays()}
-		<Toast message={ocrSettings.cacheToast} />
-
 		{#each captureGroups as group, idx (group.id)}
 			{#if controller.openCaptureSet.has(group.id) && controller.zoomedCaptureId === group.id}
 				<CapturePopover
