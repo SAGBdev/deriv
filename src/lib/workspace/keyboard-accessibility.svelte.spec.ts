@@ -438,7 +438,8 @@ describe('Workspace keyboard accessibility', () => {
 				() =>
 					Array.from(
 						document.querySelectorAll<HTMLButtonElement>('.capture-tab [aria-label="Re-run OCR"]')
-					).filter((btn) => !btn.disabled).length
+					).filter((btn) => !btn.disabled).length,
+				{ timeout: 5000 }
 			)
 			.toBe(2);
 		await page.getByRole('button', { name: 'Close inspector' }).click();

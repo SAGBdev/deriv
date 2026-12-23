@@ -153,7 +153,7 @@
 			{@const isZoomed = zoomedCaptureId === group.id}
 			{@const isCopied = copiedCaptureId === group.id}
 			<div
-				class="capture-tab-anchor"
+				class={['capture-tab-anchor', { active: isMoving || isLinking }]}
 				data-capture-id={group.id}
 				role="presentation"
 				style:transform="translate3d({x}px, {y - 10}px, 0) translate(-50%, -100%)"
@@ -329,6 +329,10 @@
 		flex-direction: column;
 		align-items: center;
 		gap: var(--md-sys-space-1);
+	}
+
+	.capture-tab-anchor.active {
+		z-index: 2;
 	}
 
 	.capture-tab {
