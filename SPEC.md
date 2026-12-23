@@ -11,11 +11,12 @@ This document describes the app as it works today. It is a client-side math scra
 
 ## Agent-oriented architecture
 
-- `src/routes/+page.svelte` is the workspace composition root. It owns page-level UI state such as settings visibility, clear-confirmation visibility, theme, sidebar width, and the provider store, then wires the controller and composable components together.
+- `src/routes/+page.svelte` is the workspace composition root. It owns page-level UI state such as settings visibility, clear-confirmation visibility, sidebar width, and the provider store, then wires the controller and composable components together. Theme and toast state are shared stores (`src/lib/theme.svelte.ts`, `src/lib/ui/toast.svelte.ts`) mounted once in `src/routes/+layout.svelte`.
 - `src/lib/workspace/canvas-controller.svelte.ts` owns the canvas runtime: Svelte runes state, pointer and keyboard event flow, capture groups and selection/movement/copy behavior, undo/redo history, persistence scheduling, OCR lifecycle, and temporary interaction state.
-- `src/lib/components/layout/WorkspaceShell.svelte` provides the responsive application shell. `CanvasStage`, `ToolRail`, `OcrSettingsPanel`, `CapturePopover`, `ConfirmDialog`, and `Toast` consume callbacks and state from the page/controller rather than coordinating the application globally.
-- `src/lib/workspace/renderer.ts` owns Canvas2D workspace rendering (dot grid, strokes, capture rectangles, screenshots, selection, hover, and shrink animations).
-- `src/lib/canvas/` contains the reusable canvas primitives: types and persistence in `types.ts` and `storage.ts`, world/screen and hit-test math in `camera.ts`, smoothing in `smoother.ts`, and image/crop helpers in `export.ts`.
+- `src/lib/components/layout/WorkspaceShell.svelte` provides the responsive application shell. `CanvasStage`, `ToolRail`, `InspectorPanel`, `OcrSettingsPanel`, `CapturePopover`, `ChainPopover`, `ConfirmDialog`, and `Toast` consume callbacks and state from the page/controller rather than coordinating the application globally.
+- `src/lib/workspace/renderer.ts` owns Canvas2D workspace rendering (dot grid, strokes, capture rectangles, screenshots, selection, hover, and shrink animations), backed by workspace persistence under `src/lib/workspace/storage.ts` (facade over focused `storage-*.ts` and `persistence-codec.ts` modules).
+- `src/lib/canvas/` contains the reusable canvas primitives: types in `types.ts`, viewport transforms in `camera.ts`, 2D bounds/hit-testing/tiling in `geometry.ts`, stroke drawing in `stroke-renderer.ts`, smoothing in `smoother.ts`, and image/crop helpers in `export.ts`.
+- `src/lib/latex/alignment.ts` provides the shared depth-aware LaTeX alignment scanner used by OCR cleanup and derivation chain formatting.
 - `src/lib/ocr/` implements provider contracts and adapters behind `OcrProvider`. `types.ts` is the shared boundary; each provider translates a common `OcrInput` into a provider-specific request and returns a common `OcrResult`.
 - `src/lib/ocr/settings.svelte.ts` owns provider/model state and localStorage persistence behind the `OcrSettingsStore` used by the page and settings panel.
 - The browser API boundary is intentionally thin: canvas and pointer events enter `CanvasStage` and `CanvasController`, capture/export code creates PNG inputs, providers recognize those inputs, and capture state stores the returned LaTeX.
@@ -23,7 +24,7 @@ This document describes the app as it works today. It is a client-side math scra
 
 ## Runtime data flow
 
-1. The page initializes `OcrSettingsStore` and provider settings from localStorage, while the page and `src/lib/theme.ts` initialize theme/sidebar preferences.
+1. `src/routes/+layout.svelte` initializes the shared `themeStore` (`src/lib/theme.svelte.ts`) and mounts `<LiveAnnouncer />` and `<Toast />`; `src/routes/+page.svelte` initializes `OcrSettingsStore` and sidebar width from localStorage.
 2. `CanvasController.attachCanvas` restores saved strokes, camera state, and capture groups (including compressed screenshot blobs) from IndexedDB. Stroke, capture, and camera changes are persisted after a 350 ms debounce.
 3. Pointer drawing creates or updates `Stroke` values in world coordinates. Camera transforms convert between those coordinates and the canvas viewport.
 4. Capture mode normalizes a drag rectangle, tightens it around intersecting strokes, adds padding, and creates a temporary `CaptureGroup`.
@@ -156,20 +157,25 @@ Shortcuts other than Escape are ignored while focus is in a text input, select, 
 
 ## Where to look in the code
 
-- `src/routes/+page.svelte` — workspace composition root at `/`; provider/theme/sidebar state, settings and clear-dialog visibility, and wiring of the controller to layout, rail, stage, and overlays.
-- `src/routes/+layout.svelte` — global token stylesheet and app shell; `src/routes/+layout.ts` — static SPA/prerender settings.
+- `src/routes/+page.svelte` — workspace composition root at `/`; provider/sidebar state, settings and clear-dialog visibility, and wiring of the controller to layout, rail, stage, and overlays.
+- `src/routes/+layout.svelte` — global token stylesheet, app shell, shared `themeStore` lifecycle, `<LiveAnnouncer />`, and `<Toast />`; `src/routes/+layout.ts` — static SPA/prerender settings.
 - `src/lib/components/layout/WorkspaceShell.svelte` — responsive rail/stage/overlay shell.
-- `src/lib/components/workspace/` — tool rail, canvas stage, mode guide, capture tabs/popovers, and brand mark.
-- `src/lib/components/ocr/OcrSettingsPanel.svelte` — provider and model controls.
-- `src/lib/components/ui/` — shared icon, confirmation dialog, and toast primitives.
+- `src/lib/components/workspace/` — tool rail, canvas stage, inspector panel, mode guide, capture tabs/action bar/popovers, chain popover, and colocated `contracts.ts`.
+- `src/lib/components/shared/` — cross-route components (`BrandMark.svelte`, `CameraCaptureModal.svelte`).
+- `src/lib/components/ocr/` — `OcrSettingsPanel.svelte` and `OcrModelSelect.svelte`.
+- `src/lib/components/ui/` — shared icon, confirmation/modal dialogs, `MathPreview`, `ScrollableMath`, `LiveAnnouncer`, and `Toast`.
 - `src/lib/workspace/canvas-controller.svelte.ts` — canvas state machine, interactions, history, persistence, capture lifecycle, and keyboard/paste handling.
 - `src/lib/workspace/renderer.ts` — Canvas2D rendering loop.
 - `src/lib/workspace/types.ts` — workspace-only capture, history, drag, and copy types.
+- `src/lib/workspace/` modules — `canvas-document-state.svelte.ts`, `canvas-ui-state.svelte.ts`, `canvas-input-state-machine.ts`, `canvas-draft-capture.ts`, `canvas-persistence-manager.ts`, `browser-env.ts`, `graph.ts`, `chain-format.ts`, `link-geometry.ts`, and `storage.ts` (facade over `storage-*.ts` and `persistence-codec.ts`).
 - `src/lib/canvas/types.ts` — canvas, stroke, camera, and export data types.
-- `src/lib/canvas/camera.ts` — world/screen transforms, zoom, bounds, stroke hit testing, and drawing helpers.
+- `src/lib/canvas/camera.ts` — world/screen transforms, zoom, and viewport fitting.
+- `src/lib/canvas/geometry.ts` — bounds, stroke hit testing, and tiled placement.
+- `src/lib/canvas/stroke-renderer.ts` — pressure-sensitive ribbon stroke rendering.
 - `src/lib/canvas/smoother.ts` — handwriting point smoothing.
-- `src/lib/canvas/storage.ts` — IndexedDB persistence for strokes and camera.
 - `src/lib/canvas/export.ts` — render a handwriting crop to PNG and decode imported images.
+- `src/lib/latex/alignment.ts` — shared depth-aware LaTeX alignment scanner used by `src/lib/ocr/latex.ts` and `src/lib/workspace/chain-format.ts`.
+- `src/lib/simple/` — focused `/simple` mode controller (`controller.svelte.ts`), pure crop geometry (`crop-geometry.ts`), and image helpers (`image.ts`).
 - `src/lib/ocr/types.ts` — shared provider, input, result, and progress contracts.
 - `src/lib/ocr/settings.svelte.ts` — provider/model runes state and localStorage persistence.
 - `src/lib/ocr/onnx.ts` and `src/lib/ocr/onnx.worker.ts` — in-browser model presets and worker inference.
@@ -178,7 +184,8 @@ Shortcuts other than Escape are ignored while focus is in a text input, select, 
 - `src/lib/ocr/mock.ts` — sample OCR provider.
 - `src/lib/ocr/latex.ts` — OCR output cleanup and display-math copy formatting.
 - `src/lib/ocr/cache.ts` — browser model-cache clearing.
-- `src/lib/theme.ts` — theme preference storage and resolution.
+- `src/lib/theme.ts` and `src/lib/theme.svelte.ts` — theme preference storage, resolution, and shared reactive store.
+- `src/lib/ui/toast.svelte.ts` — shared reactive toast notification store.
 - `src/lib/styles/tokens.css` — shared design tokens and global styles; visual palette details are intentionally outside this spec.
 
 ## Tests and verification
