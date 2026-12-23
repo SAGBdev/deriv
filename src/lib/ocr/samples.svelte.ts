@@ -6,7 +6,7 @@ export class SampleLoader {
 
 	async load(
 		sample: SampleMathImage,
-		onLoaded: (blob: Blob, sample: SampleMathImage) => Promise<void>
+		onLoaded: (blob: Blob, sample: SampleMathImage) => Promise<void> | void
 	): Promise<boolean> {
 		if (this.loadingSampleId !== null) return false;
 		this.loadingSampleId = sample.id;

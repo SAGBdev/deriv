@@ -139,15 +139,6 @@ async function decodeDrawable(
 	return decodeWithImageElement(blob);
 }
 
-export async function decodeImageMetadata(blob: Blob): Promise<{ width: number; height: number }> {
-	const decoded = await decodeDrawable(blob);
-	try {
-		return { width: decoded.width, height: decoded.height };
-	} finally {
-		decoded.cleanup();
-	}
-}
-
 async function renderToPngBlob(source: CanvasImageSource, geom: CropGeometry): Promise<Blob> {
 	if (typeof OffscreenCanvas !== 'undefined') {
 		const canvas = new OffscreenCanvas(geom.dw, geom.dh);

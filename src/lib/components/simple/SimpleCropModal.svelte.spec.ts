@@ -22,8 +22,7 @@ async function createStagedImage(width = 320, height = 180): Promise<StagedImage
 		blob,
 		objectUrl: URL.createObjectURL(blob),
 		width,
-		height,
-		name: 'equation.png'
+		height
 	};
 }
 
@@ -289,6 +288,31 @@ describe('SimpleCropModal.svelte', () => {
 			await expect.poll(() => document.querySelector('svg.crop-scrim')).not.toBeNull();
 			const cropBox = document.querySelector('.crop-box') as HTMLDivElement;
 			expect(getComputedStyle(cropBox).boxShadow).toBe('none');
+		} finally {
+			URL.revokeObjectURL(staged.objectUrl);
+		}
+	});
+
+	it('does not snap crop width to minimum 2% when clearing the percentage input', async () => {
+		const staged = await createStagedImage();
+		try {
+			await render(SimpleCropModal, {
+				staged,
+				activeModelValue: 'mock',
+				modelOptions: MODEL_OPTIONS,
+				onCancel: vi.fn(),
+				onConfirm: vi.fn()
+			});
+
+			await page.getByRole('button', { name: 'Select crop region' }).click();
+			const widthInput = page.getByRole('spinbutton', { name: 'Width %' });
+			await widthInput.fill('60');
+			await expect.element(widthInput).toHaveValue(60);
+
+			await widthInput.fill('');
+			const statusText = document.querySelector('.crop-hint')?.textContent ?? '';
+			expect(statusText).toContain('60%');
+			expect(statusText).not.toContain('2%');
 		} finally {
 			URL.revokeObjectURL(staged.objectUrl);
 		}

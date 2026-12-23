@@ -88,9 +88,11 @@
 		const throttleKey = `simple-ocr:${turn.id}`;
 		if (running && turn.progress?.message) {
 			announcePolite(turn.progress.message, { throttleKey, minIntervalMs: 1500 });
-		} else if (wasRunning && turn.status === 'done') {
+		} else if (!running) {
 			clearAnnouncerThrottle(throttleKey);
-			announcePolite('Recognition complete.');
+			if (wasRunning && turn.status === 'done') {
+				announcePolite('Recognition complete.');
+			}
 		}
 		if (wasRunning && !running) {
 			void restoreFocusAfterTick([
@@ -102,6 +104,9 @@
 			]);
 		}
 		wasRunning = running;
+		return () => {
+			clearAnnouncerThrottle(throttleKey);
+		};
 	});
 
 	$effect(() => {
@@ -284,8 +289,7 @@
 							rows="3"
 							spellcheck="false"
 							value={turn.latex}
-							oninput={(e) => onUpdateLatex(turn.id, e.currentTarget.value)}
-							aria-label="LaTeX source"></textarea>
+							oninput={(e) => onUpdateLatex(turn.id, e.currentTarget.value)}></textarea>
 					</div>
 				{/if}
 

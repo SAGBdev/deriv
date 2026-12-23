@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { createLazyComponent } from '#lib/ui/lazy-component.svelte.ts';
+	import { createLazyComponent, loadLazyWhen } from '#lib/ui/lazy-component.svelte.ts';
 
 	const ocrSettingsPanel = createLazyComponent(
 		() => import('#lib/components/ocr/OcrSettingsPanel.svelte')
@@ -26,7 +26,6 @@
 	import { SimpleOcrController } from '#lib/simple/controller.svelte.ts';
 	import type { NormalizedRect, SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
 	import { themeStore } from '#lib/theme.svelte.ts';
-	import { toastStore } from '#lib/ui/toast.svelte.ts';
 
 	const ocrSettings = getSharedOcrSettingsStore();
 	const sampleLoader = new SampleLoader();
@@ -44,44 +43,28 @@
 
 	const activeModelValue = $derived(serializeModelSelection(ocrSettings.activeModelSelection));
 
-	$effect(() => {
-		if (!settingsOpen || ocrSettingsPanel.Component) return;
-		let cancelled = false;
-		void ocrSettingsPanel.load().catch(() => {
-			if (cancelled) return;
+	loadLazyWhen(
+		ocrSettingsPanel,
+		() => settingsOpen,
+		() => {
 			settingsOpen = false;
-			toastStore.show('Could not load OCR settings. Check your connection and try again.');
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	$effect(() => {
-		if (controller.staged === null || simpleCropModal.Component) return;
-		let cancelled = false;
-		void simpleCropModal.load().catch(() => {
-			if (cancelled) return;
-			controller.cancelStaged();
-			toastStore.show('Could not load image preview. Check your connection and try again.');
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	$effect(() => {
-		if (!cameraOpen || cameraCaptureModal.Component) return;
-		let cancelled = false;
-		void cameraCaptureModal.load().catch(() => {
-			if (cancelled) return;
+		},
+		'Could not load OCR settings. Check your connection and try again.'
+	);
+	loadLazyWhen(
+		simpleCropModal,
+		() => controller.staged !== null,
+		() => controller.cancelStaged(),
+		'Could not load image preview. Check your connection and try again.'
+	);
+	loadLazyWhen(
+		cameraCaptureModal,
+		() => cameraOpen,
+		() => {
 			cameraOpen = false;
-			toastStore.show('Could not load camera capture. Check your connection and try again.');
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
+		},
+		'Could not load camera capture. Check your connection and try again.'
+	);
 
 	onDestroy(() => {
 		controller.dispose();
@@ -95,7 +78,7 @@
 				const file = item.getAsFile();
 				if (file) {
 					event.preventDefault();
-					void controller.stageBlob(file, file.name);
+					controller.stageBlob(file);
 					return;
 				}
 			}
@@ -129,7 +112,7 @@
 		if (!files) return;
 		for (const file of files) {
 			if (file.type.startsWith('image/')) {
-				void controller.stageBlob(file, file.name);
+				controller.stageBlob(file);
 				return;
 			}
 		}
@@ -148,7 +131,7 @@
 	}
 
 	function handleTrySample(sample: SampleMathImage) {
-		void sampleLoader.load(sample, (blob, s) => controller.stageBlob(blob, s.fileName));
+		void sampleLoader.load(sample, (blob) => controller.stageBlob(blob));
 	}
 </script>
 
@@ -200,8 +183,8 @@
 	/>
 
 	<SimpleComposer
-		disabled={controller.isStaging || controller.isSubmitting}
-		onPickFile={(file: File) => void controller.stageBlob(file, file.name)}
+		disabled={controller.isSubmitting}
+		onPickFile={(file: File) => controller.stageBlob(file)}
 		onOpenDesktopCamera={() => (cameraOpen = true)}
 	/>
 
@@ -240,7 +223,7 @@
 		<CameraCaptureModal
 			open={cameraOpen}
 			onClose={() => (cameraOpen = false)}
-			onCapture={(blob: Blob) => controller.stageBlob(blob, 'camera.png')}
+			onCapture={(blob: Blob) => controller.stageBlob(blob)}
 		/>
 	{/if}
 

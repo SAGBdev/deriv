@@ -15,7 +15,6 @@ export interface StagedImage {
 	objectUrl: string;
 	width: number;
 	height: number;
-	name?: string;
 }
 
 export type SimpleTurnStatus = 'running' | 'done' | 'error' | 'cancelled';
@@ -24,7 +23,6 @@ export type SimpleCopyMode = 'llm' | 'raw';
 
 export interface SimpleTurn {
 	id: string;
-	createdAt: number;
 	imageUrl: string;
 	input: OcrInput;
 	wasCropped: boolean;
@@ -34,7 +32,6 @@ export interface SimpleTurn {
 	progress: OcrProgress | null;
 	latex: string;
 	durationMs: number | null;
-	note: string | null;
 	error: string | null;
 	copiedMode: SimpleCopyMode | null;
 }

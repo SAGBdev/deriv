@@ -14,7 +14,7 @@
 
 	function isTouchPreferred(): boolean {
 		if (typeof window === 'undefined') return false;
-		return window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+		return window.matchMedia('(pointer: coarse)').matches;
 	}
 
 	function handleCameraClick() {

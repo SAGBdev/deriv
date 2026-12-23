@@ -83,7 +83,7 @@ describe('simple +page.svelte', () => {
 		// Edit LaTeX inline and verify live KaTeX preview updates
 		const editBtn = page.getByRole('button', { name: 'Edit' });
 		await editBtn.click();
-		const textarea = page.getByRole('textbox', { name: 'LaTeX source' });
+		const textarea = page.getByRole('textbox', { name: /LaTeX source/ });
 		await expect.element(textarea).toBeVisible();
 		await textarea.fill('E = mc^2');
 

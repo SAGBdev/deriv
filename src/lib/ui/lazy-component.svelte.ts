@@ -1,3 +1,5 @@
+import { toastStore } from './toast.svelte.ts';
+
 export interface LazyComponent<T> {
 	readonly Component: T | null;
 	load(): Promise<T>;
@@ -31,4 +33,28 @@ export function createLazyComponent<T>(importer: () => Promise<{ default: T }>):
 			return pending;
 		}
 	};
+}
+
+/**
+ * Triggers a lazy component import whenever `isOpen()` becomes true, resetting
+ * caller state and showing a toast if the import fails.
+ */
+export function loadLazyWhen<T>(
+	loader: LazyComponent<T>,
+	isOpen: () => boolean,
+	onFail: () => void,
+	errorMessage: string
+): void {
+	$effect(() => {
+		if (!isOpen() || loader.Component) return;
+		let cancelled = false;
+		void loader.load().catch(() => {
+			if (cancelled) return;
+			onFail();
+			toastStore.show(errorMessage);
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 }

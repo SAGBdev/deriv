@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { createLazyComponent } from '#lib/ui/lazy-component.svelte.ts';
+	import { createLazyComponent, loadLazyWhen } from '#lib/ui/lazy-component.svelte.ts';
 
 	const confirmDialog = createLazyComponent(
 		() => import('#lib/components/ui/ConfirmDialog.svelte')
@@ -144,8 +144,7 @@
 	async function confirmClearAllData() {
 		clearAllConfirmOpen = false;
 		settingsOpen = false;
-		await controller.clearAllData();
-		await ocrSettings.resetAll();
+		const results = await Promise.allSettled([controller.clearAllData(), ocrSettings.resetAll()]);
 		themeStore.clear();
 		sidebarThin = false;
 		inspectorWidth = DEFAULT_INSPECTOR_WIDTH;
@@ -161,6 +160,9 @@
 			}
 		}
 		controller.scheduleRender();
+		if (results.some((r) => r.status === 'rejected')) {
+			toastStore.show('Cleared settings, but browser storage could not be fully wiped.');
+		}
 	}
 
 	const captureGroups = $derived(controller.captureGroups);
@@ -182,58 +184,35 @@
 	);
 	const anyConfirmOpen = $derived(clearConfirmOpen || clearAllConfirmOpen);
 
-	$effect(() => {
-		if (!anyConfirmOpen || confirmDialog.Component) return;
-		let cancelled = false;
-		void confirmDialog.load().catch(() => {
-			if (cancelled) return;
+	loadLazyWhen(
+		confirmDialog,
+		() => anyConfirmOpen,
+		() => {
 			clearConfirmOpen = false;
 			clearAllConfirmOpen = false;
-			toastStore.show('Could not load confirmation dialog. Check your connection and try again.');
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	$effect(() => {
-		if (!cameraOpen || cameraCaptureModal.Component) return;
-		let cancelled = false;
-		void cameraCaptureModal.load().catch(() => {
-			if (cancelled) return;
+		},
+		'Could not load confirmation dialog. Check your connection and try again.'
+	);
+	loadLazyWhen(
+		cameraCaptureModal,
+		() => cameraOpen,
+		() => {
 			cameraOpen = false;
-			toastStore.show('Could not load camera capture. Check your connection and try again.');
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	$effect(() => {
-		if (!hasZoomedCapture || capturePopover.Component) return;
-		let cancelled = false;
-		void capturePopover.load().catch(() => {
-			if (cancelled) return;
-			controller.closePopover();
-			toastStore.show('Could not load capture dialog. Check your connection and try again.');
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	$effect(() => {
-		if (!zoomedChain || chainPopover.Component) return;
-		let cancelled = false;
-		void chainPopover.load().catch(() => {
-			if (cancelled) return;
-			controller.closeChainPopover();
-			toastStore.show('Could not load group dialog. Check your connection and try again.');
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
+		},
+		'Could not load camera capture. Check your connection and try again.'
+	);
+	loadLazyWhen(
+		capturePopover,
+		() => hasZoomedCapture,
+		() => controller.closePopover(),
+		'Could not load capture dialog. Check your connection and try again.'
+	);
+	loadLazyWhen(
+		chainPopover,
+		() => zoomedChain !== null,
+		() => controller.closeChainPopover(),
+		'Could not load group dialog. Check your connection and try again.'
+	);
 </script>
 
 <svelte:window

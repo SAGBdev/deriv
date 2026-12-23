@@ -323,7 +323,7 @@
 	function handleEdgePercentInput(field: CropEdgeField, e: Event) {
 		if (!crop) return;
 		const input = e.currentTarget as HTMLInputElement;
-		const next = setCropEdgePercent(crop, field, Number(input.value));
+		const next = setCropEdgePercent(crop, field, input.valueAsNumber);
 		if (next === crop) return;
 		crop = next;
 		announceCropBounds(crop);
@@ -360,7 +360,14 @@
 	const cropHeightPct = $derived(crop ? Math.round(crop.height * 100) : 0);
 </script>
 
-<ModalDialog open={staged !== null} onClose={onCancel} {fallbackFocus} class="crop-dialog">
+<ModalDialog
+	open={staged !== null}
+	onClose={() => {
+		if (!isSubmitting) onCancel();
+	}}
+	{fallbackFocus}
+	class="crop-dialog"
+>
 	{#snippet children({ titleId })}
 		{#if staged}
 			<div class="crop-modal-body">
@@ -375,6 +382,7 @@
 						type="button"
 						class="ui-btn-icon close-btn"
 						onclick={onCancel}
+						disabled={isSubmitting}
 						aria-label="Close preview"
 						title="Cancel (Esc)"
 					>

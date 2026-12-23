@@ -1,4 +1,3 @@
-import { SvelteMap } from 'svelte/reactivity';
 import { formatForLlm } from '#lib/ocr/latex.ts';
 import type {
 	OcrInput,
@@ -17,7 +16,6 @@ export interface SimpleOcrControllerDeps {
 		options?: OcrRecognizeOptions
 	) => Promise<OcrResult>;
 	getModelLabel: (override: OcrModelSelection | null) => string;
-	decodeMetadata?: (blob: Blob) => Promise<ImageDimensions>;
 	prepareImage?: (
 		blob: Blob,
 		crop: NormalizedRect | null,
@@ -34,7 +32,6 @@ const COPY_FEEDBACK_MS = 1600;
 interface ResolvedControllerDeps {
 	recognizeWithModel: SimpleOcrControllerDeps['recognizeWithModel'];
 	getModelLabel: SimpleOcrControllerDeps['getModelLabel'];
-	decodeMetadata?: SimpleOcrControllerDeps['decodeMetadata'];
 	prepareImage: NonNullable<SimpleOcrControllerDeps['prepareImage']>;
 	createObjectUrl: NonNullable<SimpleOcrControllerDeps['createObjectUrl']>;
 	revokeObjectUrl: NonNullable<SimpleOcrControllerDeps['revokeObjectUrl']>;
@@ -45,13 +42,13 @@ interface ResolvedControllerDeps {
 export class SimpleOcrController {
 	turns = $state<SimpleTurn[]>([]);
 	staged = $state<StagedImage | null>(null);
-	isStaging = $state(false);
 	isSubmitting = $state(false);
 
 	private readonly deps: ResolvedControllerDeps;
-	private readonly abortControllers = new SvelteMap<string, AbortController>();
-	private readonly copyTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
+	private readonly abortControllers: Record<string, AbortController | undefined> = {};
+	private readonly copyTimers: Record<string, ReturnType<typeof setTimeout> | undefined> = {};
 	private stageSeq = 0;
+	private disposed = false;
 
 	get toastMessage(): string | null {
 		return toastStore.message;
@@ -61,7 +58,6 @@ export class SimpleOcrController {
 		this.deps = {
 			recognizeWithModel: deps.recognizeWithModel,
 			getModelLabel: deps.getModelLabel,
-			decodeMetadata: deps.decodeMetadata,
 			prepareImage:
 				deps.prepareImage ??
 				((blob, crop, knownDimensions) =>
@@ -81,36 +77,19 @@ export class SimpleOcrController {
 		toastStore.show(message);
 	}
 
-	stageBlob = async (blob: Blob, name?: string): Promise<void> => {
+	stageBlob = (blob: Blob): void => {
 		this.cancelStaged();
-		const seq = ++this.stageSeq;
-		this.isStaging = true;
-
+		this.stageSeq += 1;
 		try {
-			let width = 0;
-			let height = 0;
-			if (this.deps.decodeMetadata) {
-				const dims = await this.deps.decodeMetadata(blob);
-				if (seq !== this.stageSeq) return;
-				width = dims.width;
-				height = dims.height;
-			}
 			const objectUrl = this.deps.createObjectUrl(blob);
 			this.staged = {
 				blob,
 				objectUrl,
-				width,
-				height,
-				name
+				width: 0,
+				height: 0
 			};
 		} catch {
-			if (seq === this.stageSeq) {
-				this.showToast('Could not read that image');
-			}
-		} finally {
-			if (seq === this.stageSeq) {
-				this.isStaging = false;
-			}
+			this.showToast('Could not read that image');
 		}
 	};
 
@@ -132,7 +111,6 @@ export class SimpleOcrController {
 			this.deps.revokeObjectUrl(this.staged.objectUrl);
 			this.staged = null;
 		}
-		this.isStaging = false;
 	};
 
 	confirmStaged = async (
@@ -140,8 +118,9 @@ export class SimpleOcrController {
 		modelOverride: OcrModelSelection | null
 	): Promise<SimpleTurn | null> => {
 		const current = this.staged;
-		if (!current || this.isSubmitting) return null;
+		if (!current || this.isSubmitting || this.disposed) return null;
 
+		const seq = this.stageSeq;
 		this.isSubmitting = true;
 		try {
 			const knownDimensions =
@@ -153,13 +132,15 @@ export class SimpleOcrController {
 				crop,
 				knownDimensions
 			);
+			if (this.disposed || this.staged !== current || this.stageSeq !== seq) {
+				return null;
+			}
 			this.deps.revokeObjectUrl(current.objectUrl);
 			this.staged = null;
 
 			const imageUrl = this.deps.createObjectUrl(input.blob);
 			const turn: SimpleTurn = {
 				id: this.deps.createId(),
-				createdAt: Date.now(),
 				imageUrl,
 				input,
 				wasCropped,
@@ -169,7 +150,6 @@ export class SimpleOcrController {
 				progress: { status: 'recognizing', message: 'Starting recognition…' },
 				latex: '',
 				durationMs: null,
-				note: null,
 				error: null,
 				copiedMode: null
 			};
@@ -179,8 +159,10 @@ export class SimpleOcrController {
 			void this.runTurnOcr(reactiveTurn.id);
 			return reactiveTurn;
 		} catch (err: unknown) {
-			const msg = err instanceof Error ? err.message : 'Failed to prepare image';
-			this.showToast(msg);
+			if (!this.disposed) {
+				const msg = err instanceof Error ? err.message : 'Failed to prepare image';
+				this.showToast(msg);
+			}
 			return null;
 		} finally {
 			this.isSubmitting = false;
@@ -188,17 +170,17 @@ export class SimpleOcrController {
 	};
 
 	private async runTurnOcr(turnId: string): Promise<void> {
-		const existing = this.abortControllers.get(turnId);
+		const existing = this.abortControllers[turnId];
 		if (existing) {
 			existing.abort();
-			this.abortControllers.delete(turnId);
+			delete this.abortControllers[turnId];
 		}
 
 		const turn = this.turns.find((t) => t.id === turnId);
 		if (!turn) return;
 
 		const ac = new AbortController();
-		this.abortControllers.set(turnId, ac);
+		this.abortControllers[turnId] = ac;
 
 		turn.status = 'running';
 		turn.error = null;
@@ -209,7 +191,7 @@ export class SimpleOcrController {
 			const result = await this.deps.recognizeWithModel(turn.input, turn.modelOverride, {
 				signal: ac.signal,
 				onProgress: (progress) => {
-					if (this.abortControllers.get(turnId) !== ac) return;
+					if (this.abortControllers[turnId] !== ac) return;
 					const currentTurn = this.turns.find((t) => t.id === turnId);
 					if (currentTurn) {
 						currentTurn.progress = progress;
@@ -217,18 +199,17 @@ export class SimpleOcrController {
 				}
 			});
 
-			if (this.abortControllers.get(turnId) !== ac || ac.signal.aborted) return;
+			if (this.abortControllers[turnId] !== ac || ac.signal.aborted) return;
 
 			const currentTurn = this.turns.find((t) => t.id === turnId);
 			if (!currentTurn) return;
 			currentTurn.status = 'done';
 			currentTurn.latex = result.latex;
 			currentTurn.durationMs = result.durationMs;
-			currentTurn.note = result.note ?? null;
 			currentTurn.progress = null;
 			currentTurn.error = null;
 		} catch (err: unknown) {
-			if (this.abortControllers.get(turnId) !== ac) return;
+			if (this.abortControllers[turnId] !== ac) return;
 			const currentTurn = this.turns.find((t) => t.id === turnId);
 			if (!currentTurn) return;
 
@@ -242,17 +223,17 @@ export class SimpleOcrController {
 				currentTurn.error = err instanceof Error ? err.message : 'Recognition failed';
 			}
 		} finally {
-			if (this.abortControllers.get(turnId) === ac) {
-				this.abortControllers.delete(turnId);
+			if (this.abortControllers[turnId] === ac) {
+				delete this.abortControllers[turnId];
 			}
 		}
 	}
 
 	cancelTurn = (turnId: string): void => {
-		const ac = this.abortControllers.get(turnId);
+		const ac = this.abortControllers[turnId];
 		if (ac) {
 			ac.abort();
-			this.abortControllers.delete(turnId);
+			delete this.abortControllers[turnId];
 		}
 		const turn = this.turns.find((t) => t.id === turnId);
 		if (turn && turn.status === 'running') {
@@ -285,16 +266,16 @@ export class SimpleOcrController {
 		try {
 			await this.deps.writeClipboard(text);
 			turn.copiedMode = mode;
-			const prevTimer = this.copyTimers.get(turnId);
+			const prevTimer = this.copyTimers[turnId];
 			if (prevTimer !== undefined) clearTimeout(prevTimer);
 			const timer = setTimeout(() => {
 				const t = this.turns.find((item) => item.id === turnId);
 				if (t && t.copiedMode === mode) {
 					t.copiedMode = null;
 				}
-				this.copyTimers.delete(turnId);
+				delete this.copyTimers[turnId];
 			}, COPY_FEEDBACK_MS);
-			this.copyTimers.set(turnId, timer);
+			this.copyTimers[turnId] = timer;
 			this.showToast(mode === 'llm' ? 'Copied $$…$$ to clipboard' : 'Copied raw LaTeX');
 			return true;
 		} catch {
@@ -304,15 +285,15 @@ export class SimpleOcrController {
 	};
 
 	deleteTurn = (turnId: string): void => {
-		const ac = this.abortControllers.get(turnId);
+		const ac = this.abortControllers[turnId];
 		if (ac) {
 			ac.abort();
-			this.abortControllers.delete(turnId);
+			delete this.abortControllers[turnId];
 		}
-		const copyTimer = this.copyTimers.get(turnId);
+		const copyTimer = this.copyTimers[turnId];
 		if (copyTimer !== undefined) {
 			clearTimeout(copyTimer);
-			this.copyTimers.delete(turnId);
+			delete this.copyTimers[turnId];
 		}
 		const idx = this.turns.findIndex((t) => t.id === turnId);
 		if (idx === -1) return;
@@ -321,15 +302,16 @@ export class SimpleOcrController {
 	};
 
 	clear = (): void => {
-		for (const ac of this.abortControllers.values()) {
-			ac.abort();
+		for (const id of Object.keys(this.abortControllers)) {
+			this.abortControllers[id]?.abort();
+			delete this.abortControllers[id];
 		}
-		this.abortControllers.clear();
 
-		for (const timer of this.copyTimers.values()) {
-			clearTimeout(timer);
+		for (const id of Object.keys(this.copyTimers)) {
+			const timer = this.copyTimers[id];
+			if (timer !== undefined) clearTimeout(timer);
+			delete this.copyTimers[id];
 		}
-		this.copyTimers.clear();
 
 		for (const turn of this.turns) {
 			this.deps.revokeObjectUrl(turn.imageUrl);
@@ -338,6 +320,7 @@ export class SimpleOcrController {
 	};
 
 	dispose = (): void => {
+		this.disposed = true;
 		this.cancelStaged();
 		this.clear();
 	};

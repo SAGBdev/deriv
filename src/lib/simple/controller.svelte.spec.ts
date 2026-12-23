@@ -23,7 +23,7 @@ function createDeferred<T>() {
 }
 
 describe('SimpleOcrController', () => {
-	it('stages and cancels images while revoking object URLs cleanly', async () => {
+	it('stages and cancels images while revoking object URLs cleanly', () => {
 		let urlCounter = 0;
 		const createdUrls: string[] = [];
 		const revokedUrls: string[] = [];
@@ -31,7 +31,6 @@ describe('SimpleOcrController', () => {
 		const controller = new SimpleOcrController({
 			recognizeWithModel: vi.fn(),
 			getModelLabel: () => 'Mock OCR',
-			decodeMetadata: () => Promise.resolve({ width: 640, height: 360 }),
 			prepareImage: (blob) =>
 				Promise.resolve({
 					input: { blob, width: 640, height: 360 },
@@ -47,9 +46,8 @@ describe('SimpleOcrController', () => {
 			}
 		});
 
-		await controller.stageBlob(makeBlob('first'), 'first.png');
+		controller.stageBlob(makeBlob('first'));
 		expect(controller.staged).not.toBeNull();
-		expect(controller.staged?.width).toBe(640);
 		expect(controller.staged?.objectUrl).toBe('blob:mock-1');
 
 		controller.cancelStaged();
@@ -71,7 +69,6 @@ describe('SimpleOcrController', () => {
 				return deferred.promise;
 			},
 			getModelLabel: () => 'Mock OCR',
-			decodeMetadata: () => Promise.resolve({ width: 400, height: 200 }),
 			prepareImage: (blob, crop) =>
 				Promise.resolve({
 					input: { blob, width: crop ? 200 : 400, height: crop ? 100 : 200 },
@@ -86,7 +83,7 @@ describe('SimpleOcrController', () => {
 			createId: () => 'turn-1'
 		});
 
-		await controller.stageBlob(makeBlob('eq'));
+		controller.stageBlob(makeBlob('eq'));
 		const turn = await controller.confirmStaged({ x: 0.1, y: 0.1, width: 0.5, height: 0.5 }, null);
 		expect(turn).not.toBeNull();
 		expect(controller.staged).toBeNull();
@@ -145,7 +142,6 @@ describe('SimpleOcrController', () => {
 				});
 			},
 			getModelLabel: (override) => (override?.providerId === 'ollama' ? 'Ollama' : 'Mock OCR'),
-			decodeMetadata: () => Promise.resolve({ width: 300, height: 150 }),
 			prepareImage: (blob) =>
 				Promise.resolve({
 					input: { blob, width: 300, height: 150 },
@@ -157,7 +153,7 @@ describe('SimpleOcrController', () => {
 		});
 
 		// Turn 1: rerun aborts previous run, then cancel aborts rerun, then delete revokes URL
-		await controller.stageBlob(makeBlob('a'));
+		controller.stageBlob(makeBlob('a'));
 		await controller.confirmStaged(null, { providerId: 'mock' });
 		expect(signals).toHaveLength(1);
 		expect(signals[0].aborted).toBe(false);
@@ -176,7 +172,7 @@ describe('SimpleOcrController', () => {
 		expect(revokedUrls).toContain('blob:abort-2');
 
 		// Turn 2: clear aborts in-flight run and revokes URL
-		await controller.stageBlob(makeBlob('b'));
+		controller.stageBlob(makeBlob('b'));
 		await controller.confirmStaged(null, { providerId: 'mock' });
 		expect(signals).toHaveLength(3);
 		expect(signals[2].aborted).toBe(false);
@@ -191,7 +187,6 @@ describe('SimpleOcrController', () => {
 		const controller = new SimpleOcrController({
 			recognizeWithModel: () => Promise.reject(new Error('Missing API key')),
 			getModelLabel: () => 'Gemini',
-			decodeMetadata: () => Promise.resolve({ width: 200, height: 100 }),
 			prepareImage: (blob) =>
 				Promise.resolve({
 					input: { blob, width: 200, height: 100 },
@@ -202,7 +197,7 @@ describe('SimpleOcrController', () => {
 			createId: () => 'turn-err'
 		});
 
-		await controller.stageBlob(makeBlob('err'));
+		controller.stageBlob(makeBlob('err'));
 		await controller.confirmStaged(null, { providerId: 'byok' });
 		await vi.waitFor(() => {
 			expect(controller.turns[0].status).toBe('error');
@@ -242,7 +237,7 @@ describe('SimpleOcrController', () => {
 		});
 
 		try {
-			await controller.stageBlob(makeBlob('lazy'), 'lazy.png');
+			controller.stageBlob(makeBlob('lazy'));
 			expect(createImageBitmapSpy).not.toHaveBeenCalled();
 			expect(controller.staged).not.toBeNull();
 			expect(controller.staged?.width).toBe(0);
@@ -259,7 +254,7 @@ describe('SimpleOcrController', () => {
 			});
 
 			// Also verify failStagedImage cancels staged image and shows error toast
-			await controller.stageBlob(makeBlob('bad'), 'bad.png');
+			controller.stageBlob(makeBlob('bad'));
 			controller.failStagedImage();
 			expect(controller.staged).toBeNull();
 			expect(controller.toastMessage).toBe('Could not read that image');
@@ -268,5 +263,61 @@ describe('SimpleOcrController', () => {
 			controller.dispose();
 			createImageBitmapSpy.mockRestore();
 		}
+	});
+
+	it('ignores stale confirmStaged results after cancel, re-stage, or dispose', async () => {
+		const deferred = createDeferred<{ input: OcrInput; wasCropped: boolean }>();
+		const recognizeWithModel = vi.fn();
+		const createdUrls: string[] = [];
+		const revokedUrls: string[] = [];
+		let urlCounter = 0;
+
+		const controller = new SimpleOcrController({
+			recognizeWithModel,
+			getModelLabel: () => 'Mock OCR',
+			prepareImage: () => deferred.promise,
+			createObjectUrl: () => {
+				const url = `blob:race-${++urlCounter}`;
+				createdUrls.push(url);
+				return url;
+			},
+			revokeObjectUrl: (url) => revokedUrls.push(url)
+		});
+
+		// Replace staged image while prepareImage is still in flight
+		controller.stageBlob(makeBlob('old'));
+		const confirmPromise = controller.confirmStaged(null, null);
+		controller.stageBlob(makeBlob('new'));
+		expect(revokedUrls).toEqual(['blob:race-1']);
+		expect(controller.staged?.objectUrl).toBe('blob:race-2');
+
+		deferred.resolve({
+			input: { blob: makeBlob('prepared'), width: 100, height: 100 },
+			wasCropped: false
+		});
+		await expect(confirmPromise).resolves.toBeNull();
+		expect(controller.staged?.objectUrl).toBe('blob:race-2');
+		expect(controller.turns).toHaveLength(0);
+		expect(recognizeWithModel).not.toHaveBeenCalled();
+
+		// Also verify dispose prevents zombie turn creation
+		const deferred2 = createDeferred<{ input: OcrInput; wasCropped: boolean }>();
+		const controller2 = new SimpleOcrController({
+			recognizeWithModel,
+			getModelLabel: () => 'Mock OCR',
+			prepareImage: () => deferred2.promise,
+			createObjectUrl: () => `blob:dispose-${++urlCounter}`,
+			revokeObjectUrl: (url) => revokedUrls.push(url)
+		});
+		controller2.stageBlob(makeBlob('d'));
+		const confirm2 = controller2.confirmStaged(null, null);
+		controller2.dispose();
+		deferred2.resolve({
+			input: { blob: makeBlob('prepared2'), width: 100, height: 100 },
+			wasCropped: false
+		});
+		await expect(confirm2).resolves.toBeNull();
+		expect(controller2.turns).toHaveLength(0);
+		expect(recognizeWithModel).not.toHaveBeenCalled();
 	});
 });

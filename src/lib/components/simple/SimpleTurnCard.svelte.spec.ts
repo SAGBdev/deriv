@@ -29,7 +29,6 @@ const SAMPLE_OPTIONS: OcrModelOption[] = [
 function makeTurn(latex: string, overrides: Partial<SimpleTurn> = {}): SimpleTurn {
 	return {
 		id: 'turn-1',
-		createdAt: 1,
 		imageUrl: 'data:image/png;base64,iVBORw0KGgo=',
 		input: { blob: new Blob(), width: 100, height: 40 },
 		wasCropped: false,
@@ -39,7 +38,6 @@ function makeTurn(latex: string, overrides: Partial<SimpleTurn> = {}): SimpleTur
 		progress: null,
 		latex,
 		durationMs: 42,
-		note: null,
 		error: null,
 		copiedMode: null,
 		...overrides
