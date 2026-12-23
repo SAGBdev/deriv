@@ -197,6 +197,8 @@ export class CanvasController {
 		});
 		this.viewport = new CanvasViewportAdapter({
 			renderFrame: (ctx, canvas, m) => {
+				const now = performance.now();
+				this.draftCapture.pruneExpiredShrinkAnims(now);
 				const pointerOverlay = this.input.getRenderOverlayState();
 				return renderWorkspaceCanvas(ctx, canvas, {
 					camera: this.ui.camera,
@@ -220,7 +222,8 @@ export class CanvasController {
 					linkDrag: pointerOverlay.linkDrag,
 					draggedStrokeOffset: pointerOverlay.draggedStrokeOffset,
 					shrinkAnims: this.draftCapture.getShrinkAnims(),
-					selectionRect: pointerOverlay.selectionRect ?? this.ui.draftCaptureRect
+					selectionRect: pointerOverlay.selectionRect ?? this.ui.draftCaptureRect,
+					now
 				});
 			},
 			onViewportResize: (w, h) => {

@@ -331,10 +331,10 @@
 		cursor: crosshair;
 		background-color: var(--md-sys-color-surface);
 		color: var(--md-sys-color-on-surface);
-		caret-color: var(--color-canvas-dot);
-		accent-color: var(--md-sys-color-secondary);
-		text-decoration-color: var(--color-selection-fill);
-		outline-color: var(--md-sys-color-tertiary);
+		--canvas-dot-color: var(--color-canvas-dot);
+		--canvas-selection-stroke: var(--md-sys-color-secondary);
+		--canvas-selection-fill: var(--color-selection-fill);
+		--canvas-chain-color: var(--md-sys-color-tertiary);
 		outline-style: none;
 	}
 

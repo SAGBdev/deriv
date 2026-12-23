@@ -73,8 +73,16 @@ export class CanvasDraftCaptureController {
 		this.ctx = ctx;
 	}
 
-	getShrinkAnims(): Record<string, ShrinkAnim | undefined> {
+	getShrinkAnims(): Readonly<Record<string, ShrinkAnim | undefined>> {
 		return this.shrinkAnims;
+	}
+
+	pruneExpiredShrinkAnims(now: number): void {
+		for (const [id, anim] of Object.entries(this.shrinkAnims)) {
+			if (!anim || now - anim.start >= anim.duration) {
+				delete this.shrinkAnims[id];
+			}
+		}
 	}
 
 	clearShrinkAnim(id: string): void {

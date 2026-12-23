@@ -100,6 +100,35 @@ describe('CanvasDraftCaptureController', () => {
 		expect(draftCapture.getShrinkAnims()[strokeGroup!.id]).toBeUndefined();
 	});
 
+	it('prunes expired shrink animations at or past duration while keeping active ones', () => {
+		const { doc, draftCapture } = createHarness(false);
+		doc.addStroke(makeStroke('s1', 100, 100));
+		const first = draftCapture.createCaptureFromRect({ x: 80, y: 80, width: 120, height: 100 });
+		doc.addStroke(makeStroke('s2', 300, 100));
+		const second = draftCapture.createCaptureFromRect({ x: 280, y: 80, width: 120, height: 100 });
+		expect(first).not.toBeNull();
+		expect(second).not.toBeNull();
+
+		const firstAnim = draftCapture.getShrinkAnims()[first!.id]!;
+		const secondAnim = draftCapture.getShrinkAnims()[second!.id]!;
+		expect(firstAnim).toBeDefined();
+		expect(secondAnim).toBeDefined();
+
+		// Not yet expired
+		draftCapture.pruneExpiredShrinkAnims(firstAnim.start + firstAnim.duration - 1);
+		expect(draftCapture.getShrinkAnims()[first!.id]).toBeDefined();
+		expect(draftCapture.getShrinkAnims()[second!.id]).toBeDefined();
+
+		// Exactly at duration -> pruned
+		const pruneAt = Math.max(
+			firstAnim.start + firstAnim.duration,
+			secondAnim.start + secondAnim.duration
+		);
+		draftCapture.pruneExpiredShrinkAnims(pruneAt);
+		expect(draftCapture.getShrinkAnims()[first!.id]).toBeUndefined();
+		expect(draftCapture.getShrinkAnims()[second!.id]).toBeUndefined();
+	});
+
 	it('captures selected images directly or places, nudges, resizes, commits, and cancels a draft box', () => {
 		const { doc, state, draftCapture, spies } = createHarness();
 

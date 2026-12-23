@@ -207,6 +207,31 @@
 	--motion: 150ms;
 }
 
+/* Typed <color> custom properties so light-dark()/color-mix() resolve before Canvas2D reads them */
+@property --canvas-dot-color {
+	syntax: '<color>';
+	inherits: false;
+	initial-value: transparent;
+}
+
+@property --canvas-selection-stroke {
+	syntax: '<color>';
+	inherits: false;
+	initial-value: transparent;
+}
+
+@property --canvas-selection-fill {
+	syntax: '<color>';
+	inherits: false;
+	initial-value: transparent;
+}
+
+@property --canvas-chain-color {
+	syntax: '<color>';
+	inherits: false;
+	initial-value: transparent;
+}
+
 *,
 *::before,
 *::after {
