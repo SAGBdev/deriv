@@ -76,7 +76,7 @@ export class CanvasDraftCaptureController {
 
 	pruneExpiredShrinkAnims(now: number): void {
 		for (const [id, anim] of Object.entries(this.shrinkAnims)) {
-			if (!anim || now - anim.start >= anim.duration) {
+			if (!anim || now >= anim.start + anim.duration) {
 				delete this.shrinkAnims[id];
 			}
 		}

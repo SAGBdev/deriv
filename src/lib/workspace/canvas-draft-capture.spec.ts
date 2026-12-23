@@ -129,6 +129,24 @@ describe('CanvasDraftCaptureController', () => {
 		expect(draftCapture.getShrinkAnims()[second!.id]).toBeUndefined();
 	});
 
+	it('prunes shrink animations at start + duration even when floating-point subtraction rounds down', () => {
+		const nowSpy = vi.spyOn(performance, 'now').mockReturnValue(413.511689);
+		try {
+			const { doc, draftCapture } = createHarness(false);
+			doc.addStroke(makeStroke('s1', 100, 100));
+			const group = draftCapture.createCaptureFromRect({ x: 80, y: 80, width: 120, height: 100 });
+			expect(group).not.toBeNull();
+
+			const anim = draftCapture.getShrinkAnims()[group!.id]!;
+			expect(anim).toBeDefined();
+
+			draftCapture.pruneExpiredShrinkAnims(anim.start + anim.duration);
+			expect(draftCapture.getShrinkAnims()[group!.id]).toBeUndefined();
+		} finally {
+			nowSpy.mockRestore();
+		}
+	});
+
 	it('captures selected images directly or places, nudges, resizes, commits, and cancels a draft box', () => {
 		const { doc, state, draftCapture, spies } = createHarness();
 
