@@ -626,7 +626,7 @@ describe('renderWorkspaceCanvas', () => {
 		});
 		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
 
-		// Frame 6: hoveredImageId change invalidates when images are present
+		// Frame 6: hoveredImageId change keeps cached backdrop valid and draws highlight in overlay
 		const images: CanvasImage[] = [
 			{
 				id: 'img-1',
@@ -643,6 +643,7 @@ describe('renderWorkspaceCanvas', () => {
 			hoveredImageId: null
 		});
 		backdropCtx.fillRect.mockClear();
+		ctx.stroke.mockClear();
 		renderWorkspaceCanvas(ctx as unknown as CanvasRenderingContext2D, canvasEl, {
 			...baseParams,
 			camera: { x: 25, y: 0, zoom: 1 },
@@ -651,7 +652,8 @@ describe('renderWorkspaceCanvas', () => {
 			images,
 			hoveredImageId: 'img-1'
 		});
-		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
+		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
+		expect(ctx.stroke).toHaveBeenCalledTimes(1);
 	});
 
 	it('reuses OffscreenCanvas across pen lift, stamps only the appended stroke, and invalidates on in-place replacement or erase', () => {
@@ -835,7 +837,7 @@ describe('renderWorkspaceCanvas', () => {
 		expect(ctx.quadraticCurveTo).toHaveBeenCalledTimes(6);
 	});
 
-	it('bypasses backdrop during draggedStrokeOffset without freeing buffer and rebuilds on next non-drag frame', () => {
+	it('rebuilds backdrop once without dragged strokes, hits cache across drag frames, and rebuilds once on drag end', () => {
 		stubCanvasTheme();
 		const backdropContexts: ReturnType<typeof makeMockCtx>[] = [];
 		class MockOffscreenCanvas {
@@ -857,8 +859,9 @@ describe('renderWorkspaceCanvas', () => {
 		const ctx = makeMockCtx();
 		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
 		const committed = [makeStroke('s1', 50, 50), makeStroke('s2', 120, 120)];
+		const draggedStrokeIds = new Set(['s1']);
 
-		// Initial frame allocates and populates backdrop
+		// Initial frame allocates and populates backdrop with both strokes
 		renderWorkspaceCanvas(
 			ctx as unknown as CanvasRenderingContext2D,
 			canvasEl,
@@ -866,36 +869,242 @@ describe('renderWorkspaceCanvas', () => {
 		);
 		expect(backdropContexts).toHaveLength(1);
 		const backdropCtx = backdropContexts[0];
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
 
-		// Drag frame bypasses backdrop blit and renders translated strokes directly on main ctx
+		// Drag frame 1: rebuilds backdrop once excluding s1, blits backdrop, draws s1 on main ctx
 		backdropCtx.fillRect.mockClear();
 		backdropCtx.stroke.mockClear();
 		ctx.drawImage.mockClear();
 		ctx.translate.mockClear();
+		ctx.stroke.mockClear();
 		renderWorkspaceCanvas(
 			ctx as unknown as CanvasRenderingContext2D,
 			canvasEl,
 			makeParams({
 				strokes: committed,
 				baseSceneVersion: 0,
-				draggedStrokeOffset: { strokeIds: new Set(['s1']), dx: 40, dy: 20 }
+				draggedStrokeOffset: { strokeIds: draggedStrokeIds, dx: 40, dy: 20 }
 			})
 		);
-		expect(ctx.drawImage).not.toHaveBeenCalled();
+		expect(backdropContexts).toHaveLength(1);
+		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(1); // only s2
+		expect(ctx.drawImage).toHaveBeenCalledTimes(1); // blitted backdrop
 		expect(ctx.translate).toHaveBeenCalledWith(40, 20);
-		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
+		expect(ctx.stroke).toHaveBeenCalledTimes(1); // only s1
 
-		// Next non-drag frame rebuilds into the same OffscreenCanvas buffer (no reallocation)
+		// Subsequent drag frames (including a distinct Set with identical ids): hit cache with 0 rebuilds
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.stroke.mockClear();
 		ctx.drawImage.mockClear();
+		ctx.translate.mockClear();
+		ctx.stroke.mockClear();
+		for (let i = 2; i <= 5; i++) {
+			renderWorkspaceCanvas(
+				ctx as unknown as CanvasRenderingContext2D,
+				canvasEl,
+				makeParams({
+					strokes: committed,
+					baseSceneVersion: 0,
+					draggedStrokeOffset: {
+						strokeIds: i === 5 ? new Set(['s1']) : draggedStrokeIds,
+						dx: 40 + i * 10,
+						dy: 20 + i * 5
+					}
+				})
+			);
+		}
+		expect(backdropContexts).toHaveLength(1);
+		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
+		expect(backdropCtx.stroke).not.toHaveBeenCalled();
+		expect(ctx.drawImage).toHaveBeenCalledTimes(4);
+		expect(ctx.stroke).toHaveBeenCalledTimes(4);
+
+		// Next non-drag frame rebuilds full scene once into the same OffscreenCanvas buffer
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.stroke.mockClear();
+		ctx.drawImage.mockClear();
+		ctx.stroke.mockClear();
 		renderWorkspaceCanvas(
 			ctx as unknown as CanvasRenderingContext2D,
 			canvasEl,
-			makeParams({ strokes: committed, baseSceneVersion: 0 })
+			makeParams({ strokes: committed, baseSceneVersion: 1 })
 		);
 		expect(backdropContexts).toHaveLength(1);
 		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
 		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
 		expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+		expect(ctx.stroke).not.toHaveBeenCalled();
+	});
+
+	it('caches static backdrop across image drags, combined drags, and hover/selection toggles with constant per-frame draw calls', () => {
+		stubCanvasTheme();
+		const backdropContexts: ReturnType<typeof makeMockCtx>[] = [];
+		class MockOffscreenCanvas {
+			width: number;
+			height: number;
+			ctx: ReturnType<typeof makeMockCtx>;
+			constructor(w: number, h: number) {
+				this.width = w;
+				this.height = h;
+				this.ctx = makeMockCtx();
+				backdropContexts.push(this.ctx);
+			}
+			getContext() {
+				return this.ctx;
+			}
+		}
+		vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
+
+		const ctx = makeMockCtx();
+		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
+		const strokes = Array.from({ length: 30 }, (_, i) =>
+			makeStroke(`s-${i}`, 20 + (i % 6) * 100, 20 + Math.floor(i / 6) * 80)
+		);
+		const images: CanvasImage[] = Array.from({ length: 4 }, (_, i) => ({
+			id: `img-${i}`,
+			rect: { x: 40 + i * 150, y: 40, width: 100, height: 80 },
+			canvas: {} as HTMLCanvasElement
+		}));
+
+		// Initial idle frame builds backdrop once with all 30 strokes and 4 images
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({ strokes, images, baseSceneVersion: 0 })
+		);
+		expect(backdropContexts).toHaveLength(1);
+		const backdropCtx = backdropContexts[0];
+		expect(backdropCtx.drawImage).toHaveBeenCalledTimes(4);
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(34); // 30 strokes + 4 passive image borders
+
+		// Toggling hoveredImageId and selectedImageSet never rebuilds backdropCache
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.drawImage.mockClear();
+		backdropCtx.stroke.mockClear();
+		ctx.drawImage.mockClear();
+		ctx.stroke.mockClear();
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({
+				strokes,
+				images,
+				hoveredImageId: 'img-0',
+				baseSceneVersion: 0
+			})
+		);
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({
+				strokes,
+				images,
+				selectedImageSet: new Set(['img-0']),
+				hoveredImageId: 'img-1',
+				baseSceneVersion: 0
+			})
+		);
+		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
+		expect(backdropCtx.drawImage).not.toHaveBeenCalled();
+		expect(backdropCtx.stroke).not.toHaveBeenCalled();
+		expect(ctx.drawImage).toHaveBeenCalledTimes(2); // 1 backdrop blit per frame
+		expect(ctx.stroke).toHaveBeenCalledTimes(3); // 1 hover border on frame 1 + 2 borders on frame 2
+
+		// Image-only drag: frame 1 rebuilds backdrop without img-0; subsequent frames hit cache
+		const draggedImageIds = new Set(['img-0']);
+		const selectedImageSet = new Set(['img-0']);
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.drawImage.mockClear();
+		backdropCtx.stroke.mockClear();
+		ctx.drawImage.mockClear();
+		ctx.translate.mockClear();
+		ctx.stroke.mockClear();
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({
+				strokes,
+				images,
+				selectedImageSet,
+				draggedImageOffset: { imageIds: draggedImageIds, dx: 25, dy: 15 },
+				baseSceneVersion: 0
+			})
+		);
+		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
+		expect(backdropCtx.drawImage).toHaveBeenCalledTimes(3); // 3 static images
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(33); // 30 strokes + 3 static image borders
+		expect(ctx.drawImage).toHaveBeenCalledTimes(2); // 1 backdrop blit + 1 dragged image
+		expect(ctx.translate).toHaveBeenCalledWith(25, 15);
+		expect(ctx.stroke).toHaveBeenCalledTimes(2); // 1 passive border + 1 selection border
+
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.drawImage.mockClear();
+		backdropCtx.stroke.mockClear();
+		ctx.drawImage.mockClear();
+		ctx.stroke.mockClear();
+		for (let i = 1; i <= 5; i++) {
+			renderWorkspaceCanvas(
+				ctx as unknown as CanvasRenderingContext2D,
+				canvasEl,
+				makeParams({
+					strokes,
+					images,
+					selectedImageSet,
+					draggedImageOffset: { imageIds: draggedImageIds, dx: 25 + i * 10, dy: 15 + i * 5 },
+					baseSceneVersion: 0
+				})
+			);
+		}
+		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
+		expect(backdropCtx.drawImage).not.toHaveBeenCalled();
+		expect(backdropCtx.stroke).not.toHaveBeenCalled();
+		expect(ctx.drawImage).toHaveBeenCalledTimes(10); // constant 2 per frame (backdrop + dragged image)
+		expect(ctx.stroke).toHaveBeenCalledTimes(10); // constant 2 per frame (passive + selection border)
+
+		// Combined stroke + image drag: rebuilds backdrop once excluding both, then hits cache with constant draws
+		const draggedStrokeIds = new Set(['s-0']);
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.drawImage.mockClear();
+		backdropCtx.stroke.mockClear();
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({
+				strokes,
+				images,
+				selectedImageSet,
+				draggedImageOffset: { imageIds: draggedImageIds, dx: 30, dy: 20 },
+				draggedStrokeOffset: { strokeIds: draggedStrokeIds, dx: 30, dy: 20 },
+				baseSceneVersion: 0
+			})
+		);
+		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
+		expect(backdropCtx.drawImage).toHaveBeenCalledTimes(3); // 3 static images
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(32); // 29 static strokes + 3 static image borders
+
+		backdropCtx.fillRect.mockClear();
+		backdropCtx.stroke.mockClear();
+		ctx.drawImage.mockClear();
+		ctx.stroke.mockClear();
+		for (let i = 1; i <= 4; i++) {
+			renderWorkspaceCanvas(
+				ctx as unknown as CanvasRenderingContext2D,
+				canvasEl,
+				makeParams({
+					strokes,
+					images,
+					selectedImageSet,
+					draggedImageOffset: { imageIds: draggedImageIds, dx: 30 + i * 5, dy: 20 + i * 5 },
+					draggedStrokeOffset: { strokeIds: draggedStrokeIds, dx: 30 + i * 5, dy: 20 + i * 5 },
+					baseSceneVersion: 0
+				})
+			);
+		}
+		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
+		expect(backdropCtx.stroke).not.toHaveBeenCalled();
+		expect(ctx.drawImage).toHaveBeenCalledTimes(8); // 4 * (1 backdrop blit + 1 dragged image)
+		expect(ctx.stroke).toHaveBeenCalledTimes(12); // 4 * (1 dragged image border + 1 dragged stroke + 1 highlight)
 	});
 
 	it('keeps activeStroke below capture borders/badges and advances shrinkAnims while blitting cached backdrop', () => {

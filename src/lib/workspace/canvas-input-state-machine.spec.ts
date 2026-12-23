@@ -234,6 +234,80 @@ describe('CanvasInputStateMachine', () => {
 		expect(input.cancelActiveGesture()).toBe(false);
 	});
 
+	it('defers image.rect mutations and baseSceneVersion bumps until finishPointer and exposes draggedImageOffset', () => {
+		const { doc, state, input, spies } = createHarness();
+		doc.images = [
+			{
+				id: 'img-1',
+				rect: { x: 100, y: 80, width: 120, height: 90 },
+				canvas: {} as HTMLCanvasElement
+			}
+		];
+		state.setMode('select');
+		const initialVersion = doc.baseSceneVersion;
+
+		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 120, clientY: 100 }));
+		// Sub-2px move stays within deadzone: no offset, no rect mutation, no version bump
+		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 121, clientY: 101 }));
+		expect(input.getRenderOverlayState().draggedImageOffset).toBeNull();
+		expect(doc.images[0].rect).toEqual({ x: 100, y: 80, width: 120, height: 90 });
+		expect(doc.baseSceneVersion).toBe(initialVersion);
+
+		// Move past deadzone: image.rect and baseSceneVersion stay unchanged, draggedImageOffset exposed
+		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 150, clientY: 120 }));
+		const overlay1 = input.getRenderOverlayState().draggedImageOffset;
+		expect(overlay1).not.toBeNull();
+		expect(overlay1?.dx).toBe(30);
+		expect(overlay1?.dy).toBe(20);
+		expect(overlay1?.imageIds.has('img-1')).toBe(true);
+		expect(doc.images[0].rect).toEqual({ x: 100, y: 80, width: 120, height: 90 });
+		expect(doc.baseSceneVersion).toBe(initialVersion);
+
+		// Second move reuses the same imageIds Set reference and still avoids mutating rect/version
+		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 180, clientY: 145 }));
+		const overlay2 = input.getRenderOverlayState().draggedImageOffset;
+		expect(overlay2?.imageIds).toBe(overlay1?.imageIds);
+		expect(overlay2?.dx).toBe(60);
+		expect(overlay2?.dy).toBe(45);
+		expect(doc.images[0].rect).toEqual({ x: 100, y: 80, width: 120, height: 90 });
+		expect(doc.baseSceneVersion).toBe(initialVersion);
+
+		// finishPointer commits final rect and bumps baseSceneVersion once
+		input.finishPointer(makePointerEvent('pointerup', { clientX: 180, clientY: 145 }));
+		expect(input.getRenderOverlayState().draggedImageOffset).toBeNull();
+		expect(doc.images[0].rect).toEqual({ x: 160, y: 125, width: 120, height: 90 });
+		expect(doc.baseSceneVersion).toBe(initialVersion + 1);
+		expect(spies.markImagesDirty).toHaveBeenCalledWith(['img-1']);
+		expect(spies.schedulePersist).toHaveBeenCalledWith('images');
+	});
+
+	it('cancels an active image drag without mutating image.rect or bumping baseSceneVersion', () => {
+		const { doc, state, input } = createHarness();
+		doc.images = [
+			{
+				id: 'img-1',
+				rect: { x: 100, y: 80, width: 120, height: 90 },
+				canvas: {} as HTMLCanvasElement
+			}
+		];
+		state.setMode('select');
+		const initialVersion = doc.baseSceneVersion;
+
+		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 120, clientY: 100 }));
+		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 170, clientY: 130 }));
+		expect(input.getRenderOverlayState().draggedImageOffset).toEqual({
+			imageIds: new Set(['img-1']),
+			dx: 50,
+			dy: 30
+		});
+
+		expect(input.cancelActiveGesture()).toBe(true);
+		expect(input.getRenderOverlayState().draggedImageOffset).toBeNull();
+		expect(doc.images[0].rect).toEqual({ x: 100, y: 80, width: 120, height: 90 });
+		expect(doc.baseSceneVersion).toBe(initialVersion);
+		expect(doc.undoCount).toBe(0);
+	});
+
 	it('completes marquee capture gesture by delegating to createCaptureFromRect', () => {
 		const { state, input, spies } = createHarness();
 		state.setMode('capture');

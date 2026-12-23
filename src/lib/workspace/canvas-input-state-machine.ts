@@ -76,6 +76,7 @@ export interface PointerRenderOverlayState {
 	linkDrag: LinkDragState | null;
 	selectionRect: Rect | null;
 	draggedStrokeOffset: { strokeIds: ReadonlySet<string>; dx: number; dy: number } | null;
+	draggedImageOffset: { imageIds: ReadonlySet<string>; dx: number; dy: number } | null;
 }
 
 export interface CanvasPointerStatePort {
@@ -220,32 +221,44 @@ export class CanvasInputStateMachine {
 					activeStroke: this.activeGesture.stroke,
 					linkDrag: null,
 					selectionRect: null,
-					draggedStrokeOffset: null
+					draggedStrokeOffset: null,
+					draggedImageOffset: null
 				};
 			case 'link-drag':
 				return {
 					activeStroke: null,
 					linkDrag: this.activeGesture.drag,
 					selectionRect: null,
-					draggedStrokeOffset: null
+					draggedStrokeOffset: null,
+					draggedImageOffset: null
 				};
 			case 'marquee':
 				return {
 					activeStroke: null,
 					linkDrag: null,
 					selectionRect: this.activeGesture.rect,
-					draggedStrokeOffset: null
+					draggedStrokeOffset: null,
+					draggedImageOffset: null
 				};
 			case 'group-drag': {
 				const { drag } = this.activeGesture;
+				const hasOffset = drag.moved && (drag.offsetX !== 0 || drag.offsetY !== 0);
 				return {
 					activeStroke: null,
 					linkDrag: null,
 					selectionRect: null,
 					draggedStrokeOffset:
-						drag.moved && drag.origStrokes.length > 0 && (drag.offsetX !== 0 || drag.offsetY !== 0)
+						hasOffset && drag.origStrokes.length > 0
 							? {
 									strokeIds: drag.draggedStrokeIds,
+									dx: drag.offsetX,
+									dy: drag.offsetY
+								}
+							: null,
+					draggedImageOffset:
+						hasOffset && drag.imageItems.length > 0
+							? {
+									imageIds: drag.draggedImageIds,
 									dx: drag.offsetX,
 									dy: drag.offsetY
 								}
@@ -259,7 +272,8 @@ export class CanvasInputStateMachine {
 					activeStroke: null,
 					linkDrag: null,
 					selectionRect: null,
-					draggedStrokeOffset: null
+					draggedStrokeOffset: null,
+					draggedImageOffset: null
 				};
 		}
 	}
@@ -431,6 +445,12 @@ export class CanvasInputStateMachine {
 			}
 		}
 
+		const imageItems = images.map((img) => ({
+			id: img.id,
+			image: img,
+			origRect: { ...img.rect }
+		}));
+		const draggedImageIds = new Set(imageItems.map((item) => item.id));
 		const origStrokes = this.ctx.doc.collectStrokesForGroups(movingGroups).map((s) => ({
 			stroke: s,
 			origPoints: s.points.map((p) => ({ ...p })),
@@ -441,7 +461,8 @@ export class CanvasInputStateMachine {
 		return {
 			startWorld,
 			items: movingGroups.map((g) => ({ id: g.id, group: g, origRect: { ...g.rect } })),
-			imageItems: images.map((img) => ({ id: img.id, image: img, origRect: { ...img.rect } })),
+			imageItems,
+			draggedImageIds,
 			origStrokes,
 			draggedStrokeIds,
 			offsetX: 0,
@@ -504,17 +525,6 @@ export class CanvasInputStateMachine {
 			this.ctx.doc.pushUndoSnapshot();
 			drag.undoTaken = true;
 		}
-		for (const item of drag.imageItems) {
-			item.image.rect = {
-				x: item.origRect.x + dx,
-				y: item.origRect.y + dy,
-				width: item.origRect.width,
-				height: item.origRect.height
-			};
-		}
-		if (drag.imageItems.length > 0) {
-			this.ctx.doc.bumpBaseSceneVersion();
-		}
 		for (const item of drag.items) {
 			item.group.rect = {
 				x: item.origRect.x + dx,
@@ -523,7 +533,7 @@ export class CanvasInputStateMachine {
 				height: item.origRect.height
 			};
 		}
-		if (drag.origStrokes.length > 0 && drag.moved) {
+		if (drag.moved && (drag.origStrokes.length > 0 || drag.imageItems.length > 0)) {
 			drag.offsetX = dx;
 			drag.offsetY = dy;
 		}
@@ -568,7 +578,17 @@ export class CanvasInputStateMachine {
 				}
 				this.ctx.doc.replaceStrokesById(replacements);
 			}
-			if (drag.imageItems.length > 0) {
+			if (drag.imageItems.length > 0 && (drag.offsetX !== 0 || drag.offsetY !== 0)) {
+				const dx = drag.offsetX;
+				const dy = drag.offsetY;
+				for (const item of drag.imageItems) {
+					item.image.rect = {
+						x: item.origRect.x + dx,
+						y: item.origRect.y + dy,
+						width: item.origRect.width,
+						height: item.origRect.height
+					};
+				}
 				this.ctx.doc.bumpBaseSceneVersion();
 			}
 			const dirty: StorageSlice[] = [];
@@ -587,12 +607,6 @@ export class CanvasInputStateMachine {
 	}
 
 	private cancelGroupDragState(drag: GroupDragState): void {
-		for (const item of drag.imageItems) {
-			item.image.rect = { ...item.origRect };
-		}
-		if (drag.imageItems.length > 0 || drag.origStrokes.length > 0) {
-			this.ctx.doc.bumpBaseSceneVersion();
-		}
 		for (const item of drag.items) {
 			item.group.rect = { ...item.origRect };
 		}

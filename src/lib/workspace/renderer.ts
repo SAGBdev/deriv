@@ -133,8 +133,8 @@ interface BackdropCacheKey {
 	resolvedTheme: 'light' | 'dark';
 	images: readonly CanvasImage[];
 	imagesLength: number;
-	selectedImageSet: ReadonlySet<string>;
-	hoveredImageId: string | null;
+	excludedStrokeIds: ReadonlySet<string> | null;
+	excludedImageIds: ReadonlySet<string> | null;
 	baseSceneVersion: number | undefined;
 }
 
@@ -144,24 +144,16 @@ interface CachedBackdrop {
 	strokes: readonly Stroke[];
 	strokesLength: number;
 	strokesSnapshot: Stroke[] | null;
-	dirty: boolean;
 }
 
 function buildBackdropCacheKey(
 	canvasEl: HTMLCanvasElement,
-	params: RenderWorkspaceParams
+	params: RenderWorkspaceParams,
+	excludedStrokeIds: ReadonlySet<string> | null,
+	excludedImageIds: ReadonlySet<string> | null
 ): BackdropCacheKey {
-	const {
-		camera,
-		dpr,
-		viewportWidth,
-		viewportHeight,
-		resolvedTheme,
-		images,
-		selectedImageSet,
-		hoveredImageId,
-		baseSceneVersion
-	} = params;
+	const { camera, dpr, viewportWidth, viewportHeight, resolvedTheme, images, baseSceneVersion } =
+		params;
 	return {
 		width: canvasEl.width,
 		height: canvasEl.height,
@@ -174,19 +166,25 @@ function buildBackdropCacheKey(
 		resolvedTheme,
 		images,
 		imagesLength: images.length,
-		selectedImageSet,
-		hoveredImageId,
+		excludedStrokeIds,
+		excludedImageIds,
 		baseSceneVersion
 	};
+}
+
+function setsEqual(a: ReadonlySet<string> | null, b: ReadonlySet<string> | null): boolean {
+	if (a === b) return true;
+	if (!a || !b || a.size !== b.size) return false;
+	for (const id of a) {
+		if (!b.has(id)) return false;
+	}
+	return true;
 }
 
 function backdropKeyMatches(a: BackdropCacheKey, b: BackdropCacheKey): boolean {
 	const imagesMatch =
 		(a.imagesLength === 0 && b.imagesLength === 0) ||
-		(a.images === b.images &&
-			a.imagesLength === b.imagesLength &&
-			a.selectedImageSet === b.selectedImageSet &&
-			a.hoveredImageId === b.hoveredImageId);
+		(a.images === b.images && a.imagesLength === b.imagesLength);
 	return (
 		imagesMatch &&
 		a.width === b.width &&
@@ -198,7 +196,9 @@ function backdropKeyMatches(a: BackdropCacheKey, b: BackdropCacheKey): boolean {
 		a.cameraY === b.cameraY &&
 		a.cameraZoom === b.cameraZoom &&
 		a.resolvedTheme === b.resolvedTheme &&
-		a.baseSceneVersion === b.baseSceneVersion
+		a.baseSceneVersion === b.baseSceneVersion &&
+		setsEqual(a.excludedStrokeIds, b.excludedStrokeIds) &&
+		setsEqual(a.excludedImageIds, b.excludedImageIds)
 	);
 }
 
@@ -209,7 +209,6 @@ function resolveBackdropAction(
 ): 'reuse' | 'append' | 'rebuild' {
 	if (
 		!existing ||
-		existing.dirty ||
 		!backdropKeyMatches(existing.key, nextKey) ||
 		strokes.length < existing.strokesLength
 	) {
@@ -356,6 +355,11 @@ export interface RenderWorkspaceParams {
 		dx: number;
 		dy: number;
 	} | null;
+	draggedImageOffset?: {
+		imageIds: ReadonlySet<string>;
+		dx: number;
+		dy: number;
+	} | null;
 	baseSceneVersion?: number;
 	now?: number;
 }
@@ -474,6 +478,32 @@ export function drawDotGrid(
 	ctx.fill();
 }
 
+function drawCanvasImage(
+	ctx: CanvasRenderingContext2D,
+	img: CanvasImage,
+	captureRadiusWorld: number,
+	borderColor: string,
+	zoom: number
+): void {
+	const { rect } = img;
+	const r = Math.min(captureRadiusWorld, rect.width / 2, rect.height / 2);
+
+	ctx.save();
+	ctx.beginPath();
+	ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
+	ctx.clip();
+	ctx.drawImage(img.canvas, rect.x, rect.y, rect.width, rect.height);
+	ctx.restore();
+
+	ctx.save();
+	ctx.strokeStyle = borderColor;
+	ctx.lineWidth = 1 / zoom;
+	ctx.beginPath();
+	ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
+	ctx.stroke();
+	ctx.restore();
+}
+
 function renderBaseLayer(
 	ctx: CanvasRenderingContext2D,
 	width: number,
@@ -481,21 +511,12 @@ function renderBaseLayer(
 	theme: CachedCanvasTheme,
 	params: RenderWorkspaceParams,
 	viewportWorldRect: Rect | null,
-	draggedStrokeOffset: RenderWorkspaceParams['draggedStrokeOffset']
+	excludedStrokeIds: ReadonlySet<string> | null,
+	excludedImageIds: ReadonlySet<string> | null
 ): void {
-	const {
-		camera,
-		dpr,
-		viewportWidth,
-		viewportHeight,
-		resolvedTheme,
-		strokes,
-		images,
-		selectedImageSet,
-		hoveredImageId
-	} = params;
+	const { camera, dpr, viewportWidth, viewportHeight, resolvedTheme, strokes, images } = params;
 	const isDark = resolvedTheme === 'dark';
-	const { bgColor, dotColor, selectionStroke, captureRadiusPx, inkOverride } = theme;
+	const { bgColor, dotColor, captureRadiusPx, inkOverride } = theme;
 	const captureRadiusWorld = captureRadiusPx / camera.zoom;
 
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -507,66 +528,17 @@ function renderBaseLayer(
 
 	const imageBorderColor = isDark ? 'rgba(232, 230, 226, 0.16)' : 'rgba(23, 22, 20, 0.14)';
 	for (const img of images) {
+		if (excludedImageIds?.has(img.id)) continue;
 		const { rect } = img;
 		if (rect.width <= 0 || rect.height <= 0) continue;
 		if (viewportWorldRect && !rectsIntersect(rect, viewportWorldRect)) continue;
-		const isSelected = selectedImageSet.has(img.id);
-		const isHovered = img.id === hoveredImageId && !isSelected;
-		const r = Math.min(captureRadiusWorld, rect.width / 2, rect.height / 2);
-
-		ctx.save();
-		ctx.beginPath();
-		ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
-		ctx.clip();
-		ctx.drawImage(img.canvas, rect.x, rect.y, rect.width, rect.height);
-		ctx.restore();
-
-		ctx.save();
-		ctx.strokeStyle = isSelected || isHovered ? selectionStroke : imageBorderColor;
-		ctx.lineWidth = (isSelected ? 2.4 : isHovered ? 2 : 1) / camera.zoom;
-		ctx.beginPath();
-		ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
-		ctx.stroke();
-		ctx.restore();
+		drawCanvasImage(ctx, img, captureRadiusWorld, imageBorderColor, camera.zoom);
 	}
 
-	if (
-		draggedStrokeOffset &&
-		draggedStrokeOffset.strokeIds.size > 0 &&
-		(draggedStrokeOffset.dx !== 0 || draggedStrokeOffset.dy !== 0)
-	) {
-		const { strokeIds, dx, dy } = draggedStrokeOffset;
-		const draggedViewportRect: Rect | null = viewportWorldRect
-			? {
-					x: viewportWorldRect.x - dx,
-					y: viewportWorldRect.y - dy,
-					width: viewportWorldRect.width,
-					height: viewportWorldRect.height
-				}
-			: null;
-		let translated = false;
-		for (const stroke of strokes) {
-			const isDragged = strokeIds.has(stroke.id);
-			const cullRect = isDragged ? draggedViewportRect : viewportWorldRect;
-			if (cullRect && !rectsIntersect(stroke.bounds, cullRect)) continue;
-			if (isDragged && !translated) {
-				ctx.save();
-				ctx.translate(dx, dy);
-				translated = true;
-			} else if (!isDragged && translated) {
-				ctx.restore();
-				translated = false;
-			}
-			drawStroke(ctx, stroke, inkOverride);
-		}
-		if (translated) {
-			ctx.restore();
-		}
-	} else {
-		for (const stroke of strokes) {
-			if (viewportWorldRect && !rectsIntersect(stroke.bounds, viewportWorldRect)) continue;
-			drawStroke(ctx, stroke, inkOverride);
-		}
+	for (const stroke of strokes) {
+		if (excludedStrokeIds?.has(stroke.id)) continue;
+		if (viewportWorldRect && !rectsIntersect(stroke.bounds, viewportWorldRect)) continue;
+		drawStroke(ctx, stroke, inkOverride);
 	}
 }
 
@@ -587,6 +559,9 @@ export function renderWorkspaceCanvas(
 		resolvedTheme,
 		strokes,
 		activeStroke,
+		images,
+		selectedImageSet,
+		hoveredImageId,
 		captureGroups,
 		selectedCaptureSet,
 		openCaptureSet,
@@ -599,6 +574,7 @@ export function renderWorkspaceCanvas(
 		shrinkAnims,
 		selectionRect,
 		draggedStrokeOffset = null,
+		draggedImageOffset = null,
 		baseSceneVersion
 	} = params;
 
@@ -633,13 +609,76 @@ export function renderWorkspaceCanvas(
 		draggedStrokeOffset !== null &&
 		draggedStrokeOffset.strokeIds.size > 0 &&
 		(draggedStrokeOffset.dx !== 0 || draggedStrokeOffset.dy !== 0);
+	const hasActiveImageDrag =
+		draggedImageOffset !== null &&
+		draggedImageOffset.imageIds.size > 0 &&
+		(draggedImageOffset.dx !== 0 || draggedImageOffset.dy !== 0);
+
+	const excludedStrokeIds = hasActiveStrokeDrag ? draggedStrokeOffset.strokeIds : null;
+	const excludedImageIds = hasActiveImageDrag ? draggedImageOffset.imageIds : null;
 
 	const existing = backdropCache.get(canvasEl);
+	const nextKey = buildBackdropCacheKey(canvasEl, params, excludedStrokeIds, excludedImageIds);
+	const action = resolveBackdropAction(existing, nextKey, strokes);
+	let backdropCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
 
-	if (hasActiveStrokeDrag) {
-		if (existing) {
-			existing.dirty = true;
+	if (action === 'reuse' && existing) {
+		backdropCanvas = existing.canvas;
+	} else if (action === 'append' && existing) {
+		const backdropCtx = existing.canvas.getContext('2d') as CanvasRenderingContext2D | null;
+		if (backdropCtx) {
+			applyCameraTransform(backdropCtx, camera, dpr);
+			for (let i = existing.strokesLength; i < strokes.length; i++) {
+				const stroke = strokes[i];
+				if (
+					(!excludedStrokeIds || !excludedStrokeIds.has(stroke.id)) &&
+					(!viewportWorldRect || rectsIntersect(stroke.bounds, viewportWorldRect))
+				) {
+					drawStroke(backdropCtx, stroke, inkOverride);
+				}
+				if (existing.strokesSnapshot) {
+					existing.strokesSnapshot.push(stroke);
+				}
+			}
+			existing.strokes = strokes;
+			existing.strokesLength = strokes.length;
+			backdropCanvas = existing.canvas;
 		}
+	}
+
+	if (!backdropCanvas) {
+		const candidate =
+			existing && existing.key.width === nextKey.width && existing.key.height === nextKey.height
+				? existing.canvas
+				: createBackdropCanvas(nextKey.width, nextKey.height);
+		const backdropCtx = candidate?.getContext('2d') as CanvasRenderingContext2D | null;
+		if (candidate && backdropCtx) {
+			renderBaseLayer(
+				backdropCtx,
+				nextKey.width,
+				nextKey.height,
+				theme,
+				params,
+				viewportWorldRect,
+				excludedStrokeIds,
+				excludedImageIds
+			);
+			backdropCache.set(canvasEl, {
+				canvas: candidate,
+				key: nextKey,
+				strokes,
+				strokesLength: strokes.length,
+				strokesSnapshot: baseSceneVersion === undefined ? strokes.slice() : null
+			});
+			backdropCanvas = candidate;
+		}
+	}
+
+	if (backdropCanvas) {
+		ctx.setTransform(1, 0, 0, 1, 0, 0);
+		ctx.drawImage(backdropCanvas, 0, 0);
+		applyCameraTransform(ctx, camera, dpr);
+	} else {
 		renderBaseLayer(
 			ctx,
 			canvasEl.width,
@@ -647,68 +686,93 @@ export function renderWorkspaceCanvas(
 			theme,
 			params,
 			viewportWorldRect,
-			draggedStrokeOffset
+			excludedStrokeIds,
+			excludedImageIds
 		);
-	} else {
-		const nextKey = buildBackdropCacheKey(canvasEl, params);
-		const action = resolveBackdropAction(existing, nextKey, strokes);
-		let backdropCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
+	}
 
-		if (action === 'reuse' && existing) {
-			backdropCanvas = existing.canvas;
-		} else if (action === 'append' && existing) {
-			const backdropCtx = existing.canvas.getContext('2d') as CanvasRenderingContext2D | null;
-			if (backdropCtx) {
-				applyCameraTransform(backdropCtx, camera, dpr);
-				for (let i = existing.strokesLength; i < strokes.length; i++) {
-					const stroke = strokes[i];
-					if (!viewportWorldRect || rectsIntersect(stroke.bounds, viewportWorldRect)) {
-						drawStroke(backdropCtx, stroke, inkOverride);
-					}
-					if (existing.strokesSnapshot) {
-						existing.strokesSnapshot.push(stroke);
-					}
+	const imageBorderColor =
+		resolvedTheme === 'dark' ? 'rgba(232, 230, 226, 0.16)' : 'rgba(23, 22, 20, 0.14)';
+
+	if (hasActiveImageDrag) {
+		const { imageIds, dx, dy } = draggedImageOffset;
+		const draggedViewportRect: Rect | null = viewportWorldRect
+			? {
+					x: viewportWorldRect.x - dx,
+					y: viewportWorldRect.y - dy,
+					width: viewportWorldRect.width,
+					height: viewportWorldRect.height
 				}
-				existing.strokes = strokes;
-				existing.strokesLength = strokes.length;
-				backdropCanvas = existing.canvas;
+			: null;
+		let translated = false;
+		for (const img of images) {
+			if (!imageIds.has(img.id)) continue;
+			const { rect } = img;
+			if (rect.width <= 0 || rect.height <= 0) continue;
+			if (draggedViewportRect && !rectsIntersect(rect, draggedViewportRect)) continue;
+			if (!translated) {
+				ctx.save();
+				ctx.translate(dx, dy);
+				translated = true;
 			}
+			drawCanvasImage(ctx, img, captureRadiusWorld, imageBorderColor, camera.zoom);
 		}
+		if (translated) {
+			ctx.restore();
+		}
+	}
 
-		if (!backdropCanvas) {
-			const candidate =
-				existing && existing.key.width === nextKey.width && existing.key.height === nextKey.height
-					? existing.canvas
-					: createBackdropCanvas(nextKey.width, nextKey.height);
-			const backdropCtx = candidate?.getContext('2d') as CanvasRenderingContext2D | null;
-			if (candidate && backdropCtx) {
-				renderBaseLayer(
-					backdropCtx,
-					nextKey.width,
-					nextKey.height,
-					theme,
-					params,
-					viewportWorldRect,
-					null
-				);
-				backdropCache.set(canvasEl, {
-					canvas: candidate,
-					key: nextKey,
-					strokes,
-					strokesLength: strokes.length,
-					strokesSnapshot: baseSceneVersion === undefined ? strokes.slice() : null,
-					dirty: false
-				});
-				backdropCanvas = candidate;
+	if (hasActiveStrokeDrag) {
+		const { strokeIds, dx, dy } = draggedStrokeOffset;
+		const draggedViewportRect: Rect | null = viewportWorldRect
+			? {
+					x: viewportWorldRect.x - dx,
+					y: viewportWorldRect.y - dy,
+					width: viewportWorldRect.width,
+					height: viewportWorldRect.height
+				}
+			: null;
+		let translated = false;
+		for (const stroke of strokes) {
+			if (!strokeIds.has(stroke.id)) continue;
+			if (draggedViewportRect && !rectsIntersect(stroke.bounds, draggedViewportRect)) continue;
+			if (!translated) {
+				ctx.save();
+				ctx.translate(dx, dy);
+				translated = true;
 			}
+			drawStroke(ctx, stroke, inkOverride);
 		}
+		if (translated) {
+			ctx.restore();
+		}
+	}
 
-		if (backdropCanvas) {
-			ctx.setTransform(1, 0, 0, 1, 0, 0);
-			ctx.drawImage(backdropCanvas, 0, 0);
-			applyCameraTransform(ctx, camera, dpr);
-		} else {
-			renderBaseLayer(ctx, canvasEl.width, canvasEl.height, theme, params, viewportWorldRect, null);
+	if (selectedImageSet.size > 0 || hoveredImageId !== null) {
+		for (const img of images) {
+			const isSelected = selectedImageSet.has(img.id);
+			const isHovered = img.id === hoveredImageId && !isSelected;
+			if (!isSelected && !isHovered) continue;
+			const { rect } = img;
+			if (rect.width <= 0 || rect.height <= 0) continue;
+			const isDragged = hasActiveImageDrag && draggedImageOffset.imageIds.has(img.id);
+			const drawRect = isDragged
+				? {
+						x: rect.x + draggedImageOffset.dx,
+						y: rect.y + draggedImageOffset.dy,
+						width: rect.width,
+						height: rect.height
+					}
+				: rect;
+			if (viewportWorldRect && !rectsIntersect(drawRect, viewportWorldRect)) continue;
+			const r = Math.min(captureRadiusWorld, drawRect.width / 2, drawRect.height / 2);
+			ctx.save();
+			ctx.strokeStyle = selectionStroke;
+			ctx.lineWidth = (isSelected ? 2.4 : 2) / camera.zoom;
+			ctx.beginPath();
+			ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
+			ctx.stroke();
+			ctx.restore();
 		}
 	}
 	if (activeStroke) {

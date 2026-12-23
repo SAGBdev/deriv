@@ -242,6 +242,7 @@ export class CanvasController {
 					activeStroke: pointerOverlay.activeStroke,
 					linkDrag: pointerOverlay.linkDrag,
 					draggedStrokeOffset: pointerOverlay.draggedStrokeOffset,
+					draggedImageOffset: pointerOverlay.draggedImageOffset,
 					shrinkAnims: this.draftCapture.getShrinkAnims(),
 					selectionRect: pointerOverlay.selectionRect ?? this.ui.draftCaptureRect,
 					now
