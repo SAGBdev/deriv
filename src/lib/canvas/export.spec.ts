@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { compressCanvasForStorage, exportRegionToPng } from './export';
+import { compressCanvasForStorage, decodeImageBlobToCanvas, exportRegionToPng } from './export';
 import type { Stroke } from './types';
 
 afterEach(() => {
@@ -218,5 +218,104 @@ describe('single async PNG export', () => {
 		expect(region.width).toBe(400);
 		expect(region.height).toBe(200);
 		expect(mockBitmap.close).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('decodeImageBlobToCanvas', () => {
+	function stubImageElement(naturalWidth: number, naturalHeight: number, width = 0, height = 0) {
+		class MockImage {
+			naturalWidth = naturalWidth;
+			naturalHeight = naturalHeight;
+			width = width;
+			height = height;
+			onload: (() => void) | null = null;
+			onerror: (() => void) | null = null;
+
+			set src(_value: string) {
+				queueMicrotask(() => this.onload?.());
+			}
+		}
+
+		const createObjectURL = vi.fn(() => 'blob:mock-image');
+		const revokeObjectURL = vi.fn();
+		vi.stubGlobal('Image', MockImage);
+		vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
+		return { createObjectURL, revokeObjectURL };
+	}
+
+	it('decodes via createImageBitmap with EXIF orientation and closes the bitmap after drawing', async () => {
+		const { canvas, ctx } = createMockCanvas();
+		vi.stubGlobal('document', {
+			createElement: vi.fn((tag: string) => {
+				if (tag !== 'canvas') throw new Error(`Unexpected tag: ${tag}`);
+				return canvas;
+			})
+		});
+
+		const mockBitmap = {
+			width: 320,
+			height: 180,
+			close: vi.fn()
+		};
+		const createImageBitmapMock = vi.fn(() => Promise.resolve(mockBitmap));
+		vi.stubGlobal('createImageBitmap', createImageBitmapMock);
+
+		const blob = new Blob(['jpeg-bytes'], { type: 'image/jpeg' });
+		const decoded = await decodeImageBlobToCanvas(blob);
+
+		expect(createImageBitmapMock).toHaveBeenCalledTimes(1);
+		expect(createImageBitmapMock).toHaveBeenCalledWith(blob, { imageOrientation: 'from-image' });
+		expect(decoded).toBe(canvas as unknown as HTMLCanvasElement);
+		expect(canvas.width).toBe(320);
+		expect(canvas.height).toBe(180);
+		expect(ctx.drawImage).toHaveBeenCalledWith(mockBitmap, 0, 0, 320, 180);
+		expect(mockBitmap.close).toHaveBeenCalledTimes(1);
+	});
+
+	it('falls back to HTMLImageElement when createImageBitmap is unavailable or throws', async () => {
+		const { canvas, ctx } = createMockCanvas();
+		const createElement = vi.fn((tag: string) => {
+			if (tag !== 'canvas') throw new Error(`Unexpected tag: ${tag}`);
+			return canvas;
+		});
+		vi.stubGlobal('document', { createElement });
+		const { createObjectURL, revokeObjectURL } = stubImageElement(240, 120);
+
+		const blob = new Blob(['svg-bytes'], { type: 'image/svg+xml' });
+
+		// 1. Unavailable
+		vi.stubGlobal('createImageBitmap', undefined);
+		const fromUnavailable = await decodeImageBlobToCanvas(blob);
+		expect(fromUnavailable).toBe(canvas as unknown as HTMLCanvasElement);
+		expect(canvas.width).toBe(240);
+		expect(canvas.height).toBe(120);
+		expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+		expect(createElement).toHaveBeenCalledTimes(1);
+		expect(createObjectURL).toHaveBeenCalledTimes(1);
+		expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-image');
+
+		// 2. Throws
+		const throwingCreateImageBitmap = vi.fn(() => Promise.reject(new Error('not supported')));
+		vi.stubGlobal('createImageBitmap', throwingCreateImageBitmap);
+		const fromThrow = await decodeImageBlobToCanvas(blob);
+		expect(throwingCreateImageBitmap).toHaveBeenCalledTimes(1);
+		expect(fromThrow).toBe(canvas as unknown as HTMLCanvasElement);
+		expect(ctx.drawImage).toHaveBeenCalledTimes(2);
+		expect(revokeObjectURL).toHaveBeenCalledTimes(2);
+	});
+
+	it('rejects zero-dimension images in the HTMLImageElement fallback instead of clamping to 1x1', async () => {
+		const { canvas } = createMockCanvas();
+		const createElement = vi.fn(() => canvas);
+		vi.stubGlobal('document', { createElement });
+		vi.stubGlobal('createImageBitmap', undefined);
+		const { revokeObjectURL } = stubImageElement(0, 0, 0, 0);
+
+		const blob = new Blob(['empty'], { type: 'image/png' });
+		await expect(decodeImageBlobToCanvas(blob)).rejects.toThrow(
+			'Decoded screenshot image has invalid dimensions.'
+		);
+		expect(createElement).not.toHaveBeenCalled();
+		expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-image');
 	});
 });

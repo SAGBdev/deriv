@@ -88,8 +88,12 @@ export function isImageSurfaceReady(
 	return surface !== undefined && surface.width !== 0 && surface.height !== 0;
 }
 
+function isImageBitmapSurface(surface: DecodedImageSurface): surface is ImageBitmap {
+	return 'close' in surface && typeof surface.close === 'function';
+}
+
 export function closeImageSurfaceIfBitmap(surface: DecodedImageSurface | undefined): void {
-	if (surface && 'close' in surface && typeof surface.close === 'function') {
+	if (surface && isImageBitmapSurface(surface)) {
 		surface.close();
 	}
 }
@@ -225,22 +229,7 @@ export async function exportRegionToPng(
 	}
 }
 
-export async function decodeImageBlob(sourceBlob: Blob): Promise<DecodedImageSurface> {
-	if (typeof createImageBitmap === 'function') {
-		try {
-			const bitmap = await createImageBitmap(sourceBlob, { imageOrientation: 'from-image' });
-			if (bitmap.width > 0 && bitmap.height > 0) {
-				return bitmap;
-			}
-			bitmap.close();
-		} catch {
-			// Fall back to HTMLCanvasElement decoding (e.g. SVG or unsupported createImageBitmap option)
-		}
-	}
-	return decodeImageBlobToCanvas(sourceBlob);
-}
-
-export async function decodeImageBlobToCanvas(sourceBlob: Blob): Promise<HTMLCanvasElement> {
+async function decodeImageBlobViaElement(sourceBlob: Blob): Promise<HTMLCanvasElement> {
 	const objectUrl = URL.createObjectURL(sourceBlob);
 	try {
 		const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -250,8 +239,11 @@ export async function decodeImageBlobToCanvas(sourceBlob: Blob): Promise<HTMLCan
 			img.src = objectUrl;
 		});
 
-		const width = Math.max(1, image.naturalWidth || image.width);
-		const height = Math.max(1, image.naturalHeight || image.height);
+		const width = image.naturalWidth || image.width;
+		const height = image.naturalHeight || image.height;
+		if (width <= 0 || height <= 0) {
+			throw new Error('Decoded screenshot image has invalid dimensions.');
+		}
 
 		const canvas = document.createElement('canvas');
 		canvas.width = width;
@@ -266,5 +258,42 @@ export async function decodeImageBlobToCanvas(sourceBlob: Blob): Promise<HTMLCan
 		return canvas;
 	} finally {
 		URL.revokeObjectURL(objectUrl);
+	}
+}
+
+export async function decodeImageBlob(sourceBlob: Blob): Promise<DecodedImageSurface> {
+	if (typeof createImageBitmap === 'function') {
+		try {
+			const bitmap = await createImageBitmap(sourceBlob, { imageOrientation: 'from-image' });
+			if (bitmap.width > 0 && bitmap.height > 0) {
+				return bitmap;
+			}
+			bitmap.close();
+		} catch {
+			// Fall back to HTMLCanvasElement decoding (e.g. SVG or unsupported createImageBitmap option)
+		}
+	}
+	return decodeImageBlobViaElement(sourceBlob);
+}
+
+export async function decodeImageBlobToCanvas(sourceBlob: Blob): Promise<HTMLCanvasElement> {
+	const surface = await decodeImageBlob(sourceBlob);
+	if (!isImageBitmapSurface(surface)) {
+		return surface;
+	}
+	try {
+		const canvas = document.createElement('canvas');
+		canvas.width = surface.width;
+		canvas.height = surface.height;
+
+		const ctx = canvas.getContext('2d');
+		if (!ctx) {
+			throw new Error('Could not acquire 2D canvas context for screenshot import.');
+		}
+
+		ctx.drawImage(surface, 0, 0, surface.width, surface.height);
+		return canvas;
+	} finally {
+		closeImageSurfaceIfBitmap(surface);
 	}
 }
