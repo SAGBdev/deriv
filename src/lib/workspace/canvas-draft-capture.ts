@@ -24,14 +24,12 @@ const DRAFT_MIN_SCREEN_SIZE = 32;
 export const DRAFT_CAPTURE_STEP_PX = 24;
 
 export interface CanvasDraftCaptureStatePort {
-	mode: WorkspaceMode;
 	readonly camera: Camera;
-	selectedCaptureIds: string[];
-	selectedImageIds: string[];
 	readonly selectedImageSet: ReadonlySet<string>;
-	movingCaptureId: string | null;
-	linkingFromCaptureId: string | null;
-	draftCaptureRect: Rect | null;
+	readonly draftCaptureRect: Rect | null;
+	setMode: (mode: WorkspaceMode) => void;
+	selectSingleCapture: (id: string) => void;
+	setDraftCaptureRect: (rect: Rect | null) => void;
 }
 
 export type CanvasDraftCaptureDocPort = Pick<
@@ -62,6 +60,8 @@ export interface CanvasDraftCaptureContext {
 	host: CanvasDraftCaptureHostPort;
 	runCaptureGroup: (group: CaptureGroup) => Promise<void>;
 	announce: (message: string) => void;
+	exitMoveMode: (announceExit?: boolean) => void;
+	cancelLinkPicker: (announceCancel?: boolean) => void;
 }
 
 export class CanvasDraftCaptureController {
@@ -106,8 +106,7 @@ export class CanvasDraftCaptureController {
 			copied: false
 		};
 		const reactiveGroup = this.ctx.doc.addCaptureGroup(group);
-		this.ctx.state.selectedCaptureIds = [group.id];
-		this.ctx.state.selectedImageIds = [];
+		this.ctx.state.selectSingleCapture(group.id);
 		const animateFrom = options?.animateFrom ?? null;
 		if (animateFrom && !(this.ctx.host.prefersReducedMotion ?? browserPrefersReducedMotion)()) {
 			this.shrinkAnims[group.id] = {
@@ -171,7 +170,7 @@ export class CanvasDraftCaptureController {
 				if (img.rect.x + img.rect.width > maxX) maxX = img.rect.x + img.rect.width;
 				if (img.rect.y + img.rect.height > maxY) maxY = img.rect.y + img.rect.height;
 			}
-			this.ctx.state.draftCaptureRect = null;
+			this.ctx.state.setDraftCaptureRect(null);
 			return this.createCaptureFromRect(
 				{ x: minX, y: minY, width: maxX - minX, height: maxY - minY },
 				{
@@ -181,9 +180,9 @@ export class CanvasDraftCaptureController {
 			);
 		}
 
-		this.ctx.state.mode = 'capture';
-		this.ctx.state.movingCaptureId = null;
-		this.ctx.state.linkingFromCaptureId = null;
+		this.ctx.state.setMode('capture');
+		this.ctx.exitMoveMode(false);
+		this.ctx.cancelLinkPicker(false);
 
 		const { x: centerX, y: centerY, width, height } = getViewportCenter(this.ctx.viewport);
 		const boxScreenW = Math.min(
@@ -197,12 +196,12 @@ export class CanvasDraftCaptureController {
 		const worldCenter = screenToWorld(centerX, centerY, this.ctx.state.camera);
 		const worldW = Math.max(MIN_CAPTURE_SIZE * 2, boxScreenW / this.ctx.state.camera.zoom);
 		const worldH = Math.max(MIN_CAPTURE_SIZE * 2, boxScreenH / this.ctx.state.camera.zoom);
-		this.ctx.state.draftCaptureRect = {
+		this.ctx.state.setDraftCaptureRect({
 			x: worldCenter.x - worldW / 2,
 			y: worldCenter.y - worldH / 2,
 			width: worldW,
 			height: worldH
-		};
+		});
 		this.ctx.viewport.scheduleRender();
 		this.ctx.announce(
 			'Draft capture box placed. Use arrow keys to move, Shift plus arrow keys to resize, Enter to run OCR, or Escape to cancel.'
@@ -214,11 +213,11 @@ export class CanvasDraftCaptureController {
 		const rect = this.ctx.state.draftCaptureRect;
 		if (!rect) return;
 		const zoom = this.ctx.state.camera.zoom;
-		this.ctx.state.draftCaptureRect = {
+		this.ctx.state.setDraftCaptureRect({
 			...rect,
 			x: rect.x + screenDx / zoom,
 			y: rect.y + screenDy / zoom
-		};
+		});
 		this.ctx.viewport.scheduleRender();
 		const direction = screenDy < 0 ? 'up' : screenDy > 0 ? 'down' : screenDx < 0 ? 'left' : 'right';
 		this.ctx.announce(`Moved capture box ${direction}.`);
@@ -235,12 +234,12 @@ export class CanvasDraftCaptureController {
 			this.ctx.announce('Capture box is at minimum size.');
 			return;
 		}
-		this.ctx.state.draftCaptureRect = {
+		this.ctx.state.setDraftCaptureRect({
 			x: rect.x - (nextWidth - rect.width) / 2,
 			y: rect.y - (nextHeight - rect.height) / 2,
 			width: nextWidth,
 			height: nextHeight
-		};
+		});
 		this.ctx.viewport.scheduleRender();
 		const action =
 			screenDw > 0 ? 'wider' : screenDw < 0 ? 'narrower' : screenDh > 0 ? 'taller' : 'shorter';
@@ -252,7 +251,7 @@ export class CanvasDraftCaptureController {
 		if (!rect) return null;
 		const group = this.createCaptureFromRect(rect, { animateFrom: rect });
 		if (group) {
-			this.ctx.state.draftCaptureRect = null;
+			this.ctx.state.setDraftCaptureRect(null);
 			this.ctx.viewport.scheduleRender();
 			return group;
 		}
@@ -264,7 +263,7 @@ export class CanvasDraftCaptureController {
 
 	cancelDraftCapture = (announceCancel = true): void => {
 		if (this.ctx.state.draftCaptureRect === null) return;
-		this.ctx.state.draftCaptureRect = null;
+		this.ctx.state.setDraftCaptureRect(null);
 		this.ctx.viewport.scheduleRender();
 		if (announceCancel) this.ctx.announce('Cancelled draft capture box.');
 	};

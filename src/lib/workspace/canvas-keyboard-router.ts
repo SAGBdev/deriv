@@ -20,16 +20,16 @@ interface DirectionalModeConfig {
 }
 
 export interface CanvasKeyboardStatePort {
-	mode: WorkspaceMode;
 	readonly effectiveMode: WorkspaceMode;
-	spacePressed: boolean;
-	ctrlPressed: boolean;
-	readonly selectedCaptureIds: string[];
+	readonly selectedCaptureIds: readonly string[];
 	readonly selectedImageSet: ReadonlySet<string>;
 	readonly hasSelection: boolean;
-	movingCaptureId: string | null;
-	linkingFromCaptureId: string | null;
+	readonly movingCaptureId: string | null;
+	readonly linkingFromCaptureId: string | null;
 	readonly draftCaptureRect: Rect | null;
+	setCtrlPressed: (pressed: boolean) => void;
+	setSpacePressed: (pressed: boolean) => void;
+	clearModifierKeys: () => void;
 }
 
 export type CanvasKeyboardDocPort = Pick<CanvasDocumentState, 'copySelection'>;
@@ -50,29 +50,50 @@ export type CanvasKeyboardHostPort = Pick<
 	| 'hasTextSelection'
 >;
 
-export interface CanvasKeyboardContext {
-	doc: CanvasKeyboardDocPort;
-	state: CanvasKeyboardStatePort;
-	viewport: CanvasKeyboardViewportPort;
-	host: CanvasKeyboardHostPort;
+export interface CanvasKeyboardCameraPort {
 	panBy: (dx: number, dy: number) => void;
 	zoomIn: () => void;
 	zoomOut: () => void;
 	resetView: () => void;
 	fitAllContent: () => void;
+}
+
+export interface CanvasKeyboardDraftCapturePort {
 	captureSelectedOrStartDraft: () => void;
 	nudgeDraftCapture: (dx: number, dy: number) => void;
 	resizeDraftCapture: (dw: number, dh: number) => void;
 	commitDraftCapture: () => void;
 	cancelDraftCapture: (announceCancel?: boolean) => void;
+}
+
+export interface CanvasKeyboardSelectionPort {
+	setMode: (mode: WorkspaceMode) => void;
 	nudgeCapture: (id: string, dx: number, dy: number) => void;
 	exitMoveMode: (announceExit?: boolean) => void;
 	cancelLinkPicker: (announceCancel?: boolean) => void;
-	cancelActiveGesture: () => boolean;
 	handleEscapeOverlayOrSelection: () => void;
+}
+
+export interface CanvasKeyboardDocumentPort {
 	undo: () => void;
 	redo: () => void;
 	deleteSelectedCaptureGroups: () => void;
+}
+
+export interface CanvasKeyboardInputPort {
+	cancelActiveGesture: () => boolean;
+}
+
+export interface CanvasKeyboardContext {
+	doc: CanvasKeyboardDocPort;
+	state: CanvasKeyboardStatePort;
+	viewport: CanvasKeyboardViewportPort;
+	host: CanvasKeyboardHostPort;
+	camera: CanvasKeyboardCameraPort;
+	draftCapture: CanvasKeyboardDraftCapturePort;
+	selection: CanvasKeyboardSelectionPort;
+	document: CanvasKeyboardDocumentPort;
+	input: CanvasKeyboardInputPort;
 }
 
 function handleDirectionalModeKey(e: KeyboardEvent, config: DirectionalModeConfig): boolean {
@@ -118,7 +139,7 @@ export class CanvasKeyboardRouter {
 	}
 
 	handleKeyDown = (e: KeyboardEvent): void => {
-		this.ctx.state.ctrlPressed = e.ctrlKey || e.metaKey;
+		this.ctx.state.setCtrlPressed(e.ctrlKey || e.metaKey);
 
 		if (
 			this.ctx.host.isModalOpen() ||
@@ -133,13 +154,13 @@ export class CanvasKeyboardRouter {
 				isEnterExemptTarget: isDraftControlTarget,
 				onArrow: (dx, dy, shiftKey) => {
 					if (shiftKey) {
-						this.ctx.resizeDraftCapture(dx, dy);
+						this.ctx.draftCapture.resizeDraftCapture(dx, dy);
 					} else {
-						this.ctx.nudgeDraftCapture(dx, dy);
+						this.ctx.draftCapture.nudgeDraftCapture(dx, dy);
 					}
 				},
-				onEscape: () => this.ctx.cancelDraftCapture(),
-				onEnter: () => this.ctx.commitDraftCapture()
+				onEscape: () => this.ctx.draftCapture.cancelDraftCapture(),
+				onEnter: () => this.ctx.draftCapture.commitDraftCapture()
 			});
 			if (handled) return;
 		}
@@ -149,9 +170,9 @@ export class CanvasKeyboardRouter {
 			const handled = handleDirectionalModeKey(e, {
 				step: e.shiftKey ? 40 : 12,
 				isEnterExemptTarget: isMoveNudgeTarget,
-				onArrow: (dx, dy) => this.ctx.nudgeCapture(movingCaptureId, dx, dy),
-				onEscape: () => this.ctx.exitMoveMode(),
-				onEnter: () => this.ctx.exitMoveMode()
+				onArrow: (dx, dy) => this.ctx.selection.nudgeCapture(movingCaptureId, dx, dy),
+				onEscape: () => this.ctx.selection.exitMoveMode(),
+				onEnter: () => this.ctx.selection.exitMoveMode()
 			});
 			if (handled) return;
 		}
@@ -159,17 +180,17 @@ export class CanvasKeyboardRouter {
 		if (e.key === 'Escape') {
 			e.preventDefault();
 			if (this.ctx.state.linkingFromCaptureId !== null) {
-				this.ctx.cancelLinkPicker();
+				this.ctx.selection.cancelLinkPicker();
 				return;
 			}
 			if (this.ctx.host.isSettingsOpen()) {
 				this.ctx.host.closeSettings();
 				return;
 			}
-			if (this.ctx.cancelActiveGesture()) {
+			if (this.ctx.input.cancelActiveGesture()) {
 				return;
 			}
-			this.ctx.handleEscapeOverlayOrSelection();
+			this.ctx.selection.handleEscapeOverlayOrSelection();
 			return;
 		}
 
@@ -185,24 +206,24 @@ export class CanvasKeyboardRouter {
 		switch (command.type) {
 			case 'pan-hold':
 				e.preventDefault();
-				this.ctx.state.spacePressed = true;
+				this.ctx.state.setSpacePressed(true);
 				break;
 			case 'pan':
 				e.preventDefault();
-				this.ctx.panBy(command.dx, command.dy);
+				this.ctx.camera.panBy(command.dx, command.dy);
 				break;
 			case 'canvas-capture':
 				if (this.ctx.state.effectiveMode !== 'capture') return;
 				e.preventDefault();
-				this.ctx.captureSelectedOrStartDraft();
+				this.ctx.draftCapture.captureSelectedOrStartDraft();
 				break;
 			case 'undo':
 				e.preventDefault();
-				this.ctx.undo();
+				this.ctx.document.undo();
 				break;
 			case 'redo':
 				e.preventDefault();
-				this.ctx.redo();
+				this.ctx.document.redo();
 				break;
 			case 'copy':
 				if ((this.ctx.host.hasTextSelection ?? browserHasTextSelection)()) return;
@@ -214,10 +235,7 @@ export class CanvasKeyboardRouter {
 				});
 				break;
 			case 'mode':
-				if (command.mode !== 'capture' && this.ctx.state.draftCaptureRect !== null) {
-					this.ctx.cancelDraftCapture(false);
-				}
-				this.ctx.state.mode = command.mode;
+				this.ctx.selection.setMode(command.mode);
 				break;
 			case 'request-clear':
 				e.preventDefault();
@@ -226,22 +244,22 @@ export class CanvasKeyboardRouter {
 			case 'delete-selected':
 				if (!this.ctx.state.hasSelection) return;
 				e.preventDefault();
-				this.ctx.deleteSelectedCaptureGroups();
+				this.ctx.document.deleteSelectedCaptureGroups();
 				break;
 			case 'fit-all':
 				e.preventDefault();
-				this.ctx.fitAllContent();
+				this.ctx.camera.fitAllContent();
 				break;
 			case 'reset-view':
-				this.ctx.resetView();
+				this.ctx.camera.resetView();
 				break;
 			case 'zoom-in':
 				e.preventDefault();
-				this.ctx.zoomIn();
+				this.ctx.camera.zoomIn();
 				break;
 			case 'zoom-out':
 				e.preventDefault();
-				this.ctx.zoomOut();
+				this.ctx.camera.zoomOut();
 				break;
 			case 'toggle-sidebar':
 				this.ctx.host.toggleSidebar();
@@ -250,16 +268,15 @@ export class CanvasKeyboardRouter {
 	};
 
 	handleKeyUp = (e: KeyboardEvent): void => {
-		this.ctx.state.ctrlPressed = e.ctrlKey || e.metaKey;
+		this.ctx.state.setCtrlPressed(e.ctrlKey || e.metaKey);
 		if (e.code === 'Space') {
-			this.ctx.state.spacePressed = false;
+			this.ctx.state.setSpacePressed(false);
 		}
 	};
 
 	handleWindowBlur = (): void => {
-		this.ctx.state.ctrlPressed = false;
-		this.ctx.state.spacePressed = false;
-		this.ctx.state.movingCaptureId = null;
-		this.ctx.state.linkingFromCaptureId = null;
+		this.ctx.state.clearModifierKeys();
+		this.ctx.selection.exitMoveMode(false);
+		this.ctx.selection.cancelLinkPicker(false);
 	};
 }

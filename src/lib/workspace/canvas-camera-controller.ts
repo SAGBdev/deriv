@@ -11,11 +11,12 @@ const ZOOM_OUT_STEP = 0.8;
 const ZOOM_ANNOUNCE_DEBOUNCE_MS = 150;
 
 export interface CanvasCameraStatePort {
-	camera: Camera;
-	selectedCaptureIds: string[];
-	selectedImageIds: string[];
-	selectedLinkId: string | null;
-	openChainId: string | null;
+	readonly camera: Camera;
+	setCamera: (camera: Camera) => void;
+	selectSingleCapture: (id: string) => void;
+	selectCaptures: (ids: readonly string[]) => void;
+	openChain: (chainId: string) => void;
+	closeChainOverlays: () => void;
 }
 
 export type CanvasCameraDocPort = Pick<
@@ -71,7 +72,7 @@ export class CanvasCameraController {
 	}
 
 	private setCamera(next: Camera): void {
-		this.ctx.state.camera = next;
+		this.ctx.state.setCamera(next);
 		this.ctx.viewport.scheduleRender();
 		this.ctx.persistence.schedulePersist('camera');
 	}
@@ -133,10 +134,8 @@ export class CanvasCameraController {
 		const group = this.ctx.doc.captureById.get(id);
 		const fitted = group ? this.ctx.viewport.fitRects([group.rect]) : null;
 		if (!group || !fitted) return;
-		this.ctx.state.selectedCaptureIds = [group.id];
-		this.ctx.state.selectedImageIds = [];
-		this.ctx.state.selectedLinkId = null;
-		this.ctx.state.openChainId = null;
+		this.ctx.state.selectSingleCapture(group.id);
+		this.ctx.state.closeChainOverlays();
 		group.open = true;
 		this.setCamera(fitted);
 	};
@@ -145,10 +144,8 @@ export class CanvasCameraController {
 		const chain = this.ctx.doc.chains.find((c) => c.id === chainId);
 		const fitted = chain ? this.ctx.viewport.fitRects([chain.bounds]) : null;
 		if (!chain || !fitted) return;
-		this.ctx.state.openChainId = chain.id;
-		this.ctx.state.selectedCaptureIds = [...chain.orderedIds];
-		this.ctx.state.selectedImageIds = [];
-		this.ctx.state.selectedLinkId = null;
+		this.ctx.state.openChain(chain.id);
+		this.ctx.state.selectCaptures(chain.orderedIds);
 		this.setCamera(fitted);
 	};
 
@@ -159,7 +156,7 @@ export class CanvasCameraController {
 		const sx = e.clientX - rect.left;
 		const sy = e.clientY - rect.top;
 		const zoomFactor = Math.exp(-e.deltaY * 0.0015);
-		this.ctx.state.camera = zoomAtPoint(this.ctx.state.camera, sx, sy, zoomFactor);
+		this.ctx.state.setCamera(zoomAtPoint(this.ctx.state.camera, sx, sy, zoomFactor));
 		this.ctx.viewport.scheduleRender();
 		this.ctx.persistence.schedulePersist('camera');
 	};

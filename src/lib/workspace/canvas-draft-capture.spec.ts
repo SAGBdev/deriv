@@ -2,11 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { computeBounds } from '#lib/canvas/camera.ts';
 import type { Stroke } from '#lib/canvas/types.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
-import {
-	CanvasDraftCaptureController,
-	DRAFT_CAPTURE_STEP_PX,
-	type CanvasDraftCaptureStatePort
-} from './canvas-draft-capture.ts';
+import { CanvasDraftCaptureController, DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';
+import { CanvasUiState } from './canvas-ui-state.svelte.ts';
 
 function makeStroke(id: string, x: number, y: number): Stroke {
 	const points = [
@@ -24,22 +21,13 @@ function makeStroke(id: string, x: number, y: number): Stroke {
 
 function createHarness(prefersReducedMotion = true) {
 	const doc = new CanvasDocumentState();
-	const state: CanvasDraftCaptureStatePort = {
-		mode: 'write',
-		camera: { x: 0, y: 0, zoom: 1 },
-		selectedCaptureIds: [],
-		selectedImageIds: [],
-		get selectedImageSet() {
-			return new Set(this.selectedImageIds);
-		},
-		movingCaptureId: null,
-		linkingFromCaptureId: null,
-		draftCaptureRect: null
-	};
+	const state = new CanvasUiState();
 	const scheduleRender = vi.fn();
 	const schedulePersist = vi.fn();
 	const runCaptureGroup = vi.fn(() => Promise.resolve());
 	const announce = vi.fn();
+	const exitMoveMode = vi.fn();
+	const cancelLinkPicker = vi.fn();
 
 	const draftCapture = new CanvasDraftCaptureController({
 		doc,
@@ -54,14 +42,23 @@ function createHarness(prefersReducedMotion = true) {
 			prefersReducedMotion: () => prefersReducedMotion
 		},
 		runCaptureGroup,
-		announce
+		announce,
+		exitMoveMode,
+		cancelLinkPicker
 	});
 
 	return {
 		doc,
 		state,
 		draftCapture,
-		spies: { scheduleRender, schedulePersist, runCaptureGroup, announce }
+		spies: {
+			scheduleRender,
+			schedulePersist,
+			runCaptureGroup,
+			announce,
+			exitMoveMode,
+			cancelLinkPicker
+		}
 	};
 }
 
@@ -113,12 +110,12 @@ describe('CanvasDraftCaptureController', () => {
 				canvas: {} as HTMLCanvasElement
 			}
 		];
-		state.selectedImageIds = ['img-1'];
+		state.selectSingleImage('img-1');
 		const created = draftCapture.captureSelectedOrStartDraft();
 		expect(created?.rect).toEqual({ x: 100, y: 120, width: 180, height: 90 });
 
 		doc.images = [];
-		state.selectedImageIds = [];
+		state.clearSelection();
 		doc.addStroke(makeStroke('s1', 390, 295));
 		expect(draftCapture.captureSelectedOrStartDraft()).toBeNull();
 		expect(state.mode).toBe('capture');
@@ -148,5 +145,28 @@ describe('CanvasDraftCaptureController', () => {
 
 		draftCapture.cancelDraftCapture();
 		expect(state.draftCaptureRect).toBeNull();
+	});
+
+	it('clears a previously selected link when committing a capture group', () => {
+		const { doc, state, draftCapture } = createHarness();
+		doc.addStroke(makeStroke('s1', 300, 200));
+		state.selectLink('link-1');
+		expect(state.selectedLinkId).toBe('link-1');
+
+		const group = draftCapture.createCaptureFromRect({ x: 250, y: 150, width: 200, height: 150 });
+		expect(group).not.toBeNull();
+		expect(state.selectedCaptureIds).toEqual([group!.id]);
+		expect(state.selectedLinkId).toBeNull();
+	});
+
+	it('routes mode exits through exitMoveMode(false) and cancelLinkPicker(false) when starting a draft box', () => {
+		const { state, draftCapture, spies } = createHarness();
+		state.setMovingCaptureId('g1');
+
+		draftCapture.captureSelectedOrStartDraft();
+
+		expect(state.mode).toBe('capture');
+		expect(spies.exitMoveMode).toHaveBeenCalledWith(false);
+		expect(spies.cancelLinkPicker).toHaveBeenCalledWith(false);
 	});
 });

@@ -1,20 +1,26 @@
 import type { StorageSlice } from './storage.ts';
-import type { Rect } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 
 export interface CanvasSelectionModesStatePort {
-	selectedCaptureIds: string[];
 	readonly selectedCaptureSet: ReadonlySet<string>;
-	selectedImageIds: string[];
-	hoveredImageId: string | null;
-	selectedLinkId: string | null;
-	hoveredLinkId: string | null;
+	readonly selectedLinkId: string | null;
 	readonly hasSelection: boolean;
-	openChainId: string | null;
-	zoomedChainId: string | null;
-	movingCaptureId: string | null;
-	linkingFromCaptureId: string | null;
-	draftCaptureRect: Rect | null;
+	readonly openChainId: string | null;
+	readonly zoomedChainId: string | null;
+	readonly movingCaptureId: string | null;
+	readonly linkingFromCaptureId: string | null;
+	selectCapture: (id: string) => void;
+	clearSelection: () => void;
+	clearSelectedLink: (ifMatchesId?: string) => void;
+	openChain: (chainId: string) => void;
+	closeChainOverlays: () => void;
+	toggleChainPopover: (chainId: string) => void;
+	toggleChainZoom: (chainId: string) => void;
+	clearZoomedChain: () => void;
+	pruneChainOverlays: (validIds: ReadonlySet<string>) => void;
+	setMovingCaptureId: (id: string | null) => void;
+	setLinkingFromCaptureId: (id: string | null) => void;
+	resetTransientUiState: () => void;
 }
 
 export type CanvasSelectionModesDocPort = Pick<
@@ -63,9 +69,8 @@ export class CanvasSelectionModes {
 			return;
 		}
 		if (!this.ctx.doc.captureGroups.some((g) => g.id === id)) return;
-		this.ctx.state.linkingFromCaptureId = null;
 		this.selectCapture(id);
-		this.ctx.state.movingCaptureId = id;
+		this.ctx.state.setMovingCaptureId(id);
 		this.ctx.announce(
 			'Move mode active. Use arrow keys or directional buttons to move capture. Press Enter or Escape to finish.'
 		);
@@ -73,7 +78,7 @@ export class CanvasSelectionModes {
 
 	exitMoveMode = (announceExit = true): void => {
 		if (this.ctx.state.movingCaptureId === null) return;
-		this.ctx.state.movingCaptureId = null;
+		this.ctx.state.setMovingCaptureId(null);
 		if (announceExit) this.ctx.announce('Exited move mode.');
 	};
 
@@ -83,9 +88,8 @@ export class CanvasSelectionModes {
 			return;
 		}
 		if (!this.ctx.doc.captureGroups.some((g) => g.id === fromId)) return;
-		this.ctx.state.movingCaptureId = null;
 		this.selectCapture(fromId);
-		this.ctx.state.linkingFromCaptureId = fromId;
+		this.ctx.state.setLinkingFromCaptureId(fromId);
 		const targets = this.ctx.doc.captureGroups.filter((g) =>
 			this.ctx.doc.canCreateLink(fromId, g.id)
 		);
@@ -98,7 +102,7 @@ export class CanvasSelectionModes {
 
 	cancelLinkPicker = (announceCancel = true): void => {
 		if (this.ctx.state.linkingFromCaptureId === null) return;
-		this.ctx.state.linkingFromCaptureId = null;
+		this.ctx.state.setLinkingFromCaptureId(null);
 		if (announceCancel) this.ctx.announce('Cancelled link selection.');
 	};
 
@@ -106,7 +110,7 @@ export class CanvasSelectionModes {
 		const fromId = this.ctx.state.linkingFromCaptureId;
 		if (!fromId) return false;
 		const created = this.createLink(fromId, toId);
-		this.ctx.state.linkingFromCaptureId = null;
+		this.ctx.state.setLinkingFromCaptureId(null);
 		if (created) this.ctx.announce('Linked captures into a derivation chain.');
 		return created;
 	};
@@ -114,8 +118,8 @@ export class CanvasSelectionModes {
 	createLink = (fromId: string, toId: string, label = ''): boolean => {
 		if (!this.ctx.doc.canCreateLink(fromId, toId)) return false;
 		const joined = this.ctx.doc.createLink(fromId, toId, label);
-		if (joined) this.ctx.state.openChainId = joined.id;
-		this.ctx.state.selectedLinkId = null;
+		if (joined) this.ctx.state.openChain(joined.id);
+		this.ctx.state.clearSelectedLink();
 		this.ctx.viewport.scheduleRender();
 		this.ctx.persistence.schedulePersist('links');
 		return true;
@@ -123,7 +127,7 @@ export class CanvasSelectionModes {
 
 	deleteLink = (linkId: string): void => {
 		if (!this.ctx.doc.deleteLink(linkId)) return;
-		if (this.ctx.state.selectedLinkId === linkId) this.ctx.state.selectedLinkId = null;
+		this.ctx.state.clearSelectedLink(linkId);
 		this.syncOpenChainState();
 		this.ctx.viewport.scheduleRender();
 		this.ctx.persistence.schedulePersist('links');
@@ -137,20 +141,12 @@ export class CanvasSelectionModes {
 	};
 
 	selectCapture = (id: string): void => {
-		if (!this.ctx.state.selectedCaptureSet.has(id)) this.ctx.state.selectedCaptureIds = [id];
-		this.ctx.state.selectedImageIds = [];
-		this.ctx.state.selectedLinkId = null;
+		this.ctx.state.selectCapture(id);
 		this.ctx.viewport.scheduleRender();
 	};
 
 	syncOpenChainState(): void {
-		const validIds = new Set(this.ctx.doc.chains.map((c) => c.id));
-		if (this.ctx.state.openChainId && !validIds.has(this.ctx.state.openChainId)) {
-			this.ctx.state.openChainId = null;
-		}
-		if (this.ctx.state.zoomedChainId && !validIds.has(this.ctx.state.zoomedChainId)) {
-			this.ctx.state.zoomedChainId = null;
-		}
+		this.ctx.state.pruneChainOverlays(new Set(this.ctx.doc.chains.map((c) => c.id)));
 	}
 
 	pruneActiveModes(): void {
@@ -159,57 +155,37 @@ export class CanvasSelectionModes {
 			this.ctx.state.movingCaptureId &&
 			!groups.some((g) => g.id === this.ctx.state.movingCaptureId)
 		) {
-			this.ctx.state.movingCaptureId = null;
+			this.ctx.state.setMovingCaptureId(null);
 		}
 		if (
 			this.ctx.state.linkingFromCaptureId &&
 			!groups.some((g) => g.id === this.ctx.state.linkingFromCaptureId)
 		) {
-			this.ctx.state.linkingFromCaptureId = null;
+			this.ctx.state.setLinkingFromCaptureId(null);
 		}
 		if (
 			this.ctx.state.selectedLinkId &&
 			!this.ctx.doc.links.some((l) => l.id === this.ctx.state.selectedLinkId)
 		) {
-			this.ctx.state.selectedLinkId = null;
+			this.ctx.state.clearSelectedLink();
 		}
 		this.syncOpenChainState();
 	}
 
 	clearUiSelectionState(): void {
-		this.ctx.state.selectedImageIds = [];
-		this.ctx.state.hoveredImageId = null;
-		this.ctx.state.selectedCaptureIds = [];
-		this.ctx.state.selectedLinkId = null;
-		this.ctx.state.hoveredLinkId = null;
-		this.ctx.state.openChainId = null;
-		this.ctx.state.zoomedChainId = null;
-		this.ctx.state.movingCaptureId = null;
-		this.ctx.state.linkingFromCaptureId = null;
-		this.ctx.state.draftCaptureRect = null;
+		this.ctx.state.resetTransientUiState();
 	}
 
 	toggleChainPopover = (chainId: string): void => {
-		if (this.ctx.state.openChainId === chainId) {
-			this.ctx.state.openChainId = null;
-			if (this.ctx.state.zoomedChainId === chainId) this.ctx.state.zoomedChainId = null;
-		} else {
-			this.ctx.state.openChainId = chainId;
-		}
+		this.ctx.state.toggleChainPopover(chainId);
 	};
 
 	closeChainPopover = (): void => {
-		this.ctx.state.openChainId = null;
-		this.ctx.state.zoomedChainId = null;
+		this.ctx.state.closeChainOverlays();
 	};
 
 	toggleChainZoom = (chainId: string): void => {
-		if (this.ctx.state.zoomedChainId === chainId) {
-			this.ctx.state.zoomedChainId = null;
-		} else {
-			this.ctx.state.openChainId = chainId;
-			this.ctx.state.zoomedChainId = chainId;
-		}
+		this.ctx.state.toggleChainZoom(chainId);
 	};
 
 	closePopover = (id?: string): void => {
@@ -218,8 +194,7 @@ export class CanvasSelectionModes {
 			id === undefined &&
 			(this.ctx.state.openChainId !== null || this.ctx.state.zoomedChainId !== null)
 		) {
-			this.ctx.state.openChainId = null;
-			this.ctx.state.zoomedChainId = null;
+			this.ctx.state.closeChainOverlays();
 			changed = true;
 		}
 		if (changed) this.ctx.viewport.scheduleRender();
@@ -227,11 +202,11 @@ export class CanvasSelectionModes {
 
 	handleEscapeOverlayOrSelection(): void {
 		if (this.ctx.state.zoomedChainId !== null) {
-			this.ctx.state.zoomedChainId = null;
+			this.ctx.state.clearZoomedChain();
 			return;
 		}
 		if (this.ctx.state.openChainId !== null) {
-			this.ctx.state.openChainId = null;
+			this.ctx.state.closeChainOverlays();
 			return;
 		}
 		const openGroups = this.ctx.doc.captureGroups.filter((g) => g.open || g.zoomed);
@@ -256,9 +231,7 @@ export class CanvasSelectionModes {
 			}
 			this.ctx.viewport.scheduleRender();
 		} else if (this.ctx.state.hasSelection) {
-			this.ctx.state.selectedCaptureIds = [];
-			this.ctx.state.selectedImageIds = [];
-			this.ctx.state.selectedLinkId = null;
+			this.ctx.state.clearSelection();
 			this.ctx.viewport.scheduleRender();
 		}
 	}

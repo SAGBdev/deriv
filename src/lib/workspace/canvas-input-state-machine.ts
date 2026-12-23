@@ -34,19 +34,32 @@ export interface CanvasPointerStatePort {
 	readonly mode: WorkspaceMode;
 	readonly effectiveMode: WorkspaceMode;
 	readonly penWidth: number;
-	camera: Camera;
+	readonly camera: Camera;
 	readonly spacePressed: boolean;
-	isPanning: boolean;
-	selectedCaptureIds: string[];
+	readonly isPanning: boolean;
+	readonly selectedCaptureIds: readonly string[];
 	readonly selectedCaptureSet: ReadonlySet<string>;
-	selectedImageIds: string[];
+	readonly selectedImageIds: readonly string[];
 	readonly selectedImageSet: ReadonlySet<string>;
-	selectedLinkId: string | null;
-	hoveredCaptureId: string | null;
-	hoveredImageId: string | null;
-	hoveredLinkId: string | null;
 	readonly linkingFromCaptureId: string | null;
-	draftCaptureRect: Rect | null;
+	setCamera: (camera: Camera) => void;
+	setPanning: (panning: boolean) => void;
+	selectSingleCapture: (id: string) => void;
+	selectSingleImage: (id: string) => void;
+	selectLink: (id: string) => void;
+	clearSelectedLink: () => void;
+	addCaptureToSelection: (id: string) => void;
+	addImageToSelection: (id: string) => void;
+	removeCaptureFromSelection: (id: string) => void;
+	removeImageFromSelection: (id: string) => void;
+	clearSelection: () => void;
+	setHoverTargets: (targets: {
+		captureId: string | null;
+		imageId: string | null;
+		linkId: string | null;
+	}) => boolean;
+	clearHoverTargets: () => boolean;
+	setDraftCaptureRect: (rect: Rect | null) => void;
 }
 
 export type CanvasPointerDocPort = Pick<
@@ -289,16 +302,21 @@ export class CanvasInputStateMachine {
 			if (isMultiModifier) {
 				if (isSelected) {
 					toggleOnClick = hit;
+					this.state.clearSelectedLink();
 				} else if (hit.kind === 'capture') {
-					this.state.selectedCaptureIds = [...this.state.selectedCaptureIds, hit.id];
+					this.state.addCaptureToSelection(hit.id);
 				} else {
-					this.state.selectedImageIds = [...this.state.selectedImageIds, hit.id];
+					this.state.addImageToSelection(hit.id);
 				}
 			} else if (!isSelected) {
-				this.state.selectedCaptureIds = hit.kind === 'capture' ? [hit.id] : [];
-				this.state.selectedImageIds = hit.kind === 'image' ? [hit.id] : [];
+				if (hit.kind === 'capture') {
+					this.state.selectSingleCapture(hit.id);
+				} else {
+					this.state.selectSingleImage(hit.id);
+				}
+			} else {
+				this.state.clearSelectedLink();
 			}
-			this.state.selectedLinkId = null;
 		});
 		const activeCaptureSet = new Set(this.state.selectedCaptureIds);
 		const activeImageSet = new Set(this.state.selectedImageIds);
@@ -358,11 +376,9 @@ export class CanvasInputStateMachine {
 		if (!state.moved && state.toggleOnClick) {
 			const { kind, id: removeId } = state.toggleOnClick;
 			if (kind === 'capture') {
-				this.state.selectedCaptureIds = this.state.selectedCaptureIds.filter(
-					(id) => id !== removeId
-				);
+				this.state.removeCaptureFromSelection(removeId);
 			} else {
-				this.state.selectedImageIds = this.state.selectedImageIds.filter((id) => id !== removeId);
+				this.state.removeImageFromSelection(removeId);
 			}
 			this.ctx.viewport.scheduleRender();
 		} else if (state.moved) {
@@ -486,7 +502,7 @@ export class CanvasInputStateMachine {
 			targetId: null,
 			invalidTargetId: null
 		};
-		this.state.selectedLinkId = null;
+		this.state.clearSelectedLink();
 		this.ctx.viewport.scheduleRender();
 	};
 
@@ -524,8 +540,7 @@ export class CanvasInputStateMachine {
 		if (e.button !== 0) return;
 		e.stopPropagation();
 		if (!this.state.selectedCaptureSet.has(group.id)) {
-			this.state.selectedCaptureIds = [group.id];
-			this.state.selectedImageIds = [];
+			this.state.selectSingleCapture(group.id);
 		}
 		if (typeof HTMLElement !== 'undefined' && e.currentTarget instanceof HTMLElement) {
 			this.trySetPointerCapture(e.currentTarget, e.pointerId);
@@ -603,7 +618,7 @@ export class CanvasInputStateMachine {
 		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
 
 		if (shouldPan) {
-			this.state.isPanning = true;
+			this.state.setPanning(true);
 			this.panLastScreen = { x: sx, y: sy };
 			return;
 		}
@@ -642,13 +657,9 @@ export class CanvasInputStateMachine {
 					wy
 				);
 				if (linkHit) {
-					this.state.selectedLinkId = linkHit.id;
-					this.state.selectedCaptureIds = [];
-					this.state.selectedImageIds = [];
+					this.state.selectLink(linkHit.id);
 				} else if (!isMultiModifier) {
-					this.state.selectedCaptureIds = [];
-					this.state.selectedImageIds = [];
-					this.state.selectedLinkId = null;
+					this.state.clearSelection();
 				}
 			}
 			this.ctx.viewport.scheduleRender();
@@ -661,7 +672,7 @@ export class CanvasInputStateMachine {
 					targetId: null,
 					invalidTargetId: null
 				};
-				this.state.selectedLinkId = null;
+				this.state.clearSelectedLink();
 			} else {
 				const linkHit = findLinkAt(
 					this.ctx.doc.links,
@@ -670,9 +681,11 @@ export class CanvasInputStateMachine {
 					wx,
 					wy
 				);
-				this.state.selectedLinkId = linkHit ? linkHit.id : null;
-				this.state.selectedCaptureIds = [];
-				this.state.selectedImageIds = [];
+				if (linkHit) {
+					this.state.selectLink(linkHit.id);
+				} else {
+					this.state.clearSelection();
+				}
 			}
 			this.ctx.viewport.scheduleRender();
 		} else if (mode === 'write') {
@@ -693,7 +706,7 @@ export class CanvasInputStateMachine {
 			this.eraseSnapshotTaken = false;
 			this.eraseAt(wx, wy);
 		} else {
-			this.state.draftCaptureRect = null;
+			this.state.setDraftCaptureRect(null);
 			this.selectionStart = { x: wx, y: wy };
 			this.selectionRect = { x: wx, y: wy, width: 0, height: 0 };
 			this.ctx.viewport.scheduleRender();
@@ -706,14 +719,7 @@ export class CanvasInputStateMachine {
 		if (this.activePointerId === null) {
 			const effectiveMode = this.state.effectiveMode;
 			if (effectiveMode !== 'select' && effectiveMode !== 'link') {
-				if (
-					this.state.hoveredCaptureId !== null ||
-					this.state.hoveredImageId !== null ||
-					this.state.hoveredLinkId !== null
-				) {
-					this.state.hoveredCaptureId = null;
-					this.state.hoveredImageId = null;
-					this.state.hoveredLinkId = null;
+				if (this.state.clearHoverTargets()) {
 					this.ctx.viewport.scheduleRender();
 				}
 				return;
@@ -732,13 +738,12 @@ export class CanvasInputStateMachine {
 			const nextImageHover = imageHit ? imageHit.id : null;
 			const nextLinkHover = linkHit ? linkHit.id : null;
 			if (
-				nextCaptureHover !== this.state.hoveredCaptureId ||
-				nextImageHover !== this.state.hoveredImageId ||
-				nextLinkHover !== this.state.hoveredLinkId
+				this.state.setHoverTargets({
+					captureId: nextCaptureHover,
+					imageId: nextImageHover,
+					linkId: nextLinkHover
+				})
 			) {
-				this.state.hoveredCaptureId = nextCaptureHover;
-				this.state.hoveredImageId = nextImageHover;
-				this.state.hoveredLinkId = nextLinkHover;
 				this.ctx.viewport.scheduleRender();
 			}
 			return;
@@ -763,11 +768,11 @@ export class CanvasInputStateMachine {
 			const dx = sx - this.panLastScreen.x;
 			const dy = sy - this.panLastScreen.y;
 			const camera = this.state.camera;
-			this.state.camera = {
+			this.state.setCamera({
 				...camera,
 				x: camera.x - dx / camera.zoom,
 				y: camera.y - dy / camera.zoom
-			};
+			});
 			this.panLastScreen = { x: sx, y: sy };
 			this.ctx.viewport.scheduleRender();
 			return;
@@ -835,7 +840,7 @@ export class CanvasInputStateMachine {
 		}
 
 		if (this.state.isPanning) {
-			this.state.isPanning = false;
+			this.state.setPanning(false);
 			this.panLastScreen = null;
 			this.ctx.persistence.schedulePersist('camera');
 			return;
@@ -880,12 +885,14 @@ export class CanvasInputStateMachine {
 			} else {
 				const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, finalRect.x, finalRect.y);
 				if (captureHit) {
-					this.state.selectedCaptureIds = [captureHit.id];
-					this.state.selectedImageIds = [];
+					this.state.selectSingleCapture(captureHit.id);
 				} else {
 					const imageHit = findImageAt(this.ctx.doc.images, finalRect.x, finalRect.y);
-					this.state.selectedCaptureIds = [];
-					this.state.selectedImageIds = imageHit ? [imageHit.id] : [];
+					if (imageHit) {
+						this.state.selectSingleImage(imageHit.id);
+					} else {
+						this.state.clearSelection();
+					}
 				}
 				this.ctx.viewport.scheduleRender();
 			}
