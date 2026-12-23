@@ -1,6 +1,7 @@
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
+import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
 import type { SimpleTurn } from '#lib/simple/types.ts';
@@ -241,5 +242,29 @@ describe('SimpleTurnCard model selection and rerun', () => {
 		} finally {
 			simpleMain.remove();
 		}
+	});
+
+	it('announces "Recognition cancelled." politely when a running turn is cancelled', async () => {
+		resetAnnouncer();
+		const turn = $state(
+			makeTurn('', {
+				status: 'running',
+				progress: { status: 'recognizing', message: 'Running OCR…' }
+			})
+		);
+		await render(
+			SimpleTurnCard,
+			makeProps({
+				turn,
+				onCancel: () => {
+					turn.status = 'cancelled';
+				}
+			})
+		);
+
+		await expect.poll(() => announcer.politeMessage).toBe('Running OCR…');
+
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await expect.poll(() => announcer.politeMessage).toBe('Recognition cancelled.');
 	});
 });

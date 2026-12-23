@@ -30,6 +30,8 @@
 		onCaptureAction,
 		onCommitDraft
 	}: Props = $props();
+	const guideItemsId = $props.id();
+
 	let collapsed = $state(loadCollapsed());
 	let guideEl = $state<HTMLDivElement | null>(null);
 
@@ -78,7 +80,7 @@
 		<span class="ui-label guide-title">{MODE_LABELS[mode]}</span>
 
 		{#if !collapsed}
-			<div class="guide-items">
+			<div id={guideItemsId} class="guide-items">
 				{#if mode === 'link'}
 					<span>Drag between captures to join</span>
 					<span>Click arrow + <kbd>Del</kbd> unlink</span>
@@ -108,6 +110,8 @@
 					type="button"
 					class="guide-toggle"
 					onclick={toggleCollapsed}
+					aria-expanded={!collapsed}
+					aria-controls={guideItemsId}
 					aria-label={collapsed ? 'Keys: show mode shortcuts' : 'Hide mode shortcuts'}
 					{...tooltipProps}
 				>

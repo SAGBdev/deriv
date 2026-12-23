@@ -54,6 +54,7 @@ export interface ToolRailState {
 	themePref: ThemePreference;
 	themeLabel: string;
 	sidebarThin: boolean;
+	singleKeyShortcuts?: boolean;
 }
 
 export interface ToolRailActions {

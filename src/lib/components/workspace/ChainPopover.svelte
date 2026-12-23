@@ -14,7 +14,11 @@
 
 <script lang="ts">
 	import { flushSync, untrack } from 'svelte';
-	import { announcePolite, clearAnnouncerThrottle } from '#lib/a11y/announcer.svelte.ts';
+	import {
+		announceAssertive,
+		announcePolite,
+		clearAnnouncerThrottle
+	} from '#lib/a11y/announcer.svelte.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
@@ -65,6 +69,11 @@
 	});
 
 	const isRecognizingAny = $derived(orderedGroups.some((g) => g.isRecognizing));
+	const failedSteps = $derived(
+		orderedGroups
+			.map((step, idx) => ({ idx: idx + 1, error: step.ocrError?.trim() ?? '' }))
+			.filter((entry) => entry.error.length > 0)
+	);
 	const isModal = $derived(presentation === 'modal');
 	const modalLabel = $derived(
 		groupIndex !== undefined ? `Joined capture group ${groupIndex}` : 'Joined capture group'
@@ -78,9 +87,21 @@
 			announcePolite('Updating linked captures…', { throttleKey, minIntervalMs: 1500 });
 		} else if (!recognizing && wasRecognizingAny) {
 			clearAnnouncerThrottle(throttleKey);
-			announcePolite('Linked captures updated.');
+			if (failedSteps.length > 0) {
+				const first = failedSteps[0];
+				const message =
+					failedSteps.length === 1
+						? `Step ${first.idx} OCR error: ${first.error}`
+						: `${failedSteps.length} linked capture steps failed OCR. Step ${first.idx}: ${first.error}`;
+				announceAssertive(message);
+			} else {
+				announcePolite('Linked captures updated.');
+			}
 		}
 		wasRecognizingAny = recognizing;
+		return () => {
+			clearAnnouncerThrottle(throttleKey);
+		};
 	});
 
 	const PREVIEW_DEBOUNCE_MS = 150;
@@ -282,6 +303,9 @@
 							placeholder="Add comment (optional)…"
 							aria-label={`Step ${idx + 1} comment`}
 						/>
+						{#if step.ocrError}
+							<p class="step-error" role="alert" aria-live="off">{step.ocrError}</p>
+						{/if}
 					</div>
 					<div class="step-controls">
 						<button
@@ -536,6 +560,18 @@
 	.step-comment {
 		font-family: var(--font-sans);
 		color: var(--md-sys-color-on-surface-variant);
+	}
+
+	.step-error {
+		margin: 0;
+		padding-block: var(--md-sys-space-1);
+		padding-inline: var(--md-sys-space-2);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-error-container);
+		color: var(--md-sys-color-error);
+		font-size: var(--text-xs);
+		line-height: var(--leading-normal);
+		text-wrap: pretty;
 	}
 
 	.step-controls {

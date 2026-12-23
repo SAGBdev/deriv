@@ -438,6 +438,7 @@
 														'chain-item',
 														{ active: controller.openChainId === chain.id }
 													]}
+													aria-current={controller.openChainId === chain.id ? 'true' : undefined}
 													onclick={() => {
 														outlineExpanded = false;
 														controller.focusChain(chain.id);
@@ -466,6 +467,9 @@
 													'outline-item',
 													{ active: controller.selectedCaptureSet.has(group.id) }
 												]}
+												aria-current={controller.selectedCaptureSet.has(group.id)
+													? 'true'
+													: undefined}
 												onclick={() => {
 													outlineExpanded = false;
 													controller.focusCapture(group.id);

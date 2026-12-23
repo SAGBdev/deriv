@@ -81,6 +81,32 @@ describe('Workspace keyboard accessibility', () => {
 		await page.viewport(1280, 800);
 		const first = await render(AppPage);
 
+		const singleKeyButtons: ReadonlyArray<readonly [name: string, shortcut: string]> = [
+			['Select', 'S'],
+			['Write', 'W'],
+			['Erase', 'E'],
+			['Capture', 'C'],
+			['Link', 'L'],
+			['Clear', 'X'],
+			['Center on content', 'F'],
+			['Zoom out', '-'],
+			['100% reset zoom', '0'],
+			['Zoom in', '+ ='],
+			['Collapse sidebar', '[']
+		];
+		const modifierButtons: ReadonlyArray<readonly [name: string, shortcut: string]> = [
+			['Undo', 'Control+Z'],
+			['Redo', 'Control+Y Control+Shift+Z'],
+			['Delete selected', 'Delete']
+		];
+
+		// Enabled by default: single-key and modifier aria-keyshortcuts are present
+		for (const [name, shortcut] of [...singleKeyButtons, ...modifierButtons]) {
+			await expect
+				.element(page.getByRole('button', { name, exact: true }))
+				.toHaveAttribute('aria-keyshortcuts', shortcut);
+		}
+
 		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		const shortcutSwitch = page.getByRole('switch', { name: /single-key shortcuts/i });
 		await expect.element(shortcutSwitch).toHaveAttribute('aria-checked', 'true');
@@ -88,6 +114,18 @@ describe('Workspace keyboard accessibility', () => {
 		await shortcutSwitch.click();
 		await expect.element(shortcutSwitch).toHaveAttribute('aria-checked', 'false');
 		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		// Single-key aria-keyshortcuts are omitted while modifier shortcuts stay intact
+		for (const [name] of singleKeyButtons) {
+			expect(
+				page.getByRole('button', { name, exact: true }).element().hasAttribute('aria-keyshortcuts')
+			).toBe(false);
+		}
+		for (const [name, shortcut] of modifierButtons) {
+			await expect
+				.element(page.getByRole('button', { name, exact: true }))
+				.toHaveAttribute('aria-keyshortcuts', shortcut);
+		}
 
 		// Single-character shortcuts should now be ignored
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', bubbles: true }));
@@ -101,12 +139,17 @@ describe('Workspace keyboard accessibility', () => {
 			.element(page.getByRole('switch', { name: /single-key shortcuts/i }))
 			.toHaveAttribute('aria-checked', 'false');
 
-		// Clear all browser data resets single-key shortcuts back to enabled
+		// Clear all browser data resets single-key shortcuts back to enabled and restores aria-keyshortcuts
 		await page.getByRole('button', { name: 'Clear all data' }).click();
 		await page
 			.getByRole('dialog')
 			.getByRole('button', { name: /Clear all data/i })
 			.click();
+		for (const [name, shortcut] of singleKeyButtons) {
+			await expect
+				.element(page.getByRole('button', { name, exact: true }))
+				.toHaveAttribute('aria-keyshortcuts', shortcut);
+		}
 		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		await expect
 			.element(page.getByRole('switch', { name: /single-key shortcuts/i }))

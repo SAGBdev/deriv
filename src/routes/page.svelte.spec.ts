@@ -1,4 +1,4 @@
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
@@ -518,12 +518,21 @@ describe('+page.svelte', () => {
 		await expect.element(reopenTwo).toBeVisible();
 		expect(reopenTwo.element().textContent?.trim()).toBe('2');
 
-		// ModeGuide footer is collapsible
+		// ModeGuide footer is collapsible and exposes aria-expanded + aria-controls
 		const modeGuide = document.querySelector('.mode-guide')!;
-		await page.getByRole('button', { name: 'Hide mode shortcuts' }).click();
+		const hideShortcutsBtn = page.getByRole('button', { name: 'Hide mode shortcuts' });
+		const guideItems = modeGuide.querySelector('.guide-items')!;
+		expect(guideItems.id).toBeTruthy();
+		await expect.element(hideShortcutsBtn).toHaveAttribute('aria-expanded', 'true');
+		await expect.element(hideShortcutsBtn).toHaveAttribute('aria-controls', guideItems.id);
+		await hideShortcutsBtn.click();
 		expect(modeGuide.classList.contains('collapsed')).toBe(true);
-		await page.getByRole('button', { name: 'Keys: show mode shortcuts' }).click();
+		const showShortcutsBtn = page.getByRole('button', { name: 'Keys: show mode shortcuts' });
+		await expect.element(showShortcutsBtn).toHaveAttribute('aria-expanded', 'false');
+		await expect.element(showShortcutsBtn).toHaveAttribute('aria-controls', guideItems.id);
+		await showShortcutsBtn.click();
 		expect(modeGuide.classList.contains('collapsed')).toBe(false);
+		await expect.element(hideShortcutsBtn).toHaveAttribute('aria-expanded', 'true');
 	});
 
 	it('persists screenshot captures and edited LaTeX across remounts', async () => {
@@ -688,21 +697,31 @@ describe('+page.svelte', () => {
 		await render(LiveAnnouncer);
 		await render(Page);
 
-		// Single level-one heading and skip link targeting #workspace-main
-		await expect
-			.element(page.getByRole('heading', { level: 1, name: 'Deriv math workspace' }))
-			.toBeInTheDocument();
+		// Single level-one heading inside <main id="workspace-main"> and skip link targeting #workspace-main
+		const mainHeading = page.getByRole('heading', { level: 1, name: 'Deriv math workspace' });
+		await expect.element(mainHeading).toBeInTheDocument();
+		expect(document.querySelectorAll('h1')).toHaveLength(1);
 		const skipLink = page.getByRole('link', { name: 'Skip to main canvas' });
 		await expect.element(skipLink).toHaveAttribute('href', '#workspace-main');
 
 		const main = page.getByRole('main', { name: 'Math canvas workspace' });
 		await expect.element(main).toHaveAttribute('id', 'workspace-main');
 		await expect.element(main).toHaveAttribute('tabindex', '-1');
+		expect(main.element().contains(mainHeading.element())).toBe(true);
 		expect(main.element().querySelector('footer')).toBeNull();
 
-		// Canvas has role="img" and dynamic accessible label
-		const canvas = page.getByRole('img', { name: /Math scratchpad canvas/i });
+		// Canvas has role="application", aria-roledescription, dynamic label, and visible outline on :focus-visible
+		const canvas = page.getByRole('application', { name: /Math scratchpad canvas/i });
 		await expect.element(canvas).toBeInTheDocument();
+		await expect.element(canvas).toHaveAttribute('aria-roledescription', 'interactive math canvas');
+		// Trigger keyboard focus-visible state on <canvas>
+		(main.element() as HTMLElement).focus();
+		await userEvent.tab();
+		expect(document.activeElement).toBe(canvas.element());
+		const canvasStyle = getComputedStyle(canvas.element());
+		expect(canvasStyle.outlineStyle).toBe('solid');
+		expect(canvasStyle.outlineWidth).toBe('2px');
+		expect(canvasStyle.outlineOffset).toBe('-2px');
 
 		// ModeGuide stays hidden in write mode, renders without aria-live in capture mode, and announces mode changes on mobile
 		expect(document.querySelector('.mode-guide')).toBeNull();

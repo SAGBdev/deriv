@@ -13,9 +13,10 @@
 
 	interface Props {
 		controller: CanvasController;
+		title?: string;
 	}
 
-	let { controller }: Props = $props();
+	let { controller, title = 'Deriv math workspace' }: Props = $props();
 
 	const OVERLAY_CULL_MARGIN = 120;
 
@@ -107,11 +108,13 @@
 	ondragleave={controller.handleDragLeave}
 	ondrop={controller.handleDrop}
 >
+	<h1 class="sr-only">{title}</h1>
 	<!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
 	<canvas
 		bind:this={canvasEl}
 		{@attach controller.attachCanvas}
-		role="img"
+		role="application"
+		aria-roledescription="interactive math canvas"
 		tabindex="0"
 		aria-label={canvasLabel}
 		class={[
@@ -362,11 +365,16 @@
 		--canvas-selection-stroke: var(--md-sys-color-secondary);
 		--canvas-selection-fill: var(--color-selection-fill);
 		--canvas-chain-color: var(--md-sys-color-tertiary);
-		outline-style: none;
+	}
+
+	.canvas:focus {
+		outline: none;
 	}
 
 	.canvas:focus-visible {
-		box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
+		outline: 2px solid var(--md-sys-color-primary);
+		outline-offset: -2px;
+		box-shadow: none;
 	}
 
 	.pan-controls {

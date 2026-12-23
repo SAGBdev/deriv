@@ -1,5 +1,7 @@
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
 import type { CaptureChain } from '#lib/workspace/graph.ts';
 import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
@@ -246,5 +248,65 @@ describe('ChainPopover KaTeX memoization', () => {
 		await view.unmount();
 		await vi.advanceTimersByTimeAsync(200);
 		expect(renderKatexSpy).not.toHaveBeenCalled();
+	});
+});
+
+describe('ChainPopover OCR error rendering and announcements', () => {
+	it('renders step.ocrError inline with role="alert" and announces failure assertively instead of success', async () => {
+		resetAnnouncer();
+		const g1 = createTestCaptureGroup('g1', 0, 0, { width: 120, height: 60, latex: 'x = 1' });
+		const g2Running = createTestCaptureGroup('g2', 0, 80, {
+			width: 120,
+			height: 60,
+			latex: '',
+			isRecognizing: true
+		});
+		const props = makeProps([g1, g2Running], 'aligned');
+
+		const view = await render(ChainPopover, props);
+		await expect.poll(() => announcer.politeMessage).toBe('Updating linked captures…');
+
+		const g2Failed = createTestCaptureGroup('g2', 0, 80, {
+			width: 120,
+			height: 60,
+			latex: '',
+			isRecognizing: false,
+			ocrError: 'Provider request timed out'
+		});
+		await view.rerender({ ...props, groups: [g1, g2Failed] });
+
+		await expect.element(page.getByRole('alert')).toHaveTextContent('Provider request timed out');
+		await expect
+			.poll(() => announcer.assertiveMessage)
+			.toBe('Step 2 OCR error: Provider request timed out');
+		expect(announcer.politeMessage).not.toBe('Linked captures updated.');
+	});
+
+	it('announces "Linked captures updated." politely when all steps finish without error', async () => {
+		resetAnnouncer();
+		const g1 = createTestCaptureGroup('g1', 0, 0, {
+			width: 120,
+			height: 60,
+			latex: '',
+			isRecognizing: true
+		});
+		const g2 = createTestCaptureGroup('g2', 0, 80, { width: 120, height: 60, latex: 'y = 2' });
+		const props = makeProps([g1, g2], 'aligned');
+
+		const view = await render(ChainPopover, props);
+		await expect.poll(() => announcer.politeMessage).toBe('Updating linked captures…');
+
+		const g1Done = createTestCaptureGroup('g1', 0, 0, {
+			width: 120,
+			height: 60,
+			latex: 'x = 1',
+			isRecognizing: false,
+			ocrError: null
+		});
+		await view.rerender({ ...props, groups: [g1Done, g2] });
+
+		await expect.poll(() => announcer.politeMessage).toBe('Linked captures updated.');
+		expect(announcer.assertiveMessage).toBe('');
+		expect(view.container.querySelector('[role="alert"]')).toBeNull();
 	});
 });
