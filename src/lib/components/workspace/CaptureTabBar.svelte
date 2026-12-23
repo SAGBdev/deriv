@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera } from '#lib/canvas/types.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
@@ -63,6 +64,84 @@
 		onDelete,
 		onToggleOpen
 	}: Props = $props();
+	let tabsEl = $state<HTMLDivElement | null>(null);
+
+	function findCaptureTabButton(groupId: string, selector: string): HTMLElement | null {
+		const scope = tabsEl ?? (typeof document !== 'undefined' ? document : null);
+		if (!scope) return null;
+		const anchor = scope.querySelector<HTMLElement>(
+			`.capture-tab-anchor[data-capture-id="${CSS.escape(groupId)}"]`
+		);
+		return anchor?.querySelector<HTMLElement>(selector) ?? null;
+	}
+
+	function handleExitMoveMode(groupId: string) {
+		onExitMoveMode?.();
+		void restoreFocusAfterTick([
+			() => findCaptureTabButton(groupId, '.tab-drag-handle'),
+			'canvas',
+			'#workspace-main'
+		]);
+	}
+
+	function handleCompleteLink(groupId: string, targetId: string) {
+		onCompleteLink?.(targetId);
+		void restoreFocusAfterTick([
+			() => findCaptureTabButton(groupId, '.tab-link-handle'),
+			'canvas',
+			'#workspace-main'
+		]);
+	}
+
+	function handleCancelLinkPicker(groupId: string) {
+		onCancelLinkPicker?.();
+		void restoreFocusAfterTick([
+			() => findCaptureTabButton(groupId, '.tab-link-handle'),
+			'canvas',
+			'#workspace-main'
+		]);
+	}
+
+	let prevMovingId: string | null = null;
+	$effect(() => {
+		const current = movingCaptureId;
+		if (prevMovingId && current === null) {
+			const closedId = prevMovingId;
+			void restoreFocusAfterTick([
+				() =>
+					document.activeElement instanceof HTMLElement &&
+					document.activeElement !== document.body &&
+					isFocusableElement(document.activeElement)
+						? document.activeElement
+						: null,
+				() => findCaptureTabButton(closedId, '.tab-drag-handle'),
+				'canvas',
+				'#workspace-main'
+			]);
+		}
+		prevMovingId = current;
+	});
+
+	let prevLinkingId: string | null = null;
+	$effect(() => {
+		const current = linkingFromCaptureId;
+		if (prevLinkingId && current === null) {
+			const closedId = prevLinkingId;
+			void restoreFocusAfterTick([
+				() =>
+					document.activeElement instanceof HTMLElement &&
+					document.activeElement !== document.body &&
+					isFocusableElement(document.activeElement)
+						? document.activeElement
+						: null,
+				() => findCaptureTabButton(closedId, '.tab-link-handle'),
+				'canvas',
+				'#workspace-main'
+			]);
+		}
+		prevLinkingId = current;
+	});
+
 	function formatTargetLabel(target: CaptureGroup): string {
 		const idx = groups.findIndex((g) => g.id === target.id);
 		const num = idx >= 0 ? idx + 1 : 1;
@@ -104,12 +183,13 @@
 </script>
 
 {#if visibleGroups.length > 0}
-	<div class="capture-tabs">
+	<div bind:this={tabsEl} class="capture-tabs">
 		{#each visibleGroups as { group, x, y } (group.id)}
 			{@const isMoving = movingCaptureId === group.id}
 			{@const isLinking = linkingFromCaptureId === group.id}
 			<div
 				class="capture-tab-anchor"
+				data-capture-id={group.id}
 				role="presentation"
 				style:transform="translate3d({x}px, {y - 10}px, 0) translate(-50%, -100%)"
 				onpointerdown={(e) => {
@@ -258,7 +338,7 @@
 						<button
 							type="button"
 							class="inline-done-btn"
-							onclick={() => onExitMoveMode?.()}
+							onclick={() => handleExitMoveMode(group.id)}
 							aria-label="Finish moving capture"
 						>
 							Done
@@ -281,7 +361,7 @@
 									<button
 										type="button"
 										class="link-target-btn"
-										onclick={() => onCompleteLink?.(target.id)}
+										onclick={() => handleCompleteLink(group.id, target.id)}
 									>
 										{formatTargetLabel(target)}
 									</button>
@@ -291,7 +371,7 @@
 						<button
 							type="button"
 							class="inline-done-btn"
-							onclick={() => onCancelLinkPicker?.()}
+							onclick={() => handleCancelLinkPicker(group.id)}
 							aria-label="Cancel linking"
 						>
 							Cancel

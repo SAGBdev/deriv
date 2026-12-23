@@ -351,4 +351,112 @@ describe('Workspace keyboard accessibility', () => {
 		await expect.element(page.getByRole('button', { name: '10% reset zoom' })).toBeVisible();
 		await expect.element(zoomOutBtn).toBeDisabled();
 	});
+
+	it('restores focus without dropping to document.body across DraftCaptureControls, ModeGuide, InspectorPanel, and CaptureTabBar', async () => {
+		await page.viewport(1280, 800);
+		await render(AppPage);
+
+		// Switch to Mock OCR for deterministic capture commits
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const cx = stageRect.left + stageRect.width / 2;
+		const cy = stageRect.top + stageRect.height / 2;
+		const canvasEl = document.querySelector('canvas')!;
+
+		// Draw two separated strokes so draft capture boxes do not overlap
+		drawStroke(cx - 180, cy - 10, cx - 100, cy + 10, 61);
+		drawStroke(cx + 100, cy - 10, cx + 180, cy + 10, 62);
+
+		await page.getByRole('button', { name: 'Capture' }).click();
+
+		// 1. ModeGuide toggle ("Capture region" -> "Run OCR") preserves focus on .guide-action
+		const captureRegionBtn = page.getByRole('button', { name: 'Capture region' });
+		await captureRegionBtn.click();
+		const draftPanel = page.getByRole('group', { name: 'Draft capture box controls' });
+		await expect.element(draftPanel).toBeVisible();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(document.querySelector('.mode-guide .guide-action'));
+		expect(document.activeElement).not.toBe(document.body);
+
+		// ModeGuide collapse toggle keeps focus on .guide-toggle
+		const hideShortcutsBtn = page.getByRole('button', { name: 'Hide mode shortcuts' });
+		await hideShortcutsBtn.click();
+		expect(document.activeElement).toBe(document.querySelector('.mode-guide .guide-toggle'));
+		await page.getByRole('button', { name: 'Keys: show mode shortcuts' }).click();
+		expect(document.activeElement).toBe(document.querySelector('.mode-guide .guide-toggle'));
+
+		// 2. DraftCaptureControls "Cancel" button moves focus to <canvas> (never document.body)
+		await page.getByRole('button', { name: 'Cancel draft capture box' }).click();
+		await expect.element(draftPanel).not.toBeInTheDocument();
+		await expect.poll(() => document.activeElement).toBe(canvasEl);
+
+		// 3. DraftCaptureControls Escape shortcut moves focus to <canvas>
+		await page.getByRole('button', { name: 'Capture region' }).click();
+		await expect.element(draftPanel).toBeVisible();
+		const nudgeRightBtn = page.getByRole('button', { name: 'Move capture box right' });
+		(nudgeRightBtn.element() as HTMLElement).focus();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		await expect.element(draftPanel).not.toBeInTheDocument();
+		await expect.poll(() => document.activeElement).toBe(canvasEl);
+
+		// 4. DraftCaptureControls "Run OCR" button moves focus to the new capture tab control
+		await page.getByRole('button', { name: 'Capture region' }).click();
+		await expect.element(draftPanel).toBeVisible();
+		for (let i = 0; i < 6; i++) {
+			await page.getByRole('button', { name: 'Move capture box left' }).click();
+		}
+		await page.getByRole('button', { name: 'Run OCR on capture box' }).click();
+		await expect.element(draftPanel).not.toBeInTheDocument();
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(document.querySelector('.capture-tab .toggle-capture-btn'));
+
+		// 5. DraftCaptureControls Enter shortcut commits and moves focus to the new capture tab
+		await page.getByRole('button', { name: 'Capture region' }).click();
+		await expect.element(draftPanel).toBeVisible();
+		for (let i = 0; i < 6; i++) {
+			await page.getByRole('button', { name: 'Move capture box right' }).click();
+		}
+		const runOcrDraftBtn = page.getByRole('button', { name: 'Run OCR on capture box' });
+		(runOcrDraftBtn.element() as HTMLElement).focus();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+		await expect.element(draftPanel).not.toBeInTheDocument();
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
+		await expect.poll(() => document.activeElement).not.toBe(document.body);
+		expect(document.activeElement?.classList.contains('toggle-capture-btn')).toBe(true);
+
+		// 6. InspectorPanel close -> .inspector-reopen, reopen -> active tab in .inspector-tabs
+		await page.getByRole('button', { name: 'Open captured formula' }).first().click();
+		await page.getByRole('button', { name: 'Close inspector' }).click();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(document.querySelector('.inspector-reopen'));
+
+		await page.getByRole('button', { name: /open inspector outline/i }).click();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(document.querySelector('.inspector-tabs [role="tab"][aria-selected="true"]'));
+
+		// 7. CaptureTabBar .move-panel Done -> .tab-drag-handle
+		const firstMoveBtn = page.getByRole('button', { name: 'Move capture' }).first();
+		await firstMoveBtn.click();
+		await page.getByRole('button', { name: 'Finish moving capture' }).click();
+		await expect.poll(() => document.activeElement).toBe(firstMoveBtn.element());
+
+		// 8. CaptureTabBar .link-panel Cancel & target selection -> .tab-link-handle
+		const firstLinkBtn = page.getByRole('button', { name: 'Link to another capture' }).first();
+		await firstLinkBtn.click();
+		await page.getByRole('button', { name: 'Cancel linking' }).click();
+		await expect.poll(() => document.activeElement).toBe(firstLinkBtn.element());
+
+		await firstLinkBtn.click();
+		const linkPicker = page.getByRole('group', { name: 'Select target capture to link' });
+		await linkPicker.getByRole('button', { name: /Capture 2/i }).click();
+		await expect.poll(() => document.activeElement).toBe(firstLinkBtn.element());
+	});
 });

@@ -54,6 +54,8 @@ export type CanvasDraftCaptureHostPort = Pick<
 	'getActiveModelSummary' | 'prefersReducedMotion'
 >;
 
+export type DraftCaptureOutcome = 'committed' | 'cancelled';
+
 export interface CanvasDraftCaptureContext {
 	doc: CanvasDraftCaptureDocPort;
 	state: CanvasDraftCaptureStatePort;
@@ -62,6 +64,11 @@ export interface CanvasDraftCaptureContext {
 	host: CanvasDraftCaptureHostPort;
 	runCaptureGroup: (group: CaptureGroup) => Promise<void>;
 	announce: (message: string) => void;
+	onDraftCaptureSettled?: (
+		outcome: DraftCaptureOutcome,
+		group: CaptureGroup | null,
+		announceCancel: boolean
+	) => void;
 }
 
 export class CanvasDraftCaptureController {
@@ -254,6 +261,7 @@ export class CanvasDraftCaptureController {
 		if (group) {
 			this.ctx.state.draftCaptureRect = null;
 			this.ctx.viewport.scheduleRender();
+			this.ctx.onDraftCaptureSettled?.('committed', group, true);
 			return group;
 		}
 		this.ctx.announce(
@@ -267,5 +275,6 @@ export class CanvasDraftCaptureController {
 		this.ctx.state.draftCaptureRect = null;
 		this.ctx.viewport.scheduleRender();
 		if (announceCancel) this.ctx.announce('Cancelled draft capture box.');
+		this.ctx.onDraftCaptureSettled?.('cancelled', null, announceCancel);
 	};
 }

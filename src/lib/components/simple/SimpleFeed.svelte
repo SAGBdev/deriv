@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { restoreFocusAfterTick, type FocusCandidate } from '#lib/a11y/focus.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { SAMPLE_MATH_IMAGES, type SampleMathImage } from '#lib/ocr/samples.ts';
 	import type { ActiveOnnxCacheStatus } from '#lib/ocr/settings.svelte.ts';
@@ -49,6 +50,26 @@
 		}
 		previousCount = count;
 	});
+
+	function handleDeleteTurn(turnId: string) {
+		const deletedIndex = turns.findIndex((t) => t.id === turnId);
+		const neighbor =
+			deletedIndex >= 0 ? (turns[deletedIndex + 1] ?? turns[deletedIndex - 1] ?? null) : null;
+		onDelete(turnId);
+
+		const candidates: FocusCandidate[] = [];
+		if (neighbor) {
+			const escapedId = CSS.escape(neighbor.id);
+			candidates.push(
+				() =>
+					feedEl?.querySelector<HTMLElement>(`[data-turn-id="${escapedId}"] .action-btn.primary`),
+				() => feedEl?.querySelector<HTMLElement>(`[data-turn-id="${escapedId}"] .action-btn`),
+				() => feedEl?.querySelector<HTMLElement>(`[data-turn-id="${escapedId}"] .thumb-btn`)
+			);
+		}
+		candidates.push(() => feedEl, '.composer-btn');
+		void restoreFocusAfterTick(candidates);
+	}
 </script>
 
 <main id="simple-main" class="simple-feed" bind:this={feedEl} tabindex="-1">
@@ -128,7 +149,7 @@
 					{onUpdateLatex}
 					{onCopy}
 					{onRerun}
-					{onDelete}
+					onDelete={handleDeleteTurn}
 					{onOpenSettings}
 				/>
 			{/each}

@@ -200,4 +200,76 @@ describe('SimpleTurnCard model selection and rerun', () => {
 		expect(onRerun).toHaveBeenCalledTimes(1);
 		expect(onRerun).toHaveBeenCalledWith('turn-2');
 	});
+
+	it('transfers focus to surviving card controls or #simple-main on Cancel, Retry, Rerun, and Delete', async () => {
+		const simpleMain = document.createElement('main');
+		simpleMain.id = 'simple-main';
+		simpleMain.tabIndex = -1;
+		simpleMain.style.width = '400px';
+		simpleMain.style.height = '200px';
+		document.body.appendChild(simpleMain);
+
+		try {
+			const turn = $state(makeTurn('', { status: 'running' }));
+			let unmountView: (() => Promise<void>) | null = null;
+			const view = await render(
+				SimpleTurnCard,
+				makeProps({
+					turn,
+					onCancel: () => {
+						turn.status = 'cancelled';
+					},
+					onRerun: () => {
+						turn.status = 'running';
+						turn.error = null;
+					},
+					onDelete: () => {
+						void unmountView?.();
+					}
+				})
+			);
+			unmountView = view.unmount;
+
+			// Cancel (running -> cancelled) focuses Retry
+			await page.getByRole('button', { name: 'Cancel' }).click();
+			await expect
+				.poll(() => document.activeElement)
+				.toBe(page.getByRole('button', { name: 'Retry' }).element());
+
+			// Retry (cancelled -> running) focuses Cancel
+			await page.getByRole('button', { name: 'Retry' }).click();
+			await expect
+				.poll(() => document.activeElement)
+				.toBe(page.getByRole('button', { name: 'Cancel' }).element());
+
+			// Error Retry (error -> running) focuses Cancel
+			turn.status = 'error';
+			turn.error = 'Boom';
+			await expect.element(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+			await page.getByRole('button', { name: 'Retry' }).click();
+			await expect
+				.poll(() => document.activeElement)
+				.toBe(page.getByRole('button', { name: 'Cancel' }).element());
+
+			// Rerun (done -> running) focuses Cancel
+			turn.status = 'done';
+			turn.latex = 'x^2 + 1';
+			await expect.element(page.getByRole('button', { name: 'Rerun recognition 1' })).toBeVisible();
+			await page.getByRole('button', { name: 'Rerun recognition 1' }).click();
+			await expect
+				.poll(() => document.activeElement)
+				.toBe(page.getByRole('button', { name: 'Cancel' }).element());
+
+			// Delete falls back to #simple-main when card unmounts
+			turn.status = 'done';
+			turn.latex = 'x^2 + 1';
+			await expect
+				.element(page.getByRole('button', { name: 'Delete recognition 1' }))
+				.toBeVisible();
+			await page.getByRole('button', { name: 'Delete recognition 1' }).click();
+			await expect.poll(() => document.activeElement).toBe(simpleMain);
+		} finally {
+			simpleMain.remove();
+		}
+	});
 });

@@ -208,4 +208,78 @@ describe('InspectorPanel', () => {
 			expect(getComputedStyle(btn).display).toBe('none');
 		}
 	});
+
+	it('hands focus to .inspector-reopen on close and to the active tab on reopen', async () => {
+		await page.viewport(1280, 800);
+		const capture = $state(makeOpenCapture());
+		const controller = createMockController([capture]);
+		(controller.closePopover as ReturnType<typeof vi.fn>).mockImplementation(() => {
+			capture.open = false;
+		});
+		const ocrSettings = getSharedOcrSettingsStore();
+
+		await render(InspectorPanel, {
+			controller,
+			ocrSettings,
+			settingsOpen: false,
+			sidebarThin: false,
+			width: 360,
+			activeProviderLabel: 'Mock OCR',
+			globalModelSummary: 'Mock OCR',
+			modelOptions: [],
+			onResize: vi.fn(),
+			onCloseSettings: vi.fn(),
+			onRequestClearAllData: vi.fn()
+		});
+
+		const closeBtn = page.getByRole('button', { name: 'Close inspector' });
+		await closeBtn.click();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(document.querySelector('.inspector-reopen'));
+
+		const reopenBtn = page.getByRole('button', { name: /open inspector outline/i });
+		await reopenBtn.click();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(document.querySelector('.inspector-tabs [role="tab"][aria-selected="true"]'));
+	});
+
+	it('falls back to #workspace-main when closing inspector with no captures', async () => {
+		await page.viewport(1280, 800);
+		const workspaceMain = document.createElement('main');
+		workspaceMain.id = 'workspace-main';
+		workspaceMain.tabIndex = -1;
+		workspaceMain.style.width = '400px';
+		workspaceMain.style.height = '300px';
+		document.body.appendChild(workspaceMain);
+
+		try {
+			const captures = $state([makeOpenCapture()]);
+			const controller = createMockController(captures);
+			(controller.closePopover as ReturnType<typeof vi.fn>).mockImplementation(() => {
+				captures.splice(0, captures.length);
+			});
+			const ocrSettings = getSharedOcrSettingsStore();
+
+			await render(InspectorPanel, {
+				controller,
+				ocrSettings,
+				settingsOpen: false,
+				sidebarThin: false,
+				width: 360,
+				activeProviderLabel: 'Mock OCR',
+				globalModelSummary: 'Mock OCR',
+				modelOptions: [],
+				onResize: vi.fn(),
+				onCloseSettings: vi.fn(),
+				onRequestClearAllData: vi.fn()
+			});
+
+			await page.getByRole('button', { name: 'Close inspector' }).click();
+			await expect.poll(() => document.activeElement).toBe(workspaceMain);
+		} finally {
+			workspaceMain.remove();
+		}
+	});
 });

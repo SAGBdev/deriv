@@ -4,6 +4,7 @@
 		announcePolite,
 		clearAnnouncerThrottle
 	} from '#lib/a11y/announcer.svelte.ts';
+	import { isFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
 	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
@@ -41,6 +42,7 @@
 
 	let editing = $state(false);
 	let katexLoaded = $state(isKatexLoaded());
+	let cardEl = $state<HTMLElement | null>(null);
 
 	const editorId = $props.id();
 
@@ -96,6 +98,16 @@
 	let wasRunning = false;
 	let lastAnnouncedError: string | null = null;
 
+	function focusCardPrimaryControl() {
+		void restoreFocusAfterTick([
+			() => cardEl?.querySelector<HTMLElement>('.running-actions .action-btn'),
+			() => cardEl?.querySelector<HTMLElement>('.action-btn.primary'),
+			() => cardEl?.querySelector<HTMLElement>('.action-btn'),
+			() => cardEl?.querySelector<HTMLElement>('.thumb-btn'),
+			'#simple-main'
+		]);
+	}
+
 	$effect(() => {
 		const running = turn.status === 'running';
 		const throttleKey = `simple-ocr:${turn.id}`;
@@ -104,6 +116,20 @@
 		} else if (wasRunning && turn.status === 'done') {
 			clearAnnouncerThrottle(throttleKey);
 			announcePolite('Recognition complete.');
+		}
+		if (wasRunning && !running) {
+			void restoreFocusAfterTick([
+				() =>
+					document.activeElement instanceof HTMLElement &&
+					document.activeElement !== document.body &&
+					isFocusableElement(document.activeElement)
+						? document.activeElement
+						: null,
+				() => cardEl?.querySelector<HTMLElement>('.action-btn.primary'),
+				() => cardEl?.querySelector<HTMLElement>('.action-btn'),
+				() => cardEl?.querySelector<HTMLElement>('.thumb-btn'),
+				'#simple-main'
+			]);
 		}
 		wasRunning = running;
 	});
@@ -120,6 +146,32 @@
 		pendingModelValue = select.value === committedModelValue ? null : select.value;
 	}
 
+	function handleCancel() {
+		onCancel(turn.id);
+		focusCardPrimaryControl();
+	}
+
+	function handleRetry() {
+		onRerun(turn.id);
+		focusCardPrimaryControl();
+	}
+
+	function handleDelete() {
+		onDelete(turn.id);
+		void restoreFocusAfterTick([
+			() =>
+				document.activeElement instanceof HTMLElement &&
+				document.activeElement !== document.body &&
+				isFocusableElement(document.activeElement)
+					? document.activeElement
+					: null,
+			'.turn-exchange .action-btn.primary',
+			'.turn-exchange .action-btn',
+			'.turn-exchange .thumb-btn',
+			'#simple-main'
+		]);
+	}
+
 	function handleRerun() {
 		const nextModelValue = pendingModelValue;
 		pendingModelValue = null;
@@ -127,14 +179,21 @@
 			const parsed = parseModelSelection(nextModelValue);
 			if (parsed) {
 				onRerun(turn.id, parsed);
+				focusCardPrimaryControl();
 				return;
 			}
 		}
 		onRerun(turn.id);
+		focusCardPrimaryControl();
 	}
 </script>
 
-<article class="turn-exchange" aria-label="Recognition {index}">
+<article
+	bind:this={cardEl}
+	class="turn-exchange"
+	data-turn-id={turn.id}
+	aria-label="Recognition {index}"
+>
 	<div class="bubble-row user-row">
 		<div class="user-bubble">
 			<button
@@ -188,7 +247,7 @@
 						></div>
 					</div>
 					<div class="running-actions">
-						<button type="button" class="action-btn" onclick={() => onCancel(turn.id)}>
+						<button type="button" class="action-btn" onclick={handleCancel}>
 							<Icon name="x" size={14} />
 							<span>Cancel</span>
 						</button>
@@ -200,7 +259,7 @@
 					<p>{turn.error ?? 'Recognition failed.'}</p>
 				</div>
 				<div class="action-row">
-					<button type="button" class="action-btn primary" onclick={() => onRerun(turn.id)}>
+					<button type="button" class="action-btn primary" onclick={handleRetry}>
 						<Icon name="refresh-cw" size={14} />
 						<span>Retry</span>
 					</button>
@@ -211,7 +270,7 @@
 					<button
 						type="button"
 						class="action-btn danger icon-only"
-						onclick={() => onDelete(turn.id)}
+						onclick={handleDelete}
 						aria-label="Delete recognition {index}"
 						title="Delete"
 					>
@@ -221,14 +280,14 @@
 			{:else if turn.status === 'cancelled'}
 				<p class="cancelled-text">Recognition cancelled.</p>
 				<div class="action-row">
-					<button type="button" class="action-btn primary" onclick={() => onRerun(turn.id)}>
+					<button type="button" class="action-btn primary" onclick={handleRetry}>
 						<Icon name="refresh-cw" size={14} />
 						<span>Retry</span>
 					</button>
 					<button
 						type="button"
 						class="action-btn danger icon-only"
-						onclick={() => onDelete(turn.id)}
+						onclick={handleDelete}
 						aria-label="Delete recognition {index}"
 						title="Delete"
 					>
@@ -329,7 +388,7 @@
 					<button
 						type="button"
 						class="action-btn danger icon-only"
-						onclick={() => onDelete(turn.id)}
+						onclick={handleDelete}
 						aria-label="Delete recognition {index}"
 						title="Delete"
 					>

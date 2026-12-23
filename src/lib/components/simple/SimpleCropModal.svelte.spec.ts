@@ -109,8 +109,11 @@ describe('SimpleCropModal.svelte', () => {
 			const resetBtn = page.getByRole('button', { name: 'Full image' });
 			await expect.element(resetBtn).toBeVisible();
 
-			// Reset back to full image
+			// Reset back to full image and verify focus transfers to Select crop region button
 			await resetBtn.click();
+			const selectRegionBtn = page.getByRole('button', { name: 'Select crop region' });
+			await expect.element(selectRegionBtn).toBeVisible();
+			await expect.poll(() => document.activeElement).toBe(selectRegionBtn.element());
 			await expect
 				.element(page.getByRole('button', { name: 'Recognize full image' }))
 				.toBeVisible();
