@@ -67,8 +67,10 @@
 		modelOptions: ocrSettings.modelOptions
 	});
 
+	const images = $derived(controller.images);
 	const captureGroups = $derived(controller.captureGroups);
 	const chains = $derived(controller.chains);
+	const outlineItemCount = $derived(captureGroups.length + images.length);
 	const captureIndexById = $derived(new Map(captureGroups.map((g, idx) => [g.id, idx + 1])));
 	const openCaptures = $derived(
 		captureGroups.filter(
@@ -261,6 +263,32 @@
 		controller.closePopover(id);
 		restoreAfterDockedClose();
 	}
+
+	function handleFocusImage(id: string) {
+		outlineExpanded = false;
+		controller.focusImage(id);
+		void restoreFocusAfterTick(
+			[
+				focusTarget('image-drag-handle', id),
+				focusTarget('inspector-reopen'),
+				focusTarget('workspace-canvas'),
+				focusTarget('workspace-main')
+			],
+			{ registry: focusRegistry }
+		);
+	}
+
+	const reopenAriaLabel = $derived.by(() => {
+		if (captureGroups.length > 0 && images.length > 0) {
+			const capturePart = `${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}`;
+			const imagePart = `${images.length} ${images.length === 1 ? 'image' : 'images'}`;
+			return `${outlineItemCount} items (${capturePart}, ${imagePart}), open inspector outline`;
+		}
+		if (captureGroups.length > 0) {
+			return `${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}, open inspector outline`;
+		}
+		return `${images.length} ${images.length === 1 ? 'image' : 'images'}, open inspector outline`;
+	});
 </script>
 
 {#snippet resizeButtons()}
@@ -423,8 +451,8 @@
 							}}
 						>
 							Outline
-							{#if captureGroups.length > 0}
-								<span class="tab-count">{captureGroups.length}</span>
+							{#if outlineItemCount > 0}
+								<span class="tab-count">{outlineItemCount}</span>
 							{/if}
 						</button>
 					</div>
@@ -449,9 +477,10 @@
 					aria-labelledby={outlineExpanded ? outlineTabId : inspectorTabId}
 				>
 					{#if outlineExpanded}
-						{#if chains.length === 0 && captureGroups.length === 0}
+						{#if chains.length === 0 && captureGroups.length === 0 && images.length === 0}
 							<p class="empty-outline">
-								No captures yet. Use Capture mode (<kbd>C</kbd>) or paste an image to start.
+								No captures or images yet. Use Capture mode (<kbd>C</kbd>) or paste an image to
+								start.
 							</p>
 						{:else}
 							{#if chains.length > 0}
@@ -485,33 +514,66 @@
 								</section>
 							{/if}
 
-							<section class="outline-section" aria-label="Captures">
-								<h2 class="ui-label outline-heading">Captures</h2>
-								<ul class="outline-list">
-									{#each captureGroups as group, idx (group.id)}
-										<li>
-											<button
-												type="button"
-												class={[
-													'outline-item',
-													{ active: controller.selectedCaptureSet.has(group.id) }
-												]}
-												aria-current={controller.selectedCaptureSet.has(group.id)
-													? 'true'
-													: undefined}
-												onclick={() => {
-													outlineExpanded = false;
-													controller.focusCapture(group.id);
-												}}
-											>
-												<Icon name="sigma" size={13} />
-												<span class="outline-label">{formatSnippet(group, idx)}</span>
-												<Icon name="crosshair" size={12} class="jump-icon" />
-											</button>
-										</li>
-									{/each}
-								</ul>
-							</section>
+							{#if captureGroups.length > 0}
+								<section class="outline-section" aria-label="Captures">
+									<h2 class="ui-label outline-heading">Captures</h2>
+									<ul class="outline-list">
+										{#each captureGroups as group, idx (group.id)}
+											<li>
+												<button
+													type="button"
+													class={[
+														'outline-item',
+														{ active: controller.selectedCaptureSet.has(group.id) }
+													]}
+													aria-current={controller.selectedCaptureSet.has(group.id)
+														? 'true'
+														: undefined}
+													onclick={() => {
+														outlineExpanded = false;
+														controller.focusCapture(group.id);
+													}}
+												>
+													<Icon name="sigma" size={13} />
+													<span class="outline-label">{formatSnippet(group, idx)}</span>
+													<Icon name="crosshair" size={12} class="jump-icon" />
+												</button>
+											</li>
+										{/each}
+									</ul>
+								</section>
+							{/if}
+
+							{#if images.length > 0}
+								<section class="outline-section" aria-label="Images">
+									<h2 class="ui-label outline-heading">Images</h2>
+									<ul class="outline-list">
+										{#each images as image, idx (image.id)}
+											<li>
+												<button
+													type="button"
+													class={[
+														'outline-item',
+														{ active: controller.selectedImageSet.has(image.id) }
+													]}
+													aria-current={controller.selectedImageSet.has(image.id)
+														? 'true'
+														: undefined}
+													onclick={() => handleFocusImage(image.id)}
+												>
+													<Icon name="image-plus" size={13} />
+													<span class="outline-label">
+														Image {idx + 1} · {Math.round(image.rect.width)}×{Math.round(
+															image.rect.height
+														)}
+													</span>
+													<Icon name="crosshair" size={12} class="jump-icon" />
+												</button>
+											</li>
+										{/each}
+									</ul>
+								</section>
+							{/if}
 						{/if}
 					{:else if openChain}
 						{#if chainPopover.Component}
@@ -556,6 +618,9 @@
 					<span>
 						{captureGroups.length}
 						{captureGroups.length === 1 ? 'capture' : 'captures'}
+						{#if images.length > 0}
+							· {images.length} {images.length === 1 ? 'image' : 'images'}
+						{/if}
 						{#if chains.length > 0}
 							· {chains.length} {chains.length === 1 ? 'group' : 'groups'}
 						{/if}
@@ -573,17 +638,17 @@
 			{/if}
 		</div>
 	</aside>
-{:else if captureGroups.length > 0}
+{:else if outlineItemCount > 0}
 	<button
 		type="button"
 		class="ui-btn ui-btn-sm inspector-reopen"
 		{@attach focusRegistry?.attach('inspector-reopen')}
 		onclick={reopenInspector}
-		aria-label={`${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}, open inspector outline`}
-		title="Browse captures and linked groups"
+		aria-label={reopenAriaLabel}
+		title="Browse captures, images, and linked groups"
 	>
-		<Icon name="sigma" size={14} />
-		<span>{captureGroups.length}</span>
+		<Icon name={captureGroups.length > 0 ? 'sigma' : 'image-plus'} size={14} />
+		<span>{outlineItemCount}</span>
 	</button>
 {/if}
 

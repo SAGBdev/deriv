@@ -39,6 +39,7 @@ export interface KeyboardRouterRuntime extends Pick<
 	selection: {
 		setMode: (mode: WorkspaceMode) => void;
 		nudgeCapture: (id: string, dx: number, dy: number) => void;
+		nudgeImage: (id: string, dx: number, dy: number) => void;
 		exitMoveMode: (announceExit?: boolean) => void;
 		cancelLinkPicker: (announceCancel?: boolean) => void;
 		handleEscapeOverlayOrSelection: () => void;
@@ -118,6 +119,18 @@ export function handleKeyDown(rt: KeyboardRouterRuntime, e: KeyboardEvent): void
 			step: e.shiftKey ? 40 : 12,
 			isEnterExemptTarget: isMoveNudgeTarget,
 			onArrow: (dx, dy) => rt.selection.nudgeCapture(movingCaptureId, dx, dy),
+			onEscape: () => rt.selection.exitMoveMode(),
+			onEnter: () => rt.selection.exitMoveMode()
+		});
+		if (handled) return;
+	}
+
+	const movingImageId = rt.state.movingImageId;
+	if (movingImageId !== null && !isTypingTarget(e.target)) {
+		const handled = handleDirectionalModeKey(e, {
+			step: e.shiftKey ? 40 : 12,
+			isEnterExemptTarget: isMoveNudgeTarget,
+			onArrow: (dx, dy) => rt.selection.nudgeImage(movingImageId, dx, dy),
 			onEscape: () => rt.selection.exitMoveMode(),
 			onEnter: () => rt.selection.exitMoveMode()
 		});

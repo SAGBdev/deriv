@@ -471,6 +471,63 @@ export class CanvasDocumentState {
 		return { moved: true, movedStrokeIds };
 	}
 
+	nudgeImage(
+		id: string,
+		worldDx: number,
+		worldDy: number
+	): {
+		moved: boolean;
+		movedStrokeIds: string[];
+		movedCapturesCount: number;
+	} {
+		const image = this.images.find((img) => img.id === id);
+		if (!image || (worldDx === 0 && worldDy === 0)) {
+			return { moved: false, movedStrokeIds: [], movedCapturesCount: 0 };
+		}
+		this.pushUndoSnapshot();
+		const attachedCaptures = this.collectCapturesForImages([image]);
+		const movingStrokes = this.collectStrokesForGroups(attachedCaptures);
+		image.rect = {
+			x: image.rect.x + worldDx,
+			y: image.rect.y + worldDy,
+			width: image.rect.width,
+			height: image.rect.height
+		};
+		for (const group of attachedCaptures) {
+			group.rect = {
+				x: group.rect.x + worldDx,
+				y: group.rect.y + worldDy,
+				width: group.rect.width,
+				height: group.rect.height
+			};
+		}
+		const replacements: Record<string, Stroke | undefined> = {};
+		const movedStrokeIds: string[] = [];
+		for (const stroke of movingStrokes) {
+			movedStrokeIds.push(stroke.id);
+			replacements[stroke.id] = {
+				...stroke,
+				points: stroke.points.map((p) => ({
+					x: p.x + worldDx,
+					y: p.y + worldDy,
+					pressure: p.pressure
+				})),
+				bounds: {
+					x: stroke.bounds.x + worldDx,
+					y: stroke.bounds.y + worldDy,
+					width: stroke.bounds.width,
+					height: stroke.bounds.height
+				}
+			};
+		}
+		if (movedStrokeIds.length > 0) {
+			this.replaceStrokesById(replacements);
+		} else {
+			this.baseSceneVersion += 1;
+		}
+		return { moved: true, movedStrokeIds, movedCapturesCount: attachedCaptures.length };
+	}
+
 	deleteSelection(params: {
 		selectedCaptureIds: readonly string[];
 		selectedImageSet: ReadonlySet<string>;

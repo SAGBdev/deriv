@@ -30,6 +30,7 @@ export class CanvasUiState {
 	private _copiedCaptureId = $state<string | null>(null);
 	private _transitioningCaptureId = $state<string | null>(null);
 	private _movingCaptureId = $state<string | null>(null);
+	private _movingImageId = $state<string | null>(null);
 	private _linkingFromCaptureId = $state<string | null>(null);
 	private _draftCaptureRect = $state<Rect | null>(null);
 	private _isDragOver = $state(false);
@@ -95,6 +96,9 @@ export class CanvasUiState {
 	}
 	get movingCaptureId(): string | null {
 		return this._movingCaptureId;
+	}
+	get movingImageId(): string | null {
+		return this._movingImageId;
 	}
 	get linkingFromCaptureId(): string | null {
 		return this._linkingFromCaptureId;
@@ -189,6 +193,14 @@ export class CanvasUiState {
 
 	selectSingleImage = (id: string): void => {
 		this._selectedImageIds = [id];
+		this._selectedCaptureIds = [];
+		this._selectedLinkId = null;
+	};
+
+	selectImage = (id: string): void => {
+		if (!this.selectedImageSet.has(id)) {
+			this._selectedImageIds = [id];
+		}
 		this._selectedCaptureIds = [];
 		this._selectedLinkId = null;
 	};
@@ -420,14 +432,24 @@ export class CanvasUiState {
 
 	setMovingCaptureId = (id: string | null): void => {
 		if (id !== null) {
+			this._movingImageId = null;
 			this._linkingFromCaptureId = null;
 		}
 		this._movingCaptureId = id;
 	};
 
+	setMovingImageId = (id: string | null): void => {
+		if (id !== null) {
+			this._movingCaptureId = null;
+			this._linkingFromCaptureId = null;
+		}
+		this._movingImageId = id;
+	};
+
 	setLinkingFromCaptureId = (id: string | null): void => {
 		if (id !== null) {
 			this._movingCaptureId = null;
+			this._movingImageId = null;
 		}
 		this._linkingFromCaptureId = id;
 	};
@@ -465,6 +487,7 @@ export class CanvasUiState {
 		this._zoomedCaptureId = null;
 		this._copiedCaptureId = null;
 		this._movingCaptureId = null;
+		this._movingImageId = null;
 		this._linkingFromCaptureId = null;
 		this._draftCaptureRect = null;
 		this._isPanning = false;

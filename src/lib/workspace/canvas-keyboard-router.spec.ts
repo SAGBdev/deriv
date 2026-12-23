@@ -70,6 +70,7 @@ function createHarness() {
 		selection: {
 			setMode,
 			nudgeCapture: vi.fn(),
+			nudgeImage: vi.fn(),
 			exitMoveMode: vi.fn(),
 			cancelLinkPicker: vi.fn(),
 			handleEscapeOverlayOrSelection: vi.fn()
@@ -210,5 +211,22 @@ describe('canvas-keyboard-router', () => {
 		expect(state.spacePressed).toBe(false);
 		expect(spies.exitMoveMode).toHaveBeenCalledWith(false);
 		expect(spies.cancelLinkPicker).toHaveBeenCalledWith(false);
+	});
+
+	it('routes arrow keys, Shift+arrow, Enter, and Escape while moving an image', () => {
+		const { state, rt, spies } = createHarness();
+		state.setMovingImageId('img-1');
+
+		handleKeyDown(rt, makeKeyEvent('ArrowRight'));
+		expect(spies.nudgeImage).toHaveBeenLastCalledWith('img-1', 12, 0);
+
+		handleKeyDown(rt, makeKeyEvent('ArrowUp', { shiftKey: true }));
+		expect(spies.nudgeImage).toHaveBeenLastCalledWith('img-1', 0, -40);
+
+		handleKeyDown(rt, makeKeyEvent('Enter'));
+		expect(spies.exitMoveMode).toHaveBeenCalledTimes(1);
+
+		handleKeyDown(rt, makeKeyEvent('Escape'));
+		expect(spies.exitMoveMode).toHaveBeenCalledTimes(2);
 	});
 });

@@ -709,6 +709,34 @@ export class CanvasInputStateMachine {
 		this.ctx.viewport.scheduleRender();
 	};
 
+	startImageHandleDrag = (e: PointerEvent, image: CanvasImage): void => {
+		if (e.button !== 0 || this.activeGesture.kind !== 'idle') {
+			return;
+		}
+		e.stopPropagation();
+		const priorSelection = this.captureSelectionSnapshot();
+		if (!this.state.selectedImageSet.has(image.id)) {
+			this.state.selectSingleImage(image.id);
+		}
+		this.lastHandleDragMoved = false;
+		this.ctx.viewport.refreshCanvasRect();
+		const { wx, wy } = this.getCanvasPoint(e);
+		const groupsToMove = this.ctx.doc.captureGroups.filter((g) =>
+			this.state.selectedCaptureSet.has(g.id)
+		);
+		const imagesToMove = this.ctx.doc.images.filter((img) =>
+			this.state.selectedImageSet.has(img.id)
+		);
+		this.beginGesture({
+			kind: 'group-drag',
+			pointerId: e.pointerId,
+			captureTarget: getElementCaptureTarget(e.currentTarget),
+			source: 'handle',
+			drag: this.createGroupDragState(groupsToMove, imagesToMove, { x: wx, y: wy }, priorSelection)
+		});
+		this.ctx.viewport.scheduleRender();
+	};
+
 	moveHandleDrag = (e: PointerEvent): void => {
 		if (
 			this.activeGesture.kind !== 'group-drag' ||

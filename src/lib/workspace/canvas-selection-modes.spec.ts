@@ -4,11 +4,18 @@ import {
 	createLink,
 	handleEscapeOverlayOrSelection,
 	pruneActiveModes,
+	exitMoveMode,
 	selectCapture,
+	selectImage,
+	toggleImageMoveMode,
 	toggleLinkPicker,
 	toggleMoveMode
 } from './canvas-selection-modes.ts';
-import { createMockWorkspaceRuntime, createTestCaptureGroup } from './test-helpers.ts';
+import {
+	createMockWorkspaceRuntime,
+	createTestCaptureGroup,
+	createTestImage
+} from './test-helpers.ts';
 
 describe('canvas-selection-modes', () => {
 	it('toggles move mode and link picker mutually exclusively', () => {
@@ -131,5 +138,38 @@ describe('canvas-selection-modes', () => {
 		// Deleted or unknown capture IDs must not be selected
 		selectCapture(runtime, 'deleted-id');
 		expect(state.selectedCaptureIds).toEqual(['g1', 'g2']);
+	});
+
+	it('selects images, toggles image move mode mutually exclusively, and prunes stale movingImageId', () => {
+		const { runtime, doc, state, spies } = createMockWorkspaceRuntime();
+		doc.captureGroups = [createTestCaptureGroup('g1', 0, 0)];
+		doc.images = [createTestImage('img-1', 10, 20)];
+
+		selectImage(runtime, 'img-1');
+		expect(state.selectedImageIds).toEqual(['img-1']);
+		expect(state.selectedCaptureIds).toEqual([]);
+
+		toggleImageMoveMode(runtime, 'img-1');
+		expect(state.movingImageId).toBe('img-1');
+		expect(state.movingCaptureId).toBeNull();
+		expect(spies.announce).toHaveBeenLastCalledWith(
+			'Move mode active. Use arrow keys or directional buttons to move image. Press Enter or Escape to finish.'
+		);
+
+		toggleMoveMode(runtime, 'g1');
+		expect(state.movingImageId).toBeNull();
+		expect(state.movingCaptureId).toBe('g1');
+
+		toggleImageMoveMode(runtime, 'img-1');
+		expect(state.movingImageId).toBe('img-1');
+		expect(state.movingCaptureId).toBeNull();
+
+		exitMoveMode(runtime);
+		expect(state.movingImageId).toBeNull();
+		expect(spies.announce).toHaveBeenLastCalledWith('Exited move mode.');
+
+		state.setMovingImageId('missing-img');
+		pruneActiveModes(runtime);
+		expect(state.movingImageId).toBeNull();
 	});
 });

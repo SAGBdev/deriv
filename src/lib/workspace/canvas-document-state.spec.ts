@@ -260,4 +260,38 @@ describe('CanvasDocumentState', () => {
 		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g1', 'g2']);
 		expect(doc.links).toEqual([{ id: 'l1', fromId: 'g1', toId: 'g2', label: 'next' }]);
 	});
+
+	it('nudges an image together with attached captures and strokes, and supports undo', () => {
+		const doc = new CanvasDocumentState();
+		const img = makeImage('img-1', 100, 100);
+		const cap = makeGroup('cap-1', 110, 105, { width: 40, height: 20 });
+		const stroke = makeStroke('s-1', 115, 110);
+		doc.addImage(img);
+		doc.addCaptureGroup(cap);
+		doc.addStroke(stroke);
+
+		const versionBefore = doc.baseSceneVersion;
+		const res = doc.nudgeImage('img-1', 20, -10);
+		expect(res).toEqual({
+			moved: true,
+			movedStrokeIds: ['s-1'],
+			movedCapturesCount: 1
+		});
+		expect(doc.images[0].rect).toMatchObject({ x: 120, y: 90 });
+		expect(doc.captureGroups[0].rect).toMatchObject({ x: 130, y: 95 });
+		expect(doc.strokes[0].bounds).toMatchObject({
+			x: stroke.bounds.x + 20,
+			y: stroke.bounds.y - 10
+		});
+		expect(doc.baseSceneVersion).toBeGreaterThan(versionBefore);
+
+		const undone = doc.undo({
+			selectedCaptureIds: [],
+			selectedImageIds: ['img-1'],
+			selectedLinkId: null
+		});
+		expect(undone).not.toBeNull();
+		expect(doc.images[0].rect).toMatchObject({ x: 100, y: 100 });
+		expect(doc.captureGroups[0].rect).toMatchObject({ x: 110, y: 105 });
+	});
 });

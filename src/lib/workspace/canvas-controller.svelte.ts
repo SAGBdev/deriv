@@ -1,4 +1,5 @@
 import { flushSync, untrack } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
 import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 import { computeOcrStrokeWidth, exportRegionToPng } from '#lib/canvas/export.ts';
 import { formatForLlm } from '#lib/latex/format.ts';
@@ -26,7 +27,13 @@ import {
 import type { CaptureChain } from './graph.ts';
 import { renderWorkspaceCanvas } from './renderer.ts';
 import type { StorageSlice } from './storage.ts';
-import type { CanvasControllerHost, CaptureGroup, ChainFormat, WorkspaceMode } from './types.ts';
+import type {
+	CanvasControllerHost,
+	CanvasImage,
+	CaptureGroup,
+	ChainFormat,
+	WorkspaceMode
+} from './types.ts';
 import { ViewportImageDecoder } from './viewport-image-decoder.ts';
 import type { WorkspaceRuntime } from './workspace-runtime.ts';
 
@@ -65,6 +72,9 @@ export class CanvasController {
 	get redoCount() {
 		return this.doc.redoCount;
 	}
+	get images() {
+		return this.doc.images;
+	}
 	get captureGroups() {
 		return this.doc.captureGroups;
 	}
@@ -89,6 +99,9 @@ export class CanvasController {
 	}
 	get selectedImageIds() {
 		return this.ui.selectedImageIds;
+	}
+	get selectedImageSet(): ReadonlySet<string> {
+		return this.ui.selectedImageSet;
 	}
 	get openChainId() {
 		return this.ui.openChainId;
@@ -116,6 +129,9 @@ export class CanvasController {
 	}
 	get movingCaptureId() {
 		return this.ui.movingCaptureId;
+	}
+	get movingImageId() {
+		return this.ui.movingImageId;
 	}
 	get linkingFromCaptureId() {
 		return this.ui.linkingFromCaptureId;
@@ -308,6 +324,7 @@ export class CanvasController {
 			selection: {
 				setMode: this.setMode,
 				nudgeCapture: this.nudgeCapture,
+				nudgeImage: this.nudgeImage,
 				exitMoveMode: this.exitMoveMode,
 				cancelLinkPicker: this.cancelLinkPicker,
 				handleEscapeOverlayOrSelection: () =>
@@ -399,6 +416,7 @@ export class CanvasController {
 		this.draftCaptureSettledHandler = handler;
 	};
 	selectCapture = (id: string) => selectionModes.selectCapture(this.runtime, id);
+	selectImage = (id: string) => selectionModes.selectImage(this.runtime, id);
 	updateCaptureLatex = (id: string, latex: string) => {
 		if (this.doc.updateCaptureLatex(id, latex)) this.persistence.schedulePersist('captures');
 	};
@@ -406,6 +424,7 @@ export class CanvasController {
 		if (this.doc.updateCaptureComment(id, comment)) this.persistence.schedulePersist('captures');
 	};
 	toggleMoveMode = (id: string) => selectionModes.toggleMoveMode(this.runtime, id);
+	toggleImageMoveMode = (id: string) => selectionModes.toggleImageMoveMode(this.runtime, id);
 	exitMoveMode = (announceExit = true) => selectionModes.exitMoveMode(this.runtime, announceExit);
 	nudgeCapture = (id: string, dx: number, dy: number) => {
 		const res = this.doc.nudgeCapture(id, dx / this.ui.camera.zoom, dy / this.ui.camera.zoom);
@@ -414,6 +433,19 @@ export class CanvasController {
 		this.persistence.applyDocumentChange({
 			dirtyStrokeIds: res.movedStrokeIds,
 			slices: ['captures']
+		});
+	};
+	nudgeImage = (id: string, dx: number, dy: number) => {
+		const res = this.doc.nudgeImage(id, dx / this.ui.camera.zoom, dy / this.ui.camera.zoom);
+		if (!res.moved) return;
+		this.scheduleRender();
+		const slices: StorageSlice[] = ['images'];
+		if (res.movedCapturesCount > 0) slices.push('captures');
+		if (res.movedStrokeIds.length > 0) slices.push('strokes');
+		this.persistence.applyDocumentChange({
+			dirtyImageIds: [id],
+			dirtyStrokeIds: res.movedStrokeIds,
+			slices
 		});
 	};
 
@@ -534,6 +566,30 @@ export class CanvasController {
 		this.scheduleRender();
 		this.persistence.applyDocumentChange({
 			slices: linksChanged ? ['captures', 'links'] : ['captures']
+		});
+	};
+	deleteImage = (id: string) => {
+		const result = this.doc.deleteSelection({
+			selectedCaptureIds: [],
+			selectedImageSet: new SvelteSet([id]),
+			selectedLinkId: null
+		});
+		if (!result) return;
+		for (const captureId of Object.keys(result.deletedCaptureIds)) {
+			this.ocr.abortCapture(captureId);
+			this.draftCapture.clearShrinkAnim(captureId);
+			this.ui.removeCaptureFromSelection(captureId);
+		}
+		this.ui.removeImageFromSelection(id);
+		selectionModes.pruneActiveModes(this.runtime);
+		this.scheduleRender();
+		const slices: StorageSlice[] = [];
+		if (result.deletedCapturesCount > 0) slices.push('captures');
+		if (result.linksChanged) slices.push('links');
+		this.persistence.applyDocumentChange({
+			deletedStrokeIds: result.removedStrokeIds,
+			deletedImageIds: result.removedImageIds,
+			slices
 		});
 	};
 
@@ -682,6 +738,7 @@ export class CanvasController {
 	resetView = () => cameraActions.resetView(this.runtime, this.zoomTimer);
 	fitAllContent = () => cameraActions.fitAllContent(this.runtime, this.zoomTimer);
 	focusCapture = (id: string) => cameraActions.focusCapture(this.runtime, id);
+	focusImage = (id: string) => cameraActions.focusImage(this.runtime, id);
 	focusChain = (chainId: string) => cameraActions.focusChain(this.runtime, chainId);
 	closePopover = (id?: string) => selectionModes.closePopover(this.runtime, id);
 	copyForLlm = async (group: CaptureGroup) => {
@@ -699,6 +756,8 @@ export class CanvasController {
 	moveHandleLinkDrag = (e: PointerEvent) => this.input.moveHandleLinkDrag(e);
 	finishHandleLinkDrag = (e: PointerEvent) => this.input.finishHandleLinkDrag(e);
 	startHandleDrag = (e: PointerEvent, g: CaptureGroup) => this.input.startHandleDrag(e, g);
+	startImageHandleDrag = (e: PointerEvent, img: CanvasImage) =>
+		this.input.startImageHandleDrag(e, img);
 	moveHandleDrag = (e: PointerEvent) => this.input.moveHandleDrag(e);
 	finishHandleDrag = (e: PointerEvent) => this.input.finishHandleDrag(e);
 	handleCanvasDblClick = (e: MouseEvent) => this.input.handleCanvasDblClick(e);

@@ -3,7 +3,12 @@ import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 import type { ThemePreference } from '#lib/theme.ts';
 import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 import type { CaptureChain } from '#lib/workspace/graph.ts';
-import type { CaptureGroup, ChainFormat, WorkspaceMode } from '#lib/workspace/types.ts';
+import type {
+	CanvasImage,
+	CaptureGroup,
+	ChainFormat,
+	WorkspaceMode
+} from '#lib/workspace/types.ts';
 
 export type PopoverPresentation = 'docked' | 'modal';
 
@@ -87,6 +92,24 @@ export interface CaptureTabBarState {
 	viewportHeight?: number;
 }
 
+export interface ImageTabBarState {
+	selectedIds: ReadonlySet<string>;
+	movingImageId?: string | null;
+	viewportWidth?: number;
+	viewportHeight?: number;
+}
+
+export interface ImageTabBarActions {
+	onSelect: (id: string) => void;
+	onStartDrag: (e: PointerEvent, image: CanvasImage) => void;
+	onMoveDrag: (e: PointerEvent) => void;
+	onFinishDrag: (e: PointerEvent) => void;
+	onToggleMoveMode?: (id: string) => void;
+	onNudgeImage?: (id: string, dx: number, dy: number) => void;
+	onExitMoveMode?: () => void;
+	onDelete: (id: string) => void;
+}
+
 export interface CaptureTabBarActions {
 	onSelect: (id: string) => void;
 	onStartDrag: (e: PointerEvent, group: CaptureGroup) => void;
@@ -136,6 +159,7 @@ export type InspectorController = Pick<
 	CanvasController,
 	| keyof CapturePopoverController
 	| keyof ChainPopoverController
+	| 'images'
 	| 'captureGroups'
 	| 'chains'
 	| 'openCaptureSet'
@@ -143,11 +167,13 @@ export type InspectorController = Pick<
 	| 'copiedCaptureId'
 	| 'transitioningCaptureId'
 	| 'selectedCaptureSet'
+	| 'selectedImageSet'
 	| 'openChainId'
 	| 'zoomedChainId'
 	| 'copiedChainId'
 	| 'chainFormat'
 	| 'focusCapture'
+	| 'focusImage'
 	| 'focusChain'
 >;
 

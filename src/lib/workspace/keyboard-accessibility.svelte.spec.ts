@@ -457,4 +457,78 @@ describe('Workspace keyboard accessibility', () => {
 		await expect.poll(() => document.activeElement).not.toBe(document.body);
 		expect(document.activeElement?.classList.contains('toggle-capture-btn')).toBe(true);
 	});
+
+	it('supports keyboard and single-pointer selection, move mode, outline jump, and deletion for imported images', async () => {
+		await page.viewport(1280, 800);
+		await render(AppPage);
+
+		// Import a sample image on Canvas Mode
+		await page.getByRole('button', { name: /Integral — insert/i }).click();
+		const imageActions = page.getByRole('group', { name: 'Image 1 actions' });
+		await expect.element(imageActions).toBeVisible();
+
+		// Verify >= 24x24px target size on image action bar buttons (WCAG 2.5.8)
+		for (const btn of imageActions.element().querySelectorAll('button')) {
+			const rect = btn.getBoundingClientRect();
+			expect(rect.width).toBeGreaterThanOrEqual(24);
+			expect(rect.height).toBeGreaterThanOrEqual(24);
+		}
+
+		// Deselect via Escape, then verify keyboard user can re-select via Inspector Outline
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		const deleteSelectedBtn = page.getByRole('button', { name: 'Delete selected' });
+		await expect.element(deleteSelectedBtn).toBeDisabled();
+
+		await page.getByRole('button', { name: '1 image, open inspector outline' }).click();
+		const outlineImageBtn = page.getByRole('button', { name: /^Image 1\b/ });
+		await expect.element(outlineImageBtn).toBeVisible();
+		await outlineImageBtn.click();
+
+		await expect.element(deleteSelectedBtn).toBeEnabled();
+		const moveImageBtn = page.getByRole('button', { name: 'Move image 1' });
+		await expect.poll(() => document.activeElement).toBe(moveImageBtn.element());
+
+		// Enter Move mode via click, nudge via directional button and ArrowDown key, then Undo
+		const rectBefore = moveImageBtn.element().getBoundingClientRect();
+		await moveImageBtn.click();
+		const movePanel = page.getByRole('group', { name: 'Move image 1 controls' });
+		await expect.element(movePanel).toBeVisible();
+
+		for (const btn of movePanel.element().querySelectorAll('button')) {
+			const rect = btn.getBoundingClientRect();
+			expect(rect.width).toBeGreaterThanOrEqual(24);
+			expect(rect.height).toBeGreaterThanOrEqual(24);
+		}
+
+		await page.getByRole('button', { name: 'Move image 1 right' }).click();
+		expect(moveImageBtn.element().getBoundingClientRect().left).toBeGreaterThan(rectBefore.left);
+
+		const topBeforeKey = moveImageBtn.element().getBoundingClientRect().top;
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+		await expect
+			.poll(() => moveImageBtn.element().getBoundingClientRect().top)
+			.toBeGreaterThan(topBeforeKey);
+
+		await page.getByRole('button', { name: 'Done moving image 1' }).click();
+		await expect.element(movePanel).not.toBeInTheDocument();
+		await expect.poll(() => document.activeElement).toBe(moveImageBtn.element());
+
+		// Undo reverts both nudges
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect
+			.poll(() => Math.round(moveImageBtn.element().getBoundingClientRect().left))
+			.toBe(Math.round(rectBefore.left));
+
+		// Deselect via Escape, re-select via floating Select button, then delete via floating Delete button
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		await expect.element(deleteSelectedBtn).toBeDisabled();
+
+		await page.getByRole('button', { name: 'Select image 1' }).click();
+		await expect.element(deleteSelectedBtn).toBeEnabled();
+
+		await page.getByRole('button', { name: 'Delete image 1' }).click();
+		await expect.element(imageActions).not.toBeInTheDocument();
+		await expect.poll(() => document.activeElement).not.toBe(document.body);
+	});
 });

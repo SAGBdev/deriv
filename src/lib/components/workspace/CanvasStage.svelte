@@ -14,6 +14,7 @@
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import CaptureTabBar from './CaptureTabBar.svelte';
 	import DraftCaptureControls from './DraftCaptureControls.svelte';
+	import ImageTabBar from './ImageTabBar.svelte';
 	import ModeGuide from './ModeGuide.svelte';
 
 	interface Props {
@@ -25,11 +26,12 @@
 
 	const OVERLAY_CULL_MARGIN = 120;
 
+	const images = $derived(controller.images);
 	const captureGroups = $derived(controller.captureGroups);
 	const captureById = $derived(new Map(captureGroups.map((g) => [g.id, g])));
 	const chains = $derived(controller.chains);
 	const canvasLabel = $derived(
-		`Math scratchpad canvas, ${controller.effectiveMode} mode, ${controller.strokeCount} ${controller.strokeCount === 1 ? 'stroke' : 'strokes'}, ${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}. Use arrow keys to pan, plus or minus to zoom, 0 to reset view, and Enter in capture mode to capture.`
+		`Math scratchpad canvas, ${controller.effectiveMode} mode, ${controller.strokeCount} ${controller.strokeCount === 1 ? 'stroke' : 'strokes'}, ${images.length} ${images.length === 1 ? 'image' : 'images'}, ${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}. Use arrow keys to pan, plus or minus to zoom, 0 to reset view, and Enter in capture mode to capture.`
 	);
 
 	let wasDragOver = false;
@@ -268,6 +270,31 @@
 			<Icon name="arrow-down" size={14} />
 		</button>
 	</div>
+
+	<ImageTabBar
+		{images}
+		camera={controller.camera}
+		state={{
+			selectedIds: controller.selectedImageSet,
+			movingImageId: controller.movingImageId,
+			viewportWidth: controller.viewportWidth,
+			viewportHeight: controller.viewportHeight
+		}}
+		actions={{
+			onSelect: controller.selectImage,
+			onStartDrag: controller.startImageHandleDrag,
+			onMoveDrag: controller.moveHandleDrag,
+			onFinishDrag: controller.finishHandleDrag,
+			onToggleMoveMode: (id: string) => {
+				if (!controller.consumeLastHandleDragMoved()) {
+					controller.toggleImageMoveMode(id);
+				}
+			},
+			onNudgeImage: controller.nudgeImage,
+			onExitMoveMode: () => controller.exitMoveMode(),
+			onDelete: controller.deleteImage
+		}}
+	/>
 
 	<CaptureTabBar
 		groups={captureGroups}

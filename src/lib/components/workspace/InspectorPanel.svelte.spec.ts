@@ -8,13 +8,17 @@ import {
 } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/index.css';
 import { computeCaptureChains } from '#lib/workspace/graph.ts';
-import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
-import type { CaptureGroup } from '#lib/workspace/types.ts';
+import { createTestCaptureGroup, createTestImage } from '#lib/workspace/test-helpers.ts';
+import type { CanvasImage, CaptureGroup } from '#lib/workspace/types.ts';
 import type { InspectorController } from './contracts.ts';
 import InspectorPanel from './InspectorPanel.svelte';
 
-function createMockController(captureGroups: CaptureGroup[] = []): InspectorController {
+function createMockController(
+	captureGroups: CaptureGroup[] = [],
+	images: CanvasImage[] = []
+): InspectorController {
 	return {
+		images,
 		captureGroups,
 		chains: [],
 		openChainId: null,
@@ -24,11 +28,13 @@ function createMockController(captureGroups: CaptureGroup[] = []): InspectorCont
 		copiedCaptureId: null,
 		transitioningCaptureId: null,
 		selectedCaptureSet: new Set<string>(),
+		selectedImageSet: new Set<string>(),
 		chainFormat: 'aligned',
 		copiedChainId: null,
 		closePopover: vi.fn(),
 		closeChainPopover: vi.fn(),
 		focusCapture: vi.fn(),
+		focusImage: vi.fn(),
 		focusChain: vi.fn(),
 		setChainFormat: vi.fn(),
 		updateCaptureLatex: vi.fn(),
@@ -423,5 +429,35 @@ describe('InspectorPanel', () => {
 		await expect.element(page.getByText('Group 2', { exact: true })).toBeVisible();
 		await expect.element(page.getByText('2 linked', { exact: true })).toBeVisible();
 		await expect.element(page.getByRole('group', { name: 'Group 2 actions' })).toBeVisible();
+	});
+
+	it('lists imported images in the inspector outline and focuses them when activated', async () => {
+		await page.viewport(1280, 800);
+		const img = createTestImage('img-1', 40, 60, { width: 200, height: 120 });
+		const controller = createMockController([], [img]);
+		const ocrSettings = getSharedOcrSettingsStore();
+
+		await render(InspectorPanel, {
+			props: {
+				controller,
+				ocrSettings,
+				settingsOpen: false,
+				width: 360,
+				onResize: vi.fn(),
+				onCloseSettings: vi.fn(),
+				onRequestClearAllData: vi.fn()
+			},
+			context: new Map([[FOCUS_REGISTRY_CONTEXT_KEY, createFocusRegistry()]])
+		});
+
+		const reopenBtn = page.getByRole('button', { name: '1 image, open inspector outline' });
+		await expect.element(reopenBtn).toBeVisible();
+		await reopenBtn.click();
+
+		const imageBtn = page.getByRole('button', { name: /Image 1/i });
+		await expect.element(imageBtn).toBeVisible();
+		await imageBtn.click();
+
+		expect(controller.focusImage).toHaveBeenCalledWith('img-1');
 	});
 });

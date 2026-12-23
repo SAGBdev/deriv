@@ -506,17 +506,21 @@ describe('+page.svelte', () => {
 
 		// Collapsing the inspector exposes .inspector-reopen with visible count leading its accessible name (WCAG 2.5.3)
 		await page.getByRole('button', { name: 'Close inspector' }).click();
-		const reopenOne = page.getByRole('button', { name: '1 capture, open inspector outline' });
+		const reopenOne = page.getByRole('button', {
+			name: '2 items (1 capture, 1 image), open inspector outline'
+		});
 		await expect.element(reopenOne).toBeVisible();
-		expect(reopenOne.element().textContent?.trim()).toBe('1');
+		expect(reopenOne.element().textContent?.trim()).toBe('2');
 
 		// Adding a second capture and collapsing updates to plural accessible name
 		await dragCapture(centerX + 20, centerY - 40, centerX + 90, centerY + 40, 65);
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
 		await page.getByRole('button', { name: 'Close inspector' }).click();
-		const reopenTwo = page.getByRole('button', { name: '2 captures, open inspector outline' });
+		const reopenTwo = page.getByRole('button', {
+			name: '3 items (2 captures, 1 image), open inspector outline'
+		});
 		await expect.element(reopenTwo).toBeVisible();
-		expect(reopenTwo.element().textContent?.trim()).toBe('2');
+		expect(reopenTwo.element().textContent?.trim()).toBe('3');
 
 		// ModeGuide footer is collapsible and exposes aria-expanded + aria-controls
 		const modeGuide = document.querySelector('.mode-guide')!;

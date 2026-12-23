@@ -11,9 +11,16 @@ export function selectCapture(rt: SelectionModesRuntime, id: string): void {
 	rt.viewport.scheduleRender();
 }
 
+export function selectImage(rt: SelectionModesRuntime, id: string): void {
+	if (!rt.doc.images.some((img) => img.id === id)) return;
+	rt.state.selectImage(id);
+	rt.viewport.scheduleRender();
+}
+
 export function exitMoveMode(rt: SelectionModesRuntime, announceExit = true): void {
-	if (rt.state.movingCaptureId === null) return;
+	if (rt.state.movingCaptureId === null && rt.state.movingImageId === null) return;
 	rt.state.setMovingCaptureId(null);
+	rt.state.setMovingImageId(null);
 	if (announceExit) rt.announce('Exited move mode.');
 }
 
@@ -27,6 +34,19 @@ export function toggleMoveMode(rt: SelectionModesRuntime, id: string): void {
 	rt.state.setMovingCaptureId(id);
 	rt.announce(
 		'Move mode active. Use arrow keys or directional buttons to move capture. Press Enter or Escape to finish.'
+	);
+}
+
+export function toggleImageMoveMode(rt: SelectionModesRuntime, id: string): void {
+	if (rt.state.movingImageId === id) {
+		exitMoveMode(rt);
+		return;
+	}
+	if (!rt.doc.images.some((img) => img.id === id)) return;
+	selectImage(rt, id);
+	rt.state.setMovingImageId(id);
+	rt.announce(
+		'Move mode active. Use arrow keys or directional buttons to move image. Press Enter or Escape to finish.'
 	);
 }
 
@@ -84,6 +104,9 @@ export function pruneActiveModes(rt: SelectionModesRuntime): void {
 	const groups = rt.doc.captureGroups;
 	if (rt.state.movingCaptureId && !groups.some((g) => g.id === rt.state.movingCaptureId)) {
 		rt.state.setMovingCaptureId(null);
+	}
+	if (rt.state.movingImageId && !rt.doc.images.some((img) => img.id === rt.state.movingImageId)) {
+		rt.state.setMovingImageId(null);
 	}
 	if (
 		rt.state.linkingFromCaptureId &&
