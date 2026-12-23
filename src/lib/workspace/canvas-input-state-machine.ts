@@ -28,6 +28,7 @@ export interface PointerRenderOverlayState {
 	linkDrag: LinkDragState | null;
 	selectionRect: Rect | null;
 	draggedStrokeOffset: { strokeIds: ReadonlySet<string>; dx: number; dy: number } | null;
+	draggedImageOffset: { imageIds: ReadonlySet<string>; dx: number; dy: number } | null;
 }
 
 export interface CanvasPointerStatePort {
@@ -127,19 +128,26 @@ export class CanvasInputStateMachine {
 	}
 
 	getRenderOverlayState(): PointerRenderOverlayState {
+		const drag = this.draggingGroup;
+		const hasOffset = drag !== null && drag.moved && (drag.offsetX !== 0 || drag.offsetY !== 0);
 		return {
 			activeStroke: this.activeStroke,
 			linkDrag: this.linkDrag,
 			selectionRect: this.selectionRect,
 			draggedStrokeOffset:
-				this.draggingGroup &&
-				this.draggingGroup.moved &&
-				this.draggingGroup.origStrokes.length > 0 &&
-				(this.draggingGroup.offsetX !== 0 || this.draggingGroup.offsetY !== 0)
+				hasOffset && drag.origStrokes.length > 0
 					? {
-							strokeIds: this.draggingGroup.draggedStrokeIds,
-							dx: this.draggingGroup.offsetX,
-							dy: this.draggingGroup.offsetY
+							strokeIds: drag.draggedStrokeIds,
+							dx: drag.offsetX,
+							dy: drag.offsetY
+						}
+					: null,
+			draggedImageOffset:
+				hasOffset && drag.imageItems.length > 0
+					? {
+							imageIds: drag.draggedImageIds,
+							dx: drag.offsetX,
+							dy: drag.offsetY
 						}
 					: null
 		};
@@ -253,6 +261,12 @@ export class CanvasInputStateMachine {
 			}
 		}
 
+		const imageItems = images.map((img) => ({
+			id: img.id,
+			image: img,
+			origRect: { ...img.rect }
+		}));
+		const draggedImageIds = new Set(imageItems.map((item) => item.id));
 		const origStrokes = this.ctx.doc.collectStrokesForGroups(movingGroups).map((s) => ({
 			stroke: s,
 			origPoints: s.points.map((p) => ({ ...p })),
@@ -263,7 +277,8 @@ export class CanvasInputStateMachine {
 		return {
 			startWorld,
 			items: movingGroups.map((g) => ({ id: g.id, group: g, origRect: { ...g.rect } })),
-			imageItems: images.map((img) => ({ id: img.id, image: img, origRect: { ...img.rect } })),
+			imageItems,
+			draggedImageIds,
 			origStrokes,
 			draggedStrokeIds,
 			offsetX: 0,
@@ -326,17 +341,6 @@ export class CanvasInputStateMachine {
 			this.ctx.doc.pushUndoSnapshot();
 			state.undoTaken = true;
 		}
-		for (const item of state.imageItems) {
-			item.image.rect = {
-				x: item.origRect.x + dx,
-				y: item.origRect.y + dy,
-				width: item.origRect.width,
-				height: item.origRect.height
-			};
-		}
-		if (state.imageItems.length > 0) {
-			this.ctx.doc.bumpBaseSceneVersion();
-		}
 		for (const item of state.items) {
 			item.group.rect = {
 				x: item.origRect.x + dx,
@@ -345,7 +349,7 @@ export class CanvasInputStateMachine {
 				height: item.origRect.height
 			};
 		}
-		if (state.origStrokes.length > 0 && state.moved) {
+		if (state.moved && (state.origStrokes.length > 0 || state.imageItems.length > 0)) {
 			state.offsetX = dx;
 			state.offsetY = dy;
 		}
@@ -388,7 +392,17 @@ export class CanvasInputStateMachine {
 				}
 				this.ctx.doc.replaceStrokesById(replacements);
 			}
-			if (state.imageItems.length > 0) {
+			if (state.imageItems.length > 0 && (state.offsetX !== 0 || state.offsetY !== 0)) {
+				const dx = state.offsetX;
+				const dy = state.offsetY;
+				for (const item of state.imageItems) {
+					item.image.rect = {
+						x: item.origRect.x + dx,
+						y: item.origRect.y + dy,
+						width: item.origRect.width,
+						height: item.origRect.height
+					};
+				}
 				this.ctx.doc.bumpBaseSceneVersion();
 			}
 			const dirty: StorageSlice[] = [];
@@ -407,12 +421,6 @@ export class CanvasInputStateMachine {
 	}
 
 	private cancelGroupDragState(state: GroupDragState): void {
-		for (const item of state.imageItems) {
-			item.image.rect = { ...item.origRect };
-		}
-		if (state.imageItems.length > 0 || state.origStrokes.length > 0) {
-			this.ctx.doc.bumpBaseSceneVersion();
-		}
 		for (const item of state.items) {
 			item.group.rect = { ...item.origRect };
 		}

@@ -116,6 +116,7 @@ export interface GroupDragState {
 	startWorld: { x: number; y: number };
 	items: DragCaptureItem[];
 	imageItems: DragImageItem[];
+	draggedImageIds: ReadonlySet<string>;
 	origStrokes: { stroke: Stroke; origPoints: Point[]; origBounds: Rect }[];
 	draggedStrokeIds: ReadonlySet<string>;
 	offsetX: number;
