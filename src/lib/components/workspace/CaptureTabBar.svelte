@@ -452,7 +452,7 @@
 	.inline-btn {
 		inline-size: 1.625rem;
 		block-size: 1.625rem;
-		border-color: var(--md-sys-color-outline-variant);
+		border-color: var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: var(--md-sys-color-surface);
 	}
@@ -462,7 +462,6 @@
 	}
 
 	.inline-done-btn {
-		border-color: var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: var(--md-sys-color-surface-container-high);
 		padding-block: var(--md-sys-space-0-5);
@@ -471,26 +470,5 @@
 
 	.inline-done-btn:hover {
 		background: var(--md-sys-color-surface);
-	}
-
-	.link-target-btn:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
-	}
-
-	:global(.blob-spin) {
-		animation: blob-spin 0.9s linear infinite;
-	}
-
-	@keyframes blob-spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		:global(.blob-spin) {
-			animation: none;
-		}
 	}
 </style>

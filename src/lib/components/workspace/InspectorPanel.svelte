@@ -287,7 +287,6 @@
 					{@const OcrSettingsPanel = ocrSettingsPanel.Component}
 					<OcrSettingsPanel
 						settings={ocrSettings}
-						docked={true}
 						scopeHint="Global default for new captures. You can override individual captures from the inspector."
 						headerActions={resizeButtons}
 						onClose={onCloseSettings}
@@ -615,13 +614,6 @@
 		box-shadow: 0 1px 2px color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
 	}
 
-	.inspector-tab:focus-visible,
-	.outline-item:focus-visible,
-	.footer-link:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
-	}
-
 	.tab-count {
 		font-size: var(--text-xs);
 		color: var(--md-sys-color-on-surface-subtle);
@@ -795,7 +787,6 @@
 		inset-inline-end: var(--md-sys-space-3-5);
 		z-index: var(--z-chrome);
 		padding-block: var(--md-sys-space-1-5);
-		border-color: var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface-container);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
@@ -866,11 +857,6 @@
 		border-color: var(--md-sys-color-primary);
 	}
 
-	.toggle-switch:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 2px;
-	}
-
 	.toggle-thumb {
 		inline-size: 0.9375rem;
 		block-size: 0.9375rem;
@@ -906,15 +892,12 @@
 
 	.clear-all-btn {
 		padding-block: var(--md-sys-space-1-5);
-		color: var(--md-sys-color-on-surface-variant);
-		background: var(--md-sys-color-surface-container-high);
 		flex-shrink: 0;
 	}
 
-	.clear-all-btn:hover {
-		color: var(--md-sys-color-error);
-		background: var(--md-sys-color-error-container);
-		border-color: var(--md-sys-color-outline-strong);
+	.clear-all-btn:not(:hover:not(:disabled)) {
+		color: var(--md-sys-color-on-surface-variant);
+		background: var(--md-sys-color-surface-container-high);
 	}
 
 	@media (min-width: 48rem) {

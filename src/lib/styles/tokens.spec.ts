@@ -513,7 +513,7 @@ describe('design token hygiene', () => {
 		expect(violations, 'raw z-index declarations in .svelte <style> blocks').toEqual([]);
 	});
 
-	it('disallows raw hex/rgb/hsl color literals in Svelte component styles', () => {
+	it('disallows raw hex/rgb/hsl/oklch color literals in Svelte component styles', () => {
 		const svelteFiles = collectSourceFiles(SRC_DIR).filter((file) => file.endsWith('.svelte'));
 		const violations: string[] = [];
 
@@ -521,13 +521,13 @@ describe('design token hygiene', () => {
 			const content = readFileSync(file, 'utf-8');
 			for (const styleMatch of content.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
 				const clean = styleMatch[1].replace(/\/\*[\s\S]*?\*\//g, '');
-				const rawColors = clean.match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g);
+				const rawColors = clean.match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(/g);
 				if (rawColors) {
 					violations.push(`${file.slice(SRC_DIR.length + 1)}: ${rawColors.join(', ')}`);
 				}
 			}
 		}
 
-		expect(violations, 'raw hex/rgb/hsl colors in .svelte <style> blocks').toEqual([]);
+		expect(violations, 'raw hex/rgb/hsl/oklch colors in .svelte <style> blocks').toEqual([]);
 	});
 });

@@ -690,7 +690,7 @@
 		inline-size: 100%;
 		block-size: 100%;
 		pointer-events: none;
-		fill: oklch(0.15 0.004 var(--neutral-hue) / 0.56);
+		fill: var(--md-sys-color-scrim);
 	}
 
 	.crop-box {
@@ -698,11 +698,6 @@
 		box-sizing: border-box;
 		border: 2px solid var(--md-sys-color-secondary);
 		cursor: move;
-	}
-
-	.crop-box:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 2px;
 	}
 
 	/* 44x44px touch-friendly corner resize handles */
@@ -812,7 +807,6 @@
 	.reset-btn {
 		gap: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-2);
-		border-color: var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-small);
 	}
 
@@ -844,7 +838,6 @@
 	}
 
 	.secondary-btn {
-		border-color: var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface-container-high);
 	}
 

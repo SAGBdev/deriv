@@ -284,7 +284,7 @@
 							aria-label={`Re-run OCR for step ${idx + 1}`}
 							title="Re-run OCR"
 						>
-							<Icon name="refresh-cw" size={13} class={step.isRecognizing ? 'spin' : ''} />
+							<Icon name="refresh-cw" size={13} class={step.isRecognizing ? 'ui-spin' : ''} />
 						</button>
 						<button
 							type="button"
@@ -403,11 +403,6 @@
 	.format-btn.active {
 		background: var(--md-sys-color-tertiary);
 		color: var(--md-sys-color-on-primary);
-	}
-
-	.format-btn:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
 	}
 
 	.chain-actions {
@@ -553,22 +548,6 @@
 
 	.step-btn:hover:not(:disabled, .unlink-btn) {
 		background: var(--md-sys-color-primary-container);
-	}
-
-	@keyframes chain-spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-
-	.step-btn :global(.spin) {
-		animation: chain-spin 0.9s linear infinite;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.step-btn :global(.spin) {
-			animation: none;
-		}
 	}
 
 	.chain-popover.docked {

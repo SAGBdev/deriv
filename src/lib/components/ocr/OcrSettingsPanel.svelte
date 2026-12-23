@@ -14,7 +14,6 @@
 
 	interface Props {
 		settings: OcrSettingsStore;
-		docked?: boolean;
 		scopeHint?: string;
 		onClose: () => void;
 		onProviderChange?: () => void;
@@ -25,7 +24,6 @@
 
 	let {
 		settings,
-		docked = false,
 		scopeHint,
 		onClose,
 		onProviderChange,
@@ -81,14 +79,7 @@
 	}
 </script>
 
-<svelte:element
-	this={docked ? 'div' : 'aside'}
-	id="ocr-settings-panel"
-	class={['settings-panel', { docked }]}
-	aria-labelledby={docked ? undefined : 'ocr-settings-title'}
-	tabindex="-1"
-	{@attach attachPanel}
->
+<div id="ocr-settings-panel" class="settings-panel" tabindex="-1" {@attach attachPanel}>
 	<div class="settings-body">
 		<div class="ui-panel-header popover-header">
 			<h2 id="ocr-settings-title" class="popover-title">OCR Settings</h2>
@@ -275,40 +266,18 @@
 			{@render footer()}
 		</footer>
 	{/if}
-</svelte:element>
+</div>
 
 <style>
 	.settings-panel {
-		position: fixed;
-		inset-block-start: 6rem;
-		inset-inline-start: 50%;
-		transform: translateX(-50%);
-		z-index: var(--z-popover);
-		inline-size: 21.25rem;
-		max-inline-size: calc(100vw - 1.5rem);
-		background: var(--md-sys-color-surface-container);
-		border: 1px solid var(--md-sys-color-outline-variant);
-		border-radius: var(--md-sys-shape-corner-medium);
-		box-shadow: var(--md-sys-elevation-level2);
+		inline-size: 100%;
+		flex: 1 1 auto;
+		min-block-size: 0;
+		max-block-size: 100%;
 		display: flex;
 		flex-direction: column;
 		user-select: text;
 		overflow: hidden;
-	}
-
-	.settings-panel.docked {
-		position: static;
-		transform: none;
-		z-index: auto;
-		inline-size: 100%;
-		max-inline-size: none;
-		flex: 1 1 auto;
-		min-block-size: 0;
-		max-block-size: 100%;
-		border: 0;
-		border-radius: 0;
-		box-shadow: none;
-		background: transparent;
 	}
 
 	.settings-body {
@@ -401,11 +370,6 @@
 		box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
 	}
 
-	.model-radio-option:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
-	}
-
 	.model-option-main {
 		display: flex;
 		flex-direction: column;
@@ -478,11 +442,6 @@
 		color: var(--md-sys-color-on-primary);
 	}
 
-	.segmented-btn:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
-	}
-
 	.cache-row {
 		display: flex;
 		align-items: center;
@@ -520,24 +479,11 @@
 
 	.flush-cache-btn {
 		padding-block: var(--md-sys-space-1-5);
-		color: var(--md-sys-color-on-surface-variant);
-		background: var(--md-sys-color-surface-container-high);
 		flex-shrink: 0;
 	}
 
-	.flush-cache-btn:hover:not(:disabled) {
-		color: var(--md-sys-color-error);
-		background: var(--md-sys-color-error-container);
-		border-color: var(--md-sys-color-outline-strong);
-	}
-
-	@media (min-width: 48rem) {
-		.settings-panel:not(.docked) {
-			inset-block-start: 50%;
-			inset-inline-start: calc(
-				var(--sidebar-width, var(--sidebar-width-wide)) + var(--md-sys-space-4)
-			);
-			transform: translateY(-50%);
-		}
+	.flush-cache-btn:not(:hover:not(:disabled)) {
+		color: var(--md-sys-color-on-surface-variant);
+		background: var(--md-sys-color-surface-container-high);
 	}
 </style>

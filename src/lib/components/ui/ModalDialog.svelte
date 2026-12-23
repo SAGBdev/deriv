@@ -16,11 +16,8 @@
 		open: boolean;
 		onClose: () => void;
 		ariaLabel?: string;
-		ariaLabelledBy?: string;
-		ariaDescribedBy?: string;
 		hasDescription?: boolean;
 		initialFocusSelector?: string;
-		fallbackFocusSelector?: string;
 		fallbackFocus?: FocusCandidate | readonly FocusCandidate[];
 		class?: string;
 		viewTransitionName?: string;
@@ -42,11 +39,8 @@
 		open,
 		onClose,
 		ariaLabel,
-		ariaLabelledBy,
-		ariaDescribedBy,
 		hasDescription = false,
 		initialFocusSelector,
-		fallbackFocusSelector,
 		fallbackFocus,
 		class: className = '',
 		viewTransitionName,
@@ -59,10 +53,8 @@
 	const titleId = `${uid}-title`;
 	const descriptionId = `${uid}-desc`;
 
-	const computedLabelledBy = $derived(ariaLabel ? undefined : (ariaLabelledBy ?? titleId));
-	const computedDescribedBy = $derived(
-		ariaDescribedBy ?? (hasDescription ? descriptionId : undefined)
-	);
+	const computedLabelledBy = $derived(ariaLabel ? undefined : titleId);
+	const computedDescribedBy = $derived(hasDescription ? descriptionId : undefined);
 
 	function isCandidateList(
 		value: FocusCandidate | readonly FocusCandidate[]
@@ -78,9 +70,6 @@
 			} else {
 				list.push(fallbackFocus);
 			}
-		}
-		if (fallbackFocusSelector) {
-			list.push(fallbackFocusSelector);
 		}
 		return list;
 	}

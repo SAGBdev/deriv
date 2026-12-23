@@ -23,7 +23,7 @@
 </script>
 
 <div class={['workspace', { 'sidebar-thin': sidebarThin }]} data-theme={theme}>
-	<a class="skip-link" href="#workspace-main">Skip to main canvas</a>
+	<a class="ui-skip-link" href="#workspace-main">Skip to main canvas</a>
 	<h1 class="sr-only">{title}</h1>
 	{@render rail()}
 	{@render stage()}
@@ -32,26 +32,6 @@
 </div>
 
 <style>
-	.skip-link {
-		position: fixed;
-		inset-block-start: var(--md-sys-space-3);
-		inset-inline-start: var(--md-sys-space-3);
-		z-index: var(--z-top);
-		padding-inline: var(--md-sys-space-3);
-		padding-block: var(--md-sys-space-2);
-		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--md-sys-color-primary);
-		color: var(--md-sys-color-on-primary);
-		font-size: var(--text-sm);
-		font-weight: 500;
-		text-decoration: none;
-		transform: translateY(-200%);
-	}
-
-	.skip-link:focus-visible {
-		transform: translateY(0);
-	}
-
 	.workspace {
 		position: relative;
 		inline-size: 100%;

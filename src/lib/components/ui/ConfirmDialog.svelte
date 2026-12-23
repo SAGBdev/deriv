@@ -98,13 +98,6 @@
 		line-height: 1;
 	}
 
-	.confirm-cancel-btn:focus-visible,
-	.confirm-danger-btn:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 2px;
-		box-shadow: 0 0 0 2px var(--md-sys-color-surface-container);
-	}
-
 	.confirm-cancel-btn {
 		background: var(--md-sys-color-surface-container-high);
 	}

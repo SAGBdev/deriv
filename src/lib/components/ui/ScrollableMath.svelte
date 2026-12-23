@@ -23,11 +23,6 @@
 		min-inline-size: 0;
 	}
 
-	.scrollable-math:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 2px;
-	}
-
 	.scrollable-math :global(.katex-display) {
 		margin: 0;
 	}

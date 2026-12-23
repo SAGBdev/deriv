@@ -218,7 +218,7 @@
 					</div>
 				</div>
 			{:else if turn.status === 'error'}
-				<div class="error-state" role="alert">
+				<div class="error-state" role="alert" aria-live="off">
 					<Icon name="alert-circle" size={16} />
 					<p>{turn.error ?? 'Recognition failed.'}</p>
 				</div>
@@ -585,7 +585,6 @@
 	.action-btn {
 		min-block-size: 2.25rem;
 		padding-inline: var(--md-sys-space-3);
-		border-color: var(--md-sys-color-outline-variant);
 	}
 
 	.action-btn:hover:not(:disabled) {

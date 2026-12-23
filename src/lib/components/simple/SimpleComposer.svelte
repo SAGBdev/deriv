@@ -60,7 +60,7 @@
 		<div class="composer-actions">
 			<button
 				type="button"
-				class="ui-btn ui-btn-primary composer-btn primary"
+				class="ui-btn ui-btn-primary composer-btn"
 				onclick={handleCameraClick}
 				{disabled}
 				aria-label="Take photo with camera"
@@ -117,22 +117,15 @@
 		flex: 1 1 0;
 		min-block-size: 2.875rem;
 		padding-inline: var(--md-sys-space-3-5);
+	}
+
+	.composer-btn:not(.ui-btn-primary) {
 		background: var(--md-sys-color-surface-container);
 	}
 
-	.composer-btn:hover:not(:disabled, .primary) {
+	.composer-btn:hover:not(:disabled, .ui-btn-primary) {
 		background: var(--md-sys-color-surface);
 		border-color: var(--md-sys-color-outline-strong);
-	}
-
-	.composer-btn.primary {
-		background: var(--md-sys-color-primary);
-		border-color: var(--md-sys-color-primary);
-		color: var(--md-sys-color-on-primary);
-	}
-
-	.composer-btn.primary:hover:not(:disabled) {
-		opacity: 0.9;
 	}
 
 	.composer-btn:disabled {

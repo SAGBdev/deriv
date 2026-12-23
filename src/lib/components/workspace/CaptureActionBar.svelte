@@ -53,7 +53,7 @@
 	aria-label="Re-run OCR"
 	title="Re-run OCR"
 >
-	<Icon name="refresh-cw" size={14} class={isRecognizing ? 'blob-spin' : ''} />
+	<Icon name="refresh-cw" size={14} class={isRecognizing ? 'ui-spin' : ''} />
 </button>
 <button
 	type="button"

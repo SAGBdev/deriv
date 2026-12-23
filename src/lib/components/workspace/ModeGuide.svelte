@@ -224,11 +224,6 @@
 		opacity: 0.9;
 	}
 
-	.guide-action:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
-	}
-
 	.guide-toggle {
 		display: inline-flex;
 		align-items: center;
@@ -254,11 +249,6 @@
 	.guide-toggle:hover {
 		background: var(--md-sys-color-primary-container);
 		color: var(--md-sys-color-on-surface);
-	}
-
-	.guide-toggle:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
 	}
 
 	@media (min-width: 48rem) {

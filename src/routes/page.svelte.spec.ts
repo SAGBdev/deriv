@@ -512,7 +512,7 @@ describe('+page.svelte', () => {
 
 		// Settings panel docks beside canvas and uses radio buttons for the 2-option BYOK vendor picker
 		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		const settingsEl = document.querySelector('.settings-panel.docked')!;
+		const settingsEl = document.querySelector('.settings-panel')!;
 		expect(settingsEl).not.toBeNull();
 		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('byok');
 		const geminiRadio = page.getByRole('radio', { name: 'Google Gemini' });

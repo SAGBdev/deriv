@@ -289,7 +289,6 @@
 	}
 
 	.secondary-btn {
-		border-color: var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface-container-high);
 	}
 

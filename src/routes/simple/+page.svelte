@@ -169,7 +169,7 @@
 </svelte:head>
 
 <div class="simple-shell" data-theme={themeStore.resolvedTheme}>
-	<a class="skip-link" href="#simple-main">Skip to feed</a>
+	<a class="ui-skip-link" href="#simple-main">Skip to feed</a>
 
 	<SimpleHeader
 		activeModelSummary={ocrSettings.activeModelSummary}
@@ -252,11 +252,7 @@
 	>
 		{#if settingsOpen && ocrSettingsPanel.Component}
 			{@const OcrSettingsPanel = ocrSettingsPanel.Component}
-			<OcrSettingsPanel
-				settings={ocrSettings}
-				docked={true}
-				onClose={() => (settingsOpen = false)}
-			/>
+			<OcrSettingsPanel settings={ocrSettings} onClose={() => (settingsOpen = false)} />
 		{/if}
 	</ModalDialog>
 
@@ -268,14 +264,14 @@
 	>
 		{#if inspectedTurn}
 			<div class="lightbox-body">
-				<header class="lightbox-header">
+				<header class="ui-panel-header">
 					<span class="lightbox-meta">
 						{inspectedTurn.input.width}×{inspectedTurn.input.height}
 						{inspectedTurn.wasCropped ? '· Cropped' : ''}
 					</span>
 					<button
 						type="button"
-						class="lightbox-close"
+						class="ui-btn-icon lightbox-close"
 						onclick={() => (inspectedTurn = null)}
 						aria-label="Close image preview"
 					>
@@ -306,26 +302,6 @@
 		background: var(--md-sys-color-surface);
 		color: var(--md-sys-color-on-surface);
 		overflow: hidden;
-	}
-
-	.skip-link {
-		position: fixed;
-		inset-block-start: var(--md-sys-space-3);
-		inset-inline-start: var(--md-sys-space-3);
-		z-index: var(--z-top);
-		padding-inline: var(--md-sys-space-3);
-		padding-block: var(--md-sys-space-2);
-		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--md-sys-color-primary);
-		color: var(--md-sys-color-on-primary);
-		font-size: var(--text-sm);
-		font-weight: 500;
-		text-decoration: none;
-		transform: translateY(-200%);
-	}
-
-	.skip-link:focus-visible {
-		transform: translateY(0);
 	}
 
 	.drop-overlay {
@@ -386,13 +362,6 @@
 		padding: var(--md-sys-space-3);
 	}
 
-	.lightbox-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--md-sys-space-2);
-	}
-
 	.lightbox-meta {
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
@@ -400,21 +369,8 @@
 	}
 
 	.lightbox-close {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		inline-size: 2rem;
 		block-size: 2rem;
-		border: 1px solid transparent;
-		border-radius: var(--md-sys-shape-corner-small);
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
-	}
-
-	.lightbox-close:hover {
-		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
 	}
 
 	.lightbox-stage {
