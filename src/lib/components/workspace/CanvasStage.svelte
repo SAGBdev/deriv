@@ -5,14 +5,14 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
 	import { SAMPLE_MATH_IMAGES } from '#lib/ocr/samples.ts';
+	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
-	import type { CanvasStageController } from './contracts.ts';
 	import CaptureTabBar from './CaptureTabBar.svelte';
 	import DraftCaptureControls from './DraftCaptureControls.svelte';
 	import ModeGuide from './ModeGuide.svelte';
 
 	interface Props {
-		controller: CanvasStageController;
+		controller: CanvasController;
 	}
 
 	let { controller }: Props = $props();

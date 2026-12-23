@@ -10,8 +10,10 @@ import {
 
 let cachedDb: IDBDatabase | null = null;
 let openDbPromise: Promise<IDBDatabase | null> | null = null;
+let openGeneration = 0;
 
 export function clearCachedDb(): void {
+	openGeneration += 1;
 	if (cachedDb) {
 		try {
 			cachedDb.close();
@@ -34,6 +36,7 @@ export function openDb(): Promise<IDBDatabase | null> {
 		return openDbPromise;
 	}
 
+	const gen = openGeneration;
 	openDbPromise = new Promise((resolve) => {
 		try {
 			const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -53,6 +56,15 @@ export function openDb(): Promise<IDBDatabase | null> {
 
 			request.onsuccess = () => {
 				const db = request.result;
+				if (gen !== openGeneration) {
+					try {
+						db.close();
+					} catch {
+						// Ignore close errors
+					}
+					resolve(null);
+					return;
+				}
 				db.onclose = () => {
 					if (cachedDb === db) {
 						cachedDb = null;
@@ -69,11 +81,15 @@ export function openDb(): Promise<IDBDatabase | null> {
 				resolve(db);
 			};
 			request.onerror = () => {
-				openDbPromise = null;
+				if (gen === openGeneration) {
+					openDbPromise = null;
+				}
 				resolve(null);
 			};
 		} catch {
-			openDbPromise = null;
+			if (gen === openGeneration) {
+				openDbPromise = null;
+			}
 			resolve(null);
 		}
 	});

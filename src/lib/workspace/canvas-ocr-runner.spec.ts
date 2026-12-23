@@ -67,7 +67,7 @@ describe('CanvasOcrRunner', () => {
 			getModelLabel: () => 'Mock',
 			getStrokes: () => [],
 			getImages: () => [],
-			hasCaptureGroup: (id) => id === 'g1',
+			getCaptureGroup: (id) => (id === 'g1' ? group : undefined),
 			onCaptureSettled,
 			onPersistCaptures: vi.fn()
 		});
@@ -100,7 +100,7 @@ describe('CanvasOcrRunner', () => {
 			getModelLabel: () => 'Mock',
 			getStrokes: () => [],
 			getImages: () => [],
-			hasCaptureGroup: () => true,
+			getCaptureGroup: () => group,
 			onCaptureSettled,
 			onPersistCaptures: vi.fn()
 		});
@@ -130,7 +130,7 @@ describe('CanvasOcrRunner', () => {
 			getModelLabel: () => 'Mock',
 			getStrokes: () => [],
 			getImages: () => [],
-			hasCaptureGroup: () => true,
+			getCaptureGroup: () => group,
 			onCaptureSettled,
 			onPersistCaptures: vi.fn()
 		});
@@ -153,7 +153,7 @@ describe('CanvasOcrRunner', () => {
 			getModelLabel: () => 'Custom Model',
 			getStrokes: () => [],
 			getImages: () => [],
-			hasCaptureGroup: () => true,
+			getCaptureGroup: () => group,
 			onCaptureSettled: vi.fn(),
 			onPersistCaptures
 		});
@@ -166,5 +166,39 @@ describe('CanvasOcrRunner', () => {
 		expect(onPersistCaptures).toHaveBeenCalledTimes(1);
 		expect(group.modelOverride).toEqual({ providerId: 'mock' });
 		expect(group.modelLabel).toBe('Custom Model');
+	});
+
+	it('ignores stale group object and writes OCR results to the live capture looked up by ID', async () => {
+		const stale = makeGroup('g1');
+		let live: CaptureGroup | undefined = stale;
+		const onCaptureSettled = vi.fn();
+		let resolveRecognize!: (value: OcrResult) => void;
+
+		const runner = new CanvasOcrRunner({
+			exportRegion: () => Promise.resolve(FAKE_OCR_INPUT),
+			recognizeWithModel: () =>
+				new Promise<OcrResult>((resolve) => {
+					resolveRecognize = resolve;
+				}),
+			getModelLabel: () => 'Mock',
+			getStrokes: () => [],
+			getImages: () => [],
+			getCaptureGroup: (id) => (id === 'g1' ? live : undefined),
+			onCaptureSettled,
+			onPersistCaptures: vi.fn()
+		});
+
+		const runPromise = runner.runCaptureGroup(stale);
+		await vi.waitFor(() => {
+			expect(resolveRecognize).toBeDefined();
+		});
+		// Simulate undo/restore replacing the group instance before OCR finishes
+		live = undefined;
+		resolveRecognize(makeOcrResult('x^3'));
+		await runPromise;
+
+		expect(stale.latex).toBe('');
+		expect(stale.isRecognizing).toBe(true);
+		expect(onCaptureSettled).not.toHaveBeenCalled();
 	});
 });

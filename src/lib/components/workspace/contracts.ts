@@ -1,8 +1,7 @@
-import type { Camera, Rect } from '#lib/canvas/types.ts';
 import type { ActiveModelCacheState } from '#lib/ocr/settings.svelte.ts';
 import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 import type { ThemePreference } from '#lib/theme.ts';
-import type { DraftCaptureOutcome } from '#lib/workspace/canvas-draft-capture.ts';
+import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 import type { CaptureChain } from '#lib/workspace/graph.ts';
 import type { CaptureGroup, ChainFormat, WorkspaceMode } from '#lib/workspace/types.ts';
 
@@ -108,115 +107,48 @@ export interface CaptureTabBarActions {
 	onToggleOpen: (id: string) => void;
 }
 
-export interface CapturePopoverController {
-	updateCaptureLatex: (id: string, latex: string) => void;
-	setCaptureModelOverride: (group: CaptureGroup, override: OcrModelSelection | null) => void;
-	handlePopoverDblClick: (e: MouseEvent, group: CaptureGroup) => void;
-	rerunCaptureGroup: (group: CaptureGroup) => void;
-	copyForLlm: (group: CaptureGroup) => Promise<void>;
-	toggleCaptureZoom: (id: string) => void;
-	deleteCaptureGroup: (id: string) => void;
-	closePopover: (id?: string) => void;
-}
+export type CapturePopoverController = Pick<
+	CanvasController,
+	| 'updateCaptureLatex'
+	| 'setCaptureModelOverride'
+	| 'handlePopoverDblClick'
+	| 'rerunCaptureGroup'
+	| 'copyForLlm'
+	| 'toggleCaptureZoom'
+	| 'deleteCaptureGroup'
+	| 'closePopover'
+>;
 
-export interface ChainPopoverController {
-	setChainFormat: (format: ChainFormat) => void;
-	updateCaptureLatex: (id: string, latex: string) => void;
-	updateCaptureComment: (id: string, comment: string) => void;
-	rerunCaptureGroup: (group: CaptureGroup) => void;
-	unlinkCapture: (id: string) => void;
-	copyChainOutput: (chain: CaptureChain) => Promise<void>;
-	toggleChainZoom: (id: string) => void;
-	closeChainPopover: () => void;
-}
+export type ChainPopoverController = Pick<
+	CanvasController,
+	| 'setChainFormat'
+	| 'updateCaptureLatex'
+	| 'updateCaptureComment'
+	| 'rerunCaptureGroup'
+	| 'unlinkCapture'
+	| 'copyChainOutput'
+	| 'toggleChainZoom'
+	| 'closeChainPopover'
+>;
 
-export interface CanvasStageController {
-	readonly captureGroups: CaptureGroup[];
-	readonly chains: CaptureChain[];
-	readonly effectiveMode: WorkspaceMode;
-	readonly strokeCount: number;
-	readonly isDragOver: boolean;
-	readonly viewportWidth: number;
-	readonly viewportHeight: number;
-	readonly camera: Camera;
-	readonly spacePressed: boolean;
-	readonly isPanning: boolean;
-	readonly hasHoverTarget: boolean;
-	readonly selectedImageIds: readonly string[];
-	readonly draftCaptureRect: Rect | null;
-	readonly hasContent: boolean;
-	readonly selectedCaptureSet: ReadonlySet<string>;
-	readonly openCaptureSet: ReadonlySet<string>;
-	readonly zoomedCaptureId: string | null;
-	readonly copiedCaptureId: string | null;
-	readonly movingCaptureId: string | null;
-	readonly linkingFromCaptureId: string | null;
-	readonly openChainId: string | null;
-	attachCanvas: (node: HTMLCanvasElement) => () => void;
-	handleDragOver: (e: DragEvent) => void;
-	handleDragLeave: (e: DragEvent) => void;
-	handleDrop: (e: DragEvent) => void;
-	handlePointerDown: (e: PointerEvent) => void;
-	handlePointerMove: (e: PointerEvent) => void;
-	finishPointer: (e: PointerEvent) => void;
-	handleCanvasDblClick: (e: MouseEvent) => void;
-	handleWheel: (e: WheelEvent) => void;
-	captureSelectedOrStartDraft: () => void;
-	commitDraftCapture: () => void;
-	nudgeDraftCapture: (dx: number, dy: number) => void;
-	resizeDraftCapture: (dw: number, dh: number) => void;
-	cancelDraftCapture: (announceCancel?: boolean) => void;
-	setDraftCaptureSettledHandler: (
-		handler:
-			| ((
-					outcome: DraftCaptureOutcome,
-					group: CaptureGroup | null,
-					announceCancel: boolean
-			  ) => void)
-			| null
-	) => void;
-	importImageBlob: (blob: Blob) => Promise<void>;
-	panBy: (dx: number, dy: number) => void;
-	resetView: () => void;
-	getEligibleLinkTargets: (fromId: string) => CaptureGroup[];
-	selectCapture: (id: string) => void;
-	startHandleDrag: (e: PointerEvent, group: CaptureGroup) => void;
-	moveHandleDrag: (e: PointerEvent) => void;
-	finishHandleDrag: (e: PointerEvent) => void;
-	startHandleLinkDrag: (e: PointerEvent, group: CaptureGroup) => void;
-	moveHandleLinkDrag: (e: PointerEvent) => void;
-	finishHandleLinkDrag: (e: PointerEvent) => void;
-	consumeLastHandleDragMoved: () => boolean;
-	toggleMoveMode: (id: string) => void;
-	nudgeCapture: (id: string, dx: number, dy: number) => void;
-	exitMoveMode: (announceExit?: boolean) => void;
-	consumeLastLinkDragMoved: () => boolean;
-	toggleLinkPicker: (fromId: string) => void;
-	completeLinkSelection: (toId: string) => boolean;
-	cancelLinkPicker: (announceCancel?: boolean) => void;
-	rerunCaptureGroup: (group: CaptureGroup) => void;
-	copyForLlm: (group: CaptureGroup) => Promise<void>;
-	toggleCaptureZoom: (id: string) => void;
-	deleteCaptureGroup: (id: string) => void;
-	toggleCapturePopover: (id: string) => void;
-	toggleChainPopover: (chainId: string) => void;
-}
-
-export interface InspectorController extends CapturePopoverController, ChainPopoverController {
-	readonly captureGroups: CaptureGroup[];
-	readonly chains: CaptureChain[];
-	readonly openCaptureSet: ReadonlySet<string>;
-	readonly zoomedCaptureId: string | null;
-	readonly copiedCaptureId: string | null;
-	readonly transitioningCaptureId: string | null;
-	readonly selectedCaptureSet: ReadonlySet<string>;
-	readonly openChainId: string | null;
-	readonly zoomedChainId: string | null;
-	readonly copiedChainId: string | null;
-	readonly chainFormat: ChainFormat;
-	focusCapture: (id: string) => void;
-	focusChain: (chainId: string) => void;
-}
+export type InspectorController = Pick<
+	CanvasController,
+	| keyof CapturePopoverController
+	| keyof ChainPopoverController
+	| 'captureGroups'
+	| 'chains'
+	| 'openCaptureSet'
+	| 'zoomedCaptureId'
+	| 'copiedCaptureId'
+	| 'transitioningCaptureId'
+	| 'selectedCaptureSet'
+	| 'openChainId'
+	| 'zoomedChainId'
+	| 'copiedChainId'
+	| 'chainFormat'
+	| 'focusCapture'
+	| 'focusChain'
+>;
 
 export function createCapturePopoverActions(
 	controller: CapturePopoverController,

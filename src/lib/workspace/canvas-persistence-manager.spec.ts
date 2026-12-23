@@ -242,4 +242,64 @@ describe('CanvasPersistenceManager', () => {
 		vi.advanceTimersByTime(350);
 		expect(savedPayloads).toHaveLength(0);
 	});
+
+	it('serializes overlapping flushes and clearAllAndDeleteDatabase in FIFO order', async () => {
+		const events: string[] = [];
+		let releaseFirstSave!: () => void;
+		let saveCall = 0;
+
+		const persistence = new CanvasPersistenceManager({
+			getState: () => ({
+				camera: { x: 0, y: 0, zoom: 1 },
+				strokes: [],
+				images: [],
+				getImageBlob: () => undefined,
+				captureGroups: [],
+				links: []
+			}),
+			saveSlices: () => {
+				saveCall += 1;
+				const callNum = saveCall;
+				events.push(`save-${callNum}-start`);
+				if (callNum === 1) {
+					return new Promise<void>((resolve) => {
+						releaseFirstSave = () => {
+							events.push(`save-${callNum}-end`);
+							resolve();
+						};
+					});
+				}
+				events.push(`save-${callNum}-end`);
+				return Promise.resolve();
+			},
+			deleteDatabase: () => {
+				events.push('delete-start');
+				events.push('delete-end');
+				return Promise.resolve();
+			}
+		});
+
+		persistence.schedulePersist('camera');
+		persistence.flush();
+		persistence.schedulePersist('captures');
+		persistence.flush();
+		const clearPromise = persistence.clearAllAndDeleteDatabase();
+
+		// Let microtasks run — save 2 and delete must wait for save 1
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(events).toEqual(['save-1-start']);
+
+		releaseFirstSave();
+		await clearPromise;
+
+		expect(events).toEqual([
+			'save-1-start',
+			'save-1-end',
+			'save-2-start',
+			'save-2-end',
+			'delete-start',
+			'delete-end'
+		]);
+	});
 });

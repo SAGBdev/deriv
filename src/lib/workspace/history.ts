@@ -12,7 +12,12 @@ export function createHistorySnapshot(state: {
 	return {
 		strokes: state.strokes.slice(),
 		images: state.images.map((img) => ({ ...img, rect: { ...img.rect } })),
-		captureGroups: state.captureGroups.map((g) => ({ ...g, rect: { ...g.rect } })),
+		captureGroups: state.captureGroups.map((g) => ({
+			...g,
+			rect: { ...g.rect },
+			isRecognizing: false,
+			ocrProgress: null
+		})),
 		links: state.links.map((l) => ({ ...l }))
 	};
 }

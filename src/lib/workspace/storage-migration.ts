@@ -40,22 +40,20 @@ export async function migrateLegacyDataIfNeeded(db: IDBDatabase): Promise<void> 
 	try {
 		const checkTx = db.transaction(STORE_NAME, 'readonly');
 		const checkStore = checkTx.objectStore(STORE_NAME);
-		const meta = await readRequest(checkStore, SLICE_KEYS.meta);
-		if (isV2Meta(meta)) {
-			migratedDbs.add(db);
-			return;
-		}
-
-		const [camera, legacyStrokes, captures, links, legacyImages, legacyDefault] = await Promise.all(
-			[
+		const [meta, camera, legacyStrokes, captures, links, legacyImages, legacyDefault] =
+			await Promise.all([
+				readRequest(checkStore, SLICE_KEYS.meta),
 				readRequest(checkStore, SLICE_KEYS.camera),
 				readRequest(checkStore, SLICE_KEYS.strokes),
 				readRequest(checkStore, SLICE_KEYS.captures),
 				readRequest(checkStore, SLICE_KEYS.links),
 				readRequest(checkStore, SLICE_KEYS.images),
 				readRequest(checkStore, DEFAULT_KEY)
-			]
-		);
+			]);
+		if (isV2Meta(meta)) {
+			migratedDbs.add(db);
+			return;
+		}
 
 		const hasLegacyData =
 			legacyDefault !== undefined ||
@@ -96,7 +94,7 @@ export async function migrateLegacyDataIfNeeded(db: IDBDatabase): Promise<void> 
 			imageSizes[img.id] = img.blob.size;
 		}
 
-		await new Promise<void>((resolve) => {
+		const committed = await new Promise<boolean>((resolve) => {
 			try {
 				const tx = db.transaction([STORE_NAME, STROKES_STORE, IMAGES_STORE], 'readwrite');
 				const mainStore = tx.objectStore(STORE_NAME);
@@ -136,15 +134,17 @@ export async function migrateLegacyDataIfNeeded(db: IDBDatabase): Promise<void> 
 				mainStore.delete(SLICE_KEYS.strokes);
 				mainStore.delete(SLICE_KEYS.images);
 
-				tx.oncomplete = () => resolve();
-				tx.onerror = () => resolve();
-				tx.onabort = () => resolve();
+				tx.oncomplete = () => resolve(true);
+				tx.onerror = () => resolve(false);
+				tx.onabort = () => resolve(false);
 			} catch {
-				resolve();
+				resolve(false);
 			}
 		});
 
-		migratedDbs.add(db);
+		if (committed) {
+			migratedDbs.add(db);
+		}
 	} catch {
 		// Ignore migration read errors
 	}

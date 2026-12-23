@@ -24,7 +24,7 @@ export interface CanvasOcrRunnerDependencies {
 	getModelLabel: (override: OcrModelSelection | null) => string;
 	getStrokes: () => readonly Stroke[];
 	getImages: () => readonly CanvasImage[];
-	hasCaptureGroup: (id: string) => boolean;
+	getCaptureGroup: (id: string) => CaptureGroup | undefined;
 	onCaptureSettled: (captureId: string) => void;
 	onPersistCaptures: () => void;
 	exportRegion?: ExportRegionFn;
@@ -41,13 +41,16 @@ export class CanvasOcrRunner {
 	}
 
 	async runCaptureGroup(group: CaptureGroup): Promise<void> {
+		const groupId = group.id;
+		const rect = { ...group.rect };
+		const modelOverride = group.modelOverride;
 		const controller = new AbortController();
-		this.captureAbortControllers[group.id] = controller;
+		this.captureAbortControllers[groupId] = controller;
 
 		try {
 			const region = await this.exportRegion(
 				this.deps.getStrokes(),
-				group.rect,
+				rect,
 				{
 					padding: 0,
 					scale: 2,
@@ -57,30 +60,38 @@ export class CanvasOcrRunner {
 			);
 			if (controller.signal.aborted) return;
 
-			const result = await this.deps.recognizeWithModel(region, group.modelOverride, {
+			const result = await this.deps.recognizeWithModel(region, modelOverride, {
 				signal: controller.signal,
 				onProgress: (progress) => {
-					if (!controller.signal.aborted) {
-						group.ocrProgress = progress;
+					if (controller.signal.aborted) return;
+					const liveGroup = this.deps.getCaptureGroup(groupId);
+					if (liveGroup) {
+						liveGroup.ocrProgress = progress;
 					}
 				}
 			});
 			if (controller.signal.aborted) return;
 
-			group.latex = result.latex;
-			group.ocrNote = result.note ?? null;
+			const liveGroup = this.deps.getCaptureGroup(groupId);
+			if (!liveGroup) return;
+			liveGroup.latex = result.latex;
+			liveGroup.ocrNote = result.note ?? null;
 		} catch (err) {
 			if (err instanceof DOMException && err.name === 'AbortError') return;
-			group.ocrError = err instanceof Error ? err.message : 'OCR failed.';
+			const liveGroup = this.deps.getCaptureGroup(groupId);
+			if (liveGroup) {
+				liveGroup.ocrError = err instanceof Error ? err.message : 'OCR failed.';
+			}
 		} finally {
-			if (this.captureAbortControllers[group.id] === controller) {
-				delete this.captureAbortControllers[group.id];
+			if (this.captureAbortControllers[groupId] === controller) {
+				delete this.captureAbortControllers[groupId];
 			}
 			if (!controller.signal.aborted) {
-				group.isRecognizing = false;
-				group.ocrProgress = null;
-				if (this.deps.hasCaptureGroup(group.id)) {
-					this.deps.onCaptureSettled(group.id);
+				const liveGroup = this.deps.getCaptureGroup(groupId);
+				if (liveGroup) {
+					liveGroup.isRecognizing = false;
+					liveGroup.ocrProgress = null;
+					this.deps.onCaptureSettled(groupId);
 				}
 			}
 		}

@@ -2,12 +2,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { computeCaptureChains } from './graph.ts';
 import { CanvasController } from './canvas-controller.svelte.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
+import type { CanvasDraftCaptureController } from './canvas-draft-capture.ts';
 import * as storage from './storage.ts';
 import {
 	createMockControllerHost,
 	createTestCaptureGroup,
 	createTestStroke
 } from './test-helpers.ts';
+
+function getDoc(controller: CanvasController): CanvasDocumentState {
+	return (controller as unknown as { doc: CanvasDocumentState }).doc;
+}
+
+function getDraftCapture(controller: CanvasController): CanvasDraftCaptureController {
+	return (controller as unknown as { draftCapture: CanvasDraftCaptureController }).draftCapture;
+}
 
 vi.mock('./graph.ts', { spy: true });
 vi.mock('./storage.ts', { spy: true });
@@ -24,7 +33,10 @@ function makeGroup(id: string, x: number, y: number) {
 	return createTestCaptureGroup(id, x, y, { width: 120, height: 60 });
 }
 
-function makeController(overrides?: { writeClipboardText?: (text: string) => Promise<void> }) {
+function makeController(overrides?: {
+	writeClipboardText?: (text: string) => Promise<void>;
+	recognizeWithModel?: ReturnType<typeof createMockControllerHost>['recognizeWithModel'];
+}) {
 	return new CanvasController(createMockControllerHost(overrides));
 }
 
@@ -33,10 +45,11 @@ describe('CanvasController drag graph deferral', () => {
 		const spy = vi.mocked(computeCaptureChains);
 		spy.mockClear();
 		const controller = makeController();
+		const doc = getDoc(controller);
 		const g1 = makeGroup('g1', 100, 100);
 		const g2 = makeGroup('g2', 300, 100);
-		controller.captureGroups = [g1, g2];
-		controller.links = [{ id: 'l1', fromId: 'g1', toId: 'g2', label: '' }];
+		doc.captureGroups = [g1, g2];
+		doc.links = [{ id: 'l1', fromId: 'g1', toId: 'g2', label: '' }];
 
 		// Initial read computes chains once
 		expect(controller.chains).toHaveLength(1);
@@ -78,11 +91,11 @@ describe('CanvasController drag graph deferral', () => {
 
 	it('preserves stroke identity and coordinates during group drag and commits once on pointerup with working undo/redo', () => {
 		const controller = makeController();
-		const { doc } = controller as unknown as { doc: CanvasDocumentState };
+		const doc = getDoc(controller);
 		const g1 = makeGroup('g1', 100, 100);
 		const insideStroke = makeStroke('s1', 110, 110);
 		const outsideStroke = makeStroke('s2', 400, 400);
-		controller.captureGroups = [g1];
+		doc.captureGroups = [g1];
 		doc.setStrokes([insideStroke, outsideStroke], false);
 
 		const origFirstX = insideStroke.points[0].x;
@@ -140,10 +153,10 @@ describe('CanvasController drag graph deferral', () => {
 
 	it('discards transient group drag offset and restores capture rects on Escape and pointercancel', () => {
 		const controller = makeController();
-		const { doc } = controller as unknown as { doc: CanvasDocumentState };
+		const doc = getDoc(controller);
 		const g1 = makeGroup('g1', 100, 100);
 		const insideStroke = makeStroke('s1', 110, 110);
-		controller.captureGroups = [g1];
+		doc.captureGroups = [g1];
 		doc.setStrokes([insideStroke], false);
 
 		controller.startHandleDrag(
@@ -275,14 +288,16 @@ describe('CanvasController non-blocking image import', () => {
 
 		controller.importImageCanvas(src);
 
+		const doc = getDoc(controller);
+
 		// Immediately placed, selected, and undoable synchronously
-		expect(controller.images).toHaveLength(1);
-		expect(controller.selectedImageIds).toEqual([controller.images[0].id]);
+		expect(doc.images).toHaveLength(1);
+		expect(controller.selectedImageIds).toEqual([doc.images[0].id]);
 		expect(controller.undoCount).toBe(1);
 
 		// Background compression stores the compressed blob in the registry without mutating the image
 		await vi.waitFor(() => {
-			expect(controller.getImageBlob(controller.images[0].id)).toBeInstanceOf(Blob);
+			expect(doc.getImageBlob(doc.images[0].id)).toBeInstanceOf(Blob);
 		});
 
 		controller.dispose();
@@ -340,6 +355,7 @@ describe('CanvasController non-blocking workspace restore', () => {
 			});
 
 		const controller = makeController();
+		const doc = getDoc(controller);
 		const canvas = document.createElement('canvas');
 		canvas.style.width = '800px';
 		canvas.style.height = '600px';
@@ -354,12 +370,12 @@ describe('CanvasController non-blocking workspace restore', () => {
 			});
 			expect(controller.camera).toEqual({ x: 15, y: 25, zoom: 1.25 });
 			expect(controller.captureGroups).toHaveLength(1);
-			expect(controller.links).toHaveLength(1);
-			expect(controller.images).toHaveLength(2);
-			expect(controller.images[0].canvas).toBeUndefined();
-			expect(controller.images[1].canvas).toBeUndefined();
-			expect(controller.getImageBlob('img-visible')).toBe(imgBlob);
-			expect(controller.getImageBlob('img-offscreen')).toBe(offscreenBlob);
+			expect(doc.links).toHaveLength(1);
+			expect(doc.images).toHaveLength(2);
+			expect(doc.images[0].canvas).toBeUndefined();
+			expect(doc.images[1].canvas).toBeUndefined();
+			expect(doc.getImageBlob('img-visible')).toBe(imgBlob);
+			expect(doc.getImageBlob('img-offscreen')).toBe(offscreenBlob);
 
 			// Drawing immediately while image decode is pending keeps all restored content + new stroke
 			controller.handlePointerDown(
@@ -373,7 +389,7 @@ describe('CanvasController non-blocking workspace restore', () => {
 			);
 			expect(controller.strokeCount).toBe(2);
 			expect(controller.captureGroups).toHaveLength(1);
-			expect(controller.images).toHaveLength(2);
+			expect(doc.images).toHaveLength(2);
 
 			// Only the visible image queued a decode; offscreen image did not
 			expect(bitmapSpy).toHaveBeenCalledTimes(1);
@@ -382,9 +398,9 @@ describe('CanvasController non-blocking workspace restore', () => {
 			// Releasing decode hydrates only the visible image
 			releaseDecode();
 			await vi.waitFor(() => {
-				expect(controller.images[0].canvas).toBeDefined();
+				expect(doc.images[0].canvas).toBeDefined();
 			});
-			expect(controller.images[1].canvas).toBeUndefined();
+			expect(doc.images[1].canvas).toBeUndefined();
 		} finally {
 			releaseDecode();
 			detach();
@@ -412,9 +428,10 @@ describe('CanvasController state-drift regressions', () => {
 
 	it('resets hoveredCaptureId (hasHoverTarget) on clearCanvas and clearAllData', async () => {
 		const controller = makeController();
+		const doc = getDoc(controller);
 		const cleanup = attachTestCanvas(controller);
 		try {
-			controller.captureGroups = [makeGroup('g1', 100, 100)];
+			doc.captureGroups = [makeGroup('g1', 100, 100)];
 			controller.setMode('select');
 			controller.handlePointerMove(
 				new PointerEvent('pointermove', { clientX: 120, clientY: 120, pointerId: 1 })
@@ -424,7 +441,7 @@ describe('CanvasController state-drift regressions', () => {
 			controller.clearCanvas();
 			expect(controller.hasHoverTarget).toBe(false);
 
-			controller.captureGroups = [makeGroup('g2', 100, 100)];
+			doc.captureGroups = [makeGroup('g2', 100, 100)];
 			controller.handlePointerMove(
 				new PointerEvent('pointermove', { clientX: 120, clientY: 120, pointerId: 1 })
 			);
@@ -440,12 +457,13 @@ describe('CanvasController state-drift regressions', () => {
 
 	it('clears both openChainId and zoomedChainId when focusCapture is called', () => {
 		const controller = makeController();
+		const doc = getDoc(controller);
 		const cleanup = attachTestCanvas(controller);
 		try {
 			const g1 = makeGroup('g1', 100, 100);
 			const g2 = makeGroup('g2', 300, 100);
-			controller.captureGroups = [g1, g2];
-			controller.createLink('g1', 'g2');
+			doc.captureGroups = [g1, g2];
+			doc.createLink('g1', 'g2');
 			const chainId = controller.chains[0].id;
 
 			controller.toggleChainZoom(chainId);
@@ -464,13 +482,14 @@ describe('CanvasController state-drift regressions', () => {
 
 	it('clears selectedLinkId when placing an image or committing a capture group', () => {
 		const controller = makeController();
+		const doc = getDoc(controller);
 		const cleanup = attachTestCanvas(controller);
 		try {
 			const g1 = makeGroup('g1', 100, 100);
 			const g2 = makeGroup('g2', 300, 100);
-			controller.captureGroups = [g1, g2];
-			controller.createLink('g1', 'g2');
-			expect(controller.links).toHaveLength(1);
+			doc.captureGroups = [g1, g2];
+			doc.createLink('g1', 'g2');
+			expect(doc.links).toHaveLength(1);
 
 			// Select the link by clicking its midpoint in select mode
 			controller.setMode('select');
@@ -489,8 +508,8 @@ describe('CanvasController state-drift regressions', () => {
 			controller.importImageCanvas(imgCanvas);
 			expect(controller.selectedImageIds).toHaveLength(1);
 			controller.deleteSelectedCaptureGroups();
-			expect(controller.images).toHaveLength(0);
-			expect(controller.links).toHaveLength(1);
+			expect(doc.images).toHaveLength(0);
+			expect(doc.links).toHaveLength(1);
 
 			// Re-select the link and create a capture group over a stroke
 			controller.handlePointerDown(
@@ -499,9 +518,8 @@ describe('CanvasController state-drift regressions', () => {
 			controller.finishPointer(
 				new PointerEvent('pointerup', { button: 0, pointerId: 2, clientX: 260, clientY: 130 })
 			);
-			const { doc } = controller as unknown as { doc: CanvasDocumentState };
 			doc.addStroke(makeStroke('s1', 500, 300));
-			const created = controller.createCaptureFromRect({
+			const created = getDraftCapture(controller).createCaptureFromRect({
 				x: 490,
 				y: 290,
 				width: 100,
@@ -510,7 +528,7 @@ describe('CanvasController state-drift regressions', () => {
 			expect(created).not.toBeNull();
 			controller.deleteSelectedCaptureGroups();
 			expect(controller.captureGroups.some((g) => g.id === created!.id)).toBe(false);
-			expect(controller.links).toHaveLength(1);
+			expect(doc.links).toHaveLength(1);
 		} finally {
 			controller.dispose();
 			cleanup();
@@ -519,10 +537,11 @@ describe('CanvasController state-drift regressions', () => {
 
 	it('cancels draft capture on mode shortcut and exits move/link modes on window blur', () => {
 		const controller = makeController();
+		const doc = getDoc(controller);
 		const cleanup = attachTestCanvas(controller);
 		try {
 			const g1 = makeGroup('g1', 100, 100);
-			controller.captureGroups = [g1];
+			doc.captureGroups = [g1];
 
 			controller.captureSelectedOrStartDraft();
 			expect(controller.draftCaptureRect).not.toBeNull();
@@ -547,16 +566,17 @@ describe('CanvasController state-drift regressions', () => {
 		}
 	});
 
-	it('cancels pending announce and clipboard feedback timers on dispose', async () => {
+	it('cancels pending clipboard feedback timers on dispose', async () => {
 		vi.useFakeTimers();
 		const writeClipboardText = vi.fn().mockResolvedValue(undefined);
 		const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
 		const controller = makeController({ writeClipboardText });
+		const doc = getDoc(controller);
 		try {
 			const g1 = makeGroup('g1', 100, 100);
 			const g2 = makeGroup('g2', 300, 100);
-			controller.captureGroups = [g1, g2];
-			controller.createLink('g1', 'g2');
+			doc.captureGroups = [g1, g2];
+			doc.createLink('g1', 'g2');
 			const chain = controller.chains[0];
 
 			// Positive check: feedback clears automatically after 1500ms when not disposed
@@ -568,8 +588,7 @@ describe('CanvasController state-drift regressions', () => {
 			expect(controller.copiedCaptureId).toBeNull();
 			expect(controller.copiedChainId).toBeNull();
 
-			// Disposal check: announce + both clipboard timers are cancelled in dispose()
-			controller.announce('Working');
+			// Disposal check: both clipboard timers are cancelled in dispose()
 			await controller.copyForLlm(controller.captureGroups[0]);
 			await controller.copyChainOutput(chain);
 			expect(writeClipboardText).toHaveBeenCalledTimes(4);
@@ -578,8 +597,7 @@ describe('CanvasController state-drift regressions', () => {
 
 			clearTimeoutSpy.mockClear();
 			controller.dispose();
-			// copiedChainTimer + copiedCaptureTimer + announcementTimer (persistence timer already fired above)
-			expect(clearTimeoutSpy).toHaveBeenCalledTimes(3);
+			expect(clearTimeoutSpy).toHaveBeenCalledTimes(2);
 
 			// Advancing timers after dispose leaves state untouched
 			vi.advanceTimersByTime(5000);
@@ -588,6 +606,79 @@ describe('CanvasController state-drift regressions', () => {
 		} finally {
 			clearTimeoutSpy.mockRestore();
 			vi.useRealTimers();
+		}
+	});
+
+	it('aborts in-flight OCR when undoing removes a capture and clears stuck isRecognizing on snapshot restore', async () => {
+		let receivedSignal: AbortSignal | undefined;
+		let rejectRecognize!: (err: unknown) => void;
+		const recognizeWithModel: ReturnType<typeof createMockControllerHost>['recognizeWithModel'] =
+			vi.fn((_input, _override, options?: { signal?: AbortSignal }) => {
+				receivedSignal = options?.signal;
+				return new Promise<never>((_resolve, reject) => {
+					rejectRecognize = reject;
+				});
+			});
+		const controller = makeController({ recognizeWithModel });
+		const doc = getDoc(controller);
+		const cleanup = attachTestCanvas(controller);
+		try {
+			doc.addStroke(makeStroke('s1', 100, 100));
+			doc.pushUndoSnapshot();
+			const created = getDraftCapture(controller).createCaptureFromRect({
+				x: 90,
+				y: 90,
+				width: 100,
+				height: 60
+			});
+			expect(created).not.toBeNull();
+			expect(controller.captureGroups[0].isRecognizing).toBe(true);
+
+			await vi.waitFor(() => {
+				expect(receivedSignal).toBeDefined();
+			});
+
+			// Push a snapshot while OCR is still running, then undo twice back to before capture creation
+			doc.pushUndoSnapshot();
+			controller.undo();
+			expect(controller.captureGroups[0].isRecognizing).toBe(false);
+			expect(controller.captureGroups[0].ocrProgress).toBeNull();
+
+			controller.undo();
+			expect(controller.captureGroups).toHaveLength(0);
+			expect(receivedSignal?.aborted).toBe(true);
+
+			rejectRecognize(new DOMException('Aborted', 'AbortError'));
+			await Promise.resolve();
+		} finally {
+			controller.dispose();
+			cleanup();
+		}
+	});
+
+	it('catches corrupt image decode rejections and denied clipboard writes with user announcements', async () => {
+		const writeClipboardText = vi.fn().mockRejectedValue(new Error('Permission denied'));
+		const controller = makeController({ writeClipboardText });
+		const doc = getDoc(controller);
+		const announceSpy = vi.spyOn(controller, 'announce');
+		try {
+			const g1 = makeGroup('g1', 100, 100);
+			const g2 = makeGroup('g2', 300, 100);
+			doc.captureGroups = [g1, g2];
+			doc.createLink('g1', 'g2');
+
+			await controller.copyForLlm(controller.captureGroups[0]);
+			await controller.copyChainOutput(controller.chains[0]);
+			expect(announceSpy).toHaveBeenCalledWith('Could not copy to clipboard.');
+			expect(controller.copiedCaptureId).toBeNull();
+			expect(controller.copiedChainId).toBeNull();
+
+			announceSpy.mockClear();
+			await controller.importImageBlob(new Blob(['not-an-image'], { type: 'image/png' }));
+			expect(announceSpy).toHaveBeenCalledWith('Could not load image.');
+			expect(doc.images).toHaveLength(0);
+		} finally {
+			controller.dispose();
 		}
 	});
 });

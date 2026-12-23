@@ -269,4 +269,29 @@ describe('CanvasDocumentState', () => {
 		doc.clearDocument(true);
 		expect(close).toHaveBeenCalledTimes(1);
 	});
+
+	it('pushes an undo snapshot on deleteCaptureGroup and ignores missing IDs', () => {
+		const doc = new CanvasDocumentState();
+		const g1 = makeGroup('g1', 10, 10);
+		const g2 = makeGroup('g2', 200, 10);
+		doc.captureGroups = [g1, g2];
+		doc.links = [{ id: 'l1', fromId: 'g1', toId: 'g2', label: 'next' }];
+
+		expect(doc.deleteCaptureGroup('missing')).toEqual({ deleted: false, linksChanged: false });
+		expect(doc.undoCount).toBe(0);
+
+		expect(doc.deleteCaptureGroup('g1')).toEqual({ deleted: true, linksChanged: true });
+		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g2']);
+		expect(doc.links).toHaveLength(0);
+		expect(doc.undoCount).toBe(1);
+
+		const restored = doc.undo({
+			selectedCaptureIds: [],
+			selectedImageIds: [],
+			selectedLinkId: null
+		});
+		expect(restored).not.toBeNull();
+		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g1', 'g2']);
+		expect(doc.links).toEqual([{ id: 'l1', fromId: 'g1', toId: 'g2', label: 'next' }]);
+	});
 });

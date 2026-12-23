@@ -10,11 +10,23 @@ export interface MediaIngestionRuntime extends Pick<
 	pasteCopiedCaptures: () => void;
 }
 
+function isImageItem(item: DataTransferItem): boolean {
+	return item.kind === 'file' && item.type.startsWith('image/');
+}
+
+function hasImageTransfer(dataTransfer: DataTransfer | null): boolean {
+	if (!dataTransfer) return false;
+	return (
+		Array.from(dataTransfer.items ?? []).some(isImageItem) ||
+		Array.from(dataTransfer.files ?? []).some((file) => file.type.startsWith('image/'))
+	);
+}
+
 export function extractImageFile(dataTransfer: DataTransfer | null): File | null {
 	if (!dataTransfer) return null;
 	if (dataTransfer.items) {
 		for (const item of dataTransfer.items) {
-			if (item.kind === 'file' && item.type.startsWith('image/')) {
+			if (isImageItem(item)) {
 				const file = item.getAsFile();
 				if (file) return file;
 			}
@@ -45,12 +57,7 @@ export function handlePaste(rt: MediaIngestionRuntime, e: ClipboardEvent): void 
 }
 
 export function handleDragOver(rt: MediaIngestionRuntime, e: DragEvent): void {
-	if (!e.dataTransfer) return;
-	const hasImage =
-		Array.from(e.dataTransfer.items ?? []).some(
-			(item) => item.kind === 'file' && item.type.startsWith('image/')
-		) || Array.from(e.dataTransfer.files ?? []).some((file) => file.type.startsWith('image/'));
-	if (!hasImage) return;
+	if (!e.dataTransfer || !hasImageTransfer(e.dataTransfer)) return;
 	e.preventDefault();
 	e.dataTransfer.dropEffect = 'copy';
 	rt.state.setDragOver(true);

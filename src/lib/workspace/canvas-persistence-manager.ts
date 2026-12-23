@@ -55,6 +55,12 @@ const DEFAULT_DEBOUNCE_MS = 350;
 
 export class CanvasPersistenceManager {
 	private saveTimer: ReturnType<typeof setTimeout> | null = null;
+	private writeQueue: Array<{
+		task: () => Promise<void> | void;
+		resolve: () => void;
+		reject: (err: unknown) => void;
+	}> = [];
+	private writeInFlight = false;
 	private dirtySlices: Partial<Record<StorageSlice, true>> = {};
 	private dirtyStrokeIds: Record<string, true> = {};
 	private deletedStrokeIds: Record<string, true> = {};
@@ -146,6 +152,47 @@ export class CanvasPersistenceManager {
 		}, this.debounceMs);
 	}
 
+	private enqueueWrite(task: () => Promise<void> | void): Promise<void> {
+		return new Promise<void>((resolve, reject) => {
+			this.writeQueue.push({ task, resolve, reject });
+			if (!this.writeInFlight) {
+				this.drainWriteQueue();
+			}
+		});
+	}
+
+	private drainWriteQueue(): void {
+		const next = this.writeQueue.shift();
+		if (!next) {
+			this.writeInFlight = false;
+			return;
+		}
+		this.writeInFlight = true;
+		let result: Promise<void> | void;
+		try {
+			result = next.task();
+		} catch (err) {
+			next.reject(err);
+			this.drainWriteQueue();
+			return;
+		}
+		if (result && typeof result.then === 'function') {
+			void result.then(
+				() => {
+					next.resolve();
+					this.drainWriteQueue();
+				},
+				(err: unknown) => {
+					next.reject(err);
+					this.drainWriteQueue();
+				}
+			);
+		} else {
+			next.resolve();
+			this.drainWriteQueue();
+		}
+	}
+
 	flush(): void {
 		const toSave = Object.keys(this.dirtySlices) as StorageSlice[];
 		this.dirtySlices = {};
@@ -216,7 +263,7 @@ export class CanvasPersistenceManager {
 			}
 		}
 
-		void this.saveSlices(payload);
+		void this.enqueueWrite(() => this.saveSlices(payload)).catch(() => {});
 	}
 
 	async loadHydratedState(): Promise<HydratedCanvasState | null> {
@@ -289,6 +336,6 @@ export class CanvasPersistenceManager {
 	async clearAllAndDeleteDatabase(): Promise<void> {
 		this.cancelPendingSave();
 		this.clearDirtyTracking();
-		await this.deleteDatabase();
+		await this.enqueueWrite(() => this.deleteDatabase());
 	}
 }

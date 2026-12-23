@@ -67,7 +67,7 @@ export function planFullImageWrite(
 	}
 	return {
 		clearStore: true,
-		put: budgeted.map(serializeImageRecord),
+		put: budgeted,
 		deleteIds: [],
 		order: budgeted.map((img) => img.id),
 		sizes

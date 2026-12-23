@@ -409,11 +409,13 @@ export class CanvasDocumentState {
 		return true;
 	}
 
-	deleteCaptureGroup(id: string): { linksChanged: boolean } {
+	deleteCaptureGroup(id: string): { deleted: boolean; linksChanged: boolean } {
+		if (!this.captureById.has(id)) return { deleted: false, linksChanged: false };
+		this.pushUndoSnapshot();
 		const prevLinkCount = this.links.length;
 		this.captureGroups = this.captureGroups.filter((g) => g.id !== id);
 		this.links = this.links.filter((l) => l.fromId !== id && l.toId !== id);
-		return { linksChanged: this.links.length !== prevLinkCount };
+		return { deleted: true, linksChanged: this.links.length !== prevLinkCount };
 	}
 
 	collectCapturesForImages(images: readonly CanvasImage[]): CaptureGroup[] {
@@ -618,7 +620,7 @@ export class CanvasDocumentState {
 
 	composeChainText(chain: CaptureChain, format: ChainFormat): string {
 		const nodes = chain.orderedIds
-			.map((id) => this.captureGroups.find((g) => g.id === id))
+			.map((id) => this.captureById.get(id))
 			.filter((g): g is CaptureGroup => Boolean(g))
 			.map((g) => ({ latex: g.latex, comment: g.comment }));
 		return composeChainOutput(nodes, format);

@@ -32,7 +32,6 @@ export class CanvasUiState {
 	private _movingCaptureId = $state<string | null>(null);
 	private _linkingFromCaptureId = $state<string | null>(null);
 	private _draftCaptureRect = $state<Rect | null>(null);
-	private _statusAnnouncement = $state<string>('');
 	private _isDragOver = $state(false);
 	private _viewportWidth = $state(0);
 	private _viewportHeight = $state(0);
@@ -102,9 +101,6 @@ export class CanvasUiState {
 	}
 	get draftCaptureRect(): Rect | null {
 		return this._draftCaptureRect;
-	}
-	get statusAnnouncement(): string {
-		return this._statusAnnouncement;
 	}
 	get isDragOver(): boolean {
 		return this._isDragOver;
@@ -452,16 +448,6 @@ export class CanvasUiState {
 
 	setDragOver = (dragOver: boolean): void => {
 		this._isDragOver = dragOver;
-	};
-
-	setStatusAnnouncement = (message: string): void => {
-		this._statusAnnouncement = message;
-	};
-
-	clearStatusAnnouncementIf = (message: string): void => {
-		if (this._statusAnnouncement === message) {
-			this._statusAnnouncement = '';
-		}
 	};
 
 	resetTransientUiState = (): void => {

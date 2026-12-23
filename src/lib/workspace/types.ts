@@ -45,8 +45,6 @@ export const PEN_SIZES = [
 	{ label: 'L', width: 9 }
 ] as const;
 
-export type PenSize = (typeof PEN_SIZES)[number];
-
 export type CanvasImageSurface = DecodedImageSurface;
 
 export interface CanvasImage {

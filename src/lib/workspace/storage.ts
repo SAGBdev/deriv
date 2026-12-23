@@ -1,4 +1,4 @@
-import type { Camera, Stroke } from '#lib/canvas/types.ts';
+import type { Stroke } from '#lib/canvas/types.ts';
 import { serializeCaptures, serializeLinks, serializeStrokeRecord } from './persistence-codec.ts';
 import {
 	clearCachedDb,
@@ -236,16 +236,6 @@ export async function saveCanvasSlices(input: SaveCanvasSlicesInput): Promise<vo
 			deleteImageIds: []
 		});
 	}
-}
-
-export async function saveCanvasState(
-	strokes: readonly Stroke[],
-	camera: Camera,
-	captures: readonly PersistedCaptureGroup[] = [],
-	images: readonly PersistedCanvasImage[] = [],
-	links: readonly PersistedCaptureLink[] = []
-): Promise<void> {
-	await saveCanvasSlices({ strokes, camera, captures, images, links });
 }
 
 export async function clearCanvasState(): Promise<void> {
