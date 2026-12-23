@@ -14,7 +14,7 @@ function isImageItem(item: DataTransferItem): boolean {
 	return item.kind === 'file' && item.type.startsWith('image/');
 }
 
-function hasImageTransfer(dataTransfer: DataTransfer | null): boolean {
+export function hasImageTransfer(dataTransfer: DataTransfer | null): boolean {
 	if (!dataTransfer) return false;
 	return (
 		Array.from(dataTransfer.items ?? []).some(isImageItem) ||

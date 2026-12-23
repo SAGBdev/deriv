@@ -26,6 +26,8 @@
 	import { SimpleOcrController } from '#lib/simple/controller.svelte.ts';
 	import type { NormalizedRect, SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
 	import { themeStore } from '#lib/theme.svelte.ts';
+	import { extractImageFile, hasImageTransfer } from '#lib/workspace/canvas-media-ingestion.ts';
+	import { isTypingTarget } from '#lib/workspace/keyboard.ts';
 
 	const ocrSettings = getSharedOcrSettingsStore();
 	const sampleLoader = new SampleLoader();
@@ -71,29 +73,22 @@
 	});
 
 	function handlePaste(event: ClipboardEvent) {
-		const items = event.clipboardData?.items;
-		if (!items) return;
-		for (const item of items) {
-			if (item.type.startsWith('image/')) {
-				const file = item.getAsFile();
-				if (file) {
-					event.preventDefault();
-					controller.stageBlob(file);
-					return;
-				}
-			}
-		}
+		if (isTypingTarget(event.target)) return;
+		const file = extractImageFile(event.clipboardData);
+		if (!file) return;
+		event.preventDefault();
+		controller.stageBlob(file);
 	}
 
 	function handleDragEnter(event: DragEvent) {
-		if (event.dataTransfer?.types?.includes('Files')) {
+		if (hasImageTransfer(event.dataTransfer)) {
 			event.preventDefault();
 			dragDepth += 1;
 		}
 	}
 
 	function handleDragOver(event: DragEvent) {
-		if (event.dataTransfer?.types?.includes('Files')) {
+		if (hasImageTransfer(event.dataTransfer)) {
 			event.preventDefault();
 			if (event.dataTransfer) {
 				event.dataTransfer.dropEffect = 'copy';
@@ -108,14 +103,9 @@
 	function handleDrop(event: DragEvent) {
 		event.preventDefault();
 		dragDepth = 0;
-		const files = event.dataTransfer?.files;
-		if (!files) return;
-		for (const file of files) {
-			if (file.type.startsWith('image/')) {
-				controller.stageBlob(file);
-				return;
-			}
-		}
+		const file = extractImageFile(event.dataTransfer);
+		if (!file) return;
+		controller.stageBlob(file);
 	}
 
 	function handleDeleteTurn(turnId: string) {

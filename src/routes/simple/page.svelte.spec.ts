@@ -359,4 +359,153 @@ describe('simple +page.svelte', () => {
 		await expect.element(clearBtn).not.toBeInTheDocument();
 		await expect.poll(() => document.activeElement).toBe(document.getElementById('simple-main'));
 	});
+
+	it('ignores image paste inside typing targets and supports items/files fallbacks for paste and drop', async () => {
+		await page.viewport(390, 844);
+		await render(LiveAnnouncer);
+		const { container } = await render(SimplePage);
+
+		const makePngFile = (name: string) => {
+			const canvas = document.createElement('canvas');
+			canvas.width = 40;
+			canvas.height = 20;
+			const bytes = Uint8Array.from(atob(canvas.toDataURL('image/png').split(',')[1]), (c) =>
+				c.charCodeAt(0)
+			);
+			return new File([bytes], name, { type: 'image/png' });
+		};
+
+		const makeEventWithTransfer = <T extends Event>(
+			event: T,
+			prop: 'clipboardData' | 'dataTransfer',
+			transfer: {
+				items: Array<{ kind: string; type: string; getAsFile: () => File | null }>;
+				files: File[];
+				types?: string[];
+				dropEffect?: string;
+			}
+		) => {
+			Object.defineProperty(event, prop, {
+				value: transfer,
+				configurable: true
+			});
+			return event;
+		};
+
+		// 1. Paste inside an <input> and <textarea> must be ignored
+		const input = document.createElement('input');
+		const textarea = document.createElement('textarea');
+		container.append(input, textarea);
+		const imgFile = makePngFile('ignored.png');
+
+		for (const target of [input, textarea]) {
+			const pasteEvt = makeEventWithTransfer(
+				new Event('paste', { bubbles: true, cancelable: true }),
+				'clipboardData',
+				{
+					items: [{ kind: 'file', type: 'image/png', getAsFile: () => imgFile }],
+					files: [imgFile]
+				}
+			);
+			target.dispatchEvent(pasteEvt);
+			expect(pasteEvt.defaultPrevented).toBe(false);
+		}
+		expect(document.querySelector('dialog.crop-dialog')).toBeNull();
+		input.remove();
+		textarea.remove();
+
+		// 2. Non-image file drags do not show the drop overlay
+		const textFile = new File(['hello'], 'note.txt', { type: 'text/plain' });
+		const nonImageDrag = makeEventWithTransfer(
+			new Event('dragenter', { bubbles: true, cancelable: true }),
+			'dataTransfer',
+			{
+				items: [{ kind: 'file', type: 'text/plain', getAsFile: () => textFile }],
+				files: [textFile],
+				types: ['Files']
+			}
+		);
+		window.dispatchEvent(nonImageDrag);
+		expect(container.querySelector('.drop-overlay')).toBeNull();
+		expect(nonImageDrag.defaultPrevented).toBe(false);
+
+		// 3. Image drag via items shows drop overlay and dragover sets dropEffect = 'copy'
+		const imageDragEnter = makeEventWithTransfer(
+			new Event('dragenter', { bubbles: true, cancelable: true }),
+			'dataTransfer',
+			{
+				items: [{ kind: 'file', type: 'image/png', getAsFile: () => imgFile }],
+				files: [],
+				types: ['Files']
+			}
+		);
+		window.dispatchEvent(imageDragEnter);
+		expect(imageDragEnter.defaultPrevented).toBe(true);
+		await expect.poll(() => container.querySelector('.drop-overlay')).not.toBeNull();
+
+		const dragOverTransfer = {
+			items: [{ kind: 'file', type: 'image/png', getAsFile: () => imgFile }],
+			files: [] as File[],
+			types: ['Files'],
+			dropEffect: 'none'
+		};
+		const imageDragOver = makeEventWithTransfer(
+			new Event('dragover', { bubbles: true, cancelable: true }),
+			'dataTransfer',
+			dragOverTransfer
+		);
+		window.dispatchEvent(imageDragOver);
+		expect(imageDragOver.defaultPrevented).toBe(true);
+		expect(dragOverTransfer.dropEffect).toBe('copy');
+
+		// 4. Drop extracts image from items fallback when files is empty
+		const itemsOnlyDrop = makeEventWithTransfer(
+			new Event('drop', { bubbles: true, cancelable: true }),
+			'dataTransfer',
+			{
+				items: [
+					{ kind: 'file', type: 'image/png', getAsFile: () => makePngFile('drop-items.png') }
+				],
+				files: []
+			}
+		);
+		window.dispatchEvent(itemsOnlyDrop);
+		expect(itemsOnlyDrop.defaultPrevented).toBe(true);
+		await expect.poll(() => container.querySelector('.drop-overlay')).toBeNull();
+		await expect.element(page.getByRole('button', { name: 'Recognize full image' })).toBeVisible();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await expect
+			.element(page.getByRole('button', { name: 'Recognize full image' }))
+			.not.toBeInTheDocument();
+
+		// 5. Paste extracts image from files fallback when items is empty
+		const filesOnlyPaste = makeEventWithTransfer(
+			new Event('paste', { bubbles: true, cancelable: true }),
+			'clipboardData',
+			{
+				items: [],
+				files: [makePngFile('paste-files.png')]
+			}
+		);
+		window.dispatchEvent(filesOnlyPaste);
+		expect(filesOnlyPaste.defaultPrevented).toBe(true);
+		await expect.element(page.getByRole('button', { name: 'Recognize full image' })).toBeVisible();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await expect
+			.element(page.getByRole('button', { name: 'Recognize full image' }))
+			.not.toBeInTheDocument();
+
+		// 6. Drop extracts image from files fallback when items is empty
+		const filesOnlyDrop = makeEventWithTransfer(
+			new Event('drop', { bubbles: true, cancelable: true }),
+			'dataTransfer',
+			{
+				items: [],
+				files: [makePngFile('drop-files.png')]
+			}
+		);
+		window.dispatchEvent(filesOnlyDrop);
+		expect(filesOnlyDrop.defaultPrevented).toBe(true);
+		await expect.element(page.getByRole('button', { name: 'Recognize full image' })).toBeVisible();
+	});
 });

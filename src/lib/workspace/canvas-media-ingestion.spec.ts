@@ -5,6 +5,7 @@ import {
 	handleDragOver,
 	handleDrop,
 	handlePaste,
+	hasImageTransfer,
 	type MediaIngestionRuntime
 } from './canvas-media-ingestion.ts';
 import { createMockWorkspaceRuntime } from './test-helpers.ts';
@@ -47,6 +48,34 @@ describe('canvas-media-ingestion', () => {
 		).toBe(imageFile);
 
 		expect(extractImageFile(null)).toBeNull();
+	});
+
+	it('detects image transfers from items or files and ignores non-image transfers or null', () => {
+		const imageFile = { type: 'image/png', name: 'math.png' } as unknown as File;
+		const textFile = { type: 'text/plain', name: 'note.txt' } as unknown as File;
+
+		expect(
+			hasImageTransfer({
+				items: [{ kind: 'file', type: 'image/png', getAsFile: () => imageFile }],
+				files: []
+			} as unknown as DataTransfer)
+		).toBe(true);
+
+		expect(
+			hasImageTransfer({
+				items: [],
+				files: [imageFile]
+			} as unknown as DataTransfer)
+		).toBe(true);
+
+		expect(
+			hasImageTransfer({
+				items: [{ kind: 'file', type: 'text/plain', getAsFile: () => textFile }],
+				files: [textFile]
+			} as unknown as DataTransfer)
+		).toBe(false);
+
+		expect(hasImageTransfer(null)).toBe(false);
 	});
 
 	it('pastes clipboard image files or falls back to copied captures', () => {
