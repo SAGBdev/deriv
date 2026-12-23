@@ -1,72 +1,40 @@
-import { describe, expect, it, vi } from 'vitest';
-import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
-import { CanvasSelectionModes } from './canvas-selection-modes.ts';
-import { CanvasUiState } from './canvas-ui-state.svelte.ts';
-import type { CaptureGroup } from './types.ts';
+import { describe, expect, it } from 'vitest';
+import {
+	completeLinkSelection,
+	createLink,
+	handleEscapeOverlayOrSelection,
+	pruneActiveModes,
+	selectCapture,
+	toggleLinkPicker,
+	toggleMoveMode
+} from './canvas-selection-modes.ts';
+import { createMockWorkspaceRuntime, createTestCaptureGroup } from './test-helpers.ts';
 
-function makeGroup(id: string, x: number, y: number): CaptureGroup {
-	return {
-		id,
-		rect: { x, y, width: 100, height: 60 },
-		modelLabel: 'Mock',
-		modelOverride: null,
-		latex: 'x',
-		comment: '',
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: false
-	};
-}
-
-function createHarness() {
-	const doc = new CanvasDocumentState();
-	const state = new CanvasUiState();
-	const scheduleRender = vi.fn();
-	const schedulePersist = vi.fn();
-	const announce = vi.fn();
-
-	const modes = new CanvasSelectionModes({
-		doc,
-		state,
-		viewport: { scheduleRender },
-		persistence: { schedulePersist },
-		announce
-	});
-
-	return {
-		doc,
-		state,
-		modes,
-		spies: { scheduleRender, schedulePersist, announce }
-	};
-}
-
-describe('CanvasSelectionModes', () => {
+describe('canvas-selection-modes', () => {
 	it('toggles move mode and link picker mutually exclusively', () => {
-		const { doc, state, modes, spies } = createHarness();
-		doc.captureGroups = [makeGroup('g1', 0, 0), makeGroup('g2', 200, 0)];
+		const { runtime, doc, state, spies } = createMockWorkspaceRuntime();
+		doc.captureGroups = [createTestCaptureGroup('g1', 0, 0), createTestCaptureGroup('g2', 200, 0)];
 
-		modes.toggleMoveMode('g1');
+		toggleMoveMode(runtime, 'g1');
 		expect(state.movingCaptureId).toBe('g1');
 		expect(state.selectedCaptureIds).toEqual(['g1']);
 
-		modes.toggleLinkPicker('g1');
+		toggleLinkPicker(runtime, 'g1');
 		expect(state.movingCaptureId).toBeNull();
 		expect(state.linkingFromCaptureId).toBe('g1');
 		expect(spies.announce).toHaveBeenLastCalledWith(
 			'Link mode active. 1 target capture available. Choose a target or click a capture on the canvas.'
 		);
 
-		modes.toggleLinkPicker('g1');
+		toggleLinkPicker(runtime, 'g1');
 		expect(state.linkingFromCaptureId).toBeNull();
 	});
 
 	it('creates links once and returns false without side effects on duplicate links', () => {
-		const { doc, state, modes, spies } = createHarness();
-		doc.captureGroups = [makeGroup('g1', 0, 0), makeGroup('g2', 200, 0)];
+		const { runtime, doc, state, spies } = createMockWorkspaceRuntime();
+		doc.captureGroups = [createTestCaptureGroup('g1', 0, 0), createTestCaptureGroup('g2', 200, 0)];
 
-		expect(modes.createLink('g1', 'g2')).toBe(true);
+		expect(createLink(runtime, 'g1', 'g2')).toBe(true);
 		expect(doc.links).toHaveLength(1);
 		expect(state.openChainId).not.toBeNull();
 
@@ -77,7 +45,7 @@ describe('CanvasSelectionModes', () => {
 		spies.schedulePersist.mockClear();
 		spies.announce.mockClear();
 
-		expect(modes.completeLinkSelection('g2')).toBe(false);
+		expect(completeLinkSelection(runtime, 'g2')).toBe(false);
 		expect(doc.links).toHaveLength(1);
 		expect(state.selectedLinkId).toBe(existingLinkId);
 		expect(spies.scheduleRender).not.toHaveBeenCalled();
@@ -86,9 +54,9 @@ describe('CanvasSelectionModes', () => {
 	});
 
 	it('follows exact Escape cascade for chain zoom, chain popover, capture popovers, restore, and selection clear', () => {
-		const { doc, state, modes } = createHarness();
-		const g1 = makeGroup('g1', 0, 0);
-		const g2 = makeGroup('g2', 200, 0);
+		const { runtime, doc, state } = createMockWorkspaceRuntime();
+		const g1 = createTestCaptureGroup('g1', 0, 0);
+		const g2 = createTestCaptureGroup('g2', 200, 0);
 		state.openCapture('g1');
 		doc.captureGroups = [g1, g2];
 
@@ -96,66 +64,66 @@ describe('CanvasSelectionModes', () => {
 		state.toggleChainZoom('chain-1');
 
 		// 1. Exit zoomed chain
-		modes.handleEscapeOverlayOrSelection();
+		handleEscapeOverlayOrSelection(runtime);
 		expect(state.zoomedChainId).toBeNull();
 		expect(state.openChainId).toBe('chain-1');
 
 		// 2. Close open chain popover
-		modes.handleEscapeOverlayOrSelection();
+		handleEscapeOverlayOrSelection(runtime);
 		expect(state.openChainId).toBeNull();
 
 		// 3. Hide open capture popovers and remember hiddenCaptureIds
-		modes.handleEscapeOverlayOrSelection();
+		handleEscapeOverlayOrSelection(runtime);
 		expect(state.openCaptureSet.has('g1')).toBe(false);
 		expect(state.openCaptureSet.has('g2')).toBe(false);
 
 		// 4. Restore previously hidden capture popovers
-		modes.handleEscapeOverlayOrSelection();
+		handleEscapeOverlayOrSelection(runtime);
 		expect(state.openCaptureSet.has('g1')).toBe(true);
 		expect(state.openCaptureSet.has('g2')).toBe(false);
 
 		// 5. Clear hidden IDs and close all, then Escape opens all when captureGroups exist
-		modes.clearHiddenCaptureIds();
+		state.clearHiddenCaptureIds();
 		state.closeCapturePopovers('g1');
-		modes.handleEscapeOverlayOrSelection();
+		handleEscapeOverlayOrSelection(runtime);
 		expect(state.openCaptureSet.has('g1')).toBe(true);
 		expect(state.openCaptureSet.has('g2')).toBe(true);
 
 		// 6. With no capture groups, Escape clears selection
 		doc.captureGroups = [];
 		state.selectSingleImage('img-1');
-		modes.handleEscapeOverlayOrSelection();
+		handleEscapeOverlayOrSelection(runtime);
 		expect(state.selectedImageIds).toEqual([]);
 	});
 
 	it('prunes stale active modes and clears UI selection state', () => {
-		const { doc, state, modes } = createHarness();
+		const { runtime, doc, state } = createMockWorkspaceRuntime();
 		state.setMovingCaptureId('missing');
 		state.selectLink('missing-link');
 		state.toggleChainZoom('missing-chain');
 
-		modes.pruneActiveModes();
+		pruneActiveModes(runtime);
 		expect(state.movingCaptureId).toBeNull();
 		expect(state.selectedLinkId).toBeNull();
 		expect(state.openChainId).toBeNull();
 		expect(state.zoomedChainId).toBeNull();
 
 		state.setLinkingFromCaptureId('missing');
-		modes.pruneActiveModes();
+		pruneActiveModes(runtime);
 		expect(state.linkingFromCaptureId).toBeNull();
 
 		state.selectCaptures(['g1']);
 		state.addImageToSelection('img1');
 		state.setDraftCaptureRect({ x: 0, y: 0, width: 50, height: 50 });
 		doc.captureGroups = [];
-		modes.clearUiSelectionState();
+		state.resetTransientUiState();
 		expect(state.selectedCaptureIds).toEqual([]);
 		expect(state.selectedImageIds).toEqual([]);
 		expect(state.draftCaptureRect).toBeNull();
 	});
 
-	it('clears hoveredCaptureId and all other transient UI fields via clearUiSelectionState()', () => {
-		const { state, modes } = createHarness();
+	it('clears hoveredCaptureId and all other transient UI fields via resetTransientUiState()', () => {
+		const { state } = createMockWorkspaceRuntime();
 		state.setSelection({
 			selectedCaptureIds: ['g1'],
 			selectedImageIds: ['img1'],
@@ -175,7 +143,7 @@ describe('CanvasSelectionModes', () => {
 		expect(state.hoveredCaptureId).toBe('g1');
 		expect(state.hasHoverTarget).toBe(true);
 
-		modes.clearUiSelectionState();
+		state.resetTransientUiState();
 
 		expect(state.selectedCaptureIds).toEqual([]);
 		expect(state.selectedImageIds).toEqual([]);
@@ -194,15 +162,15 @@ describe('CanvasSelectionModes', () => {
 	});
 
 	it('preserves multi-selected captures while clearing images and links in selectCapture', () => {
-		const { doc, state, modes } = createHarness();
-		doc.captureGroups = [makeGroup('g1', 0, 0), makeGroup('g2', 200, 0)];
+		const { runtime, doc, state } = createMockWorkspaceRuntime();
+		doc.captureGroups = [createTestCaptureGroup('g1', 0, 0), createTestCaptureGroup('g2', 200, 0)];
 		state.setSelection({
 			selectedCaptureIds: ['g1', 'g2'],
 			selectedImageIds: ['img-1'],
 			selectedLinkId: 'link-1'
 		});
 
-		modes.selectCapture('g1');
+		selectCapture(runtime, 'g1');
 
 		expect(state.selectedCaptureIds).toEqual(['g1', 'g2']);
 		expect(state.selectedImageIds).toEqual([]);

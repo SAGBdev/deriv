@@ -25,6 +25,7 @@ export class CanvasUiState {
 	private _chainFormat = $state<ChainFormat>('aligned');
 	private _copiedChainId = $state<string | null>(null);
 	private _openCaptureIds = $state<string[]>([]);
+	private _hiddenCaptureIds: string[] = [];
 	private _zoomedCaptureId = $state<string | null>(null);
 	private _copiedCaptureId = $state<string | null>(null);
 	private _transitioningCaptureId = $state<string | null>(null);
@@ -346,7 +347,20 @@ export class CanvasUiState {
 		}
 	};
 
+	getHiddenCaptureIds(): readonly string[] {
+		return this._hiddenCaptureIds;
+	}
+
+	setHiddenCaptureIds(ids: readonly string[]): void {
+		this._hiddenCaptureIds = [...ids];
+	}
+
+	clearHiddenCaptureIds(): void {
+		this._hiddenCaptureIds = [];
+	}
+
 	toggleCapturePopover = (captureId: string): void => {
+		this._hiddenCaptureIds = [];
 		if (this.openCaptureSet.has(captureId)) {
 			this._openCaptureIds = this._openCaptureIds.filter((id) => id !== captureId);
 			if (this._zoomedCaptureId === captureId) {
@@ -461,6 +475,7 @@ export class CanvasUiState {
 		this._zoomedChainId = null;
 		this._copiedChainId = null;
 		this._openCaptureIds = [];
+		this._hiddenCaptureIds = [];
 		this._zoomedCaptureId = null;
 		this._copiedCaptureId = null;
 		this._movingCaptureId = null;

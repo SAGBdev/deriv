@@ -1,58 +1,31 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/geometry.ts';
-import type { Stroke } from '#lib/canvas/types.ts';
 import { computeCaptureChains } from './graph.ts';
 import { CanvasController } from './canvas-controller.svelte.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import * as storage from './storage.ts';
-import type { CaptureGroup } from './types.ts';
+import {
+	createMockControllerHost,
+	createTestCaptureGroup,
+	createTestStroke
+} from './test-helpers.ts';
 
 vi.mock('./graph.ts', { spy: true });
 vi.mock('./storage.ts', { spy: true });
 
-function makeStroke(id: string, x: number, y: number): Stroke {
-	const points = [
+function makeStroke(id: string, x: number, y: number) {
+	return createTestStroke(id, x, y, [
 		{ x, y, pressure: 0.5 },
 		{ x: x + 30, y: y + 15, pressure: 0.6 },
 		{ x: x + 60, y: y + 20, pressure: 0.5 }
-	];
-	return {
-		id,
-		points,
-		bounds: computeBounds(points, 4),
-		color: '#171614',
-		baseWidth: 4
-	};
+	]);
 }
 
-function makeGroup(id: string, x: number, y: number): CaptureGroup {
-	return {
-		id,
-		rect: { x, y, width: 120, height: 60 },
-		modelLabel: 'Mock',
-		modelOverride: null,
-		latex: 'x',
-		comment: '',
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: false
-	};
+function makeGroup(id: string, x: number, y: number) {
+	return createTestCaptureGroup(id, x, y, { width: 120, height: 60 });
 }
 
 function makeController(overrides?: { writeClipboardText?: (text: string) => Promise<void> }) {
-	return new CanvasController({
-		recognizeWithModel: vi.fn().mockResolvedValue({ latex: 'x', note: null }),
-		getModelLabel: () => 'Mock',
-		getActiveModelSummary: () => 'Mock',
-		getResolvedTheme: () => 'light',
-		isSettingsOpen: () => false,
-		closeSettings: vi.fn(),
-		isModalOpen: () => false,
-		requestClear: vi.fn(),
-		toggleSidebar: vi.fn(),
-		...overrides
-	});
+	return new CanvasController(createMockControllerHost(overrides));
 }
 
 describe('CanvasController drag graph deferral', () => {

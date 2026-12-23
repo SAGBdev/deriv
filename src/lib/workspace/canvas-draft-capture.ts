@@ -1,17 +1,10 @@
 import { screenToWorld } from '#lib/canvas/camera.ts';
 import { rectsIntersect, shrinkRectToStrokes } from '#lib/canvas/geometry.ts';
-import type { Camera, Rect } from '#lib/canvas/types.ts';
-import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
+import type { Rect } from '#lib/canvas/types.ts';
 import { browserPrefersReducedMotion } from './browser-env.ts';
-import { getViewportCenter, type ViewportRect } from './canvas-viewport-adapter.ts';
-import type { StorageSlice } from './storage.ts';
-import {
-	MIN_CAPTURE_SIZE,
-	type CanvasControllerHost,
-	type CaptureGroup,
-	type ShrinkAnim,
-	type WorkspaceMode
-} from './types.ts';
+import { getViewportCenter } from './canvas-viewport-adapter.ts';
+import { MIN_CAPTURE_SIZE, type CaptureGroup, type ShrinkAnim } from './types.ts';
+import type { WorkspaceRuntime } from './workspace-runtime.ts';
 
 const CAPTURE_PADDING = 16;
 const DRAFT_DEFAULT_MIN_WIDTH = 200;
@@ -21,45 +14,13 @@ const DRAFT_DEFAULT_MAX_HEIGHT = 200;
 const DRAFT_MIN_SCREEN_SIZE = 32;
 export const DRAFT_CAPTURE_STEP_PX = 24;
 
-export interface CanvasDraftCaptureStatePort {
-	readonly camera: Camera;
-	readonly selectedImageSet: ReadonlySet<string>;
-	readonly draftCaptureRect: Rect | null;
-	setMode: (mode: WorkspaceMode) => void;
-	selectSingleCapture: (id: string) => void;
-	setDraftCaptureRect: (rect: Rect | null) => void;
-}
-
-export type CanvasDraftCaptureDocPort = Pick<
-	CanvasDocumentState,
-	'images' | 'strokes' | 'addCaptureGroup'
->;
-
-export interface CanvasDraftCaptureViewportPort {
-	getCanvasRect: () => ViewportRect;
-	getStageSize?: () => { width: number; height: number };
-	scheduleRender: () => void;
-}
-
-export interface CanvasDraftCapturePersistencePort {
-	schedulePersist: (...slices: StorageSlice[]) => void;
-}
-
-export type CanvasDraftCaptureHostPort = Pick<
-	CanvasControllerHost,
-	'getActiveModelSummary' | 'prefersReducedMotion'
->;
-
 export type DraftCaptureOutcome = 'committed' | 'cancelled';
 
-export interface CanvasDraftCaptureContext {
-	doc: CanvasDraftCaptureDocPort;
-	state: CanvasDraftCaptureStatePort;
-	viewport: CanvasDraftCaptureViewportPort;
-	persistence: CanvasDraftCapturePersistencePort;
-	host: CanvasDraftCaptureHostPort;
+export interface CanvasDraftCaptureContext extends Pick<
+	WorkspaceRuntime,
+	'doc' | 'state' | 'viewport' | 'persistence' | 'host' | 'announce'
+> {
 	runCaptureGroup: (group: CaptureGroup) => Promise<void>;
-	announce: (message: string) => void;
 	onDraftCaptureSettled?: (
 		outcome: DraftCaptureOutcome,
 		group: CaptureGroup | null,

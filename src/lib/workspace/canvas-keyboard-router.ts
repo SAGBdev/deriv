@@ -1,7 +1,5 @@
-import type { Rect } from '#lib/canvas/types.ts';
-import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
-import { DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';
 import { browserHasOpenNativeDialog, browserHasTextSelection } from './browser-env.ts';
+import { DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';
 import {
 	isDraftControlTarget,
 	isInteractiveControlTarget,
@@ -9,7 +7,8 @@ import {
 	isTypingTarget,
 	resolveWorkspaceCommand
 } from './keyboard.ts';
-import type { CanvasControllerHost, WorkspaceMode } from './types.ts';
+import type { WorkspaceMode } from './types.ts';
+import type { WorkspaceRuntime } from './workspace-runtime.ts';
 
 interface DirectionalModeConfig {
 	step: number;
@@ -19,81 +18,39 @@ interface DirectionalModeConfig {
 	onEnter: () => void;
 }
 
-export interface CanvasKeyboardStatePort {
-	readonly effectiveMode: WorkspaceMode;
-	readonly selectedCaptureIds: readonly string[];
-	readonly selectedImageSet: ReadonlySet<string>;
-	readonly hasSelection: boolean;
-	readonly movingCaptureId: string | null;
-	readonly linkingFromCaptureId: string | null;
-	readonly draftCaptureRect: Rect | null;
-	setCtrlPressed: (pressed: boolean) => void;
-	setSpacePressed: (pressed: boolean) => void;
-	clearModifierKeys: () => void;
-}
-
-export type CanvasKeyboardDocPort = Pick<CanvasDocumentState, 'copySelection'>;
-
-export interface CanvasKeyboardViewportPort {
-	isEventTargetCanvas: (target: EventTarget | null) => boolean;
-}
-
-export type CanvasKeyboardHostPort = Pick<
-	CanvasControllerHost,
-	| 'isSettingsOpen'
-	| 'closeSettings'
-	| 'isModalOpen'
-	| 'areSingleKeyShortcutsEnabled'
-	| 'requestClear'
-	| 'toggleSidebar'
-	| 'hasOpenNativeDialog'
-	| 'hasTextSelection'
->;
-
-export interface CanvasKeyboardCameraPort {
-	panBy: (dx: number, dy: number) => void;
-	zoomIn: () => void;
-	zoomOut: () => void;
-	resetView: () => void;
-	fitAllContent: () => void;
-}
-
-export interface CanvasKeyboardDraftCapturePort {
-	captureSelectedOrStartDraft: () => void;
-	nudgeDraftCapture: (dx: number, dy: number) => void;
-	resizeDraftCapture: (dw: number, dh: number) => void;
-	commitDraftCapture: () => void;
-	cancelDraftCapture: (announceCancel?: boolean) => void;
-}
-
-export interface CanvasKeyboardSelectionPort {
-	setMode: (mode: WorkspaceMode) => void;
-	nudgeCapture: (id: string, dx: number, dy: number) => void;
-	exitMoveMode: (announceExit?: boolean) => void;
-	cancelLinkPicker: (announceCancel?: boolean) => void;
-	handleEscapeOverlayOrSelection: () => void;
-}
-
-export interface CanvasKeyboardDocumentPort {
-	undo: () => void;
-	redo: () => void;
-	deleteSelectedCaptureGroups: () => void;
-}
-
-export interface CanvasKeyboardInputPort {
-	cancelActiveGesture: () => boolean;
-}
-
-export interface CanvasKeyboardContext {
-	doc: CanvasKeyboardDocPort;
-	state: CanvasKeyboardStatePort;
-	viewport: CanvasKeyboardViewportPort;
-	host: CanvasKeyboardHostPort;
-	camera: CanvasKeyboardCameraPort;
-	draftCapture: CanvasKeyboardDraftCapturePort;
-	selection: CanvasKeyboardSelectionPort;
-	document: CanvasKeyboardDocumentPort;
-	input: CanvasKeyboardInputPort;
+export interface KeyboardRouterRuntime extends Pick<
+	WorkspaceRuntime,
+	'doc' | 'state' | 'viewport' | 'host'
+> {
+	camera: {
+		panBy: (dx: number, dy: number) => void;
+		zoomIn: () => void;
+		zoomOut: () => void;
+		resetView: () => void;
+		fitAllContent: () => void;
+	};
+	draftCapture: {
+		captureSelectedOrStartDraft: () => void;
+		nudgeDraftCapture: (dx: number, dy: number) => void;
+		resizeDraftCapture: (dw: number, dh: number) => void;
+		commitDraftCapture: () => void;
+		cancelDraftCapture: (announceCancel?: boolean) => void;
+	};
+	selection: {
+		setMode: (mode: WorkspaceMode) => void;
+		nudgeCapture: (id: string, dx: number, dy: number) => void;
+		exitMoveMode: (announceExit?: boolean) => void;
+		cancelLinkPicker: (announceCancel?: boolean) => void;
+		handleEscapeOverlayOrSelection: () => void;
+	};
+	document: {
+		undo: () => void;
+		redo: () => void;
+		deleteSelectedCaptureGroups: () => void;
+	};
+	input: {
+		cancelActiveGesture: () => boolean;
+	};
 }
 
 function handleDirectionalModeKey(e: KeyboardEvent, config: DirectionalModeConfig): boolean {
@@ -131,152 +88,141 @@ function handleDirectionalModeKey(e: KeyboardEvent, config: DirectionalModeConfi
 	return false;
 }
 
-export class CanvasKeyboardRouter {
-	private readonly ctx: CanvasKeyboardContext;
+export function handleKeyDown(rt: KeyboardRouterRuntime, e: KeyboardEvent): void {
+	rt.state.setCtrlPressed(e.ctrlKey || e.metaKey);
 
-	constructor(ctx: CanvasKeyboardContext) {
-		this.ctx = ctx;
+	if (rt.host.isModalOpen() || (rt.host.hasOpenNativeDialog ?? browserHasOpenNativeDialog)()) {
+		return;
 	}
 
-	handleKeyDown = (e: KeyboardEvent): void => {
-		this.ctx.state.setCtrlPressed(e.ctrlKey || e.metaKey);
-
-		if (
-			this.ctx.host.isModalOpen() ||
-			(this.ctx.host.hasOpenNativeDialog ?? browserHasOpenNativeDialog)()
-		) {
-			return;
-		}
-
-		if (this.ctx.state.draftCaptureRect !== null && !isTypingTarget(e.target)) {
-			const handled = handleDirectionalModeKey(e, {
-				step: DRAFT_CAPTURE_STEP_PX,
-				isEnterExemptTarget: isDraftControlTarget,
-				onArrow: (dx, dy, shiftKey) => {
-					if (shiftKey) {
-						this.ctx.draftCapture.resizeDraftCapture(dx, dy);
-					} else {
-						this.ctx.draftCapture.nudgeDraftCapture(dx, dy);
-					}
-				},
-				onEscape: () => this.ctx.draftCapture.cancelDraftCapture(),
-				onEnter: () => this.ctx.draftCapture.commitDraftCapture()
-			});
-			if (handled) return;
-		}
-
-		const movingCaptureId = this.ctx.state.movingCaptureId;
-		if (movingCaptureId !== null && !isTypingTarget(e.target)) {
-			const handled = handleDirectionalModeKey(e, {
-				step: e.shiftKey ? 40 : 12,
-				isEnterExemptTarget: isMoveNudgeTarget,
-				onArrow: (dx, dy) => this.ctx.selection.nudgeCapture(movingCaptureId, dx, dy),
-				onEscape: () => this.ctx.selection.exitMoveMode(),
-				onEnter: () => this.ctx.selection.exitMoveMode()
-			});
-			if (handled) return;
-		}
-
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			if (this.ctx.state.linkingFromCaptureId !== null) {
-				this.ctx.selection.cancelLinkPicker();
-				return;
-			}
-			if (this.ctx.host.isSettingsOpen()) {
-				this.ctx.host.closeSettings();
-				return;
-			}
-			if (this.ctx.input.cancelActiveGesture()) {
-				return;
-			}
-			this.ctx.selection.handleEscapeOverlayOrSelection();
-			return;
-		}
-
-		if (isTypingTarget(e.target)) return;
-
-		const command = resolveWorkspaceCommand(e, {
-			singleKeyShortcuts: this.ctx.host.areSingleKeyShortcutsEnabled?.() ?? true,
-			isInteractiveTarget: isInteractiveControlTarget(e.target),
-			isCanvasFocused: this.ctx.viewport.isEventTargetCanvas(e.target)
+	if (rt.state.draftCaptureRect !== null && !isTypingTarget(e.target)) {
+		const handled = handleDirectionalModeKey(e, {
+			step: DRAFT_CAPTURE_STEP_PX,
+			isEnterExemptTarget: isDraftControlTarget,
+			onArrow: (dx, dy, shiftKey) => {
+				if (shiftKey) {
+					rt.draftCapture.resizeDraftCapture(dx, dy);
+				} else {
+					rt.draftCapture.nudgeDraftCapture(dx, dy);
+				}
+			},
+			onEscape: () => rt.draftCapture.cancelDraftCapture(),
+			onEnter: () => rt.draftCapture.commitDraftCapture()
 		});
-		if (!command) return;
+		if (handled) return;
+	}
 
-		switch (command.type) {
-			case 'pan-hold':
-				e.preventDefault();
-				this.ctx.state.setSpacePressed(true);
-				break;
-			case 'pan':
-				e.preventDefault();
-				this.ctx.camera.panBy(command.dx, command.dy);
-				break;
-			case 'canvas-capture':
-				if (this.ctx.state.effectiveMode !== 'capture') return;
-				e.preventDefault();
-				this.ctx.draftCapture.captureSelectedOrStartDraft();
-				break;
-			case 'undo':
-				e.preventDefault();
-				this.ctx.document.undo();
-				break;
-			case 'redo':
-				e.preventDefault();
-				this.ctx.document.redo();
-				break;
-			case 'copy':
-				if ((this.ctx.host.hasTextSelection ?? browserHasTextSelection)()) return;
-				if (!this.ctx.state.hasSelection) return;
-				e.preventDefault();
-				this.ctx.doc.copySelection({
-					selectedImageSet: this.ctx.state.selectedImageSet,
-					selectedCaptureIds: this.ctx.state.selectedCaptureIds
-				});
-				break;
-			case 'mode':
-				this.ctx.selection.setMode(command.mode);
-				break;
-			case 'request-clear':
-				e.preventDefault();
-				this.ctx.host.requestClear();
-				break;
-			case 'delete-selected':
-				if (!this.ctx.state.hasSelection) return;
-				e.preventDefault();
-				this.ctx.document.deleteSelectedCaptureGroups();
-				break;
-			case 'fit-all':
-				e.preventDefault();
-				this.ctx.camera.fitAllContent();
-				break;
-			case 'reset-view':
-				this.ctx.camera.resetView();
-				break;
-			case 'zoom-in':
-				e.preventDefault();
-				this.ctx.camera.zoomIn();
-				break;
-			case 'zoom-out':
-				e.preventDefault();
-				this.ctx.camera.zoomOut();
-				break;
-			case 'toggle-sidebar':
-				this.ctx.host.toggleSidebar();
-				break;
+	const movingCaptureId = rt.state.movingCaptureId;
+	if (movingCaptureId !== null && !isTypingTarget(e.target)) {
+		const handled = handleDirectionalModeKey(e, {
+			step: e.shiftKey ? 40 : 12,
+			isEnterExemptTarget: isMoveNudgeTarget,
+			onArrow: (dx, dy) => rt.selection.nudgeCapture(movingCaptureId, dx, dy),
+			onEscape: () => rt.selection.exitMoveMode(),
+			onEnter: () => rt.selection.exitMoveMode()
+		});
+		if (handled) return;
+	}
+
+	if (e.key === 'Escape') {
+		e.preventDefault();
+		if (rt.state.linkingFromCaptureId !== null) {
+			rt.selection.cancelLinkPicker();
+			return;
 		}
-	};
-
-	handleKeyUp = (e: KeyboardEvent): void => {
-		this.ctx.state.setCtrlPressed(e.ctrlKey || e.metaKey);
-		if (e.code === 'Space') {
-			this.ctx.state.setSpacePressed(false);
+		if (rt.host.isSettingsOpen()) {
+			rt.host.closeSettings();
+			return;
 		}
-	};
+		if (rt.input.cancelActiveGesture()) {
+			return;
+		}
+		rt.selection.handleEscapeOverlayOrSelection();
+		return;
+	}
 
-	handleWindowBlur = (): void => {
-		this.ctx.state.clearModifierKeys();
-		this.ctx.selection.exitMoveMode(false);
-		this.ctx.selection.cancelLinkPicker(false);
-	};
+	if (isTypingTarget(e.target)) return;
+
+	const command = resolveWorkspaceCommand(e, {
+		singleKeyShortcuts: rt.host.areSingleKeyShortcutsEnabled?.() ?? true,
+		isInteractiveTarget: isInteractiveControlTarget(e.target),
+		isCanvasFocused: rt.viewport.isEventTargetCanvas(e.target)
+	});
+	if (!command) return;
+
+	switch (command.type) {
+		case 'pan-hold':
+			e.preventDefault();
+			rt.state.setSpacePressed(true);
+			break;
+		case 'pan':
+			e.preventDefault();
+			rt.camera.panBy(command.dx, command.dy);
+			break;
+		case 'canvas-capture':
+			if (rt.state.effectiveMode !== 'capture') return;
+			e.preventDefault();
+			rt.draftCapture.captureSelectedOrStartDraft();
+			break;
+		case 'undo':
+			e.preventDefault();
+			rt.document.undo();
+			break;
+		case 'redo':
+			e.preventDefault();
+			rt.document.redo();
+			break;
+		case 'copy':
+			if ((rt.host.hasTextSelection ?? browserHasTextSelection)()) return;
+			if (!rt.state.hasSelection) return;
+			e.preventDefault();
+			rt.doc.copySelection({
+				selectedImageSet: rt.state.selectedImageSet,
+				selectedCaptureIds: rt.state.selectedCaptureIds
+			});
+			break;
+		case 'mode':
+			rt.selection.setMode(command.mode);
+			break;
+		case 'request-clear':
+			e.preventDefault();
+			rt.host.requestClear();
+			break;
+		case 'delete-selected':
+			if (!rt.state.hasSelection) return;
+			e.preventDefault();
+			rt.document.deleteSelectedCaptureGroups();
+			break;
+		case 'fit-all':
+			e.preventDefault();
+			rt.camera.fitAllContent();
+			break;
+		case 'reset-view':
+			rt.camera.resetView();
+			break;
+		case 'zoom-in':
+			e.preventDefault();
+			rt.camera.zoomIn();
+			break;
+		case 'zoom-out':
+			e.preventDefault();
+			rt.camera.zoomOut();
+			break;
+		case 'toggle-sidebar':
+			rt.host.toggleSidebar();
+			break;
+	}
+}
+
+export function handleKeyUp(rt: KeyboardRouterRuntime, e: KeyboardEvent): void {
+	rt.state.setCtrlPressed(e.ctrlKey || e.metaKey);
+	if (e.code === 'Space') {
+		rt.state.setSpacePressed(false);
+	}
+}
+
+export function handleWindowBlur(rt: KeyboardRouterRuntime): void {
+	rt.state.clearModifierKeys();
+	rt.selection.exitMoveMode(false);
+	rt.selection.cancelLinkPicker(false);
 }

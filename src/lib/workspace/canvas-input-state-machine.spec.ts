@@ -1,39 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/geometry.ts';
-import type { Stroke } from '#lib/canvas/types.ts';
-import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import { CanvasInputStateMachine } from './canvas-input-state-machine.ts';
-import { CanvasUiState } from './canvas-ui-state.svelte.ts';
-import type { CaptureGroup } from './types.ts';
-
-function makeStroke(id: string, x: number, y: number): Stroke {
-	const points = [
-		{ x, y, pressure: 0.5 },
-		{ x: x + 40, y: y + 10, pressure: 0.5 }
-	];
-	return {
-		id,
-		points,
-		bounds: computeBounds(points, 4),
-		color: '#171614',
-		baseWidth: 4
-	};
-}
-
-function makeGroup(id: string, x: number, y: number): CaptureGroup {
-	return {
-		id,
-		rect: { x, y, width: 100, height: 60 },
-		modelLabel: 'Mock',
-		modelOverride: null,
-		latex: 'x',
-		comment: '',
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: false
-	};
-}
+import {
+	createMockWorkspaceRuntime,
+	createTestCaptureGroup as makeGroup,
+	createTestStroke as makeStroke
+} from './test-helpers.ts';
 
 function makePointerEvent(
 	type: string,
@@ -87,64 +58,41 @@ function createHarness(
 		canvasRect?: { left: number; top: number; width: number; height: number };
 	} = {}
 ) {
-	const doc = new CanvasDocumentState();
-	const state = new CanvasUiState();
-
-	const scheduleRender = vi.fn();
-	const schedulePersist = vi.fn();
-	const markStrokesDirty = vi.fn();
-	const markStrokesDeleted = vi.fn();
-	const markImagesDirty = vi.fn();
+	const base = createMockWorkspaceRuntime(options);
 	const createCaptureFromRect = vi.fn(() => null);
 	const createLink = vi.fn(() => true);
 	const completeLinkSelection = vi.fn(() => true);
 	const cancelLinkPicker = vi.fn();
 	const toggleCapturePopover = vi.fn();
-	const announce = vi.fn();
 	const flushSync = vi.fn((fn: () => void) => fn());
 
 	const input = new CanvasInputStateMachine({
-		doc,
-		state,
-		viewport: {
-			canvas: options.canvas ?? null,
-			hasCanvas: () => true,
-			refreshCanvasRect: vi.fn(),
-			getCanvasRect: () => options.canvasRect ?? { left: 0, top: 0, width: 800, height: 600 },
-			scheduleRender
-		},
-		persistence: {
-			schedulePersist,
-			markStrokesDirty,
-			markStrokesDeleted,
-			markImagesDirty
-		},
+		...base.runtime,
 		createCaptureFromRect,
 		createLink,
 		completeLinkSelection,
 		cancelLinkPicker,
 		toggleCapturePopover,
-		announce,
 		flushSync
 	});
 
 	return {
-		doc,
-		state,
+		doc: base.doc,
+		state: base.state,
 		input,
-		setCtrlPressed: (v: boolean) => state.setCtrlPressed(v),
+		setCtrlPressed: (v: boolean) => base.state.setCtrlPressed(v),
 		spies: {
-			scheduleRender,
-			schedulePersist,
-			markStrokesDirty,
-			markStrokesDeleted,
-			markImagesDirty,
+			scheduleRender: base.spies.scheduleRender,
+			schedulePersist: base.spies.schedulePersist,
+			markStrokesDirty: base.spies.markStrokesDirty,
+			markStrokesDeleted: base.spies.markStrokesDeleted,
+			markImagesDirty: base.spies.markImagesDirty,
 			createCaptureFromRect,
 			createLink,
 			completeLinkSelection,
 			cancelLinkPicker,
 			toggleCapturePopover,
-			announce,
+			announce: base.spies.announce,
 			flushSync
 		}
 	};

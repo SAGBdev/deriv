@@ -1,19 +1,17 @@
 import { screenToWorld } from '#lib/canvas/camera.ts';
 import { computeBounds, normalizeRect, pointNearStroke } from '#lib/canvas/geometry.ts';
 import { StrokeSmoother } from '#lib/canvas/smoother.ts';
-import type { Camera, Point, Rect, Stroke } from '#lib/canvas/types.ts';
-import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
+import type { Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import { findCaptureGroupAt, findImageAt, findLinkAt } from './canvas-hit-testing.ts';
-import type { ViewportRect } from './canvas-viewport-adapter.ts';
 import type { StorageSlice } from './storage.ts';
 import {
 	MIN_CAPTURE_SIZE,
 	type CanvasImage,
 	type CaptureGroup,
 	type GroupDragState,
-	type LinkDragState,
-	type WorkspaceMode
+	type LinkDragState
 } from './types.ts';
+import type { WorkspaceRuntime } from './workspace-runtime.ts';
 
 const STROKE_COLOR = '#171614';
 const ERASER_SCREEN_RADIUS = 12;
@@ -79,79 +77,10 @@ export interface PointerRenderOverlayState {
 	draggedImageOffset: { imageIds: ReadonlySet<string>; dx: number; dy: number } | null;
 }
 
-export interface CanvasPointerStatePort {
-	readonly mode: WorkspaceMode;
-	readonly effectiveMode: WorkspaceMode;
-	readonly penWidth: number;
-	readonly camera: Camera;
-	readonly spacePressed: boolean;
-	readonly isPanning: boolean;
-	readonly selectedCaptureIds: readonly string[];
-	readonly selectedCaptureSet: ReadonlySet<string>;
-	readonly selectedImageIds: readonly string[];
-	readonly selectedImageSet: ReadonlySet<string>;
-	readonly zoomedCaptureId: string | null;
-	readonly linkingFromCaptureId: string | null;
-	setCamera: (camera: Camera) => void;
-	setPanning: (panning: boolean) => void;
-	selectSingleCapture: (id: string) => void;
-	selectSingleImage: (id: string) => void;
-	selectLink: (id: string) => void;
-	clearSelectedLink: () => void;
-	addCaptureToSelection: (id: string) => void;
-	addImageToSelection: (id: string) => void;
-	removeCaptureFromSelection: (id: string) => void;
-	removeImageFromSelection: (id: string) => void;
-	clearSelection: () => void;
-	setHoverTargets: (targets: {
-		captureId: string | null;
-		imageId: string | null;
-		linkId: string | null;
-	}) => boolean;
-	clearHoverTargets: () => boolean;
-	setDraftCaptureRect: (rect: Rect | null) => void;
-}
-
-export type CanvasPointerDocPort = Pick<
-	CanvasDocumentState,
-	| 'strokes'
-	| 'images'
-	| 'captureGroups'
-	| 'captureById'
-	| 'links'
-	| 'canCreateLink'
-	| 'addStroke'
-	| 'setStrokes'
-	| 'replaceStrokesById'
-	| 'pushUndoSnapshot'
-	| 'popUndoSnapshot'
-	| 'collectCapturesForImages'
-	| 'collectStrokesForGroups'
-	| 'freezeChains'
-	| 'unfreezeChains'
-	| 'bumpBaseSceneVersion'
->;
-
-export interface CanvasPointerViewportPort {
-	readonly canvas: Element | null;
-	hasCanvas: () => boolean;
-	refreshCanvasRect: () => void;
-	getCanvasRect: () => ViewportRect;
-	scheduleRender: () => void;
-}
-
-export interface CanvasPointerPersistencePort {
-	schedulePersist: (...slices: StorageSlice[]) => void;
-	markStrokesDirty: (ids: Iterable<string>) => void;
-	markStrokesDeleted: (ids: Iterable<string>) => void;
-	markImagesDirty: (ids: Iterable<string>) => void;
-}
-
-export interface CanvasPointerGestureContext {
-	doc: CanvasPointerDocPort;
-	state: CanvasPointerStatePort;
-	viewport: CanvasPointerViewportPort;
-	persistence: CanvasPointerPersistencePort;
+export interface CanvasPointerGestureContext extends Pick<
+	WorkspaceRuntime,
+	'doc' | 'state' | 'viewport' | 'persistence' | 'announce'
+> {
 	createCaptureFromRect: (
 		rect: Rect,
 		options?: { animateFrom?: Rect | null; announceMessage?: string }
@@ -160,7 +89,6 @@ export interface CanvasPointerGestureContext {
 	completeLinkSelection: (toId: string) => boolean;
 	cancelLinkPicker: (announceCancel?: boolean) => void;
 	toggleCapturePopover: (id: string) => void;
-	announce: (message: string) => void;
 	flushSync?: (fn: () => void) => void;
 }
 
@@ -210,7 +138,7 @@ export class CanvasInputStateMachine {
 		this.ctx = ctx;
 	}
 
-	private get state(): CanvasPointerStatePort {
+	private get state() {
 		return this.ctx.state;
 	}
 

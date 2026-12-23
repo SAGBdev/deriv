@@ -10,15 +10,15 @@ import {
 	browserRunViewTransition,
 	browserWriteClipboardText
 } from './browser-env.ts';
-import { CanvasCameraController } from './canvas-camera-controller.ts';
+import * as cameraActions from './canvas-camera-controller.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import { CanvasDraftCaptureController, type DraftCaptureOutcome } from './canvas-draft-capture.ts';
 import { CanvasInputStateMachine } from './canvas-input-state-machine.ts';
-import { CanvasKeyboardRouter } from './canvas-keyboard-router.ts';
-import { CanvasMediaIngestion } from './canvas-media-ingestion.ts';
+import * as keyboardRouter from './canvas-keyboard-router.ts';
+import * as mediaIngestion from './canvas-media-ingestion.ts';
 import { CanvasOcrRunner } from './canvas-ocr-runner.ts';
 import { CanvasPersistenceManager } from './canvas-persistence-manager.ts';
-import { CanvasSelectionModes } from './canvas-selection-modes.ts';
+import * as selectionModes from './canvas-selection-modes.ts';
 import { CanvasUiState } from './canvas-ui-state.svelte.ts';
 import {
 	CanvasViewportAdapter,
@@ -37,6 +37,7 @@ import type {
 	WorkspaceMode
 } from './types.ts';
 import { ViewportImageDecoder } from './viewport-image-decoder.ts';
+import type { WorkspaceRuntime } from './workspace-runtime.ts';
 
 export type { CanvasControllerHost } from './types.ts';
 
@@ -46,12 +47,12 @@ export class CanvasController {
 	private readonly persistence: CanvasPersistenceManager;
 	private readonly ocr: CanvasOcrRunner;
 	private readonly viewport: CanvasViewportAdapter;
-	private readonly cameraController: CanvasCameraController;
+	private readonly runtime: WorkspaceRuntime;
+	private readonly zoomTimer: cameraActions.CameraZoomTimer = { id: null };
 	private readonly draftCapture: CanvasDraftCaptureController;
-	private readonly selectionModes: CanvasSelectionModes;
-	private readonly mediaIngestion: CanvasMediaIngestion;
+	private readonly mediaRuntime: mediaIngestion.MediaIngestionRuntime;
 	private readonly input: CanvasInputStateMachine;
-	private readonly keyboard: CanvasKeyboardRouter;
+	private readonly keyboardRuntime: keyboardRouter.KeyboardRouterRuntime;
 	private readonly imageDecoder: ViewportImageDecoder;
 	private readonly host: CanvasControllerHost;
 	private disposed = false;
@@ -89,9 +90,6 @@ export class CanvasController {
 	}
 	set links(v: CaptureLink[]) {
 		this.doc.links = v;
-	}
-	get captureById() {
-		return this.doc.captureById;
 	}
 	get chains() {
 		return this.doc.chains;
@@ -161,9 +159,6 @@ export class CanvasController {
 
 	get effectiveMode() {
 		return this.ui.effectiveMode;
-	}
-	get selectedImageSet() {
-		return this.ui.selectedImageSet;
 	}
 	get selectedCaptureSet() {
 		return this.ui.selectedCaptureSet;
@@ -278,67 +273,50 @@ export class CanvasController {
 				});
 			}
 		});
-		this.cameraController = new CanvasCameraController({
-			doc: this.doc,
-			state: this.ui,
-			viewport: this.viewport,
-			persistence: this.persistence,
-			announce: this.announce
-		});
-		this.draftCapture = new CanvasDraftCaptureController({
+		this.runtime = {
 			doc: this.doc,
 			state: this.ui,
 			viewport: this.viewport,
 			persistence: this.persistence,
 			host: this.host,
+			announce: this.announce
+		};
+		this.draftCapture = new CanvasDraftCaptureController({
+			...this.runtime,
 			runCaptureGroup: (g) => this.ocr.runCaptureGroup(g),
-			exitMoveMode: (announceExit = true) => this.selectionModes.exitMoveMode(announceExit),
+			exitMoveMode: (announceExit = true) =>
+				selectionModes.exitMoveMode(this.runtime, announceExit),
 			cancelLinkPicker: (announceCancel = true) =>
-				this.selectionModes.cancelLinkPicker(announceCancel),
-			announce: this.announce,
+				selectionModes.cancelLinkPicker(this.runtime, announceCancel),
 			onDraftCaptureSettled: (outcome, group, announceCancel) => {
 				this.draftCaptureSettledHandler?.(outcome, group, announceCancel);
 			}
 		});
-		this.selectionModes = new CanvasSelectionModes({
-			doc: this.doc,
-			state: this.ui,
-			viewport: this.viewport,
-			persistence: this.persistence,
-			announce: this.announce
-		});
-		this.mediaIngestion = new CanvasMediaIngestion({
-			doc: this.doc,
-			state: this.ui,
-			viewport: this.viewport,
+		this.mediaRuntime = {
+			...this.runtime,
 			addCanvasImage: (b, a) => this.addCanvasImage(b, a),
 			pasteCopiedCaptures: () => this.pasteCopiedCaptures()
-		});
+		};
 		this.input = new CanvasInputStateMachine({
-			doc: this.doc,
-			state: this.ui,
-			viewport: this.viewport,
-			persistence: this.persistence,
+			...this.runtime,
 			createCaptureFromRect: (rect, options) =>
 				this.draftCapture.createCaptureFromRect(rect, options),
-			createLink: (fromId, toId, label) => this.selectionModes.createLink(fromId, toId, label),
-			completeLinkSelection: (toId) => this.selectionModes.completeLinkSelection(toId),
-			cancelLinkPicker: (announceCancel) => this.selectionModes.cancelLinkPicker(announceCancel),
+			createLink: (fromId, toId, label) =>
+				selectionModes.createLink(this.runtime, fromId, toId, label),
+			completeLinkSelection: (toId) => selectionModes.completeLinkSelection(this.runtime, toId),
+			cancelLinkPicker: (announceCancel) =>
+				selectionModes.cancelLinkPicker(this.runtime, announceCancel),
 			toggleCapturePopover: this.toggleCapturePopover,
-			announce: this.announce,
 			flushSync
 		});
-		this.keyboard = new CanvasKeyboardRouter({
-			doc: this.doc,
-			state: this.ui,
-			viewport: this.viewport,
-			host: this.host,
+		this.keyboardRuntime = {
+			...this.runtime,
 			camera: {
-				panBy: this.cameraController.panBy,
-				zoomIn: this.cameraController.zoomIn,
-				zoomOut: this.cameraController.zoomOut,
-				resetView: this.cameraController.resetView,
-				fitAllContent: this.cameraController.fitAllContent
+				panBy: this.panBy,
+				zoomIn: this.zoomIn,
+				zoomOut: this.zoomOut,
+				resetView: this.resetView,
+				fitAllContent: this.fitAllContent
 			},
 			draftCapture: {
 				captureSelectedOrStartDraft: () => {
@@ -354,9 +332,10 @@ export class CanvasController {
 			selection: {
 				setMode: this.setMode,
 				nudgeCapture: this.nudgeCapture,
-				exitMoveMode: this.selectionModes.exitMoveMode,
-				cancelLinkPicker: this.selectionModes.cancelLinkPicker,
-				handleEscapeOverlayOrSelection: () => this.selectionModes.handleEscapeOverlayOrSelection()
+				exitMoveMode: this.exitMoveMode,
+				cancelLinkPicker: this.cancelLinkPicker,
+				handleEscapeOverlayOrSelection: () =>
+					selectionModes.handleEscapeOverlayOrSelection(this.runtime)
 			},
 			document: {
 				undo: this.undo,
@@ -366,7 +345,7 @@ export class CanvasController {
 			input: {
 				cancelActiveGesture: () => this.input.cancelActiveGesture()
 			}
-		});
+		};
 	}
 
 	announce = (message: string) => {
@@ -443,15 +422,15 @@ export class CanvasController {
 	) => {
 		this.draftCaptureSettledHandler = handler;
 	};
-	selectCapture = (id: string) => this.selectionModes.selectCapture(id);
+	selectCapture = (id: string) => selectionModes.selectCapture(this.runtime, id);
 	updateCaptureLatex = (id: string, latex: string) => {
 		if (this.doc.updateCaptureLatex(id, latex)) this.persistence.schedulePersist('captures');
 	};
 	updateCaptureComment = (id: string, comment: string) => {
 		if (this.doc.updateCaptureComment(id, comment)) this.persistence.schedulePersist('captures');
 	};
-	toggleMoveMode = (id: string) => this.selectionModes.toggleMoveMode(id);
-	exitMoveMode = (announceExit = true) => this.selectionModes.exitMoveMode(announceExit);
+	toggleMoveMode = (id: string) => selectionModes.toggleMoveMode(this.runtime, id);
+	exitMoveMode = (announceExit = true) => selectionModes.exitMoveMode(this.runtime, announceExit);
 	nudgeCapture = (id: string, dx: number, dy: number) => {
 		const res = this.doc.nudgeCapture(id, dx / this.ui.camera.zoom, dy / this.ui.camera.zoom);
 		if (!res.moved) return;
@@ -462,20 +441,21 @@ export class CanvasController {
 		});
 	};
 
-	toggleLinkPicker = (fromId: string) => this.selectionModes.toggleLinkPicker(fromId);
+	toggleLinkPicker = (fromId: string) => selectionModes.toggleLinkPicker(this.runtime, fromId);
 	cancelLinkPicker = (announceCancel = true) =>
-		this.selectionModes.cancelLinkPicker(announceCancel);
+		selectionModes.cancelLinkPicker(this.runtime, announceCancel);
 	getEligibleLinkTargets = (fromId: string) => this.doc.getEligibleLinkTargets(fromId);
-	completeLinkSelection = (toId: string) => this.selectionModes.completeLinkSelection(toId);
+	completeLinkSelection = (toId: string) =>
+		selectionModes.completeLinkSelection(this.runtime, toId);
 	canCreateLink = (fromId: string, toId: string) => this.doc.canCreateLink(fromId, toId);
 	createLink = (fromId: string, toId: string, label = '') =>
-		this.selectionModes.createLink(fromId, toId, label);
-	deleteLink = (linkId: string) => this.selectionModes.deleteLink(linkId);
-	unlinkCapture = (captureId: string) => this.selectionModes.unlinkCapture(captureId);
+		selectionModes.createLink(this.runtime, fromId, toId, label);
+	deleteLink = (linkId: string) => selectionModes.deleteLink(this.runtime, linkId);
+	unlinkCapture = (captureId: string) => selectionModes.unlinkCapture(this.runtime, captureId);
 
-	toggleChainPopover = (chainId: string) => this.selectionModes.toggleChainPopover(chainId);
-	closeChainPopover = () => this.selectionModes.closeChainPopover();
-	toggleChainZoom = (chainId: string) => this.selectionModes.toggleChainZoom(chainId);
+	toggleChainPopover = (chainId: string) => this.ui.toggleChainPopover(chainId);
+	closeChainPopover = () => this.ui.closeChainOverlays();
+	toggleChainZoom = (chainId: string) => this.ui.toggleChainZoom(chainId);
 	setChainFormat = (format: ChainFormat) => this.ui.setChainFormat(format);
 	copyChainOutput = async (chain: CaptureChain) => {
 		const output = this.doc.composeChainText(chain, this.ui.chainFormat);
@@ -492,7 +472,6 @@ export class CanvasController {
 	};
 
 	toggleCapturePopover = (id: string) => {
-		this.selectionModes.clearHiddenCaptureIds();
 		if (!this.captureGroups.some((g) => g.id === id)) return;
 		this.ui.toggleCapturePopover(id);
 		this.scheduleRender();
@@ -533,7 +512,7 @@ export class CanvasController {
 			this.draftCapture.clearShrinkAnim(id);
 		}
 		this.ui.clearSelection();
-		this.selectionModes.pruneActiveModes();
+		selectionModes.pruneActiveModes(this.runtime);
 		this.scheduleRender();
 		const slices: StorageSlice[] = [];
 		if (result.deletedCapturesCount > 0) slices.push('captures');
@@ -549,7 +528,7 @@ export class CanvasController {
 		this.draftCapture.clearShrinkAnim(id);
 		this.ui.removeCaptureFromSelection(id);
 		const { linksChanged } = this.doc.deleteCaptureGroup(id);
-		this.selectionModes.pruneActiveModes();
+		selectionModes.pruneActiveModes(this.runtime);
 		this.scheduleRender();
 		this.persistence.applyDocumentChange({
 			slices: linksChanged ? ['captures', 'links'] : ['captures']
@@ -628,7 +607,7 @@ export class CanvasController {
 		});
 		if (!result) return;
 		this.ui.setSelection(result.prunedSelection);
-		this.selectionModes.pruneActiveModes();
+		selectionModes.pruneActiveModes(this.runtime);
 		this.scheduleRender();
 		this.persistence.applyDocumentChange({
 			dirtyStrokeIds: result.strokeDiff.changedIds,
@@ -657,9 +636,8 @@ export class CanvasController {
 		this.ocr.abortAll();
 		this.input.resetTransientState();
 		this.draftCapture.resetTransientState();
-		this.cameraController.dispose();
+		cameraActions.clearZoomAnnounceTimer(this.zoomTimer);
 		this.clearCopyTimers();
-		this.selectionModes.clearHiddenCaptureIds();
 		this.ui.resetTransientUiState();
 		this.scheduleRender();
 		this.persistence.applyDocumentChange({
@@ -675,23 +653,22 @@ export class CanvasController {
 		this.doc.clearDocument(true);
 		this.input.resetTransientState();
 		this.draftCapture.resetTransientState();
-		this.cameraController.dispose();
+		cameraActions.clearZoomAnnounceTimer(this.zoomTimer);
 		this.clearCopyTimers();
-		this.selectionModes.clearHiddenCaptureIds();
 		this.ui.resetTransientUiState();
 		this.ui.resetCamera();
 		this.scheduleRender();
 		await this.persistence.clearAllAndDeleteDatabase();
 	};
 
-	panBy = (dx: number, dy: number) => this.cameraController.panBy(dx, dy);
-	zoomIn = () => this.cameraController.zoomIn();
-	zoomOut = () => this.cameraController.zoomOut();
-	resetView = () => this.cameraController.resetView();
-	fitAllContent = () => this.cameraController.fitAllContent();
-	focusCapture = (id: string) => this.cameraController.focusCapture(id);
-	focusChain = (chainId: string) => this.cameraController.focusChain(chainId);
-	closePopover = (id?: string) => this.selectionModes.closePopover(id);
+	panBy = (dx: number, dy: number) => cameraActions.panBy(this.runtime, dx, dy);
+	zoomIn = () => cameraActions.zoomIn(this.runtime, this.zoomTimer);
+	zoomOut = () => cameraActions.zoomOut(this.runtime, this.zoomTimer);
+	resetView = () => cameraActions.resetView(this.runtime, this.zoomTimer);
+	fitAllContent = () => cameraActions.fitAllContent(this.runtime, this.zoomTimer);
+	focusCapture = (id: string) => cameraActions.focusCapture(this.runtime, id);
+	focusChain = (chainId: string) => cameraActions.focusChain(this.runtime, chainId);
+	closePopover = (id?: string) => selectionModes.closePopover(this.runtime, id);
 	copyForLlm = async (group: CaptureGroup) => {
 		if (!group.latex.trim()) return;
 		await (this.host.writeClipboardText ?? browserWriteClipboardText)(formatForLlm(group.latex));
@@ -719,20 +696,20 @@ export class CanvasController {
 	handlePointerDown = (e: PointerEvent) => this.input.handlePointerDown(e);
 	handlePointerMove = (e: PointerEvent) => this.input.handlePointerMove(e);
 	finishPointer = (e: PointerEvent) => this.input.finishPointer(e);
-	handleWheel = (e: WheelEvent) => this.cameraController.handleWheel(e);
-	handlePaste = (e: ClipboardEvent) => this.mediaIngestion.handlePaste(e);
-	handleDragOver = (e: DragEvent) => this.mediaIngestion.handleDragOver(e);
-	handleDragLeave = (e: DragEvent) => this.mediaIngestion.handleDragLeave(e);
-	handleDrop = (e: DragEvent) => this.mediaIngestion.handleDrop(e);
-	handleKeyDown = (e: KeyboardEvent) => this.keyboard.handleKeyDown(e);
-	handleKeyUp = (e: KeyboardEvent) => this.keyboard.handleKeyUp(e);
-	handleWindowBlur = () => this.keyboard.handleWindowBlur();
+	handleWheel = (e: WheelEvent) => cameraActions.handleWheel(this.runtime, e);
+	handlePaste = (e: ClipboardEvent) => mediaIngestion.handlePaste(this.mediaRuntime, e);
+	handleDragOver = (e: DragEvent) => mediaIngestion.handleDragOver(this.mediaRuntime, e);
+	handleDragLeave = (e: DragEvent) => mediaIngestion.handleDragLeave(this.mediaRuntime, e);
+	handleDrop = (e: DragEvent) => mediaIngestion.handleDrop(this.mediaRuntime, e);
+	handleKeyDown = (e: KeyboardEvent) => keyboardRouter.handleKeyDown(this.keyboardRuntime, e);
+	handleKeyUp = (e: KeyboardEvent) => keyboardRouter.handleKeyUp(this.keyboardRuntime, e);
+	handleWindowBlur = () => keyboardRouter.handleWindowBlur(this.keyboardRuntime);
 
 	dispose = () => {
 		this.disposed = true;
 		this.imageDecoder.dispose();
 		this.doc.disposeBitmaps();
-		this.cameraController.dispose();
+		cameraActions.clearZoomAnnounceTimer(this.zoomTimer);
 		this.ocr.abortAll();
 		this.persistence.cancelPendingSave();
 		this.clearCopyTimers();

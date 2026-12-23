@@ -1,28 +1,33 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CanvasMediaIngestion, extractImageFile } from './canvas-media-ingestion.ts';
-import { CanvasUiState } from './canvas-ui-state.svelte.ts';
+import {
+	extractImageFile,
+	handleDragLeave,
+	handleDragOver,
+	handleDrop,
+	handlePaste,
+	type MediaIngestionRuntime
+} from './canvas-media-ingestion.ts';
+import { createMockWorkspaceRuntime } from './test-helpers.ts';
 
 function createHarness(hasCopiedCaptures = false) {
-	const state = new CanvasUiState();
-	state.setCamera({ x: 10, y: 20, zoom: 2 });
+	const base = createMockWorkspaceRuntime({
+		canvasRect: { left: 100, top: 50, width: 800, height: 600 }
+	});
+	base.state.setCamera({ x: 10, y: 20, zoom: 2 });
+	vi.spyOn(base.doc, 'hasCopiedCaptures').mockReturnValue(hasCopiedCaptures);
 	const addCanvasImage = vi.fn(() => Promise.resolve());
 	const pasteCopiedCaptures = vi.fn();
 
-	const media = new CanvasMediaIngestion({
-		doc: { hasCopiedCaptures: () => hasCopiedCaptures },
-		state,
-		viewport: {
-			hasCanvas: () => true,
-			getCanvasRect: () => ({ left: 100, top: 50, width: 800, height: 600 })
-		},
+	const mediaRuntime: MediaIngestionRuntime = {
+		...base.runtime,
 		addCanvasImage,
 		pasteCopiedCaptures
-	});
+	};
 
-	return { state, media, spies: { addCanvasImage, pasteCopiedCaptures } };
+	return { state: base.state, mediaRuntime, spies: { addCanvasImage, pasteCopiedCaptures } };
 }
 
-describe('CanvasMediaIngestion', () => {
+describe('canvas-media-ingestion', () => {
 	it('extracts image files from DataTransfer items or files', () => {
 		const imageFile = { type: 'image/png', name: 'math.png' } as unknown as File;
 		const textFile = { type: 'text/plain', name: 'note.txt' } as unknown as File;
@@ -46,10 +51,10 @@ describe('CanvasMediaIngestion', () => {
 
 	it('pastes clipboard image files or falls back to copied captures', () => {
 		const imageFile = { type: 'image/png', name: 'clip.png' } as unknown as File;
-		const { media, spies } = createHarness(true);
+		const { mediaRuntime, spies } = createHarness(true);
 		const preventDefault = vi.fn();
 
-		media.handlePaste({
+		handlePaste(mediaRuntime, {
 			target: null,
 			clipboardData: {
 				items: [{ kind: 'file', type: 'image/png', getAsFile: () => imageFile }],
@@ -62,7 +67,7 @@ describe('CanvasMediaIngestion', () => {
 		expect(spies.addCanvasImage).toHaveBeenCalledWith(imageFile);
 		expect(spies.pasteCopiedCaptures).not.toHaveBeenCalled();
 
-		media.handlePaste({
+		handlePaste(mediaRuntime, {
 			target: null,
 			clipboardData: { items: [], files: [] },
 			preventDefault
@@ -73,7 +78,7 @@ describe('CanvasMediaIngestion', () => {
 
 	it('tracks drag-over state and projects dropped image coordinates into world space', () => {
 		const imageFile = { type: 'image/webp', name: 'drop.webp' } as unknown as File;
-		const { state, media, spies } = createHarness();
+		const { state, mediaRuntime, spies } = createHarness();
 		const dragOverEvent = {
 			dataTransfer: {
 				items: [{ kind: 'file', type: 'image/webp', getAsFile: () => imageFile }],
@@ -83,11 +88,14 @@ describe('CanvasMediaIngestion', () => {
 			preventDefault: vi.fn()
 		} as unknown as DragEvent;
 
-		media.handleDragOver(dragOverEvent);
+		handleDragOver(mediaRuntime, dragOverEvent);
 		expect(state.isDragOver).toBe(true);
 		expect(dragOverEvent.dataTransfer!.dropEffect).toBe('copy');
 
-		media.handleDragLeave({ currentTarget: null, relatedTarget: null } as unknown as DragEvent);
+		handleDragLeave(mediaRuntime, {
+			currentTarget: null,
+			relatedTarget: null
+		} as unknown as DragEvent);
 		expect(state.isDragOver).toBe(false);
 
 		const dropPreventDefault = vi.fn();
@@ -101,7 +109,7 @@ describe('CanvasMediaIngestion', () => {
 			preventDefault: dropPreventDefault
 		} as unknown as DragEvent;
 
-		media.handleDrop(dropEvent);
+		handleDrop(mediaRuntime, dropEvent);
 		expect(state.isDragOver).toBe(false);
 		expect(dropPreventDefault).toHaveBeenCalledTimes(1);
 		// sx = 200 - 100 = 100, sy = 150 - 50 = 100; world = (10 + 100/2, 20 + 100/2) = (60, 70)
