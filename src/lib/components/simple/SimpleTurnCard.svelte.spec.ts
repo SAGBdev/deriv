@@ -242,4 +242,23 @@ describe('SimpleTurnCard model selection and rerun', () => {
 			simpleMain.remove();
 		}
 	});
+
+	it('exposes the indexed LaTeX label as both a visible label and textarea accessible name', async () => {
+		const { container } = await render(SimpleTurnCard, makeProps({ index: 2 }));
+
+		await page.getByRole('button', { name: 'Edit' }).click();
+
+		const textarea = page.getByRole('textbox', { name: 'LaTeX source for recognition 2' });
+		await expect.element(textarea).toBeVisible();
+		expect(textarea.element().getAttribute('aria-label')).toBeNull();
+
+		const label = container.querySelector<HTMLLabelElement>(
+			`label[for="${CSS.escape(textarea.element().id)}"]`
+		);
+		expect(label).not.toBeNull();
+		expect(label?.classList.contains('sr-only')).toBe(false);
+		await expect
+			.element(page.getByText('LaTeX source for recognition 2', { exact: true }))
+			.toBeVisible();
+	});
 });

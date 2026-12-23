@@ -67,6 +67,7 @@
 
 	const captureGroups = $derived(controller.captureGroups);
 	const chains = $derived(controller.chains);
+	const captureIndexById = $derived(new Map(captureGroups.map((g, idx) => [g.id, idx + 1])));
 	const openCaptures = $derived(
 		captureGroups.filter(
 			(g) => controller.openCaptureSet.has(g.id) && controller.zoomedCaptureId !== g.id
@@ -77,6 +78,11 @@
 			? (chains.find((c) => c.id === controller.openChainId) ?? null)
 			: null
 	);
+	const openChainIndex = $derived.by(() => {
+		if (!openChain) return undefined;
+		const idx = chains.findIndex((c) => c.id === openChain.id);
+		return idx >= 0 ? idx + 1 : undefined;
+	});
 
 	const hasInspectorTarget = $derived(openChain !== null || openCaptures.length > 0);
 	const hasActiveContent = $derived(settingsOpen || hasInspectorTarget || outlineExpanded);
@@ -479,6 +485,7 @@
 							{@const ChainPopover = chainPopover.Component}
 							<ChainPopover
 								chain={openChain}
+								groupIndex={openChainIndex}
 								groups={captureGroups}
 								presentation="docked"
 								format={controller.chainFormat}
@@ -496,6 +503,7 @@
 								{#each openCaptures as group (group.id)}
 									<CapturePopover
 										{group}
+										captureIndex={captureIndexById.get(group.id)}
 										presentation="docked"
 										ocr={ocrContext}
 										isTransitioning={controller.transitioningCaptureId === group.id}

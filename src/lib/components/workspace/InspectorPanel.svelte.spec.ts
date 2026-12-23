@@ -310,4 +310,65 @@ describe('InspectorPanel', () => {
 		expect(document.querySelectorAll('.inspector-tabs [role="tab"]')).toHaveLength(1);
 		expect(document.querySelector('.footer-link')).toBeNull();
 	});
+
+	it('passes 1-based captureIndex from full captureGroups to docked CapturePopover and groupIndex to docked ChainPopover', async () => {
+		await page.viewport(1280, 800);
+		const c1 = makeOpenCapture('c1');
+		const c2 = makeOpenCapture('c2');
+		const baseController = createMockController([c1, c2]);
+		// Only the second capture is open — its index must remain 2, not 1
+		const captureController: InspectorController = {
+			...baseController,
+			openCaptureSet: new Set(['c2'])
+		};
+
+		const view = await render(InspectorPanel, {
+			controller: captureController,
+			ocrSettings: getSharedOcrSettingsStore(),
+			settingsOpen: false,
+			width: 360,
+			onResize: vi.fn(),
+			onCloseSettings: vi.fn(),
+			onRequestClearAllData: vi.fn()
+		});
+
+		await expect.element(page.getByText('Capture 2', { exact: true })).toBeVisible();
+		await expect
+			.element(page.getByRole('textbox', { name: 'LaTeX source for capture 2' }))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('combobox', { name: 'OCR model for capture 2' }))
+			.toBeVisible();
+
+		// Open second chain out of two chains — its groupIndex must be 2
+		const c3 = makeOpenCapture('c3');
+		const c4 = makeOpenCapture('c4');
+		const chains = computeCaptureChains(
+			[c1, c2, c3, c4],
+			[
+				{ id: 'l1', fromId: c1.id, toId: c2.id, label: '' },
+				{ id: 'l2', fromId: c3.id, toId: c4.id, label: '' }
+			]
+		);
+		const chainController: InspectorController = {
+			...createMockController([c1, c2, c3, c4]),
+			chains,
+			openChainId: chains[1].id,
+			openCaptureSet: new Set()
+		};
+
+		await view.rerender({
+			controller: chainController,
+			ocrSettings: getSharedOcrSettingsStore(),
+			settingsOpen: false,
+			width: 360,
+			onResize: vi.fn(),
+			onCloseSettings: vi.fn(),
+			onRequestClearAllData: vi.fn()
+		});
+
+		await expect.element(page.getByText('Group 2', { exact: true })).toBeVisible();
+		await expect.element(page.getByText('2 linked', { exact: true })).toBeVisible();
+		await expect.element(page.getByRole('group', { name: 'Group 2 actions' })).toBeVisible();
+	});
 });

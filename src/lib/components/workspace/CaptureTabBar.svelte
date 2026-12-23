@@ -117,8 +117,9 @@
 
 	const visibleGroups = $derived.by(() => {
 		const canCull = viewportWidth > 0 && viewportHeight > 0;
-		const items: { group: CaptureGroup; x: number; y: number }[] = [];
-		for (const group of groups) {
+		const items: { group: CaptureGroup; index: number; x: number; y: number }[] = [];
+		for (let i = 0; i < groups.length; i++) {
+			const group = groups[i];
 			const anchor = worldToScreen(
 				group.rect.x + group.rect.width / 2,
 				group.rect.y + group.rect.height,
@@ -142,7 +143,7 @@
 					continue;
 				}
 			}
-			items.push({ group, x: anchor.x, y: anchor.y });
+			items.push({ group, index: i + 1, x: anchor.x, y: anchor.y });
 		}
 		return items;
 	});
@@ -150,7 +151,7 @@
 
 {#if visibleGroups.length > 0}
 	<div bind:this={tabsEl} class="capture-tabs">
-		{#each visibleGroups as { group, x, y } (group.id)}
+		{#each visibleGroups as { group, index, x, y } (group.id)}
 			{@const isMoving = movingCaptureId === group.id}
 			{@const isLinking = linkingFromCaptureId === group.id}
 			{@const isOpen = openIds.has(group.id)}
@@ -178,7 +179,7 @@
 						}
 					]}
 					role="group"
-					aria-label="Capture actions"
+					aria-label={`Capture ${index} actions`}
 				>
 					<button
 						type="button"
@@ -190,7 +191,7 @@
 						onlostpointercapture={(e) => finishDragHandle(e, group.id, true)}
 						onclick={() => actions.onToggleMoveMode?.(group.id)}
 						aria-pressed={isMoving}
-						aria-label="Move capture"
+						aria-label={`Move capture ${index}`}
 						title="Drag or click to move with keys"
 					>
 						<Icon name="grip-vertical" size={14} />
@@ -205,7 +206,7 @@
 						onlostpointercapture={(e) => finishLinkHandle(e, group.id, true)}
 						onclick={() => actions.onToggleLinkPicker?.(group.id)}
 						aria-pressed={isLinking}
-						aria-label="Link to another capture"
+						aria-label={`Link capture ${index} to another capture`}
 						title="Drag or click to link to another capture"
 					>
 						<Icon name="link-2" size={14} />
@@ -218,6 +219,7 @@
 						{isOpen}
 						{isZoomed}
 						hasError={Boolean(group.ocrError)}
+						captureIndex={index}
 						actions={{
 							onRerun: () => actions.onRerun(group),
 							onCopy: () => actions.onCopy(group),
@@ -232,14 +234,14 @@
 					<div
 						class="ui-panel inline-panel move-panel"
 						role="group"
-						aria-label="Move capture controls"
+						aria-label={`Move capture ${index} controls`}
 					>
 						<button
 							type="button"
 							class="ui-btn-icon inline-btn"
 							data-move-nudge
 							onclick={() => actions.onNudgeCapture?.(group.id, 0, -24)}
-							aria-label="Move capture up"
+							aria-label={`Move capture ${index} up`}
 							title="Move up (ArrowUp)"
 						>
 							<Icon name="arrow-up" size={13} />
@@ -249,7 +251,7 @@
 							class="ui-btn-icon inline-btn"
 							data-move-nudge
 							onclick={() => actions.onNudgeCapture?.(group.id, 0, 24)}
-							aria-label="Move capture down"
+							aria-label={`Move capture ${index} down`}
 							title="Move down (ArrowDown)"
 						>
 							<Icon name="arrow-down" size={13} />
@@ -259,7 +261,7 @@
 							class="ui-btn-icon inline-btn"
 							data-move-nudge
 							onclick={() => actions.onNudgeCapture?.(group.id, -24, 0)}
-							aria-label="Move capture left"
+							aria-label={`Move capture ${index} left`}
 							title="Move left (ArrowLeft)"
 						>
 							<Icon name="arrow-left" size={13} />
@@ -269,7 +271,7 @@
 							class="ui-btn-icon inline-btn"
 							data-move-nudge
 							onclick={() => actions.onNudgeCapture?.(group.id, 24, 0)}
-							aria-label="Move capture right"
+							aria-label={`Move capture ${index} right`}
 							title="Move right (ArrowRight)"
 						>
 							<Icon name="arrow-right" size={13} />
@@ -278,7 +280,7 @@
 							type="button"
 							class="ui-btn ui-btn-sm inline-done-btn"
 							onclick={() => handleExitMoveMode(group.id)}
-							aria-label="Finish moving capture"
+							aria-label={`Done moving capture ${index}`}
 						>
 							Done
 						</button>
@@ -289,7 +291,7 @@
 					<div
 						class="ui-panel inline-panel link-panel"
 						role="group"
-						aria-label="Select target capture to link"
+						aria-label={`Select target capture to link from capture ${index}`}
 					>
 						<span class="link-panel-title">Link to:</span>
 						{#if eligibleLinkTargets.length === 0}
@@ -311,7 +313,7 @@
 							type="button"
 							class="ui-btn ui-btn-sm inline-done-btn"
 							onclick={() => handleCancelLinkPicker(group.id)}
-							aria-label="Cancel linking"
+							aria-label={`Cancel linking capture ${index}`}
 						>
 							Cancel
 						</button>

@@ -10,6 +10,7 @@
 		isOpen?: boolean;
 		isZoomed?: boolean;
 		hasError?: boolean;
+		captureIndex?: number;
 		actions: CaptureBarActions;
 	}
 
@@ -21,17 +22,58 @@
 		isOpen = false,
 		isZoomed = false,
 		hasError = false,
+		captureIndex,
 		actions
 	}: Props = $props();
 
+	const rerunAriaLabel = $derived(
+		captureIndex !== undefined ? `Re-run OCR for capture ${captureIndex}` : 'Re-run OCR'
+	);
+
+	const copyAriaLabel = $derived(
+		copied
+			? captureIndex !== undefined
+				? `Copied capture ${captureIndex} for LLM`
+				: 'Copied for LLM'
+			: captureIndex !== undefined
+				? `Copy capture ${captureIndex} for LLM`
+				: 'Copy for LLM'
+	);
+
 	const zoomAriaLabel = $derived(
 		mode === 'modal'
-			? 'Exit zoomed view'
+			? captureIndex !== undefined
+				? `Exit zoomed view for capture ${captureIndex}`
+				: 'Exit zoomed view'
 			: mode === 'docked'
-				? 'Expand capture view'
+				? captureIndex !== undefined
+					? `Expand capture ${captureIndex} view`
+					: 'Expand capture view'
 				: isZoomed
-					? 'Exit zoomed view'
-					: 'Zoom formula to modal'
+					? captureIndex !== undefined
+						? `Exit zoomed view for capture ${captureIndex}`
+						: 'Exit zoomed view'
+					: captureIndex !== undefined
+						? `Zoom capture ${captureIndex} formula to modal`
+						: 'Zoom formula to modal'
+	);
+
+	const deleteAriaLabel = $derived(
+		captureIndex !== undefined ? `Delete capture ${captureIndex}` : 'Delete capture'
+	);
+
+	const toggleAriaLabel = $derived(
+		isOpen
+			? captureIndex !== undefined
+				? `Close capture ${captureIndex} formula`
+				: 'Close captured formula'
+			: captureIndex !== undefined
+				? `Open capture ${captureIndex} formula`
+				: 'Open captured formula'
+	);
+
+	const closeAriaLabel = $derived(
+		captureIndex !== undefined ? `Close capture ${captureIndex}` : 'Close'
 	);
 
 	const zoomTitle = $derived(
@@ -50,7 +92,7 @@
 	class="ui-btn-icon tab-btn"
 	onclick={actions.onRerun}
 	disabled={isRecognizing}
-	aria-label="Re-run OCR"
+	aria-label={rerunAriaLabel}
 	title="Re-run OCR"
 >
 	<Icon name="refresh-cw" size={14} class={isRecognizing ? 'ui-spin' : ''} />
@@ -60,7 +102,7 @@
 	class={['ui-btn-icon', 'tab-btn', 'copy-capture-btn', { copied }]}
 	onclick={actions.onCopy}
 	disabled={isRecognizing || !canCopy}
-	aria-label={copied ? 'Copied for LLM' : 'Copy for LLM'}
+	aria-label={copyAriaLabel}
 	title={copied ? 'Copied!' : 'Copy for LLM'}
 >
 	<Icon name={copied ? 'check' : 'copy'} size={14} />
@@ -78,7 +120,7 @@
 	type="button"
 	class="ui-btn-icon ui-btn-danger tab-btn delete-capture-btn"
 	onclick={actions.onDelete}
-	aria-label="Delete capture"
+	aria-label={deleteAriaLabel}
 	title="Delete capture"
 >
 	<Icon name="trash" size={14} />
@@ -88,7 +130,7 @@
 		type="button"
 		class={['ui-btn-icon', 'tab-btn', 'toggle-capture-btn', { open: isOpen }]}
 		onclick={actions.onClose}
-		aria-label={isOpen ? 'Close captured formula' : 'Open captured formula'}
+		aria-label={toggleAriaLabel}
 		aria-expanded={isOpen}
 		title={isOpen ? 'Collapse' : 'Open captured formula'}
 	>
@@ -105,7 +147,7 @@
 		type="button"
 		class="ui-btn-icon tab-btn"
 		onclick={actions.onClose}
-		aria-label="Close"
+		aria-label={closeAriaLabel}
 		title="Close"
 	>
 		<Icon name="x" size={14} />

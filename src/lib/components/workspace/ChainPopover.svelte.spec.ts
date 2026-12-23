@@ -1,3 +1,4 @@
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
@@ -246,5 +247,37 @@ describe('ChainPopover KaTeX memoization', () => {
 		await view.unmount();
 		await vi.advanceTimersByTimeAsync(200);
 		expect(renderKatexSpy).not.toHaveBeenCalled();
+	});
+
+	it('renders persistent visible labels for step LaTeX and comment inputs and shows group index', async () => {
+		const g1 = makeGroup('g1', 'x + 1 = 2', 'Start equation');
+		const g2 = makeGroup('g2', 'x = 1', 'Subtract 1');
+		const props = { ...makeProps([g1, g2], 'aligned'), groupIndex: 2 };
+
+		const { container } = await render(ChainPopover, props);
+
+		await expect.element(page.getByText('Group 2', { exact: true })).toBeVisible();
+		await expect.element(page.getByText('2 linked', { exact: true })).toBeVisible();
+		await expect.element(page.getByRole('group', { name: 'Group 2 actions' })).toBeVisible();
+
+		for (const stepNum of [1, 2]) {
+			const latexInput = page.getByRole('textbox', { name: `Step ${stepNum} LaTeX` });
+			const commentInput = page.getByRole('textbox', { name: `Step ${stepNum} comment` });
+			await expect.element(latexInput).toBeVisible();
+			await expect.element(commentInput).toBeVisible();
+
+			const latexLabel = container.querySelector<HTMLLabelElement>(
+				`label[for="${CSS.escape(latexInput.element().id)}"]`
+			);
+			const commentLabel = container.querySelector<HTMLLabelElement>(
+				`label[for="${CSS.escape(commentInput.element().id)}"]`
+			);
+			expect(latexLabel?.textContent?.trim()).toBe(`Step ${stepNum} LaTeX`);
+			expect(commentLabel?.textContent?.trim()).toBe(`Step ${stepNum} comment`);
+			await expect.element(page.getByText(`Step ${stepNum} LaTeX`, { exact: true })).toBeVisible();
+			await expect
+				.element(page.getByText(`Step ${stepNum} comment`, { exact: true }))
+				.toBeVisible();
+		}
 	});
 });

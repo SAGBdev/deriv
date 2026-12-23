@@ -64,8 +64,17 @@
 		return chain.orderedIds.map((id) => byId.get(id)).filter((g): g is CaptureGroup => Boolean(g));
 	});
 
+	const uid = $props.id();
 	const isRecognizingAny = $derived(orderedGroups.some((g) => g.isRecognizing));
 	const isModal = $derived(presentation === 'modal');
+	const groupActionsLabel = $derived(
+		groupIndex !== undefined ? `Group ${groupIndex} actions` : 'Group actions'
+	);
+	const previewLabel = $derived(
+		groupIndex !== undefined
+			? `Rendered joined output for group ${groupIndex}`
+			: 'Rendered joined output'
+	);
 	const modalLabel = $derived(
 		groupIndex !== undefined ? `Joined capture group ${groupIndex}` : 'Joined capture group'
 	);
@@ -171,6 +180,10 @@
 		<div class="chain-title-row">
 			<span class="chain-badge">
 				<Icon name="link-2" size={14} />
+				{#if groupIndex !== undefined}
+					<span>Group {groupIndex}</span>
+					<span aria-hidden="true">·</span>
+				{/if}
 				<span>{orderedGroups.length} linked</span>
 			</span>
 			<div class="format-tabs" role="group" aria-label="Output format">
@@ -188,7 +201,7 @@
 			</div>
 		</div>
 
-		<div class="chain-actions" role="group" aria-label="Group actions">
+		<div class="chain-actions" role="group" aria-label={groupActionsLabel}>
 			<button
 				type="button"
 				class={['ui-btn-icon', 'ui-btn-icon-sm', 'icon-btn', 'copy-btn', { copied }]}
@@ -221,7 +234,7 @@
 	</header>
 
 	<div class="chain-body" {@attach attachChainScroll}>
-		<ScrollableMath class="chain-preview" label="Rendered joined output">
+		<ScrollableMath class="chain-preview" label={previewLabel}>
 			{#if isRecognizingAny}
 				<p class="preview-status">Updating linked captures…</p>
 			{/if}
@@ -260,28 +273,36 @@
 
 		<section class="chain-steps" aria-label="Linked capture steps">
 			{#each orderedGroups as step, idx (step.id)}
+				{@const latexId = `${uid}-latex-${step.id}`}
+				{@const commentId = `${uid}-comment-${step.id}`}
 				<div class="step-row">
 					<span class="step-num" aria-hidden="true">{idx + 1}</span>
 					<div class="step-fields">
-						<input
-							type="text"
-							class="ui-input step-latex"
-							value={step.latex}
-							oninput={(e) => actions.onLatexChange(step.id, e.currentTarget.value)}
-							onblur={flushPreviewRender}
-							placeholder="LaTeX expression…"
-							aria-label={`Step ${idx + 1} LaTeX`}
-							spellcheck="false"
-						/>
-						<input
-							type="text"
-							class="ui-input step-comment"
-							value={step.comment}
-							oninput={(e) => actions.onCommentChange(step.id, e.currentTarget.value)}
-							onblur={flushPreviewRender}
-							placeholder="Add comment (optional)…"
-							aria-label={`Step ${idx + 1} comment`}
-						/>
+						<div class="step-field">
+							<label class="step-field-label" for={latexId}>Step {idx + 1} LaTeX</label>
+							<input
+								id={latexId}
+								type="text"
+								class="ui-input step-latex"
+								value={step.latex}
+								oninput={(e) => actions.onLatexChange(step.id, e.currentTarget.value)}
+								onblur={flushPreviewRender}
+								placeholder="LaTeX expression…"
+								spellcheck="false"
+							/>
+						</div>
+						<div class="step-field">
+							<label class="step-field-label" for={commentId}>Step {idx + 1} comment</label>
+							<input
+								id={commentId}
+								type="text"
+								class="ui-input step-comment"
+								value={step.comment}
+								oninput={(e) => actions.onCommentChange(step.id, e.currentTarget.value)}
+								onblur={flushPreviewRender}
+								placeholder="Add comment (optional)…"
+							/>
+						</div>
 					</div>
 					<div class="step-controls">
 						<button
@@ -518,8 +539,22 @@
 	.step-fields {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: var(--md-sys-space-1-5);
 		min-width: 0;
+	}
+
+	.step-field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--md-sys-space-0-5);
+		min-width: 0;
+	}
+
+	.step-field-label {
+		font-size: var(--text-xs);
+		font-weight: 500;
+		line-height: var(--leading-tight);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.step-latex,
