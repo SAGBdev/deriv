@@ -1,4 +1,4 @@
-import { flushSync } from 'svelte';
+import { flushSync, untrack } from 'svelte';
 import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 import { exportRegionToPng } from '#lib/canvas/export.ts';
 import type { Rect } from '#lib/canvas/types.ts';
@@ -36,6 +36,7 @@ import type {
 	ChainFormat,
 	WorkspaceMode
 } from './types.ts';
+import { ViewportImageDecoder } from './viewport-image-decoder.ts';
 
 export type { CanvasControllerHost } from './types.ts';
 
@@ -51,6 +52,7 @@ export class CanvasController {
 	private readonly mediaIngestion: CanvasMediaIngestion;
 	private readonly input: CanvasInputStateMachine;
 	private readonly keyboard: CanvasKeyboardRouter;
+	private readonly imageDecoder: ViewportImageDecoder;
 	private readonly host: CanvasControllerHost;
 	private disposed = false;
 	private clearGeneration = 0;
@@ -206,7 +208,8 @@ export class CanvasController {
 						strokeColorOverride: '#000000',
 						strokeWidthOverride: computeOcrStrokeWidth(rect.height)
 					},
-					images
+					images,
+					this.doc.getImageBlob
 				),
 			onCaptureSettled: (captureId) => {
 				this.ui.openCapture(captureId);
@@ -215,8 +218,25 @@ export class CanvasController {
 			},
 			onPersistCaptures: () => this.persistence.schedulePersist('captures')
 		});
+		this.imageDecoder = new ViewportImageDecoder({
+			getImageBlob: this.doc.getImageBlob,
+			onDecoded: (imageId, blob, surface) => {
+				if (this.disposed) return false;
+				const attached = this.doc.attachDecodedImageSurface(imageId, blob, surface);
+				if (attached) {
+					this.scheduleRender();
+				}
+				return attached;
+			}
+		});
 		this.viewport = new CanvasViewportAdapter({
 			renderFrame: (ctx, canvas, m) => {
+				this.imageDecoder.syncViewport(
+					this.doc.images,
+					this.ui.camera,
+					m.viewportWidth,
+					m.viewportHeight
+				);
 				const now = performance.now();
 				this.draftCapture.pruneExpiredShrinkAnims(now);
 				const pointerOverlay = this.input.getRenderOverlayState();
@@ -250,6 +270,9 @@ export class CanvasController {
 			},
 			onViewportResize: (w, h) => {
 				this.ui.setViewportSize(w, h);
+				untrack(() => {
+					this.imageDecoder.syncViewport(this.doc.images, this.ui.camera, w, h);
+				});
 			}
 		});
 		this.cameraController = new CanvasCameraController({
@@ -352,17 +375,33 @@ export class CanvasController {
 	scheduleRender = () => this.viewport.scheduleRender();
 	attachCanvas = (node: HTMLCanvasElement) => {
 		let cancelled = false;
+		const generation = this.clearGeneration;
 		return this.viewport.attachCanvas(node, {
 			onAttach: () => {
 				void this.persistence.loadHydratedState().then((restored) => {
-					if (cancelled || !restored || this.hasContent) return;
+					if (
+						cancelled ||
+						this.disposed ||
+						this.clearGeneration !== generation ||
+						!restored ||
+						this.hasContent
+					) {
+						return;
+					}
 					this.doc.applyRestoredState(restored);
 					this.ui.setCamera(restored.camera);
 					this.scheduleRender();
+					this.imageDecoder.syncViewport(
+						this.doc.images,
+						this.camera,
+						this.viewportWidth,
+						this.viewportHeight
+					);
 				});
 			},
 			onDetach: () => {
 				cancelled = true;
+				this.imageDecoder.reset();
 				this.persistence.cancelPendingSave();
 			}
 		});
@@ -614,6 +653,7 @@ export class CanvasController {
 	};
 	clearAllData = async () => {
 		this.clearGeneration += 1;
+		this.imageDecoder.reset();
 		this.ocr.abortAll();
 		this.doc.clearDocument(true);
 		this.input.resetTransientState();
@@ -673,6 +713,8 @@ export class CanvasController {
 
 	dispose = () => {
 		this.disposed = true;
+		this.imageDecoder.dispose();
+		this.doc.disposeBitmaps();
 		this.cameraController.dispose();
 		this.ocr.abortAll();
 		this.persistence.cancelPendingSave();

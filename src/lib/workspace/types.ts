@@ -1,3 +1,4 @@
+import type { DecodedImageSurface } from '#lib/canvas/export.ts';
 import type { CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import type {
 	OcrInput,
@@ -46,10 +47,12 @@ export const PEN_SIZES = [
 
 export type PenSize = (typeof PEN_SIZES)[number];
 
+export type CanvasImageSurface = DecodedImageSurface;
+
 export interface CanvasImage {
 	id: string;
 	rect: Rect;
-	canvas: HTMLCanvasElement;
+	canvas?: CanvasImageSurface;
 }
 
 export interface CaptureLink {
@@ -135,7 +138,7 @@ export interface CopiedCaptureItem {
 export interface CopiedImageItem {
 	sourceId?: string;
 	rect: Rect;
-	canvas: HTMLCanvasElement;
+	canvas?: CanvasImageSurface;
 }
 
 export interface CopiedCaptureBundle {

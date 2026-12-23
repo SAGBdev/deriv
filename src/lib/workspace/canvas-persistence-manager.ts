@@ -3,7 +3,6 @@ import {
 	deleteCanvasDatabase,
 	loadCanvasState,
 	saveCanvasSlices,
-	type PersistedCanvasImage,
 	type PersistedCanvasState,
 	type SaveCanvasSlicesInput,
 	type StorageSlice
@@ -227,14 +226,14 @@ export class CanvasPersistenceManager {
 			saved.strokes.length > 0 || saved.captures.length > 0 || saved.images.length > 0;
 		if (!hasSavedContent) return null;
 
-		const hydratedImages = (
-			await Promise.all(saved.images.map((item) => this.hydrateImage(item)))
-		).filter((item): item is { image: CanvasImage; blob: Blob } => item !== null);
 		const restoredImages: CanvasImage[] = [];
 		const imageBlobs = new Map<string, Blob>();
-		for (const item of hydratedImages) {
-			restoredImages.push(item.image);
-			imageBlobs.set(item.image.id, item.blob);
+		for (const item of saved.images) {
+			restoredImages.push({
+				id: item.id,
+				rect: { ...item.rect }
+			});
+			imageBlobs.set(item.id, item.blob);
 		}
 		const restoredCaptures = saved.captures.map((item) => hydratePersistedCapture(item));
 
@@ -291,23 +290,5 @@ export class CanvasPersistenceManager {
 		this.cancelPendingSave();
 		this.clearDirtyTracking();
 		await this.deleteDatabase();
-	}
-
-	private async hydrateImage(
-		item: PersistedCanvasImage
-	): Promise<{ image: CanvasImage; blob: Blob } | null> {
-		try {
-			const canvas = await this.decodeImageBlob(item.blob);
-			return {
-				image: {
-					id: item.id,
-					rect: { ...item.rect },
-					canvas
-				},
-				blob: item.blob
-			};
-		} catch {
-			return null;
-		}
 	}
 }

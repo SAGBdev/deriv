@@ -1,4 +1,9 @@
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import {
+	closeImageSurfaceIfBitmap,
+	isImageSurfaceReady,
+	type DecodedImageSurface
+} from '#lib/canvas/export.ts';
 import type { Rect, Stroke } from '#lib/canvas/types.ts';
 import {
 	buildCopiedCaptureBundle,
@@ -233,10 +238,23 @@ export class CanvasDocumentState {
 
 	pushUndoSnapshot(): void {
 		const hadRedo = this.redoStack.length > 0;
+		const discardedSurfaces: DecodedImageSurface[] = [];
+		for (const snap of this.redoStack) {
+			for (const img of snap.images) {
+				if (img.canvas) discardedSurfaces.push(img.canvas);
+			}
+		}
+		const oldest = this.undoStack.length > 0 ? this.undoStack[0] : null;
 		pushBoundedSnapshot(this.undoStack, this.createSnapshot());
+		if (oldest && this.undoStack[0] !== oldest) {
+			for (const img of oldest.images) {
+				if (img.canvas) discardedSurfaces.push(img.canvas);
+			}
+		}
 		this.redoStack = [];
 		this.undoCount = this.undoStack.length;
 		this.redoCount = 0;
+		this.releaseUnreferencedBitmaps(discardedSurfaces);
 		if (hadRedo || Object.keys(this.imageBlobs).length > 0) {
 			this.evictUnusedImageBlobs();
 		}
@@ -551,7 +569,14 @@ export class CanvasDocumentState {
 			links: this.links
 		});
 		if (!bundle) return false;
+		const prevCopiedSurfaces: DecodedImageSurface[] = [];
+		if (this.copiedCaptures) {
+			for (const item of this.copiedCaptures.images) {
+				if (item.canvas) prevCopiedSurfaces.push(item.canvas);
+			}
+		}
 		this.copiedCaptures = bundle;
+		this.releaseUnreferencedBitmaps(prevCopiedSurfaces);
 		if (Object.keys(this.imageBlobs).length > 0) {
 			this.evictUnusedImageBlobs();
 		}
@@ -654,7 +679,93 @@ export class CanvasDocumentState {
 		}
 	}
 
+	attachDecodedImageSurface(imageId: string, blob: Blob, surface: DecodedImageSurface): boolean {
+		if (this.imageBlobs[imageId] !== blob) {
+			return false;
+		}
+		let attached = false;
+		let attachedInLive = false;
+		for (const img of this.images) {
+			if (img.id === imageId && !isImageSurfaceReady(img.canvas)) {
+				img.canvas = surface;
+				attached = true;
+				attachedInLive = true;
+			}
+		}
+		for (const snap of this.undoStack) {
+			for (const img of snap.images) {
+				if (img.id === imageId && !isImageSurfaceReady(img.canvas)) {
+					img.canvas = surface;
+					attached = true;
+				}
+			}
+		}
+		for (const snap of this.redoStack) {
+			for (const img of snap.images) {
+				if (img.id === imageId && !isImageSurfaceReady(img.canvas)) {
+					img.canvas = surface;
+					attached = true;
+				}
+			}
+		}
+		if (this.copiedCaptures) {
+			for (const item of this.copiedCaptures.images) {
+				if (item.sourceId === imageId && !isImageSurfaceReady(item.canvas)) {
+					item.canvas = surface;
+					attached = true;
+				}
+			}
+		}
+		if (attachedInLive) {
+			this.images = [...this.images];
+			this.baseSceneVersion += 1;
+		}
+		return attached;
+	}
+
+	private collectReferencedSurfaces(): Set<DecodedImageSurface> {
+		const referenced = new SvelteSet<DecodedImageSurface>();
+		for (const img of this.images) {
+			if (img.canvas) referenced.add(img.canvas);
+		}
+		for (const snap of this.undoStack) {
+			for (const img of snap.images) {
+				if (img.canvas) referenced.add(img.canvas);
+			}
+		}
+		for (const snap of this.redoStack) {
+			for (const img of snap.images) {
+				if (img.canvas) referenced.add(img.canvas);
+			}
+		}
+		if (this.copiedCaptures) {
+			for (const item of this.copiedCaptures.images) {
+				if (item.canvas) referenced.add(item.canvas);
+			}
+		}
+		return referenced;
+	}
+
+	private releaseUnreferencedBitmaps(candidates: readonly DecodedImageSurface[]): void {
+		if (candidates.length === 0) return;
+		const referenced = this.collectReferencedSurfaces();
+		const closed = new SvelteSet<DecodedImageSurface>();
+		for (const surface of candidates) {
+			if (referenced.has(surface) || closed.has(surface)) continue;
+			closed.add(surface);
+			closeImageSurfaceIfBitmap(surface);
+		}
+	}
+
+	disposeBitmaps(): void {
+		const allSurfaces = this.collectReferencedSurfaces();
+		for (const surface of allSurfaces) {
+			closeImageSurfaceIfBitmap(surface);
+		}
+	}
+
 	clearDocument(clearHistory: boolean): { removedStrokeIds: string[]; removedImageIds: string[] } {
+		const candidateSurfaces = clearHistory ? Array.from(this.collectReferencedSurfaces()) : [];
 		const removedStrokeIds = this.clearStrokes(false);
 		const removedImageIds = this.images.map((img) => img.id);
 		this.images = [];
@@ -667,6 +778,7 @@ export class CanvasDocumentState {
 			this.undoCount = 0;
 			this.redoCount = 0;
 			this.copiedCaptures = null;
+			this.releaseUnreferencedBitmaps(candidateSurfaces);
 			for (const key of Object.keys(this.imageBlobs)) {
 				delete this.imageBlobs[key];
 			}

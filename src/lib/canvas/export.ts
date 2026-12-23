@@ -80,16 +80,32 @@ export async function compressCanvasForStorage(
 
 const MAX_EXPORT_EDGE = 2048;
 
+export type DecodedImageSurface = ImageBitmap | HTMLCanvasElement;
+
+export function isImageSurfaceReady(
+	surface: DecodedImageSurface | undefined
+): surface is DecodedImageSurface {
+	return surface !== undefined && surface.width !== 0 && surface.height !== 0;
+}
+
+export function closeImageSurfaceIfBitmap(surface: DecodedImageSurface | undefined): void {
+	if (surface && 'close' in surface && typeof surface.close === 'function') {
+		surface.close();
+	}
+}
+
 export interface ExportImageSource {
+	id?: string;
 	rect: Rect;
-	canvas: HTMLCanvasElement;
+	canvas?: DecodedImageSurface;
 }
 
 export async function exportRegionToPng(
 	strokes: readonly Stroke[],
 	worldRect: Rect,
 	options: ExportOptions = {},
-	images: readonly ExportImageSource[] = []
+	images: readonly ExportImageSource[] = [],
+	getImageBlob?: (id: string) => Blob | undefined
 ): Promise<ExportedRegion> {
 	const padding = options.padding ?? 16;
 	const baseScale = options.scale ?? 2;
@@ -99,79 +115,129 @@ export async function exportRegionToPng(
 		(img) => img.rect.width > 0 && img.rect.height > 0 && rectsIntersect(img.rect, worldRect)
 	);
 
-	let scale = baseScale;
-	for (const img of intersectingImages) {
-		const nativeScale = Math.max(
-			img.canvas.width / img.rect.width,
-			img.canvas.height / img.rect.height
+	const temporarySurfaces: DecodedImageSurface[] = [];
+	const resolvedImages: { rect: Rect; surface: DecodedImageSurface }[] = [];
+
+	try {
+		const decodedResults = await Promise.all(
+			intersectingImages.map(async (img) => {
+				if (isImageSurfaceReady(img.canvas)) {
+					return { rect: img.rect, surface: img.canvas, temporary: false };
+				}
+				const blob = img.id !== undefined ? getImageBlob?.(img.id) : undefined;
+				if (!blob) {
+					return null;
+				}
+				try {
+					const surface = await decodeImageBlob(blob);
+					return { rect: img.rect, surface, temporary: true };
+				} catch {
+					return null;
+				}
+			})
 		);
-		if (Number.isFinite(nativeScale) && nativeScale > scale) {
-			scale = nativeScale;
+
+		for (const item of decodedResults) {
+			if (!item) continue;
+			if (item.temporary) {
+				temporarySurfaces.push(item.surface);
+			}
+			resolvedImages.push({ rect: item.rect, surface: item.surface });
 		}
-	}
 
-	const rawSpanX = Math.max(1, worldRect.width + padding * 2);
-	const rawSpanY = Math.max(1, worldRect.height + padding * 2);
-	const maxScaleForEdge = MAX_EXPORT_EDGE / Math.max(rawSpanX, rawSpanY);
-	if (scale > baseScale && scale > maxScaleForEdge) {
-		scale = Math.max(baseScale, maxScaleForEdge);
-	}
-
-	const width = Math.max(1, Math.ceil((worldRect.width + padding * 2) * scale));
-	const height = Math.max(1, Math.ceil((worldRect.height + padding * 2) * scale));
-
-	const canvas = document.createElement('canvas');
-	canvas.width = width;
-	canvas.height = height;
-
-	const ctx = canvas.getContext('2d');
-	if (!ctx) {
-		throw new Error('Could not acquire 2D canvas context for PNG export.');
-	}
-
-	ctx.fillStyle = background;
-	ctx.fillRect(0, 0, width, height);
-
-	ctx.setTransform(
-		scale,
-		0,
-		0,
-		scale,
-		(-worldRect.x + padding) * scale,
-		(-worldRect.y + padding) * scale
-	);
-
-	if (intersectingImages.length > 0) {
-		ctx.save();
-		ctx.beginPath();
-		ctx.rect(worldRect.x, worldRect.y, worldRect.width, worldRect.height);
-		ctx.clip();
-		for (const img of intersectingImages) {
-			ctx.drawImage(img.canvas, img.rect.x, img.rect.y, img.rect.width, img.rect.height);
-		}
-		ctx.restore();
-	}
-
-	const { strokeColorOverride, strokeWidthOverride } = options;
-
-	for (const stroke of strokes) {
-		if (rectsIntersect(stroke.bounds, worldRect)) {
-			drawStroke(
-				ctx,
-				stroke,
-				strokeColorOverride,
-				strokeWidthOverride !== undefined ? { uniformWidth: strokeWidthOverride } : undefined
+		let scale = baseScale;
+		for (const img of resolvedImages) {
+			const nativeScale = Math.max(
+				img.surface.width / img.rect.width,
+				img.surface.height / img.rect.height
 			);
+			if (Number.isFinite(nativeScale) && nativeScale > scale) {
+				scale = nativeScale;
+			}
+		}
+
+		const rawSpanX = Math.max(1, worldRect.width + padding * 2);
+		const rawSpanY = Math.max(1, worldRect.height + padding * 2);
+		const maxScaleForEdge = MAX_EXPORT_EDGE / Math.max(rawSpanX, rawSpanY);
+		if (scale > baseScale && scale > maxScaleForEdge) {
+			scale = Math.max(baseScale, maxScaleForEdge);
+		}
+
+		const width = Math.max(1, Math.ceil((worldRect.width + padding * 2) * scale));
+		const height = Math.max(1, Math.ceil((worldRect.height + padding * 2) * scale));
+
+		const canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+
+		const ctx = canvas.getContext('2d');
+		if (!ctx) {
+			throw new Error('Could not acquire 2D canvas context for PNG export.');
+		}
+
+		ctx.fillStyle = background;
+		ctx.fillRect(0, 0, width, height);
+
+		ctx.setTransform(
+			scale,
+			0,
+			0,
+			scale,
+			(-worldRect.x + padding) * scale,
+			(-worldRect.y + padding) * scale
+		);
+
+		if (resolvedImages.length > 0) {
+			ctx.save();
+			ctx.beginPath();
+			ctx.rect(worldRect.x, worldRect.y, worldRect.width, worldRect.height);
+			ctx.clip();
+			for (const img of resolvedImages) {
+				ctx.drawImage(img.surface, img.rect.x, img.rect.y, img.rect.width, img.rect.height);
+			}
+			ctx.restore();
+		}
+
+		const { strokeColorOverride, strokeWidthOverride } = options;
+
+		for (const stroke of strokes) {
+			if (rectsIntersect(stroke.bounds, worldRect)) {
+				drawStroke(
+					ctx,
+					stroke,
+					strokeColorOverride,
+					strokeWidthOverride !== undefined ? { uniformWidth: strokeWidthOverride } : undefined
+				);
+			}
+		}
+
+		const blob = await canvasToBlob(canvas, 'image/png');
+
+		return {
+			blob,
+			width,
+			height
+		};
+	} finally {
+		for (const surface of temporarySurfaces) {
+			closeImageSurfaceIfBitmap(surface);
 		}
 	}
+}
 
-	const blob = await canvasToBlob(canvas, 'image/png');
-
-	return {
-		blob,
-		width,
-		height
-	};
+export async function decodeImageBlob(sourceBlob: Blob): Promise<DecodedImageSurface> {
+	if (typeof createImageBitmap === 'function') {
+		try {
+			const bitmap = await createImageBitmap(sourceBlob, { imageOrientation: 'from-image' });
+			if (bitmap.width > 0 && bitmap.height > 0) {
+				return bitmap;
+			}
+			bitmap.close();
+		} catch {
+			// Fall back to HTMLCanvasElement decoding (e.g. SVG or unsupported createImageBitmap option)
+		}
+	}
+	return decodeImageBlobToCanvas(sourceBlob);
 }
 
 export async function decodeImageBlobToCanvas(sourceBlob: Blob): Promise<HTMLCanvasElement> {

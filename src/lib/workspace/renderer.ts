@@ -1,4 +1,5 @@
 import { applyCameraTransform, screenToWorld } from '#lib/canvas/camera.ts';
+import { isImageSurfaceReady } from '#lib/canvas/export.ts';
 import { rectsIntersect } from '#lib/canvas/geometry.ts';
 import { drawStroke } from '#lib/canvas/stroke-renderer.ts';
 import type { Camera, Rect, Stroke } from '#lib/canvas/types.ts';
@@ -488,12 +489,14 @@ function drawCanvasImage(
 	const { rect } = img;
 	const r = Math.min(captureRadiusWorld, rect.width / 2, rect.height / 2);
 
-	ctx.save();
-	ctx.beginPath();
-	ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
-	ctx.clip();
-	ctx.drawImage(img.canvas, rect.x, rect.y, rect.width, rect.height);
-	ctx.restore();
+	if (isImageSurfaceReady(img.canvas)) {
+		ctx.save();
+		ctx.beginPath();
+		ctx.roundRect(rect.x, rect.y, rect.width, rect.height, r);
+		ctx.clip();
+		ctx.drawImage(img.canvas, rect.x, rect.y, rect.width, rect.height);
+		ctx.restore();
+	}
 
 	ctx.save();
 	ctx.strokeStyle = borderColor;

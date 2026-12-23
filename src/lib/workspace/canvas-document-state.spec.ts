@@ -236,4 +236,37 @@ describe('CanvasDocumentState', () => {
 		expect(doc.captureGroups[0].rect.x).toBe(100);
 		expect(doc.strokes[0].points[0].x).toBe(110);
 	});
+
+	it('attaches decoded surfaces across live/history/clipboard and closes bitmaps only when unreferenced', () => {
+		const doc = new CanvasDocumentState();
+		const blob = new Blob(['img']);
+		doc.addImage({ id: 'i1', rect: { x: 0, y: 0, width: 80, height: 40 } });
+		doc.setImageBlob('i1', blob);
+		doc.pushUndoSnapshot();
+		expect(doc.copySelection({ selectedImageSet: new Set(['i1']), selectedCaptureIds: [] })).toBe(
+			true
+		);
+
+		const close = vi.fn();
+		const bitmap = { width: 160, height: 80, close } as unknown as ImageBitmap;
+		const prevImagesRef = doc.images;
+		const prevVersion = doc.baseSceneVersion;
+
+		expect(doc.attachDecodedImageSurface('i1', blob, bitmap)).toBe(true);
+		expect(doc.images).not.toBe(prevImagesRef);
+		expect(doc.baseSceneVersion).toBe(prevVersion + 1);
+		expect(doc.images[0].canvas).toBe(bitmap);
+
+		// Replacing blob rejects stale attach without mutating state
+		const staleBitmap = { width: 10, height: 10, close: vi.fn() } as unknown as ImageBitmap;
+		expect(doc.attachDecodedImageSurface('i1', new Blob(['other']), staleBitmap)).toBe(false);
+
+		// Soft clear keeps bitmap alive because undo snapshot and clipboard still reference it
+		doc.clearDocument(false);
+		expect(close).not.toHaveBeenCalled();
+
+		// Full clear releases the bitmap once
+		doc.clearDocument(true);
+		expect(close).toHaveBeenCalledTimes(1);
+	});
 });
