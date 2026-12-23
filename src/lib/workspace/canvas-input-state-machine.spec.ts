@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/camera.ts';
+import { computeBounds } from '#lib/canvas/geometry.ts';
 import type { Stroke } from '#lib/canvas/types.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
-import {
-	CanvasInputStateMachine,
-	type CanvasPointerStatePort
-} from './canvas-input-state-machine.ts';
-import type { CaptureGroup, WorkspaceMode } from './types.ts';
+import { CanvasInputStateMachine } from './canvas-input-state-machine.ts';
+import { CanvasUiState } from './canvas-ui-state.svelte.ts';
+import type { CaptureGroup } from './types.ts';
 
 function makeStroke(id: string, x: number, y: number): Stroke {
 	const points = [
@@ -33,10 +31,7 @@ function makeGroup(id: string, x: number, y: number): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
@@ -73,34 +68,27 @@ function makePointerEvent(
 	} as unknown as PointerEvent;
 }
 
-function createHarness() {
-	const doc = new CanvasDocumentState();
-	let ctrlPressed = false;
-
-	const state: CanvasPointerStatePort = {
-		mode: 'write',
-		get effectiveMode(): WorkspaceMode {
-			return ctrlPressed ? 'select' : this.mode;
-		},
-		penWidth: 4,
-		camera: { x: 0, y: 0, zoom: 1 },
-		spacePressed: false,
-		isPanning: false,
-		selectedCaptureIds: [],
-		get selectedCaptureSet() {
-			return new Set(this.selectedCaptureIds);
-		},
-		selectedImageIds: [],
-		get selectedImageSet() {
-			return new Set(this.selectedImageIds);
-		},
-		selectedLinkId: null,
-		hoveredCaptureId: null,
-		hoveredImageId: null,
-		hoveredLinkId: null,
-		linkingFromCaptureId: null,
-		draftCaptureRect: null
+function createCaptureMock() {
+	let captured: number | null = null;
+	return {
+		setPointerCapture: vi.fn((id: number) => {
+			captured = id;
+		}),
+		hasPointerCapture: vi.fn((id: number) => captured === id),
+		releasePointerCapture: vi.fn((id: number) => {
+			if (captured === id) captured = null;
+		})
 	};
+}
+
+function createHarness(
+	options: {
+		canvas?: Element | null;
+		canvasRect?: { left: number; top: number; width: number; height: number };
+	} = {}
+) {
+	const doc = new CanvasDocumentState();
+	const state = new CanvasUiState();
 
 	const scheduleRender = vi.fn();
 	const schedulePersist = vi.fn();
@@ -119,10 +107,10 @@ function createHarness() {
 		doc,
 		state,
 		viewport: {
-			canvas: null,
+			canvas: options.canvas ?? null,
 			hasCanvas: () => true,
 			refreshCanvasRect: vi.fn(),
-			getCanvasRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+			getCanvasRect: () => options.canvasRect ?? { left: 0, top: 0, width: 800, height: 600 },
 			scheduleRender
 		},
 		persistence: {
@@ -144,9 +132,7 @@ function createHarness() {
 		doc,
 		state,
 		input,
-		setCtrlPressed: (v: boolean) => {
-			ctrlPressed = v;
-		},
+		setCtrlPressed: (v: boolean) => state.setCtrlPressed(v),
 		spies: {
 			scheduleRender,
 			schedulePersist,
@@ -187,7 +173,7 @@ describe('CanvasInputStateMachine', () => {
 	it('erases strokes near pointer in erase mode and takes a single undo snapshot per gesture', () => {
 		const { doc, state, input, spies } = createHarness();
 		doc.setStrokes([makeStroke('s1', 100, 100), makeStroke('s2', 300, 300)]);
-		(state as { mode: WorkspaceMode }).mode = 'erase';
+		state.setMode('erase');
 
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 105, clientY: 102 }));
 		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 305, clientY: 302 }));
@@ -210,7 +196,7 @@ describe('CanvasInputStateMachine', () => {
 				canvas: {} as HTMLCanvasElement
 			}
 		];
-		(state as { mode: WorkspaceMode }).mode = 'select';
+		state.setMode('select');
 
 		// Drag capture group
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 80, clientY: 80 }));
@@ -257,7 +243,7 @@ describe('CanvasInputStateMachine', () => {
 				canvas: {} as HTMLCanvasElement
 			}
 		];
-		(state as { mode: WorkspaceMode }).mode = 'select';
+		state.setMode('select');
 		const initialVersion = doc.baseSceneVersion;
 
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 120, clientY: 100 }));
@@ -304,7 +290,7 @@ describe('CanvasInputStateMachine', () => {
 				canvas: {} as HTMLCanvasElement
 			}
 		];
-		(state as { mode: WorkspaceMode }).mode = 'select';
+		state.setMode('select');
 		const initialVersion = doc.baseSceneVersion;
 
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 120, clientY: 100 }));
@@ -324,7 +310,7 @@ describe('CanvasInputStateMachine', () => {
 
 	it('completes marquee capture gesture by delegating to createCaptureFromRect', () => {
 		const { state, input, spies } = createHarness();
-		(state as { mode: WorkspaceMode }).mode = 'capture';
+		state.setMode('capture');
 
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 40, clientY: 40 }));
 		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 180, clientY: 140 }));
@@ -341,5 +327,290 @@ describe('CanvasInputStateMachine', () => {
 			{ x: 40, y: 40, width: 140, height: 100 },
 			{ animateFrom: { x: 40, y: 40, width: 140, height: 100 } }
 		);
+	});
+
+	it('clears selectedLinkId when selecting a capture or image via handle drag or marquee click', () => {
+		const { doc, state, input } = createHarness();
+		const g1 = makeGroup('g1', 50, 50);
+		doc.captureGroups = [g1];
+		doc.images = [
+			{
+				id: 'img-1',
+				rect: { x: 250, y: 50, width: 100, height: 80 },
+				canvas: {} as HTMLCanvasElement
+			}
+		];
+
+		// Handle drag on capture clears selectedLinkId
+		state.selectLink('link-1');
+		expect(state.selectedLinkId).toBe('link-1');
+		input.startHandleDrag(makePointerEvent('pointerdown', { clientX: 80, clientY: 80 }), g1);
+		expect(state.selectedLinkId).toBeNull();
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+		input.finishHandleDrag(makePointerEvent('pointerup', { clientX: 80, clientY: 80 }));
+
+		// Marquee click on capture clears selectedLinkId
+		state.setMode('capture');
+		state.selectLink('link-2');
+		expect(state.selectedLinkId).toBe('link-2');
+		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 80, clientY: 80 }));
+		input.finishPointer(makePointerEvent('pointerup', { clientX: 80, clientY: 80 }));
+		expect(state.selectedLinkId).toBeNull();
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+
+		// Marquee click on image clears selectedLinkId
+		state.selectLink('link-3');
+		expect(state.selectedLinkId).toBe('link-3');
+		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 280, clientY: 80 }));
+		input.finishPointer(makePointerEvent('pointerup', { clientX: 280, clientY: 80 }));
+		expect(state.selectedLinkId).toBeNull();
+		expect(state.selectedImageIds).toEqual(['img-1']);
+	});
+
+	it('cancels draw, marquee, link-drag, pan, and erase on pointercancel without committing', () => {
+		const canvas = createCaptureMock();
+		const { doc, state, input, spies } = createHarness({ canvas: canvas as unknown as Element });
+
+		// draw
+		state.setMode('write');
+		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 10, clientY: 10 }));
+		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 50, clientY: 50 }));
+		input.finishPointer(makePointerEvent('pointercancel', { clientX: 50, clientY: 50 }));
+		expect(input.getRenderOverlayState().activeStroke).toBeNull();
+		expect(doc.strokeCount).toBe(0);
+		expect(canvas.releasePointerCapture).toHaveBeenCalledTimes(1);
+
+		// marquee
+		state.setMode('capture');
+		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 20, clientY: 20 }));
+		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 120, clientY: 120 }));
+		input.finishPointer(makePointerEvent('pointercancel', { clientX: 120, clientY: 120 }));
+		expect(input.getRenderOverlayState().selectionRect).toBeNull();
+		expect(spies.createCaptureFromRect).not.toHaveBeenCalled();
+
+		// canvas link-drag
+		const g1 = makeGroup('g1', 10, 10);
+		const g2 = makeGroup('g2', 200, 10);
+		doc.captureGroups = [g1, g2];
+		state.setMode('link');
+		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 30, clientY: 30 }));
+		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 220, clientY: 30 }));
+		expect(input.getRenderOverlayState().linkDrag?.targetId).toBe('g2');
+		input.finishPointer(makePointerEvent('pointercancel', { clientX: 220, clientY: 30 }));
+		expect(input.getRenderOverlayState().linkDrag).toBeNull();
+		expect(spies.createLink).not.toHaveBeenCalled();
+
+		// handle link-drag
+		input.startHandleLinkDrag(makePointerEvent('pointerdown', { clientX: 30, clientY: 30 }), g1);
+		input.moveHandleLinkDrag(makePointerEvent('pointermove', { clientX: 220, clientY: 30 }));
+		expect(input.getRenderOverlayState().linkDrag?.targetId).toBe('g2');
+		input.finishHandleLinkDrag(makePointerEvent('pointercancel', { clientX: 220, clientY: 30 }));
+		expect(input.getRenderOverlayState().linkDrag).toBeNull();
+		expect(input.consumeLastLinkDragMoved()).toBe(false);
+		expect(spies.createLink).not.toHaveBeenCalled();
+
+		// pan
+		spies.schedulePersist.mockClear();
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { button: 1, clientX: 50, clientY: 50 })
+		);
+		expect(state.isPanning).toBe(true);
+		input.finishPointer(makePointerEvent('pointercancel', { button: 1, clientX: 90, clientY: 90 }));
+		expect(state.isPanning).toBe(false);
+		expect(spies.schedulePersist).not.toHaveBeenCalledWith('camera');
+
+		// erase keeps already-applied undo snapshot
+		doc.setStrokes([makeStroke('s1', 100, 100)]);
+		state.setMode('erase');
+		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 105, clientY: 102 }));
+		expect(doc.strokeCount).toBe(0);
+		expect(doc.undoCount).toBe(1);
+		input.finishPointer(makePointerEvent('pointercancel', { clientX: 105, clientY: 102 }));
+		expect(doc.undoCount).toBe(1);
+
+		// Subsequent pointerdown is not blocked after cancel
+		state.setMode('write');
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 2, clientX: 5, clientY: 5 })
+		);
+		expect(input.getRenderOverlayState().activeStroke).not.toBeNull();
+		input.finishPointer(
+			makePointerEvent('pointercancel', { pointerId: 2, clientX: 5, clientY: 5 })
+		);
+		expect(input.getRenderOverlayState().activeStroke).toBeNull();
+	});
+
+	it('releases pointer state after Escape cancelActiveGesture so subsequent input works', () => {
+		const canvas = createCaptureMock();
+		const { doc, state, input, spies } = createHarness({ canvas: canvas as unknown as Element });
+		const g1 = makeGroup('g1', 10, 10);
+		const g2 = makeGroup('g2', 200, 10);
+		doc.captureGroups = [g1, g2];
+
+		// link-drag cancel allows next pointerdown
+		state.setMode('link');
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 1, clientX: 30, clientY: 30 })
+		);
+		input.handlePointerMove(
+			makePointerEvent('pointermove', { pointerId: 1, clientX: 220, clientY: 30 })
+		);
+		expect(input.cancelActiveGesture()).toBe(true);
+		expect(input.getRenderOverlayState().linkDrag).toBeNull();
+		expect(spies.createLink).not.toHaveBeenCalled();
+		expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
+
+		// marquee cancel allows next pointerdown
+		state.setMode('capture');
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 2, clientX: 10, clientY: 10 })
+		);
+		input.handlePointerMove(
+			makePointerEvent('pointermove', { pointerId: 2, clientX: 90, clientY: 90 })
+		);
+		expect(input.cancelActiveGesture()).toBe(true);
+		expect(input.getRenderOverlayState().selectionRect).toBeNull();
+
+		// draw cancel drops stroke
+		state.setMode('write');
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 3, clientX: 10, clientY: 10 })
+		);
+		input.handlePointerMove(
+			makePointerEvent('pointermove', { pointerId: 3, clientX: 50, clientY: 50 })
+		);
+		expect(input.cancelActiveGesture()).toBe(true);
+		expect(input.getRenderOverlayState().activeStroke).toBeNull();
+		expect(doc.strokeCount).toBe(0);
+
+		// pan cancel clears isPanning without persisting
+		spies.schedulePersist.mockClear();
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 4, button: 1, clientX: 0, clientY: 0 })
+		);
+		expect(state.isPanning).toBe(true);
+		expect(input.cancelActiveGesture()).toBe(true);
+		expect(state.isPanning).toBe(false);
+		expect(spies.schedulePersist).not.toHaveBeenCalledWith('camera');
+
+		// idle returns false
+		expect(input.cancelActiveGesture()).toBe(false);
+	});
+
+	it('cleans up panning, frozen chains, capture, and moved flags in resetTransientState', () => {
+		const canvas = createCaptureMock();
+		const { doc, state, input } = createHarness({ canvas: canvas as unknown as Element });
+		const g1 = makeGroup('g1', 50, 50);
+		doc.captureGroups = [g1];
+		const unfreezeSpy = vi.spyOn(doc, 'unfreezeChains');
+
+		// During handle drag
+		input.startHandleDrag(
+			makePointerEvent('pointerdown', { pointerId: 1, clientX: 60, clientY: 60 }),
+			g1
+		);
+		input.moveHandleDrag(
+			makePointerEvent('pointermove', { pointerId: 1, clientX: 120, clientY: 90 })
+		);
+		input.finishHandleDrag(
+			makePointerEvent('pointerup', { pointerId: 1, clientX: 120, clientY: 90 })
+		);
+		expect(unfreezeSpy).toHaveBeenCalledTimes(1);
+
+		// Start another drag and reset mid-flight
+		unfreezeSpy.mockClear();
+		input.startHandleDrag(
+			makePointerEvent('pointerdown', { pointerId: 2, clientX: 120, clientY: 90 }),
+			g1
+		);
+		input.resetTransientState();
+		expect(unfreezeSpy).toHaveBeenCalledTimes(1);
+		expect(input.consumeLastHandleDragMoved()).toBe(false);
+
+		// Pan reset clears isPanning and releases canvas capture
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 3, button: 1, clientX: 10, clientY: 10 })
+		);
+		expect(state.isPanning).toBe(true);
+		input.resetTransientState();
+		expect(state.isPanning).toBe(false);
+		expect(canvas.releasePointerCapture).toHaveBeenCalledWith(3);
+
+		// Link moved flag reset
+		const g2 = makeGroup('g2', 300, 50);
+		doc.captureGroups = [g1, g2];
+		input.startHandleLinkDrag(
+			makePointerEvent('pointerdown', { pointerId: 4, clientX: 130, clientY: 100 }),
+			g1
+		);
+		input.moveHandleLinkDrag(
+			makePointerEvent('pointermove', { pointerId: 4, clientX: 200, clientY: 100 })
+		);
+		input.resetTransientState();
+		expect(input.consumeLastLinkDragMoved()).toBe(false);
+		expect(input.getRenderOverlayState().linkDrag).toBeNull();
+	});
+
+	it('uses zoomed canvas coordinates for handle drags, releases handle capture, and announces link creation', () => {
+		const originalHTMLElement = globalThis.HTMLElement;
+		class FakeHTMLElement {
+			private captured: number | null = null;
+			setPointerCapture = vi.fn((id: number) => {
+				this.captured = id;
+			});
+			hasPointerCapture = vi.fn((id: number) => this.captured === id);
+			releasePointerCapture = vi.fn((id: number) => {
+				if (this.captured === id) this.captured = null;
+			});
+		}
+		globalThis.HTMLElement = FakeHTMLElement as unknown as typeof HTMLElement;
+		try {
+			const { doc, state, input, spies } = createHarness({
+				canvasRect: { left: 40, top: 20, width: 800, height: 600 }
+			});
+			const g1 = makeGroup('g1', 100, 100);
+			const g2 = makeGroup('g2', 250, 100);
+			doc.captureGroups = [g1, g2];
+			state.setCamera({ x: 50, y: 25, zoom: 2 });
+
+			const dragHandle = new FakeHTMLElement();
+			input.startHandleDrag(
+				{
+					...makePointerEvent('pointerdown', { pointerId: 7, clientX: 140, clientY: 170 }),
+					currentTarget: dragHandle
+				} as unknown as PointerEvent,
+				g1
+			);
+			input.moveHandleDrag(
+				makePointerEvent('pointermove', { pointerId: 7, clientX: 240, clientY: 210 })
+			);
+			expect(g1.rect.x).toBe(150);
+			expect(g1.rect.y).toBe(120);
+			input.finishHandleDrag(
+				makePointerEvent('pointerup', { pointerId: 7, clientX: 240, clientY: 210 })
+			);
+			expect(dragHandle.releasePointerCapture).toHaveBeenCalledWith(7);
+			expect(input.consumeLastHandleDragMoved()).toBe(true);
+
+			// Canvas link drag announces consistently with handle link drag
+			// g1 is now at (150, 120)-(250, 180), g2 is at (250, 100)-(350, 160)
+			// With rect (40,20) and camera (50,25, zoom=2):
+			// world (200, 150) -> screen ((200-50)*2 + 40, (150-25)*2 + 20) = (340, 270)
+			// world (300, 130) -> screen ((300-50)*2 + 40, (130-25)*2 + 20) = (540, 230)
+			state.setMode('link');
+			input.handlePointerDown(
+				makePointerEvent('pointerdown', { pointerId: 8, clientX: 340, clientY: 270 })
+			);
+			input.handlePointerMove(
+				makePointerEvent('pointermove', { pointerId: 8, clientX: 540, clientY: 230 })
+			);
+			input.finishPointer(
+				makePointerEvent('pointerup', { pointerId: 8, clientX: 540, clientY: 230 })
+			);
+			expect(spies.createLink).toHaveBeenCalledWith('g1', 'g2');
+			expect(spies.announce).toHaveBeenCalledWith('Linked captures into a derivation chain.');
+		} finally {
+			globalThis.HTMLElement = originalHTMLElement;
+		}
 	});
 });

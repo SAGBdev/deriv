@@ -1,11 +1,11 @@
 import { render } from 'vitest-browser-svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
+import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
 import type { CaptureChain } from '#lib/workspace/graph.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import ChainPopover from './ChainPopover.svelte';
 
-vi.mock('#lib/workspace/popover-layout.ts', { spy: true });
+vi.mock('#lib/ocr/katex.ts', { spy: true });
 
 function makeGroup(id: string, latex: string, comment = ''): CaptureGroup {
 	return {
@@ -18,10 +18,7 @@ function makeGroup(id: string, latex: string, comment = ''): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
@@ -47,21 +44,19 @@ describe('ChainPopover KaTeX memoization', () => {
 		const props = {
 			chain,
 			groups: [g1, g2],
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
+			presentation: 'docked' as const,
 			format: 'markdown' as const,
-			zoomed: false,
-			docked: true,
 			copied: false,
-			onSetFormat: vi.fn(),
-			onLatexChange: vi.fn(),
-			onCommentChange: vi.fn(),
-			onRerunCapture: vi.fn(),
-			onUnlinkCapture: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onClose: vi.fn()
+			actions: {
+				onSetFormat: vi.fn(),
+				onLatexChange: vi.fn(),
+				onCommentChange: vi.fn(),
+				onRerunCapture: vi.fn(),
+				onUnlinkCapture: vi.fn(),
+				onCopy: vi.fn(),
+				onToggleZoom: vi.fn(),
+				onClose: vi.fn()
+			}
 		};
 
 		const view = await render(ChainPopover, props);
@@ -102,21 +97,19 @@ describe('ChainPopover KaTeX memoization', () => {
 		const props = {
 			chain,
 			groups: [g1, g2],
-			camera: { x: 0, y: 0, zoom: 1 },
-			stageWidth: 1000,
-			stageHeight: 700,
+			presentation: 'docked' as const,
 			format: 'aligned' as const,
-			zoomed: false,
-			docked: true,
 			copied: false,
-			onSetFormat: vi.fn(),
-			onLatexChange: vi.fn(),
-			onCommentChange: vi.fn(),
-			onRerunCapture: vi.fn(),
-			onUnlinkCapture: vi.fn(),
-			onCopy: vi.fn(),
-			onToggleZoom: vi.fn(),
-			onClose: vi.fn()
+			actions: {
+				onSetFormat: vi.fn(),
+				onLatexChange: vi.fn(),
+				onCommentChange: vi.fn(),
+				onRerunCapture: vi.fn(),
+				onUnlinkCapture: vi.fn(),
+				onCopy: vi.fn(),
+				onToggleZoom: vi.fn(),
+				onClose: vi.fn()
+			}
 		};
 
 		const view = await render(ChainPopover, props);

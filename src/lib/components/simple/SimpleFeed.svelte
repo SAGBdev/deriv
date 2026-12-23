@@ -11,6 +11,7 @@
 		activeModelValue: string;
 		modelOptions: readonly OcrModelOption[];
 		activeModelCacheStatus?: ActiveOnnxCacheStatus | null;
+		loadingSampleId?: string | null;
 		onInspectImage: (turn: SimpleTurn) => void;
 		onCancel: (turnId: string) => void;
 		onUpdateLatex: (turnId: string, latex: string) => void;
@@ -26,6 +27,7 @@
 		activeModelValue,
 		modelOptions,
 		activeModelCacheStatus = null,
+		loadingSampleId = null,
 		onInspectImage,
 		onCancel,
 		onUpdateLatex,
@@ -96,6 +98,7 @@
 						<button
 							type="button"
 							class="sample-card"
+							disabled={loadingSampleId !== null}
 							onclick={() => onTrySample(sample)}
 							aria-label="Try sample: {sample.label}"
 						>
@@ -164,8 +167,8 @@
 		flex-direction: column;
 		align-items: center;
 		text-align: center;
-		gap: var(--space-3);
-		padding: var(--space-4);
+		gap: var(--md-sys-space-3);
+		padding: var(--md-sys-space-4);
 	}
 
 	.empty-icon {
@@ -173,10 +176,10 @@
 		place-items: center;
 		inline-size: 3.5rem;
 		block-size: 3.5rem;
-		border-radius: var(--radius-sheet);
-		border: 1px solid var(--color-border);
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
+		border-radius: var(--md-sys-shape-corner-large);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface-container);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.empty-state h1 {
@@ -192,7 +195,7 @@
 		margin: 0;
 		max-inline-size: 38ch;
 		font-size: var(--text-sm);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		text-wrap: pretty;
 	}
 
@@ -203,48 +206,48 @@
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.empty-hints li {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1-5);
-		padding-block: var(--space-1);
-		padding-inline: var(--space-2-5);
-		border-radius: var(--radius-pill);
-		border: 1px solid var(--color-border-subtle);
-		background: var(--color-bg-subtle);
+		gap: var(--md-sys-space-1-5);
+		padding-block: var(--md-sys-space-1);
+		padding-inline: var(--md-sys-space-2-5);
+		border-radius: var(--md-sys-shape-corner-full);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface-container);
 		font-size: var(--text-xs);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.empty-hints li.hint-cached {
-		color: var(--color-success);
-		background: var(--color-success-subtle);
-		border-color: color-mix(in oklch, var(--color-success) 28%, transparent);
+		color: var(--md-sys-color-success);
+		background: var(--md-sys-color-success-container);
+		border-color: color-mix(in oklch, var(--md-sys-color-success) 28%, transparent);
 		font-weight: 500;
 	}
 
 	.ephemeral-note {
 		margin: 0;
 		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	.sample-section {
 		inline-size: 100%;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
-		padding-block-start: var(--space-2);
-		border-block-start: 1px solid var(--color-border-subtle);
+		gap: var(--md-sys-space-2);
+		padding-block-start: var(--md-sys-space-2);
+		border-block-start: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.sample-heading {
 		font-size: var(--text-xs);
 		font-weight: 600;
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
 	}
@@ -252,19 +255,19 @@
 	.sample-grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.sample-card {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 		padding: var(--md-sys-space-3);
-		border: 1px solid var(--color-border-control);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-medium);
 		background: var(--md-sys-color-surface-container-lowest);
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 		cursor: pointer;
 		transition:
 			border-color var(--motion) ease,
@@ -272,13 +275,18 @@
 			transform var(--motion) ease;
 	}
 
-	.sample-card:hover {
-		border-color: var(--color-border-control-strong);
-		background: var(--color-bg);
+	.sample-card:hover:not(:disabled) {
+		border-color: var(--md-sys-color-outline-strong);
+		background: var(--md-sys-color-surface);
 	}
 
-	.sample-card:active {
+	.sample-card:active:not(:disabled) {
 		transform: scale(0.985);
+	}
+
+	.sample-card:disabled {
+		opacity: 0.5;
+		cursor: wait;
 	}
 
 	.sample-thumb {
@@ -287,14 +295,14 @@
 		block-size: auto;
 		aspect-ratio: 640 / 220;
 		object-fit: contain;
-		border-radius: var(--radius-xs);
-		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		border: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.sample-caption {
 		font-size: var(--text-xs);
 		font-weight: 500;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.sr-only {

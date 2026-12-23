@@ -1,15 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-	CanvasMediaIngestion,
-	extractImageFile,
-	type CanvasMediaIngestionStatePort
-} from './canvas-media-ingestion.ts';
+import { CanvasMediaIngestion, extractImageFile } from './canvas-media-ingestion.ts';
+import { CanvasUiState } from './canvas-ui-state.svelte.ts';
 
 function createHarness(hasCopiedCaptures = false) {
-	const state: CanvasMediaIngestionStatePort = {
-		camera: { x: 10, y: 20, zoom: 2 },
-		isDragOver: false
-	};
+	const state = new CanvasUiState();
+	state.setCamera({ x: 10, y: 20, zoom: 2 });
 	const addCanvasImage = vi.fn(() => Promise.resolve());
 	const pasteCopiedCaptures = vi.fn();
 

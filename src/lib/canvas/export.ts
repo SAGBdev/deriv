@@ -1,4 +1,5 @@
-import { drawStroke, rectsIntersect } from './camera';
+import { rectsIntersect } from './geometry';
+import { drawStroke } from './stroke-renderer';
 import type { ExportOptions, ExportedRegion, Rect, Stroke } from './types';
 
 function canvasToBlob(

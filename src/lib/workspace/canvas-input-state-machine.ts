@@ -1,9 +1,5 @@
-import {
-	computeBounds,
-	normalizeRect,
-	pointNearStroke,
-	screenToWorld
-} from '#lib/canvas/camera.ts';
+import { screenToWorld } from '#lib/canvas/camera.ts';
+import { computeBounds, normalizeRect, pointNearStroke } from '#lib/canvas/geometry.ts';
 import { StrokeSmoother } from '#lib/canvas/smoother.ts';
 import type { Camera, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
@@ -22,6 +18,58 @@ import {
 const STROKE_COLOR = '#171614';
 const ERASER_SCREEN_RADIUS = 12;
 const MIN_STROKE_SCREEN_SPACING = 1.5;
+const MIN_LINK_DRAG_SCREEN_DISTANCE = 4;
+
+type GestureSource = 'canvas' | 'handle';
+
+interface BaseActiveGesture {
+	pointerId: number;
+	captureTarget: Element | null;
+}
+
+type PanGesture = BaseActiveGesture & {
+	kind: 'pan';
+	lastScreen: { x: number; y: number };
+};
+
+type DrawGesture = BaseActiveGesture & {
+	kind: 'draw';
+	stroke: Stroke;
+	smoother: StrokeSmoother;
+};
+
+type EraseGesture = BaseActiveGesture & {
+	kind: 'erase';
+	snapshotTaken: boolean;
+};
+
+type MarqueeGesture = BaseActiveGesture & {
+	kind: 'marquee';
+	start: { x: number; y: number };
+	rect: Rect;
+};
+
+type GroupDragGesture = BaseActiveGesture & {
+	kind: 'group-drag';
+	drag: GroupDragState;
+	source: GestureSource;
+};
+
+type LinkDragGesture = BaseActiveGesture & {
+	kind: 'link-drag';
+	drag: LinkDragState;
+	source: GestureSource;
+	startScreen: { x: number; y: number } | null;
+};
+
+type ActiveGesture =
+	| { kind: 'idle' }
+	| PanGesture
+	| DrawGesture
+	| EraseGesture
+	| MarqueeGesture
+	| GroupDragGesture
+	| LinkDragGesture;
 
 export interface PointerRenderOverlayState {
 	activeStroke: Stroke | null;
@@ -35,19 +83,33 @@ export interface CanvasPointerStatePort {
 	readonly mode: WorkspaceMode;
 	readonly effectiveMode: WorkspaceMode;
 	readonly penWidth: number;
-	camera: Camera;
+	readonly camera: Camera;
 	readonly spacePressed: boolean;
-	isPanning: boolean;
-	selectedCaptureIds: string[];
+	readonly isPanning: boolean;
+	readonly selectedCaptureIds: readonly string[];
 	readonly selectedCaptureSet: ReadonlySet<string>;
-	selectedImageIds: string[];
+	readonly selectedImageIds: readonly string[];
 	readonly selectedImageSet: ReadonlySet<string>;
-	selectedLinkId: string | null;
-	hoveredCaptureId: string | null;
-	hoveredImageId: string | null;
-	hoveredLinkId: string | null;
+	readonly zoomedCaptureId: string | null;
 	readonly linkingFromCaptureId: string | null;
-	draftCaptureRect: Rect | null;
+	setCamera: (camera: Camera) => void;
+	setPanning: (panning: boolean) => void;
+	selectSingleCapture: (id: string) => void;
+	selectSingleImage: (id: string) => void;
+	selectLink: (id: string) => void;
+	clearSelectedLink: () => void;
+	addCaptureToSelection: (id: string) => void;
+	addImageToSelection: (id: string) => void;
+	removeCaptureFromSelection: (id: string) => void;
+	removeImageFromSelection: (id: string) => void;
+	clearSelection: () => void;
+	setHoverTargets: (targets: {
+		captureId: string | null;
+		imageId: string | null;
+		linkId: string | null;
+	}) => boolean;
+	clearHoverTargets: () => boolean;
+	setDraftCaptureRect: (rect: Rect | null) => void;
 }
 
 export type CanvasPointerDocPort = Pick<
@@ -102,19 +164,44 @@ export interface CanvasPointerGestureContext {
 	flushSync?: (fn: () => void) => void;
 }
 
+function getElementCaptureTarget(target: EventTarget | null): Element | null {
+	return typeof HTMLElement !== 'undefined' && target instanceof HTMLElement ? target : null;
+}
+
+function trySetPointerCapture(target: Element | null, pointerId: number): void {
+	try {
+		if (target && typeof target.setPointerCapture === 'function') {
+			target.setPointerCapture(pointerId);
+		}
+	} catch {
+		// Ignore synthetic PointerEvents without an active pointer
+	}
+}
+
+function tryReleasePointerCapture(target: Element | null, pointerId: number): void {
+	try {
+		if (
+			target &&
+			typeof target.hasPointerCapture === 'function' &&
+			target.hasPointerCapture(pointerId)
+		) {
+			target.releasePointerCapture(pointerId);
+		}
+	} catch {
+		// Ignore synthetic PointerEvents without an active pointer
+	}
+}
+
+function getPressure(e: { pointerType?: string; pressure?: number }): number {
+	if (e.pointerType === 'pen' && e.pressure !== undefined && e.pressure > 0) {
+		return e.pressure;
+	}
+	return 0.5;
+}
+
 export class CanvasInputStateMachine {
-	private activeStroke: Stroke | null = null;
-	private strokeSmoother: StrokeSmoother | null = null;
-	private isErasing = false;
-	private eraseSnapshotTaken = false;
-	private selectionStart: { x: number; y: number } | null = null;
-	private selectionRect: Rect | null = null;
-	private activePointerId: number | null = null;
-	private panLastScreen: { x: number; y: number } | null = null;
-	private draggingGroup: GroupDragState | null = null;
-	private linkDrag: LinkDragState | null = null;
+	private activeGesture: ActiveGesture = { kind: 'idle' };
 	private lastHandleDragMoved = false;
-	private lastLinkDragStart: { x: number; y: number } | null = null;
 	private lastLinkDragMoved = false;
 
 	private readonly ctx: CanvasPointerGestureContext;
@@ -128,61 +215,109 @@ export class CanvasInputStateMachine {
 	}
 
 	getRenderOverlayState(): PointerRenderOverlayState {
-		const drag = this.draggingGroup;
-		const hasOffset = drag !== null && drag.moved && (drag.offsetX !== 0 || drag.offsetY !== 0);
-		return {
-			activeStroke: this.activeStroke,
-			linkDrag: this.linkDrag,
-			selectionRect: this.selectionRect,
-			draggedStrokeOffset:
-				hasOffset && drag.origStrokes.length > 0
-					? {
-							strokeIds: drag.draggedStrokeIds,
-							dx: drag.offsetX,
-							dy: drag.offsetY
-						}
-					: null,
-			draggedImageOffset:
-				hasOffset && drag.imageItems.length > 0
-					? {
-							imageIds: drag.draggedImageIds,
-							dx: drag.offsetX,
-							dy: drag.offsetY
-						}
-					: null
-		};
+		switch (this.activeGesture.kind) {
+			case 'draw':
+				return {
+					activeStroke: this.activeGesture.stroke,
+					linkDrag: null,
+					selectionRect: null,
+					draggedStrokeOffset: null,
+					draggedImageOffset: null
+				};
+			case 'link-drag':
+				return {
+					activeStroke: null,
+					linkDrag: this.activeGesture.drag,
+					selectionRect: null,
+					draggedStrokeOffset: null,
+					draggedImageOffset: null
+				};
+			case 'marquee':
+				return {
+					activeStroke: null,
+					linkDrag: null,
+					selectionRect: this.activeGesture.rect,
+					draggedStrokeOffset: null,
+					draggedImageOffset: null
+				};
+			case 'group-drag': {
+				const { drag } = this.activeGesture;
+				const hasOffset = drag.moved && (drag.offsetX !== 0 || drag.offsetY !== 0);
+				return {
+					activeStroke: null,
+					linkDrag: null,
+					selectionRect: null,
+					draggedStrokeOffset:
+						hasOffset && drag.origStrokes.length > 0
+							? {
+									strokeIds: drag.draggedStrokeIds,
+									dx: drag.offsetX,
+									dy: drag.offsetY
+								}
+							: null,
+					draggedImageOffset:
+						hasOffset && drag.imageItems.length > 0
+							? {
+									imageIds: drag.draggedImageIds,
+									dx: drag.offsetX,
+									dy: drag.offsetY
+								}
+							: null
+				};
+			}
+			case 'idle':
+			case 'pan':
+			case 'erase':
+				return {
+					activeStroke: null,
+					linkDrag: null,
+					selectionRect: null,
+					draggedStrokeOffset: null,
+					draggedImageOffset: null
+				};
+		}
 	}
 
 	resetTransientState(): void {
-		this.activeStroke = null;
-		this.strokeSmoother = null;
-		this.isErasing = false;
-		this.eraseSnapshotTaken = false;
-		this.selectionStart = null;
-		this.selectionRect = null;
-		this.activePointerId = null;
-		this.panLastScreen = null;
-		this.draggingGroup = null;
-		this.linkDrag = null;
+		const gesture = this.releaseActiveGesture();
+		if (gesture.kind === 'group-drag') {
+			this.ctx.doc.unfreezeChains();
+		}
+		if (gesture.kind === 'pan' || this.state.isPanning) {
+			this.state.setPanning(false);
+		}
+		this.lastHandleDragMoved = false;
+		this.lastLinkDragMoved = false;
 	}
 
 	cancelActiveGesture(): boolean {
-		if (this.draggingGroup) {
-			this.cancelGroupDragState(this.draggingGroup);
-			return true;
+		const gesture = this.releaseActiveGesture();
+		switch (gesture.kind) {
+			case 'idle':
+				return false;
+			case 'group-drag':
+				if (gesture.source === 'handle') {
+					this.lastHandleDragMoved = false;
+				}
+				this.cancelGroupDragState(gesture.drag);
+				return true;
+			case 'link-drag':
+				if (gesture.source === 'handle') {
+					this.lastLinkDragMoved = false;
+				}
+				this.ctx.viewport.scheduleRender();
+				return true;
+			case 'marquee':
+			case 'draw':
+				this.ctx.viewport.scheduleRender();
+				return true;
+			case 'pan':
+				this.state.setPanning(false);
+				return true;
+			case 'erase':
+				// Keep already-applied undo snapshot so erased strokes remain undoable.
+				return true;
 		}
-		if (this.linkDrag) {
-			this.linkDrag = null;
-			this.ctx.viewport.scheduleRender();
-			return true;
-		}
-		if (this.selectionStart || this.selectionRect) {
-			this.selectionStart = null;
-			this.selectionRect = null;
-			this.ctx.viewport.scheduleRender();
-			return true;
-		}
-		return false;
 	}
 
 	consumeLastHandleDragMoved = (): boolean => {
@@ -197,6 +332,20 @@ export class CanvasInputStateMachine {
 		return moved;
 	};
 
+	private beginGesture(gesture: Exclude<ActiveGesture, { kind: 'idle' }>): void {
+		this.activeGesture = gesture;
+		trySetPointerCapture(gesture.captureTarget, gesture.pointerId);
+	}
+
+	private releaseActiveGesture(): ActiveGesture {
+		const gesture = this.activeGesture;
+		this.activeGesture = { kind: 'idle' };
+		if (gesture.kind !== 'idle') {
+			tryReleasePointerCapture(gesture.captureTarget, gesture.pointerId);
+		}
+		return gesture;
+	}
+
 	private getCanvasPoint(e: { clientX: number; clientY: number }): {
 		sx: number;
 		sy: number;
@@ -210,14 +359,7 @@ export class CanvasInputStateMachine {
 		return { sx, sy, wx: world.x, wy: world.y };
 	}
 
-	private getPressure(e: { pointerType?: string; pressure?: number }): number {
-		if (e.pointerType === 'pen' && (e.pressure ?? 0) > 0) {
-			return e.pressure!;
-		}
-		return 0.5;
-	}
-
-	private eraseAt(wx: number, wy: number): void {
+	private eraseAt(gesture: EraseGesture, wx: number, wy: number): void {
 		const worldRadius = ERASER_SCREEN_RADIUS / this.state.camera.zoom;
 		const remaining: Stroke[] = [];
 		const erasedIds: string[] = [];
@@ -230,14 +372,56 @@ export class CanvasInputStateMachine {
 		}
 		if (erasedIds.length === 0) return;
 
-		if (!this.eraseSnapshotTaken) {
+		if (!gesture.snapshotTaken) {
 			this.ctx.doc.pushUndoSnapshot();
-			this.eraseSnapshotTaken = true;
+			gesture.snapshotTaken = true;
 		}
 		this.ctx.doc.setStrokes(remaining, true);
 		this.ctx.persistence.markStrokesDeleted(erasedIds);
 		this.ctx.viewport.scheduleRender();
 		this.ctx.persistence.schedulePersist('strokes');
+	}
+
+	private commitActiveStroke(gesture: DrawGesture): void {
+		const tail = gesture.smoother.finish(MIN_STROKE_SCREEN_SPACING / this.state.camera.zoom);
+		if (tail.length > 0) {
+			gesture.stroke.points.push(...tail);
+		}
+		this.ctx.doc.pushUndoSnapshot();
+		gesture.stroke.bounds = computeBounds(gesture.stroke.points, gesture.stroke.baseWidth);
+		this.ctx.doc.addStroke(gesture.stroke);
+		this.ctx.persistence.markStrokesDirty([gesture.stroke.id]);
+		this.ctx.viewport.scheduleRender();
+		this.ctx.persistence.schedulePersist('strokes');
+	}
+
+	private updateHoverTargets(e: PointerEvent): void {
+		const effectiveMode = this.state.effectiveMode;
+		if (effectiveMode !== 'select' && effectiveMode !== 'link') {
+			if (this.state.clearHoverTargets()) {
+				this.ctx.viewport.scheduleRender();
+			}
+			return;
+		}
+		const { wx, wy } = this.getCanvasPoint(e);
+		const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
+		const imageHit =
+			effectiveMode === 'select' && !captureHit
+				? findImageAt(this.ctx.doc.images, wx, wy)
+				: undefined;
+		const linkHit =
+			!captureHit && !imageHit
+				? findLinkAt(this.ctx.doc.links, this.ctx.doc.captureById, this.state.camera, wx, wy)
+				: undefined;
+		if (
+			this.state.setHoverTargets({
+				captureId: captureHit ? captureHit.id : null,
+				imageId: imageHit ? imageHit.id : null,
+				linkId: linkHit ? linkHit.id : null
+			})
+		) {
+			this.ctx.viewport.scheduleRender();
+		}
 	}
 
 	private createGroupDragState(
@@ -289,11 +473,11 @@ export class CanvasInputStateMachine {
 		};
 	}
 
-	private selectAndStartGroupDrag(
+	private selectAndCreateGroupDrag(
 		hit: { kind: 'capture' | 'image'; id: string },
 		startWorld: { x: number; y: number },
 		isMultiModifier: boolean
-	): void {
+	): GroupDragState {
 		const runSync = this.ctx.flushSync ?? ((fn: () => void) => fn());
 		let toggleOnClick: { kind: 'capture' | 'image'; id: string } | null = null;
 		runSync(() => {
@@ -304,44 +488,44 @@ export class CanvasInputStateMachine {
 			if (isMultiModifier) {
 				if (isSelected) {
 					toggleOnClick = hit;
+					this.state.clearSelectedLink();
 				} else if (hit.kind === 'capture') {
-					this.state.selectedCaptureIds = [...this.state.selectedCaptureIds, hit.id];
+					this.state.addCaptureToSelection(hit.id);
 				} else {
-					this.state.selectedImageIds = [...this.state.selectedImageIds, hit.id];
+					this.state.addImageToSelection(hit.id);
 				}
 			} else if (!isSelected) {
-				this.state.selectedCaptureIds = hit.kind === 'capture' ? [hit.id] : [];
-				this.state.selectedImageIds = hit.kind === 'image' ? [hit.id] : [];
+				if (hit.kind === 'capture') {
+					this.state.selectSingleCapture(hit.id);
+				} else {
+					this.state.selectSingleImage(hit.id);
+				}
+			} else {
+				this.state.clearSelectedLink();
 			}
-			this.state.selectedLinkId = null;
 		});
 		const activeCaptureSet = new Set(this.state.selectedCaptureIds);
 		const activeImageSet = new Set(this.state.selectedImageIds);
 		const groupsToMove = this.ctx.doc.captureGroups.filter((g) => activeCaptureSet.has(g.id));
 		const imagesToMove = this.ctx.doc.images.filter((img) => activeImageSet.has(img.id));
-		this.draggingGroup = this.createGroupDragState(
-			groupsToMove,
-			imagesToMove,
-			startWorld,
-			toggleOnClick
-		);
+		return this.createGroupDragState(groupsToMove, imagesToMove, startWorld, toggleOnClick);
 	}
 
-	private applyGroupDrag(state: GroupDragState, wx: number, wy: number): void {
-		const dx = wx - state.startWorld.x;
-		const dy = wy - state.startWorld.y;
-		if (!state.moved && Math.hypot(dx, dy) > 2 / this.state.camera.zoom) {
-			state.moved = true;
+	private applyGroupDrag(drag: GroupDragState, wx: number, wy: number): void {
+		const dx = wx - drag.startWorld.x;
+		const dy = wy - drag.startWorld.y;
+		if (!drag.moved && Math.hypot(dx, dy) > 2 / this.state.camera.zoom) {
+			drag.moved = true;
 		}
 		if (
-			state.moved &&
-			!state.undoTaken &&
-			(state.origStrokes.length > 0 || state.imageItems.length > 0)
+			drag.moved &&
+			!drag.undoTaken &&
+			(drag.origStrokes.length > 0 || drag.imageItems.length > 0)
 		) {
 			this.ctx.doc.pushUndoSnapshot();
-			state.undoTaken = true;
+			drag.undoTaken = true;
 		}
-		for (const item of state.items) {
+		for (const item of drag.items) {
 			item.group.rect = {
 				x: item.origRect.x + dx,
 				y: item.origRect.y + dy,
@@ -349,32 +533,34 @@ export class CanvasInputStateMachine {
 				height: item.origRect.height
 			};
 		}
-		if (state.moved && (state.origStrokes.length > 0 || state.imageItems.length > 0)) {
-			state.offsetX = dx;
-			state.offsetY = dy;
+		if (drag.moved && (drag.origStrokes.length > 0 || drag.imageItems.length > 0)) {
+			drag.offsetX = dx;
+			drag.offsetY = dy;
 		}
 		this.ctx.viewport.scheduleRender();
 	}
 
-	private finishGroupDragState(state: GroupDragState): void {
+	private updateGroupDrag(gesture: GroupDragGesture, e: PointerEvent): void {
+		const { wx, wy } = this.getCanvasPoint(e);
+		this.applyGroupDrag(gesture.drag, wx, wy);
+	}
+
+	private finishGroupDragState(drag: GroupDragState): void {
 		this.ctx.doc.unfreezeChains();
-		this.draggingGroup = null;
-		if (!state.moved && state.toggleOnClick) {
-			const { kind, id: removeId } = state.toggleOnClick;
+		if (!drag.moved && drag.toggleOnClick) {
+			const { kind, id: removeId } = drag.toggleOnClick;
 			if (kind === 'capture') {
-				this.state.selectedCaptureIds = this.state.selectedCaptureIds.filter(
-					(id) => id !== removeId
-				);
+				this.state.removeCaptureFromSelection(removeId);
 			} else {
-				this.state.selectedImageIds = this.state.selectedImageIds.filter((id) => id !== removeId);
+				this.state.removeImageFromSelection(removeId);
 			}
 			this.ctx.viewport.scheduleRender();
-		} else if (state.moved) {
-			if (state.origStrokes.length > 0 && (state.offsetX !== 0 || state.offsetY !== 0)) {
-				const dx = state.offsetX;
-				const dy = state.offsetY;
+		} else if (drag.moved) {
+			if (drag.origStrokes.length > 0 && (drag.offsetX !== 0 || drag.offsetY !== 0)) {
+				const dx = drag.offsetX;
+				const dy = drag.offsetY;
 				const replacements: Record<string, Stroke | undefined> = {};
-				for (const item of state.origStrokes) {
+				for (const item of drag.origStrokes) {
 					replacements[item.stroke.id] = {
 						...item.stroke,
 						points: item.origPoints.map((p) => ({
@@ -392,10 +578,10 @@ export class CanvasInputStateMachine {
 				}
 				this.ctx.doc.replaceStrokesById(replacements);
 			}
-			if (state.imageItems.length > 0 && (state.offsetX !== 0 || state.offsetY !== 0)) {
-				const dx = state.offsetX;
-				const dy = state.offsetY;
-				for (const item of state.imageItems) {
+			if (drag.imageItems.length > 0 && (drag.offsetX !== 0 || drag.offsetY !== 0)) {
+				const dx = drag.offsetX;
+				const dy = drag.offsetY;
+				for (const item of drag.imageItems) {
 					item.image.rect = {
 						x: item.origRect.x + dx,
 						y: item.origRect.y + dy,
@@ -406,13 +592,13 @@ export class CanvasInputStateMachine {
 				this.ctx.doc.bumpBaseSceneVersion();
 			}
 			const dirty: StorageSlice[] = [];
-			if (state.items.length > 0) dirty.push('captures');
-			if (state.imageItems.length > 0) {
-				this.ctx.persistence.markImagesDirty(state.imageItems.map((item) => item.image.id));
+			if (drag.items.length > 0) dirty.push('captures');
+			if (drag.imageItems.length > 0) {
+				this.ctx.persistence.markImagesDirty(drag.imageItems.map((item) => item.image.id));
 				dirty.push('images');
 			}
-			if (state.origStrokes.length > 0) {
-				this.ctx.persistence.markStrokesDirty(state.origStrokes.map((item) => item.stroke.id));
+			if (drag.origStrokes.length > 0) {
+				this.ctx.persistence.markStrokesDirty(drag.origStrokes.map((item) => item.stroke.id));
 				dirty.push('strokes');
 			}
 			if (dirty.length > 0) this.ctx.persistence.schedulePersist(...dirty);
@@ -420,156 +606,160 @@ export class CanvasInputStateMachine {
 		}
 	}
 
-	private cancelGroupDragState(state: GroupDragState): void {
-		for (const item of state.items) {
+	private cancelGroupDragState(drag: GroupDragState): void {
+		for (const item of drag.items) {
 			item.group.rect = { ...item.origRect };
 		}
-		state.offsetX = 0;
-		state.offsetY = 0;
-		if (state.undoTaken) {
+		drag.offsetX = 0;
+		drag.offsetY = 0;
+		if (drag.undoTaken) {
 			this.ctx.doc.popUndoSnapshot();
 		}
 		this.ctx.doc.unfreezeChains();
-		this.draggingGroup = null;
-		this.activePointerId = null;
 		this.ctx.viewport.scheduleRender();
 	}
 
-	private trySetPointerCapture(target: Element | null, pointerId: number): void {
-		try {
-			if (target && typeof target.setPointerCapture === 'function') {
-				target.setPointerCapture(pointerId);
+	private beginLinkDrag(
+		fromId: string,
+		world: { x: number; y: number },
+		pointerId: number,
+		captureTarget: Element | null,
+		source: GestureSource,
+		startScreen: { x: number; y: number } | null
+	): void {
+		this.beginGesture({
+			kind: 'link-drag',
+			pointerId,
+			captureTarget,
+			source,
+			startScreen,
+			drag: {
+				fromId,
+				currentWorld: world,
+				targetId: null,
+				invalidTargetId: null
 			}
-		} catch {
-			// Ignore synthetic PointerEvents without an active pointer
-		}
-	}
-
-	private tryReleasePointerCapture(target: Element | null, pointerId: number): void {
-		try {
-			if (
-				target &&
-				typeof target.hasPointerCapture === 'function' &&
-				target.hasPointerCapture(pointerId)
-			) {
-				target.releasePointerCapture(pointerId);
-			}
-		} catch {
-			// Ignore synthetic PointerEvents without an active pointer
-		}
-	}
-
-	private updateLinkDragTarget(wx: number, wy: number): void {
-		if (!this.linkDrag) return;
-		this.linkDrag.currentWorld = { x: wx, y: wy };
-		const hit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
-		if (hit && hit.id !== this.linkDrag.fromId) {
-			if (this.ctx.doc.canCreateLink(this.linkDrag.fromId, hit.id)) {
-				this.linkDrag.targetId = hit.id;
-				this.linkDrag.invalidTargetId = null;
-			} else {
-				this.linkDrag.targetId = null;
-				this.linkDrag.invalidTargetId = hit.id;
-			}
-		} else {
-			this.linkDrag.targetId = null;
-			this.linkDrag.invalidTargetId = null;
-		}
-	}
-
-	startHandleLinkDrag = (e: PointerEvent, group: CaptureGroup): void => {
-		if (e.button !== 0 || !this.ctx.viewport.hasCanvas()) return;
-		e.stopPropagation();
-		if (typeof HTMLElement !== 'undefined' && e.currentTarget instanceof HTMLElement) {
-			this.trySetPointerCapture(e.currentTarget, e.pointerId);
-		}
-		this.activePointerId = e.pointerId;
-		this.lastLinkDragStart = { x: e.clientX, y: e.clientY };
-		this.lastLinkDragMoved = false;
-		this.ctx.viewport.refreshCanvasRect();
-		const { wx, wy } = this.getCanvasPoint(e);
-		this.linkDrag = {
-			fromId: group.id,
-			currentWorld: { x: wx, y: wy },
-			targetId: null,
-			invalidTargetId: null
-		};
-		this.state.selectedLinkId = null;
+		});
+		this.state.clearSelectedLink();
 		this.ctx.viewport.scheduleRender();
-	};
+	}
 
-	moveHandleLinkDrag = (e: PointerEvent): void => {
-		if (!this.linkDrag || this.activePointerId !== e.pointerId || !this.ctx.viewport.hasCanvas())
-			return;
+	private updateLinkDrag(gesture: LinkDragGesture, e: PointerEvent): void {
 		if (
-			this.lastLinkDragStart &&
-			Math.hypot(e.clientX - this.lastLinkDragStart.x, e.clientY - this.lastLinkDragStart.y) > 4
+			gesture.source === 'handle' &&
+			gesture.startScreen &&
+			Math.hypot(e.clientX - gesture.startScreen.x, e.clientY - gesture.startScreen.y) >
+				MIN_LINK_DRAG_SCREEN_DISTANCE
 		) {
 			this.lastLinkDragMoved = true;
 		}
 		const { wx, wy } = this.getCanvasPoint(e);
-		this.updateLinkDragTarget(wx, wy);
+		const drag = gesture.drag;
+		drag.currentWorld = { x: wx, y: wy };
+		const hit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
+		if (hit && hit.id !== drag.fromId) {
+			if (this.ctx.doc.canCreateLink(drag.fromId, hit.id)) {
+				drag.targetId = hit.id;
+				drag.invalidTargetId = null;
+			} else {
+				drag.targetId = null;
+				drag.invalidTargetId = hit.id;
+			}
+		} else {
+			drag.targetId = null;
+			drag.invalidTargetId = null;
+		}
 		this.ctx.viewport.scheduleRender();
+	}
+
+	startHandleLinkDrag = (e: PointerEvent, group: CaptureGroup): void => {
+		if (e.button !== 0 || !this.ctx.viewport.hasCanvas() || this.activeGesture.kind !== 'idle') {
+			return;
+		}
+		e.stopPropagation();
+		this.lastLinkDragMoved = false;
+		this.ctx.viewport.refreshCanvasRect();
+		const { wx, wy } = this.getCanvasPoint(e);
+		this.beginLinkDrag(
+			group.id,
+			{ x: wx, y: wy },
+			e.pointerId,
+			getElementCaptureTarget(e.currentTarget),
+			'handle',
+			{ x: e.clientX, y: e.clientY }
+		);
+	};
+
+	moveHandleLinkDrag = (e: PointerEvent): void => {
+		if (
+			this.activeGesture.kind !== 'link-drag' ||
+			this.activeGesture.source !== 'handle' ||
+			this.activeGesture.pointerId !== e.pointerId ||
+			!this.ctx.viewport.hasCanvas()
+		) {
+			return;
+		}
+		this.updateLinkDrag(this.activeGesture, e);
 	};
 
 	finishHandleLinkDrag = (e: PointerEvent): void => {
-		if (!this.linkDrag || this.activePointerId !== e.pointerId) return;
-		this.activePointerId = null;
-		this.lastLinkDragStart = null;
-		const drag = this.linkDrag;
-		this.linkDrag = null;
-		if (drag.targetId) {
-			this.lastLinkDragMoved = true;
-			if (this.ctx.createLink(drag.fromId, drag.targetId)) {
-				this.ctx.announce('Linked captures into a derivation chain.');
-			}
-		} else {
-			this.ctx.viewport.scheduleRender();
+		if (
+			this.activeGesture.kind !== 'link-drag' ||
+			this.activeGesture.source !== 'handle' ||
+			this.activeGesture.pointerId !== e.pointerId
+		) {
+			return;
 		}
+		this.finishPointer(e);
 	};
 
 	startHandleDrag = (e: PointerEvent, group: CaptureGroup): void => {
-		if (e.button !== 0) return;
+		if (e.button !== 0 || this.activeGesture.kind !== 'idle') {
+			return;
+		}
 		e.stopPropagation();
 		if (!this.state.selectedCaptureSet.has(group.id)) {
-			this.state.selectedCaptureIds = [group.id];
-			this.state.selectedImageIds = [];
+			this.state.selectSingleCapture(group.id);
 		}
-		if (typeof HTMLElement !== 'undefined' && e.currentTarget instanceof HTMLElement) {
-			this.trySetPointerCapture(e.currentTarget, e.pointerId);
-		}
-		this.activePointerId = e.pointerId;
 		this.lastHandleDragMoved = false;
+		this.ctx.viewport.refreshCanvasRect();
+		const { wx, wy } = this.getCanvasPoint(e);
 		const groupsToMove = this.ctx.doc.captureGroups.filter((g) =>
 			this.state.selectedCaptureSet.has(g.id)
 		);
 		const imagesToMove = this.ctx.doc.images.filter((img) =>
 			this.state.selectedImageSet.has(img.id)
 		);
-		const zoom = this.state.camera.zoom;
-		this.draggingGroup = this.createGroupDragState(groupsToMove, imagesToMove, {
-			x: e.clientX / zoom,
-			y: e.clientY / zoom
+		this.beginGesture({
+			kind: 'group-drag',
+			pointerId: e.pointerId,
+			captureTarget: getElementCaptureTarget(e.currentTarget),
+			source: 'handle',
+			drag: this.createGroupDragState(groupsToMove, imagesToMove, { x: wx, y: wy })
 		});
 		this.ctx.viewport.scheduleRender();
 	};
 
 	moveHandleDrag = (e: PointerEvent): void => {
-		if (!this.draggingGroup || this.activePointerId !== e.pointerId) return;
-		const zoom = this.state.camera.zoom;
-		this.applyGroupDrag(this.draggingGroup, e.clientX / zoom, e.clientY / zoom);
+		if (
+			this.activeGesture.kind !== 'group-drag' ||
+			this.activeGesture.source !== 'handle' ||
+			this.activeGesture.pointerId !== e.pointerId
+		) {
+			return;
+		}
+		this.updateGroupDrag(this.activeGesture, e);
 	};
 
 	finishHandleDrag = (e: PointerEvent): void => {
-		if (!this.draggingGroup || this.activePointerId !== e.pointerId) return;
-		this.activePointerId = null;
-		if (e.type === 'pointercancel') {
-			this.lastHandleDragMoved = false;
-			this.cancelGroupDragState(this.draggingGroup);
+		if (
+			this.activeGesture.kind !== 'group-drag' ||
+			this.activeGesture.source !== 'handle' ||
+			this.activeGesture.pointerId !== e.pointerId
+		) {
 			return;
 		}
-		this.lastHandleDragMoved = this.draggingGroup.moved;
-		this.finishGroupDragState(this.draggingGroup);
+		this.finishPointer(e);
 	};
 
 	handleCanvasDblClick = (e: MouseEvent): void => {
@@ -586,7 +776,7 @@ export class CanvasInputStateMachine {
 	};
 
 	handlePopoverDblClick = (e: MouseEvent, group: CaptureGroup): void => {
-		if (group.zoomed) return;
+		if (this.state.zoomedCaptureId === group.id) return;
 		if (
 			typeof Element !== 'undefined' &&
 			e.target instanceof Element &&
@@ -598,29 +788,28 @@ export class CanvasInputStateMachine {
 	};
 
 	handlePointerDown = (e: PointerEvent): void => {
-		if (!this.ctx.viewport.hasCanvas()) return;
-		if (this.activePointerId !== null) return;
+		if (!this.ctx.viewport.hasCanvas() || this.activeGesture.kind !== 'idle') return;
 
 		const shouldPan = e.button === 1 || this.state.spacePressed;
 		if (!shouldPan && e.button !== 0) return;
 
-		this.activePointerId = e.pointerId;
-		this.trySetPointerCapture(this.ctx.viewport.canvas, e.pointerId);
 		this.ctx.viewport.refreshCanvasRect();
-
 		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
 
 		if (shouldPan) {
-			this.state.isPanning = true;
-			this.panLastScreen = { x: sx, y: sy };
+			this.beginGesture({
+				kind: 'pan',
+				pointerId: e.pointerId,
+				captureTarget: this.ctx.viewport.canvas,
+				lastScreen: { x: sx, y: sy }
+			});
+			this.state.setPanning(true);
 			return;
 		}
 
 		const linkingFromId = this.state.linkingFromCaptureId;
 		if (linkingFromId) {
 			const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
-			this.tryReleasePointerCapture(this.ctx.viewport.canvas, e.pointerId);
-			this.activePointerId = null;
 			if (captureHit && this.ctx.doc.canCreateLink(linkingFromId, captureHit.id)) {
 				this.ctx.completeLinkSelection(captureHit.id);
 			} else {
@@ -635,11 +824,44 @@ export class CanvasInputStateMachine {
 			const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
 			const imageHit = captureHit ? undefined : findImageAt(this.ctx.doc.images, wx, wy);
 			const isMultiModifier = e.ctrlKey || e.metaKey || e.shiftKey;
-			if (captureHit || imageHit) {
-				this.selectAndStartGroupDrag(
-					captureHit ? { kind: 'capture', id: captureHit.id } : { kind: 'image', id: imageHit!.id },
+			const hit = captureHit
+				? { kind: 'capture' as const, id: captureHit.id }
+				: imageHit
+					? { kind: 'image' as const, id: imageHit.id }
+					: null;
+			if (hit) {
+				this.beginGesture({
+					kind: 'group-drag',
+					pointerId: e.pointerId,
+					captureTarget: this.ctx.viewport.canvas,
+					source: 'canvas',
+					drag: this.selectAndCreateGroupDrag(hit, { x: wx, y: wy }, isMultiModifier)
+				});
+			} else {
+				const linkHit = findLinkAt(
+					this.ctx.doc.links,
+					this.ctx.doc.captureById,
+					this.state.camera,
+					wx,
+					wy
+				);
+				if (linkHit) {
+					this.state.selectLink(linkHit.id);
+				} else if (!isMultiModifier) {
+					this.state.clearSelection();
+				}
+			}
+			this.ctx.viewport.scheduleRender();
+		} else if (mode === 'link') {
+			const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
+			if (captureHit) {
+				this.beginLinkDrag(
+					captureHit.id,
 					{ x: wx, y: wy },
-					isMultiModifier
+					e.pointerId,
+					this.ctx.viewport.canvas,
+					'canvas',
+					null
 				);
 			} else {
 				const linkHit = findLinkAt(
@@ -650,60 +872,49 @@ export class CanvasInputStateMachine {
 					wy
 				);
 				if (linkHit) {
-					this.state.selectedLinkId = linkHit.id;
-					this.state.selectedCaptureIds = [];
-					this.state.selectedImageIds = [];
-				} else if (!isMultiModifier) {
-					this.state.selectedCaptureIds = [];
-					this.state.selectedImageIds = [];
-					this.state.selectedLinkId = null;
+					this.state.selectLink(linkHit.id);
+				} else {
+					this.state.clearSelection();
 				}
+				this.ctx.viewport.scheduleRender();
 			}
-			this.ctx.viewport.scheduleRender();
-		} else if (mode === 'link') {
-			const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
-			if (captureHit) {
-				this.linkDrag = {
-					fromId: captureHit.id,
-					currentWorld: { x: wx, y: wy },
-					targetId: null,
-					invalidTargetId: null
-				};
-				this.state.selectedLinkId = null;
-			} else {
-				const linkHit = findLinkAt(
-					this.ctx.doc.links,
-					this.ctx.doc.captureById,
-					this.state.camera,
-					wx,
-					wy
-				);
-				this.state.selectedLinkId = linkHit ? linkHit.id : null;
-				this.state.selectedCaptureIds = [];
-				this.state.selectedImageIds = [];
-			}
-			this.ctx.viewport.scheduleRender();
 		} else if (mode === 'write') {
-			const pt: Point = { x: wx, y: wy, pressure: this.getPressure(e) };
-			this.strokeSmoother = new StrokeSmoother();
-			const initialPoints = this.strokeSmoother.start(pt, e.timeStamp);
+			const pt: Point = { x: wx, y: wy, pressure: getPressure(e) };
+			const smoother = new StrokeSmoother();
+			const initialPoints = smoother.start(pt, e.timeStamp);
 			const penWidth = this.state.penWidth;
-			this.activeStroke = {
-				id: crypto.randomUUID(),
-				points: initialPoints,
-				bounds: computeBounds(initialPoints, penWidth),
-				color: STROKE_COLOR,
-				baseWidth: penWidth
-			};
+			this.beginGesture({
+				kind: 'draw',
+				pointerId: e.pointerId,
+				captureTarget: this.ctx.viewport.canvas,
+				smoother,
+				stroke: {
+					id: crypto.randomUUID(),
+					points: initialPoints,
+					bounds: computeBounds(initialPoints, penWidth),
+					color: STROKE_COLOR,
+					baseWidth: penWidth
+				}
+			});
 			this.ctx.viewport.scheduleRender();
 		} else if (mode === 'erase') {
-			this.isErasing = true;
-			this.eraseSnapshotTaken = false;
-			this.eraseAt(wx, wy);
+			const gesture: EraseGesture = {
+				kind: 'erase',
+				pointerId: e.pointerId,
+				captureTarget: this.ctx.viewport.canvas,
+				snapshotTaken: false
+			};
+			this.beginGesture(gesture);
+			this.eraseAt(gesture, wx, wy);
 		} else {
-			this.state.draftCaptureRect = null;
-			this.selectionStart = { x: wx, y: wy };
-			this.selectionRect = { x: wx, y: wy, width: 0, height: 0 };
+			this.state.setDraftCaptureRect(null);
+			this.beginGesture({
+				kind: 'marquee',
+				pointerId: e.pointerId,
+				captureTarget: this.ctx.viewport.canvas,
+				start: { x: wx, y: wy },
+				rect: { x: wx, y: wy, width: 0, height: 0 }
+			});
 			this.ctx.viewport.scheduleRender();
 		}
 	};
@@ -711,191 +922,143 @@ export class CanvasInputStateMachine {
 	handlePointerMove = (e: PointerEvent): void => {
 		if (!this.ctx.viewport.hasCanvas()) return;
 
-		if (this.activePointerId === null) {
-			const effectiveMode = this.state.effectiveMode;
-			if (effectiveMode !== 'select' && effectiveMode !== 'link') {
-				if (
-					this.state.hoveredCaptureId !== null ||
-					this.state.hoveredImageId !== null ||
-					this.state.hoveredLinkId !== null
-				) {
-					this.state.hoveredCaptureId = null;
-					this.state.hoveredImageId = null;
-					this.state.hoveredLinkId = null;
+		if (this.activeGesture.kind === 'idle') {
+			this.updateHoverTargets(e);
+			return;
+		}
+
+		if (this.activeGesture.pointerId !== e.pointerId) return;
+
+		switch (this.activeGesture.kind) {
+			case 'link-drag':
+				this.updateLinkDrag(this.activeGesture, e);
+				return;
+			case 'group-drag':
+				this.updateGroupDrag(this.activeGesture, e);
+				return;
+			case 'pan': {
+				const { sx, sy } = this.getCanvasPoint(e);
+				const dx = sx - this.activeGesture.lastScreen.x;
+				const dy = sy - this.activeGesture.lastScreen.y;
+				const camera = this.state.camera;
+				this.state.setCamera({
+					...camera,
+					x: camera.x - dx / camera.zoom,
+					y: camera.y - dy / camera.zoom
+				});
+				this.activeGesture.lastScreen = { x: sx, y: sy };
+				this.ctx.viewport.scheduleRender();
+				return;
+			}
+			case 'draw': {
+				const { wx, wy } = this.getCanvasPoint(e);
+				const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+				const samples = coalesced.length > 0 ? coalesced : [e];
+				const minSpacing = MIN_STROKE_SCREEN_SPACING / this.state.camera.zoom;
+				let added = false;
+
+				for (const sample of samples) {
+					const pos = sample === e ? { wx, wy } : this.getCanvasPoint(sample);
+					const modeled = this.activeGesture.smoother.update(
+						{ x: pos.wx, y: pos.wy, pressure: getPressure(sample) },
+						sample.timeStamp,
+						minSpacing
+					);
+					if (modeled.length > 0) {
+						this.activeGesture.stroke.points.push(...modeled);
+						added = true;
+					}
+				}
+
+				if (added) {
 					this.ctx.viewport.scheduleRender();
 				}
 				return;
 			}
-			const { wx, wy } = this.getCanvasPoint(e);
-			const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
-			const imageHit =
-				effectiveMode === 'select' && !captureHit
-					? findImageAt(this.ctx.doc.images, wx, wy)
-					: undefined;
-			const linkHit =
-				!captureHit && !imageHit
-					? findLinkAt(this.ctx.doc.links, this.ctx.doc.captureById, this.state.camera, wx, wy)
-					: undefined;
-			const nextCaptureHover = captureHit ? captureHit.id : null;
-			const nextImageHover = imageHit ? imageHit.id : null;
-			const nextLinkHover = linkHit ? linkHit.id : null;
-			if (
-				nextCaptureHover !== this.state.hoveredCaptureId ||
-				nextImageHover !== this.state.hoveredImageId ||
-				nextLinkHover !== this.state.hoveredLinkId
-			) {
-				this.state.hoveredCaptureId = nextCaptureHover;
-				this.state.hoveredImageId = nextImageHover;
-				this.state.hoveredLinkId = nextLinkHover;
-				this.ctx.viewport.scheduleRender();
+			case 'erase': {
+				const { wx, wy } = this.getCanvasPoint(e);
+				this.eraseAt(this.activeGesture, wx, wy);
+				return;
 			}
-			return;
-		}
-
-		if (this.activePointerId !== e.pointerId) return;
-
-		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
-
-		if (this.linkDrag) {
-			this.updateLinkDragTarget(wx, wy);
-			this.ctx.viewport.scheduleRender();
-			return;
-		}
-
-		if (this.draggingGroup) {
-			this.applyGroupDrag(this.draggingGroup, wx, wy);
-			return;
-		}
-
-		if (this.state.isPanning && this.panLastScreen) {
-			const dx = sx - this.panLastScreen.x;
-			const dy = sy - this.panLastScreen.y;
-			const camera = this.state.camera;
-			this.state.camera = {
-				...camera,
-				x: camera.x - dx / camera.zoom,
-				y: camera.y - dy / camera.zoom
-			};
-			this.panLastScreen = { x: sx, y: sy };
-			this.ctx.viewport.scheduleRender();
-			return;
-		}
-
-		if (this.activeStroke && this.strokeSmoother) {
-			const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
-			const samples = coalesced.length > 0 ? coalesced : [e];
-			const minSpacing = MIN_STROKE_SCREEN_SPACING / this.state.camera.zoom;
-			let added = false;
-
-			for (const sample of samples) {
-				const pos = sample === e ? { wx, wy } : this.getCanvasPoint(sample);
-				const modeled = this.strokeSmoother.update(
-					{ x: pos.wx, y: pos.wy, pressure: this.getPressure(sample) },
-					sample.timeStamp,
-					minSpacing
+			case 'marquee': {
+				const { wx, wy } = this.getCanvasPoint(e);
+				this.activeGesture.rect = normalizeRect(
+					this.activeGesture.start.x,
+					this.activeGesture.start.y,
+					wx,
+					wy
 				);
-				if (modeled.length > 0) {
-					this.activeStroke.points.push(...modeled);
-					added = true;
-				}
-			}
-
-			if (added) {
 				this.ctx.viewport.scheduleRender();
+				return;
 			}
-			return;
-		}
-
-		if (this.isErasing) {
-			this.eraseAt(wx, wy);
-			return;
-		}
-
-		if (this.selectionStart) {
-			this.selectionRect = normalizeRect(this.selectionStart.x, this.selectionStart.y, wx, wy);
-			this.ctx.viewport.scheduleRender();
 		}
 	};
 
 	finishPointer = (e: PointerEvent): void => {
-		if (this.activePointerId !== e.pointerId) return;
-		this.tryReleasePointerCapture(this.ctx.viewport.canvas, e.pointerId);
-		this.activePointerId = null;
-
-		if (this.linkDrag) {
-			const drag = this.linkDrag;
-			this.linkDrag = null;
-			if (drag.targetId) {
-				this.ctx.createLink(drag.fromId, drag.targetId);
-			} else {
-				this.ctx.viewport.scheduleRender();
-			}
+		if (this.activeGesture.kind === 'idle' || this.activeGesture.pointerId !== e.pointerId) {
+			return;
+		}
+		if (e.type === 'pointercancel') {
+			this.cancelActiveGesture();
 			return;
 		}
 
-		if (this.draggingGroup) {
-			if (e.type === 'pointercancel') {
-				this.cancelGroupDragState(this.draggingGroup);
-			} else {
-				this.finishGroupDragState(this.draggingGroup);
-			}
-			return;
-		}
-
-		if (this.state.isPanning) {
-			this.state.isPanning = false;
-			this.panLastScreen = null;
-			this.ctx.persistence.schedulePersist('camera');
-			return;
-		}
-
-		if (this.isErasing) {
-			this.isErasing = false;
-			this.eraseSnapshotTaken = false;
-			return;
-		}
-
-		if (this.activeStroke) {
-			if (this.strokeSmoother) {
-				const tail = this.strokeSmoother.finish(MIN_STROKE_SCREEN_SPACING / this.state.camera.zoom);
-				if (tail.length > 0) {
-					this.activeStroke.points.push(...tail);
-				}
-				this.strokeSmoother = null;
-			}
-			this.ctx.doc.pushUndoSnapshot();
-			this.activeStroke.bounds = computeBounds(
-				this.activeStroke.points,
-				this.activeStroke.baseWidth
-			);
-			const committedStroke = this.activeStroke;
-			this.ctx.doc.addStroke(committedStroke);
-			this.activeStroke = null;
-			this.ctx.persistence.markStrokesDirty([committedStroke.id]);
-			this.ctx.viewport.scheduleRender();
-			this.ctx.persistence.schedulePersist('strokes');
-			return;
-		}
-
-		if (this.selectionStart && this.selectionRect) {
-			const finalRect = this.selectionRect;
-			this.selectionStart = null;
-			this.selectionRect = null;
-			this.ctx.viewport.scheduleRender();
-
-			if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
-				this.ctx.createCaptureFromRect(finalRect, { animateFrom: finalRect });
-			} else {
-				const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, finalRect.x, finalRect.y);
-				if (captureHit) {
-					this.state.selectedCaptureIds = [captureHit.id];
-					this.state.selectedImageIds = [];
+		const gesture = this.releaseActiveGesture();
+		switch (gesture.kind) {
+			case 'idle':
+				return;
+			case 'link-drag':
+				if (gesture.drag.targetId) {
+					if (gesture.source === 'handle') {
+						this.lastLinkDragMoved = true;
+					}
+					if (this.ctx.createLink(gesture.drag.fromId, gesture.drag.targetId)) {
+						this.ctx.announce('Linked captures into a derivation chain.');
+					}
 				} else {
-					const imageHit = findImageAt(this.ctx.doc.images, finalRect.x, finalRect.y);
-					this.state.selectedCaptureIds = [];
-					this.state.selectedImageIds = imageHit ? [imageHit.id] : [];
+					this.ctx.viewport.scheduleRender();
 				}
+				return;
+			case 'group-drag':
+				if (gesture.source === 'handle') {
+					this.lastHandleDragMoved = gesture.drag.moved;
+				}
+				this.finishGroupDragState(gesture.drag);
+				return;
+			case 'pan':
+				this.state.setPanning(false);
+				this.ctx.persistence.schedulePersist('camera');
+				return;
+			case 'erase':
+				return;
+			case 'draw':
+				this.commitActiveStroke(gesture);
+				return;
+			case 'marquee': {
+				const finalRect = gesture.rect;
 				this.ctx.viewport.scheduleRender();
+
+				if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
+					this.ctx.createCaptureFromRect(finalRect, { animateFrom: finalRect });
+				} else {
+					const captureHit = findCaptureGroupAt(
+						this.ctx.doc.captureGroups,
+						finalRect.x,
+						finalRect.y
+					);
+					if (captureHit) {
+						this.state.selectSingleCapture(captureHit.id);
+					} else {
+						const imageHit = findImageAt(this.ctx.doc.images, finalRect.x, finalRect.y);
+						if (imageHit) {
+							this.state.selectSingleImage(imageHit.id);
+						} else {
+							this.state.clearSelection();
+						}
+					}
+					this.ctx.viewport.scheduleRender();
+				}
+				return;
 			}
 		}
 	};

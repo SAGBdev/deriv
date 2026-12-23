@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	CanvasCameraController,
 	MAX_CAMERA_ZOOM,
-	MIN_CAMERA_ZOOM,
-	type CanvasCameraStatePort
+	MIN_CAMERA_ZOOM
 } from './canvas-camera-controller.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
+import { CanvasUiState } from './canvas-ui-state.svelte.ts';
 import type { CaptureGroup } from './types.ts';
 
 function makeGroup(id: string, x: number, y: number): CaptureGroup {
@@ -19,22 +19,13 @@ function makeGroup(id: string, x: number, y: number): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
 function createHarness() {
 	const doc = new CanvasDocumentState();
-	const state: CanvasCameraStatePort = {
-		camera: { x: 0, y: 0, zoom: 1 },
-		selectedCaptureIds: [],
-		selectedImageIds: [],
-		selectedLinkId: null,
-		openChainId: null
-	};
+	const state = new CanvasUiState();
 	const scheduleRender = vi.fn();
 	const schedulePersist = vi.fn();
 	const announce = vi.fn();
@@ -64,7 +55,7 @@ function createHarness() {
 describe('CanvasCameraController', () => {
 	it('pans scaled by current zoom and persists camera slice', () => {
 		const { state, cameraController, spies } = createHarness();
-		state.camera = { x: 10, y: 20, zoom: 2 };
+		state.setCamera({ x: 10, y: 20, zoom: 2 });
 
 		cameraController.panBy(40, -20);
 
@@ -141,12 +132,36 @@ describe('CanvasCameraController', () => {
 		cameraController.focusCapture('g1');
 		expect(state.selectedCaptureIds).toEqual(['g1']);
 		expect(state.openChainId).toBeNull();
-		expect(g1.open).toBe(true);
+		expect(state.openCaptureSet.has('g1')).toBe(true);
 		expect(state.camera).toEqual({ x: 10, y: 20, zoom: 1.5 });
 
 		const chainId = doc.chains[0].id;
 		cameraController.focusChain(chainId);
 		expect(state.openChainId).toBe(chainId);
 		expect(state.selectedCaptureIds).toEqual(['g1', 'g2']);
+	});
+
+	it('clears openChainId, zoomedChainId, and selectedLinkId when focusing a capture', () => {
+		const { doc, state, cameraController } = createHarness();
+		const g1 = makeGroup('g1', 0, 0);
+		const g2 = makeGroup('g2', 200, 0);
+		doc.captureGroups = [g1, g2];
+		expect(doc.createLink('g1', 'g2', '')).not.toBeNull();
+		const chainId = doc.chains[0].id;
+		const linkId = doc.links[0].id;
+
+		state.toggleChainZoom(chainId);
+		state.selectLink(linkId);
+		expect(state.openChainId).toBe(chainId);
+		expect(state.zoomedChainId).toBe(chainId);
+		expect(state.selectedLinkId).toBe(linkId);
+
+		cameraController.focusCapture('g1');
+
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+		expect(state.openChainId).toBeNull();
+		expect(state.zoomedChainId).toBeNull();
+		expect(state.selectedLinkId).toBeNull();
+		expect(state.openCaptureSet.has('g1')).toBe(true);
 	});
 });
