@@ -1,4 +1,5 @@
-import { rectsIntersect, screenToWorld, shrinkRectToStrokes } from '#lib/canvas/camera.ts';
+import { screenToWorld } from '#lib/canvas/camera.ts';
+import { rectsIntersect, shrinkRectToStrokes } from '#lib/canvas/geometry.ts';
 import type { Camera, Rect } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import {

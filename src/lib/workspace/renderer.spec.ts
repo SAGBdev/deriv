@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/camera.ts';
+import { computeBounds } from '#lib/canvas/geometry.ts';
 import type { Stroke } from '#lib/canvas/types.ts';
 import { computeCaptureChains } from './graph.ts';
 import { drawDotGrid, renderWorkspaceCanvas, type RenderWorkspaceParams } from './renderer.ts';

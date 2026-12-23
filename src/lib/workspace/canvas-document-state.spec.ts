@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/camera.ts';
+import { computeBounds } from '#lib/canvas/geometry.ts';
 import type { Stroke } from '#lib/canvas/types.ts';
 import { computeCaptureChains } from './graph.ts';
 import { CanvasDocumentState, diffImages, diffStrokes } from './canvas-document-state.svelte.ts';

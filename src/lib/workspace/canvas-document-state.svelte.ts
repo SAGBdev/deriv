@@ -1,5 +1,6 @@
 import { SvelteMap } from 'svelte/reactivity';
-import { placeTiledRect, screenToWorld } from '#lib/canvas/camera.ts';
+import { screenToWorld } from '#lib/canvas/camera.ts';
+import { placeTiledRect } from '#lib/canvas/geometry.ts';
 import type { Camera, Rect, Stroke } from '#lib/canvas/types.ts';
 import {
 	buildCopiedCaptureBundle,

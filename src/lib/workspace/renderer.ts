@@ -1,9 +1,6 @@
-import {
-	applyCameraTransform,
-	drawStroke,
-	rectsIntersect,
-	screenToWorld
-} from '#lib/canvas/camera.ts';
+import { applyCameraTransform, screenToWorld } from '#lib/canvas/camera.ts';
+import { rectsIntersect } from '#lib/canvas/geometry.ts';
+import { drawStroke } from '#lib/canvas/stroke-renderer.ts';
 import type { Camera, Rect, Stroke } from '#lib/canvas/types.ts';
 import {
 	clipRayToRectEdge,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/camera.ts';
+import { computeBounds } from '#lib/canvas/geometry.ts';
 import type { SaveCanvasSlicesInput } from './storage.ts';
 import type { Stroke } from '#lib/canvas/types.ts';
 import {

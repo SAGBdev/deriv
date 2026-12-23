@@ -1,4 +1,4 @@
-import { rectsIntersect } from '#lib/canvas/camera.ts';
+import { rectsIntersect } from '#lib/canvas/geometry.ts';
 import type { Rect, Stroke } from '#lib/canvas/types.ts';
 import type { CanvasImage, CaptureGroup, CaptureLink, CopiedCaptureBundle } from './types.ts';
 

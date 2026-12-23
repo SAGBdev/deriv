@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/camera.ts';
+import { computeBounds } from '#lib/canvas/geometry.ts';
 import type { Stroke } from '#lib/canvas/types.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import { CanvasDraftCaptureController, DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';

@@ -152,6 +152,16 @@ describe('link curve geometry', () => {
 		expect(distanceToLinkCurve(170, 500, curve)).toBeGreaterThan(400);
 	});
 
+	it('returns exact Euclidean distance on degenerate near-zero link curves', () => {
+		const degenerate = {
+			start: { x: 10, y: 20 },
+			control: { x: 10, y: 20 },
+			end: { x: 10 + 1e-6, y: 20 }
+		};
+		expect(distanceToLinkCurve(13, 24, degenerate)).toBeCloseTo(5, 5);
+		expect(distanceToLinkCurve(13, 24, { ...degenerate, end: { x: 10, y: 20 } })).toBeCloseTo(5, 6);
+	});
+
 	it('prunes distant points via isPointWithinCurveBounds without missing bowed curve hits', () => {
 		const from = { x: 0, y: 0, width: 100, height: 60 };
 		const to = { x: 240, y: 0, width: 100, height: 60 };

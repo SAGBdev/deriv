@@ -1,9 +1,5 @@
-import {
-	computeBounds,
-	normalizeRect,
-	pointNearStroke,
-	screenToWorld
-} from '#lib/canvas/camera.ts';
+import { screenToWorld } from '#lib/canvas/camera.ts';
+import { computeBounds, normalizeRect, pointNearStroke } from '#lib/canvas/geometry.ts';
 import { StrokeSmoother } from '#lib/canvas/smoother.ts';
 import type { Camera, Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';

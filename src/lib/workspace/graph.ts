@@ -1,3 +1,4 @@
+import { distToSegmentSquared } from '#lib/canvas/geometry.ts';
 import type { Rect } from '#lib/canvas/types.ts';
 import type { CaptureGroup, CaptureLink, ChainFormat } from './types.ts';
 
@@ -453,15 +454,6 @@ export function computeLinkCurve(fromRect: Rect, toRect: Rect, edgePadding = 5):
 	};
 }
 
-function distanceToSegment(px: number, py: number, a: Point2D, b: Point2D): number {
-	const dx = b.x - a.x;
-	const dy = b.y - a.y;
-	const lenSq = dx * dx + dy * dy;
-	if (lenSq < 1e-9) return Math.hypot(px - a.x, py - a.y);
-	const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / lenSq));
-	return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
-}
-
 export function evalQuadraticBezier(curve: LinkCurveGeometry, t: number): Point2D {
 	const mt = 1 - t;
 	return {
@@ -490,7 +482,7 @@ export function distanceToLinkCurve(px: number, py: number, curve: LinkCurveGeom
 	let prev = curve.start;
 	for (let i = 1; i <= steps; i++) {
 		const next = evalQuadraticBezier(curve, i / steps);
-		const d = distanceToSegment(px, py, prev, next);
+		const d = Math.sqrt(distToSegmentSquared(px, py, prev.x, prev.y, next.x, next.y));
 		if (d < minDist) minDist = d;
 		prev = next;
 	}
