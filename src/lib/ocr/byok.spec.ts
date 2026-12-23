@@ -210,4 +210,34 @@ describe('createByokOcrProvider', () => {
 			'OpenAI error (401): invalid api key'
 		);
 	});
+
+	it('forwards JPEG mimeType to Gemini and falls back to default model when blank/whitespace', async () => {
+		const fakeFetch = vi.fn<typeof fetch>().mockResolvedValue(
+			new Response(
+				JSON.stringify({
+					candidates: [{ content: { parts: [{ text: 'x^2' }] } }]
+				}),
+				{ status: 200 }
+			)
+		);
+		const provider = createByokOcrProvider(
+			() => ({ vendor: 'gemini', apiKey: 'test-key', model: '   ' }),
+			fakeFetch
+		);
+
+		await provider.recognize({
+			blob: new Blob(['jpeg-bytes'], { type: 'image/jpeg' }),
+			base64: 'anBlZw==',
+			width: 100,
+			height: 60
+		});
+
+		const [url, init] = fakeFetch.mock.calls[0];
+		expect(url).toContain('/v1beta/models/gemini-2.5-flash:generateContent');
+		if (typeof init?.body !== 'string') throw new Error('Expected JSON string body');
+		const body = JSON.parse(init.body) as {
+			contents: Array<{ parts: Array<{ inlineData?: { mimeType: string } }> }>;
+		};
+		expect(body.contents[0].parts[1].inlineData?.mimeType).toBe('image/jpeg');
+	});
 });

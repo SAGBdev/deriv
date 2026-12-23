@@ -51,6 +51,13 @@ class FakeWorker implements WorkerLike {
 		}
 	}
 
+	emitError(message: string): void {
+		const event = { message } as ErrorEvent;
+		for (const listener of this.errorListeners) {
+			listener(event);
+		}
+	}
+
 	terminate(): void {
 		this.terminated = true;
 	}
@@ -173,5 +180,60 @@ describe('createOnnxOcrProvider', () => {
 		const result = await promise;
 		expect(result.latex).toBe('z^2');
 		expect(result.note).toContain(secondPreset.modelId);
+	});
+
+	it('terminates and respawns the worker after a worker error event', async () => {
+		const workers: FakeWorker[] = [];
+		const provider = createOnnxOcrProvider({
+			workerFactory: () => {
+				const w = new FakeWorker();
+				workers.push(w);
+				return w;
+			}
+		});
+
+		const firstPromise = provider.recognize(dummyInput);
+		workers[0].emitError('WASM OOM');
+		await expect(firstPromise).rejects.toThrow('WASM OOM');
+		expect(workers[0].terminated).toBe(true);
+
+		const secondPromise = provider.recognize(dummyInput);
+		expect(workers).toHaveLength(2);
+		const req = workers[1].posted[0];
+		if (req.type !== 'recognize') throw new Error('Expected recognize request');
+		workers[1].emitMessage({ type: 'result', id: req.id, rawText: 'x', device: 'wasm' });
+		await expect(secondPromise).resolves.toMatchObject({ latex: 'x' });
+	});
+
+	it('terminates and resets the worker when aborting an active model download', async () => {
+		const workers: FakeWorker[] = [];
+		const provider = createOnnxOcrProvider({
+			workerFactory: () => {
+				const w = new FakeWorker();
+				workers.push(w);
+				return w;
+			}
+		});
+		const controller = new AbortController();
+
+		const firstPromise = provider.recognize(dummyInput, { signal: controller.signal });
+		const req = workers[0].posted[0];
+		if (req.type !== 'recognize') throw new Error('Expected recognize request');
+		workers[0].emitMessage({
+			type: 'progress',
+			id: req.id,
+			progress: { status: 'downloading', progress: 15, message: 'Downloading…' }
+		});
+		controller.abort();
+
+		await expect(firstPromise).rejects.toMatchObject({ name: 'AbortError' });
+		expect(workers[0].terminated).toBe(true);
+
+		const secondPromise = provider.recognize(dummyInput);
+		expect(workers).toHaveLength(2);
+		const req2 = workers[1].posted[0];
+		if (req2.type !== 'recognize') throw new Error('Expected recognize request');
+		workers[1].emitMessage({ type: 'result', id: req2.id, rawText: 'y', device: 'wasm' });
+		await expect(secondPromise).resolves.toMatchObject({ latex: 'y' });
 	});
 });

@@ -31,14 +31,12 @@ const MODEL_OPTIONS: OcrModelOption[] = [
 	{
 		value: 'onnx-worker:pix2text-mfr-1.5',
 		label: 'Pix2Text MFR 1.5',
-		group: 'onnx',
-		selection: { providerId: 'onnx-worker', onnxPresetId: 'pix2text-mfr-1.5' }
+		group: 'onnx'
 	},
 	{
 		value: 'mock',
 		label: 'Mock OCR',
-		group: 'providers',
-		selection: { providerId: 'mock' }
+		group: 'providers'
 	}
 ];
 

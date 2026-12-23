@@ -14,26 +14,22 @@ const SAMPLE_OPTIONS: OcrModelOption[] = [
 	{
 		value: 'onnx-worker:pix2text-mfr-1.5',
 		label: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
-		group: 'onnx',
-		selection: { providerId: 'onnx-worker', onnxPresetId: 'pix2text-mfr-1.5' }
+		group: 'onnx'
 	},
 	{
 		value: 'onnx-worker:texify',
 		label: 'Texify q8 (~240 MB · Multi-line)',
-		group: 'onnx',
-		selection: { providerId: 'onnx-worker', onnxPresetId: 'texify' }
+		group: 'onnx'
 	},
 	{
 		value: 'byok',
 		label: 'Gemini · gemini-2.5-flash (no key)',
-		group: 'providers',
-		selection: { providerId: 'byok' }
+		group: 'providers'
 	},
 	{
 		value: 'mock',
 		label: 'Mock OCR',
-		group: 'providers',
-		selection: { providerId: 'mock' }
+		group: 'providers'
 	}
 ];
 

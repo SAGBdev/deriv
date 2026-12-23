@@ -138,14 +138,18 @@ export async function clearModelCaches(): Promise<ClearCacheResult> {
 		return { deletedCaches: [], supported: false };
 	}
 
-	const keys = await caches.keys();
-	const targets = keys.filter(isModelCacheName);
+	try {
+		const keys = await caches.keys();
+		const targets = keys.filter(isModelCacheName);
 
-	const deletedCaches: string[] = [];
-	for (const key of targets) {
-		const removed = await caches.delete(key);
-		if (removed) deletedCaches.push(key);
+		const deletedCaches: string[] = [];
+		for (const key of targets) {
+			const removed = await caches.delete(key);
+			if (removed) deletedCaches.push(key);
+		}
+
+		return { deletedCaches, supported: true };
+	} catch {
+		return { deletedCaches: [], supported: false };
 	}
-
-	return { deletedCaches, supported: true };
 }

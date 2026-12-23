@@ -49,9 +49,6 @@ export class OcrSettingsStore {
 		Record<ocr.OcrProviderId, Promise<ocr.OcrProvider>>
 	> = {};
 
-	get cacheToast(): string | null {
-		return toastStore.message;
-	}
 	get cacheSupported(): boolean {
 		return this.cache.cacheSupported;
 	}
@@ -281,12 +278,12 @@ export class OcrSettingsStore {
 	}
 
 	async flushCache(): Promise<void> {
-		this.disposeLoadedProviders();
+		this.dispose();
 		toastStore.show(formatFlushCacheToast(await this.cache.flushCache()));
 	}
 
 	async resetAll(): Promise<void> {
-		this.disposeLoadedProviders();
+		this.dispose();
 		await this.cache.flushCache();
 		this.applySettings(createDefaultOcrSettings());
 		this.repository.clear();

@@ -14,7 +14,9 @@ export async function parseJsonResponse<T>(
 	options: ParseJsonResponseOptions<T>
 ): Promise<T> {
 	if (!response.ok) {
-		const detail = (await response.text().catch(() => '')).trim() || response.statusText;
+		const rawDetail = (await response.text().catch(() => '')).replace(/\s+/g, ' ').trim();
+		const detail =
+			(rawDetail.length > 300 ? `${rawDetail.slice(0, 300)}…` : rawDetail) || response.statusText;
 		const message = options.formatHttpError
 			? options.formatHttpError(response.status, detail)
 			: `${options.providerName} error (${response.status}): ${detail}`;

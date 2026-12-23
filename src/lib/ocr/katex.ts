@@ -51,14 +51,3 @@ export function renderKatexSync(source: string): string | null {
 	if (!cachedKatex) return null;
 	return cachedKatex.renderToString(trimmed, KATEX_RENDER_OPTIONS);
 }
-
-/**
- * Lazily loads KaTeX if needed and renders a LaTeX string to HTML in display mode
- * with bounded sizing, bounded macro expansion, and untrusted commands disabled.
- */
-export async function renderKatex(source: string): Promise<string> {
-	const trimmed = source.trim();
-	if (!trimmed) return '';
-	const katex = await loadKatex();
-	return katex.renderToString(trimmed, KATEX_RENDER_OPTIONS);
-}

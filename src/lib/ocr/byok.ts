@@ -1,7 +1,7 @@
 import { isRecord, parseJsonResponse } from './http';
 import { resolveOcrImageBase64, resolveOcrImageDataUrl } from './image-encoding';
 import { MATH_OCR_PROMPT } from './latex';
-import { OCR_PROVIDER_LABELS, type ByokVendor } from './metadata';
+import { DEFAULT_BYOK_MODELS, OCR_PROVIDER_LABELS, type ByokVendor } from './metadata';
 import { runOcrProvider } from './provider-runner';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
@@ -11,7 +11,6 @@ export interface ByokOcrConfig {
 	vendor: ByokVendor;
 	apiKey: string;
 	model: string;
-	baseUrl?: string;
 }
 
 interface GeminiResponsePayload {
@@ -52,13 +51,12 @@ function isOpenAiResponse(value: unknown): value is OpenAiResponsePayload {
 
 async function recognizeWithGemini(
 	input: OcrInput,
-	config: ByokOcrConfig,
+	apiKey: string,
+	model: string,
 	fetchImpl: typeof fetch,
 	signal?: AbortSignal
 ): Promise<string> {
-	const base = (config.baseUrl || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
-	const url = `${base}/v1beta/models/${encodeURIComponent(config.model)}:generateContent`;
-	const apiKey = config.apiKey.trim();
+	const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 	const base64 = await resolveOcrImageBase64(input, signal);
 
 	const response = await fetchImpl(url, {
@@ -75,7 +73,7 @@ async function recognizeWithGemini(
 						{ text: MATH_OCR_PROMPT },
 						{
 							inlineData: {
-								mimeType: 'image/png',
+								mimeType: input.blob.type || 'image/png',
 								data: base64
 							}
 						}
@@ -100,13 +98,12 @@ async function recognizeWithGemini(
 
 async function recognizeWithOpenAi(
 	input: OcrInput,
-	config: ByokOcrConfig,
+	apiKey: string,
+	model: string,
 	fetchImpl: typeof fetch,
 	signal?: AbortSignal
 ): Promise<string> {
-	const base = (config.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
-	const url = `${base}/chat/completions`;
-	const apiKey = config.apiKey.trim();
+	const url = 'https://api.openai.com/v1/chat/completions';
 	const dataUrl = await resolveOcrImageDataUrl(input, signal);
 
 	const response = await fetchImpl(url, {
@@ -117,7 +114,7 @@ async function recognizeWithOpenAi(
 		},
 		signal,
 		body: JSON.stringify({
-			model: config.model,
+			model,
 			messages: [
 				{
 					role: 'user',
@@ -151,26 +148,28 @@ export function createByokOcrProvider(
 		): Promise<OcrResult> {
 			return runOcrProvider('byok', signalOrOptions, async ({ signal, onProgress }) => {
 				const config = getConfig();
-				if (!config.apiKey.trim()) {
+				const apiKey = config.apiKey.trim();
+				if (!apiKey) {
 					throw new Error(
 						'No API key configured. Click the settings icon next to the provider selector to add your Gemini or OpenAI API key (stored only in your browser).'
 					);
 				}
 
 				const vendorName = config.vendor === 'gemini' ? 'Gemini' : 'OpenAI';
+				const model = config.model.trim() || DEFAULT_BYOK_MODELS[config.vendor];
 				onProgress?.({
 					status: 'recognizing',
-					message: `Recognizing with ${vendorName} (${config.model})…`
+					message: `Recognizing with ${vendorName} (${model})…`
 				});
 
 				const rawText =
 					config.vendor === 'gemini'
-						? await recognizeWithGemini(input, config, fetchImpl, signal)
-						: await recognizeWithOpenAi(input, config, fetchImpl, signal);
+						? await recognizeWithGemini(input, apiKey, model, fetchImpl, signal)
+						: await recognizeWithOpenAi(input, apiKey, model, fetchImpl, signal);
 
 				return {
 					rawText,
-					note: (durationMs) => `${vendorName} · ${config.model} · ${durationMs}ms`
+					note: (durationMs) => `${vendorName} · ${model} · ${durationMs}ms`
 				};
 			});
 		}

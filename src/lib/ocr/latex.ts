@@ -91,19 +91,32 @@ const UNICODE_LATEX_MAP: Record<string, string> = {
 	'₉': '_9'
 };
 
+const UNICODE_SUPER_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+const UNICODE_SUB_DIGITS = '₀₁₂₃₄₅₆₇₈₉';
+const UNICODE_SUPER_RUN_REGEX = new RegExp(`[${UNICODE_SUPER_DIGITS}]{2,}`, 'g');
+const UNICODE_SUB_RUN_REGEX = new RegExp(`[${UNICODE_SUB_DIGITS}]{2,}`, 'g');
 const UNICODE_REGEX = new RegExp(`[${Object.keys(UNICODE_LATEX_MAP).join('')}]`, 'g');
 
 function normalizeUnicodeMath(text: string): string {
-	return text.replace(UNICODE_REGEX, (ch, offset: number, full: string) => {
-		const mapped = UNICODE_LATEX_MAP[ch] ?? ch;
-		if (mapped.startsWith('\\')) {
-			const nextChar = full[offset + ch.length] ?? '';
-			if (/[A-Za-z]/.test(nextChar)) {
-				return `${mapped} `;
+	return text
+		.replace(
+			UNICODE_SUPER_RUN_REGEX,
+			(run) => `^{${Array.from(run, (ch) => UNICODE_SUPER_DIGITS.indexOf(ch)).join('')}}`
+		)
+		.replace(
+			UNICODE_SUB_RUN_REGEX,
+			(run) => `_{${Array.from(run, (ch) => UNICODE_SUB_DIGITS.indexOf(ch)).join('')}}`
+		)
+		.replace(UNICODE_REGEX, (ch, offset: number, full: string) => {
+			const mapped = UNICODE_LATEX_MAP[ch] ?? ch;
+			if (mapped.startsWith('\\')) {
+				const nextChar = full[offset + ch.length] ?? '';
+				if (/[A-Za-z]/.test(nextChar)) {
+					return `${mapped} `;
+				}
 			}
-		}
-		return mapped;
-	});
+			return mapped;
+		});
 }
 
 export const MATH_OCR_PROMPT =
@@ -212,7 +225,10 @@ export function cleanLatexOutput(raw: string): string {
 
 	// Strip outer display or inline math delimiters
 	if (text.startsWith('$$') && text.endsWith('$$') && text.length >= 4) {
-		text = text.slice(2, -2).trim();
+		const inner = text.slice(2, -2);
+		if (!inner.includes('$$')) {
+			text = inner.trim();
+		}
 	} else if (text.startsWith('\\[') && text.endsWith('\\]') && text.length >= 4) {
 		text = text.slice(2, -2).trim();
 	} else if (text.startsWith('\\(') && text.endsWith('\\)') && text.length >= 4) {
@@ -223,7 +239,10 @@ export function cleanLatexOutput(raw: string): string {
 		!text.startsWith('$$') &&
 		text.length >= 2
 	) {
-		text = text.slice(1, -1).trim();
+		const inner = text.slice(1, -1);
+		if (!/(?<!\\)\$/.test(inner)) {
+			text = inner.trim();
+		}
 	}
 
 	return normalizeLatexAlignment(normalizeUnicodeMath(text));

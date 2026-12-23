@@ -138,4 +138,20 @@ describe('createOllamaOcrProvider', () => {
 			'Ollama error (404): model not found. Check that model "qwen2.5vl" is pulled.'
 		);
 	});
+
+	it('trims whitespace-only baseUrl and model and falls back to defaults', async () => {
+		const fakeFetch = vi
+			.fn<typeof fetch>()
+			.mockResolvedValue(
+				new Response(JSON.stringify({ message: { content: 'x' } }), { status: 200 })
+			);
+		const provider = createOllamaOcrProvider(() => ({ baseUrl: '   ', model: '  ' }), fakeFetch);
+
+		await provider.recognize(dummyInput);
+
+		const [url, init] = fakeFetch.mock.calls[0];
+		expect(url).toBe('http://localhost:11434/api/chat');
+		if (typeof init?.body !== 'string') throw new Error('Expected JSON string body');
+		expect(JSON.parse(init.body)).toMatchObject({ model: 'qwen2.5vl' });
+	});
 });

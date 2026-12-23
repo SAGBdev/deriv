@@ -41,6 +41,9 @@ describe('selection helpers', () => {
 		expect(parseModelSelectionObject({ providerId: 'byok' })).toEqual({ providerId: 'byok' });
 		expect(parseModelSelectionObject({ providerId: 'mock' })).toEqual({ providerId: 'mock' });
 		expect(parseModelSelectionObject({ providerId: 'onnx-worker', onnxPresetId: '' })).toBeNull();
+		expect(
+			parseModelSelectionObject({ providerId: 'onnx-worker', onnxPresetId: 'unknown-preset' })
+		).toBeNull();
 		expect(parseModelSelectionObject({ providerId: 'onnx-worker' })).toBeNull();
 		expect(parseModelSelectionObject({ providerId: 'unknown' })).toBeNull();
 		expect(parseModelSelectionObject(null)).toBeNull();

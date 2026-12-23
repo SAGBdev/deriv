@@ -56,4 +56,23 @@ describe('parseJsonResponse', () => {
 			})
 		).rejects.toThrow('TestProvider returned an unexpected response shape.');
 	});
+
+	it('collapses whitespace and truncates oversized HTTP error bodies', async () => {
+		const longHtml = `<html>\n  <body>${'Bad gateway '.repeat(80)}</body>\n</html>`;
+		const response = new Response(longHtml, { status: 502, statusText: 'Bad Gateway' });
+		let message = '';
+		try {
+			await parseJsonResponse(response, {
+				providerName: 'TestProvider',
+				validate: isGreeting
+			});
+		} catch (err) {
+			message = err instanceof Error ? err.message : '';
+		}
+		expect(message.startsWith('TestProvider error (502): <html> <body>')).toBe(true);
+		expect(message).not.toContain('\n');
+		expect(message.endsWith('…')).toBe(true);
+		const detail = message.slice('TestProvider error (502): '.length);
+		expect(detail.length).toBeLessThanOrEqual(301);
+	});
 });

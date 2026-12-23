@@ -10,7 +10,6 @@ export interface OcrModelOption {
 	value: string;
 	label: string;
 	group: 'onnx' | 'providers';
-	selection: OcrModelSelection;
 }
 
 export interface OcrInput {

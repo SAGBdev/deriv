@@ -27,6 +27,12 @@ describe('cleanLatexOutput', () => {
 	it('normalizes unicode math symbols and greek letters to LaTeX commands', () => {
 		expect(cleanLatexOutput('αx² − β ≤ ∞')).toBe('\\alpha x^2 - \\beta \\leq \\infty');
 		expect(cleanLatexOutput('∫₀¹ x × y')).toBe('\\int_0^1 x \\times y');
+		expect(cleanLatexOutput('x¹² + a₁₀')).toBe('x^{12} + a_{10}');
+	});
+
+	it('preserves outer delimiters when multiple math expressions appear inline or display', () => {
+		expect(cleanLatexOutput('$a = 1$ and $b = 2$')).toBe('$a = 1$ and $b = 2$');
+		expect(cleanLatexOutput('$$a$$ and $$b$$')).toBe('$$a$$ and $$b$$');
 	});
 
 	it('rewrites align/align*/eqnarray environments to aligned and formats rows', () => {

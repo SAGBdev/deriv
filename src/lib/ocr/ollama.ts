@@ -1,7 +1,12 @@
 import { isRecord, parseJsonResponse } from './http';
 import { resolveOcrImageBase64 } from './image-encoding';
 import { MATH_OCR_PROMPT } from './latex';
-import { getOllamaOriginExample, OCR_PROVIDER_LABELS } from './metadata';
+import {
+	DEFAULT_OLLAMA_MODEL,
+	DEFAULT_OLLAMA_URL,
+	getOllamaOriginExample,
+	OCR_PROVIDER_LABELS
+} from './metadata';
 import { runOcrProvider } from './provider-runner';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
@@ -37,7 +42,9 @@ export function createOllamaOcrProvider(
 			signalOrOptions?: AbortSignal | OcrRecognizeOptions
 		): Promise<OcrResult> {
 			return runOcrProvider('ollama', signalOrOptions, async ({ signal, onProgress }) => {
-				const { baseUrl, model } = getConfig();
+				const rawConfig = getConfig();
+				const baseUrl = rawConfig.baseUrl.trim() || DEFAULT_OLLAMA_URL;
+				const model = rawConfig.model.trim() || DEFAULT_OLLAMA_MODEL;
 				const endpoint = `${baseUrl.replace(/\/+$/, '')}/api/chat`;
 
 				onProgress?.({

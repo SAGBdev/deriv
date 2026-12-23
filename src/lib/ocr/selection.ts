@@ -49,7 +49,7 @@ export function parseModelSelectionObject(value: unknown): OcrModelSelection | n
 	if (
 		raw.providerId === 'onnx-worker' &&
 		typeof raw.onnxPresetId === 'string' &&
-		raw.onnxPresetId.length > 0
+		isValidOnnxPresetId(raw.onnxPresetId)
 	) {
 		return { providerId: 'onnx-worker', onnxPresetId: raw.onnxPresetId };
 	}
@@ -69,6 +69,19 @@ export interface ModelSelectionFormatContext {
 	modelCacheEntries: Readonly<Record<string, ModelCacheEntry>>;
 }
 
+function byokVendorLabel(vendor: ByokVendor): string {
+	return vendor === 'gemini' ? 'Gemini' : 'OpenAI';
+}
+
+function formatOllamaLabel(ollamaModel: string): string {
+	const model = ollamaModel.trim();
+	return model ? `Ollama · ${model}` : 'Ollama';
+}
+
+function formatByokLabel(vendor: ByokVendor, byokModel: string): string {
+	return byokModel.trim() || byokVendorLabel(vendor);
+}
+
 export function formatActiveModelSummary(
 	providerId: OcrProviderId,
 	ctx: Pick<
@@ -78,9 +91,7 @@ export function formatActiveModelSummary(
 ): string {
 	if (providerId === 'onnx-worker') return ctx.selectedOnnxPreset.label;
 	if (providerId === 'ollama') return ctx.ollamaModel.trim() || 'Ollama';
-	if (providerId === 'byok') {
-		return ctx.byokModel.trim() || (ctx.byokVendor === 'gemini' ? 'Gemini' : 'OpenAI');
-	}
+	if (providerId === 'byok') return formatByokLabel(ctx.byokVendor, ctx.byokModel);
 	return 'Mock OCR';
 }
 
@@ -95,12 +106,8 @@ export function formatModelSelectionLabel(
 		const preset = ONNX_MODEL_PRESETS.find((p) => p.id === selection.onnxPresetId);
 		return preset ? preset.label : ctx.selectedOnnxPreset.label;
 	}
-	if (selection.providerId === 'ollama') {
-		return ctx.ollamaModel.trim() ? `Ollama · ${ctx.ollamaModel.trim()}` : 'Ollama';
-	}
-	if (selection.providerId === 'byok') {
-		return ctx.byokModel.trim() || (ctx.byokVendor === 'gemini' ? 'Gemini' : 'OpenAI');
-	}
+	if (selection.providerId === 'ollama') return formatOllamaLabel(ctx.ollamaModel);
+	if (selection.providerId === 'byok') return formatByokLabel(ctx.byokVendor, ctx.byokModel);
 	return 'Mock OCR';
 }
 
@@ -122,29 +129,26 @@ export function buildModelOptions(
 		return {
 			value: serializeModelSelection(selection),
 			label,
-			group: 'onnx',
-			selection
+			group: 'onnx'
 		};
 	});
 
-	const ollamaLabel = ctx.ollamaModel.trim() ? `Ollama · ${ctx.ollamaModel.trim()}` : 'Ollama';
-	const byokVendorName = ctx.byokVendor === 'gemini' ? 'Gemini' : 'OpenAI';
+	const ollamaLabel = formatOllamaLabel(ctx.ollamaModel);
+	const vendorName = byokVendorLabel(ctx.byokVendor);
 	const byokModelName = ctx.byokModel.trim();
-	const byokBase = byokModelName ? `${byokVendorName} · ${byokModelName}` : byokVendorName;
+	const byokBase = byokModelName ? `${vendorName} · ${byokModelName}` : vendorName;
 	const byokLabel = ctx.byokApiKey.trim() ? byokBase : `${byokBase} (no key)`;
 
 	const providerOptions: OcrModelOption[] = [
 		{
 			value: 'ollama',
 			label: ollamaLabel,
-			group: 'providers',
-			selection: { providerId: 'ollama' }
+			group: 'providers'
 		},
 		{
 			value: 'byok',
 			label: byokLabel,
-			group: 'providers',
-			selection: { providerId: 'byok' }
+			group: 'providers'
 		}
 	];
 
@@ -152,8 +156,7 @@ export function buildModelOptions(
 		providerOptions.push({
 			value: 'mock',
 			label: 'Mock OCR',
-			group: 'providers',
-			selection: { providerId: 'mock' }
+			group: 'providers'
 		});
 	}
 

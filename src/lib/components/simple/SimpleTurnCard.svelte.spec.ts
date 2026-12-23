@@ -12,20 +12,17 @@ const SAMPLE_OPTIONS: OcrModelOption[] = [
 	{
 		value: 'mock',
 		label: 'Mock OCR',
-		group: 'providers',
-		selection: { providerId: 'mock' }
+		group: 'providers'
 	},
 	{
 		value: 'ollama',
 		label: 'Ollama',
-		group: 'providers',
-		selection: { providerId: 'ollama' }
+		group: 'providers'
 	},
 	{
 		value: 'byok',
 		label: 'API Key',
-		group: 'providers',
-		selection: { providerId: 'byok' }
+		group: 'providers'
 	}
 ];
 
@@ -158,8 +155,7 @@ describe('SimpleTurnCard model selection and rerun', () => {
 			{
 				value: 'unknown-provider',
 				label: 'Unknown',
-				group: 'providers',
-				selection: { providerId: 'mock' }
+				group: 'providers'
 			}
 		];
 		const props = makeProps({ modelOptions: optionsWithInvalid, onRerun });

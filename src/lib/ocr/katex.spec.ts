@@ -8,11 +8,10 @@ import {
 	KATEX_MAX_SIZE,
 	KATEX_RENDER_OPTIONS,
 	loadKatex,
-	renderKatex,
 	renderKatexSync
 } from './katex.ts';
 
-describe('renderKatex', () => {
+describe('renderKatexSync', () => {
 	it('configures bounded maxSize, maxExpand, and trust: false', () => {
 		expect(KATEX_RENDER_OPTIONS.trust).toBe(false);
 		expect(KATEX_RENDER_OPTIONS.maxSize).toBe(KATEX_MAX_SIZE);
@@ -22,25 +21,21 @@ describe('renderKatex', () => {
 		expect(KATEX_RENDER_OPTIONS.maxExpand).toBeGreaterThan(0);
 	});
 
-	it('returns empty string for empty or whitespace input', async () => {
-		expect(await renderKatex('')).toBe('');
-		expect(await renderKatex('   \n  ')).toBe('');
+	it('returns empty string for empty or whitespace input', () => {
 		expect(renderKatexSync('')).toBe('');
 		expect(renderKatexSync('   \n  ')).toBe('');
 	});
 
-	it('lazily loads KaTeX and renders valid LaTeX to HTML, then supports sync rendering', async () => {
-		const html = await renderKatex('\\int_0^1 x^2 dx');
-		expect(html).toContain('katex');
-
+	it('lazily loads KaTeX and supports sync rendering', async () => {
 		await loadKatex();
 		expect(isKatexLoaded()).toBe(true);
-		const syncHtml = renderKatexSync('x^2 + 1');
+		const syncHtml = renderKatexSync('\\int_0^1 x^2 dx');
 		expect(syncHtml).toContain('katex');
 	});
 
 	it('clamps oversized \\rule dimensions to maxSize', async () => {
-		const rawHtml = await renderKatex('\\rule{100000em}{100000em}');
+		await loadKatex();
+		const rawHtml = renderKatexSync('\\rule{100000em}{100000em}') ?? '';
 		const rawWidthEm = Number(rawHtml.match(/width:([0-9.]+)em/)?.[1] ?? 0);
 		const rawHeightEm = Number(rawHtml.match(/height:([0-9.]+)em/)?.[1] ?? 0);
 		expect(rawWidthEm).toBeGreaterThan(0);
@@ -48,7 +43,7 @@ describe('renderKatex', () => {
 		expect(rawWidthEm).toBeLessThanOrEqual(KATEX_MAX_SIZE);
 		expect(rawHeightEm).toBeLessThanOrEqual(KATEX_MAX_SIZE);
 
-		const ocrHtml = await renderKatex(cleanLatexOutput('$$\\rule{100000em}{100000em}$$'));
+		const ocrHtml = renderKatexSync(cleanLatexOutput('$$\\rule{100000em}{100000em}$$')) ?? '';
 		const ocrWidthEm = Number(ocrHtml.match(/width:([0-9.]+)em/)?.[1] ?? 0);
 		const ocrHeightEm = Number(ocrHtml.match(/height:([0-9.]+)em/)?.[1] ?? 0);
 		expect(ocrWidthEm).toBeGreaterThan(0);
@@ -58,12 +53,13 @@ describe('renderKatex', () => {
 	});
 
 	it('blocks untrusted commands such as \\href and \\htmlClass', async () => {
-		const hrefHtml = await renderKatex('\\href{javascript:alert(1)}{click}');
+		await loadKatex();
+		const hrefHtml = renderKatexSync('\\href{javascript:alert(1)}{click}') ?? '';
 		expect(hrefHtml).not.toContain('<a ');
 		expect(hrefHtml).not.toContain('href=');
 		expect(hrefHtml).toContain('color:#cc0000');
 
-		const htmlClassHtml = await renderKatex('\\htmlClass{evil-class}{x}');
+		const htmlClassHtml = renderKatexSync('\\htmlClass{evil-class}{x}') ?? '';
 		expect(htmlClassHtml).not.toContain('class="evil-class"');
 		expect(htmlClassHtml).toContain('color:#cc0000');
 	});

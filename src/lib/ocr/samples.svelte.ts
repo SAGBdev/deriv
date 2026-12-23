@@ -1,3 +1,4 @@
+import { toastStore } from '#lib/ui/toast.svelte.ts';
 import { fetchSampleMathBlob, type SampleMathImage } from './samples.ts';
 
 export class SampleLoader {
@@ -14,6 +15,7 @@ export class SampleLoader {
 			await onLoaded(blob, sample);
 			return true;
 		} catch {
+			toastStore.show('Could not load sample image');
 			return false;
 		} finally {
 			this.loadingSampleId = null;

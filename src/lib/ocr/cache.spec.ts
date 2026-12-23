@@ -199,6 +199,22 @@ describe('inspectModelCaches', () => {
 		expect(snapshot.entries.formulanet.bytes).toBe(8000);
 		expect(snapshot.totalBytes).toBe(14000);
 	});
+
+	it('returns supported: false when caches.keys throws in clearModelCaches', async () => {
+		Object.defineProperty(globalThis, 'caches', {
+			value: {
+				keys: vi.fn().mockRejectedValue(new DOMException('Denied', 'SecurityError')),
+				delete: vi.fn()
+			},
+			configurable: true,
+			writable: true
+		});
+
+		await expect(clearModelCaches()).resolves.toEqual({
+			deletedCaches: [],
+			supported: false
+		});
+	});
 });
 
 describe('formatByteSize', () => {

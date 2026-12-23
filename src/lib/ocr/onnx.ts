@@ -11,7 +11,7 @@ import type {
 	OnnxWorkerRequest,
 	OnnxWorkerResponse
 } from './onnx.worker';
-import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
+import type { OcrInput, OcrProgress, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
 export { DEFAULT_ONNX_MODEL_ID, ONNX_MODEL_PRESETS, type OnnxModelPreset } from './metadata';
 
@@ -84,6 +84,7 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 				const requestId = nextRequestId++;
 
 				return new Promise((resolve, reject) => {
+					let lastProgressStatus: OcrProgress['status'] | null = null;
 					const cleanup = () => {
 						pendingRequests.delete(requestId);
 						activeWorker.removeEventListener('message', onMessage);
@@ -91,16 +92,28 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 						signal?.removeEventListener('abort', onAbort);
 					};
 
+					const resetWorker = () => {
+						if (worker === activeWorker) {
+							activeWorker.terminate();
+							worker = null;
+						}
+					};
+
 					const onAbort = () => {
 						cleanup();
 						if (worker === activeWorker) {
-							activeWorker.postMessage({ type: 'cancel', id: requestId });
+							if (lastProgressStatus === 'downloading' && pendingRequests.size === 0) {
+								resetWorker();
+							} else {
+								activeWorker.postMessage({ type: 'cancel', id: requestId });
+							}
 						}
 						reject(new DOMException('OCR aborted', 'AbortError'));
 					};
 
 					const onError = (event: ErrorEvent) => {
 						cleanup();
+						resetWorker();
 						reject(new Error(event.message || 'ONNX worker crashed.'));
 					};
 
@@ -109,6 +122,7 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 						if (!msg || msg.id !== requestId) return;
 
 						if (msg.type === 'progress') {
+							lastProgressStatus = msg.progress.status;
 							onProgress?.(msg.progress);
 							return;
 						}
