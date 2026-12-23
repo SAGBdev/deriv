@@ -113,22 +113,6 @@
 {/if}
 
 <style>
-	.tab-btn {
-		inline-size: 32px;
-		block-size: 28px;
-		border: none;
-		border-radius: 0;
-	}
-
-	.tab-btn:focus-visible {
-		position: relative;
-		z-index: var(--z-raised);
-	}
-
-	.tab-btn:hover:not(:disabled, .delete-capture-btn) {
-		background: var(--md-sys-color-surface-container-high);
-	}
-
 	.copy-capture-btn.copied {
 		color: var(--md-sys-color-success);
 		background: var(--md-sys-color-success-container);

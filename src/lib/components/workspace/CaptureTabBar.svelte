@@ -169,6 +169,7 @@
 				<div
 					class={[
 						'ui-panel',
+						'ui-btn-group',
 						'capture-tab',
 						{
 							open: isOpen,
@@ -371,35 +372,19 @@
 		border-color: var(--md-sys-color-error);
 	}
 
-	.capture-tab :global(.tab-btn) {
+	.capture-tab :global(.ui-btn-icon) {
 		inline-size: 34px;
 		block-size: 32px;
-		border: none;
-		border-radius: 0;
 	}
 
-	.capture-tab :global(.tab-btn:first-child) {
+	.capture-tab :global(.ui-btn-icon:first-child) {
 		border-start-start-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 		border-end-start-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 	}
 
-	.capture-tab :global(.tab-btn:last-child) {
+	.capture-tab :global(.ui-btn-icon:last-child) {
 		border-start-end-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 		border-end-end-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
-	}
-
-	.capture-tab :global(.tab-btn:focus-visible) {
-		position: relative;
-		z-index: var(--z-raised);
-	}
-
-	.capture-tab :global(.tab-btn + .tab-btn) {
-		border-inline-start: 1px solid var(--md-sys-color-outline-variant);
-	}
-
-	.capture-tab :global(.tab-btn:hover:not(:disabled)) {
-		background: var(--md-sys-state-hover);
-		color: var(--md-sys-color-on-surface);
 	}
 
 	.tab-btn.active {

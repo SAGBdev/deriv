@@ -391,7 +391,7 @@
 						<span class="model-trigger-icon">
 							<Icon name="sliders" />
 							{#if activeModelCacheState === 'cached' && railState.sidebarThin}
-								<span class="cache-dot corner" aria-hidden="true"></span>
+								<span class="ui-status-dot cache-dot corner" aria-hidden="true"></span>
 							{/if}
 						</span>
 						<span
@@ -401,7 +401,7 @@
 							{railState.activeModelSummary}
 						</span>
 						{#if activeModelCacheState === 'cached' && !railState.sidebarThin}
-							<span class="cache-dot" aria-hidden="true"></span>
+							<span class="ui-status-dot cache-dot" aria-hidden="true"></span>
 						{/if}
 					</button>
 				{/snippet}
@@ -549,8 +549,10 @@
 		flex-shrink: 0;
 	}
 
-	button,
-	a.tool-btn {
+	.tool-btn,
+	.size-btn,
+	.zoom-btn,
+	.zoom-step-btn {
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--md-sys-color-on-surface);
@@ -605,78 +607,76 @@
 		opacity: 0.85;
 	}
 
-	button:hover:not(:disabled):not(.active),
-	a.tool-btn:hover {
+	:is(.tool-btn, .size-btn, .zoom-btn, .zoom-step-btn):hover:not(:disabled):not(.active) {
 		background: var(--md-sys-state-hover);
 	}
 
-	button:active:not(:disabled),
-	a.tool-btn:active {
+	:is(.tool-btn, .size-btn, .zoom-btn, .zoom-step-btn):active:not(:disabled) {
 		transform: scale(0.98);
 	}
 
-	button.mode-erase:hover:not(:disabled):not(.active) {
+	.mode-erase:hover:not(:disabled):not(.active) {
 		background: var(--md-sys-color-warning-container);
 		color: var(--md-sys-color-warning);
 	}
 
-	button.mode-capture:hover:not(:disabled):not(.active) {
+	.mode-capture:hover:not(:disabled):not(.active) {
 		background: var(--md-sys-color-secondary-container);
 		color: var(--md-sys-color-secondary);
 	}
 
-	button.mode-link:hover:not(:disabled):not(.active) {
+	.mode-link:hover:not(:disabled):not(.active) {
 		background: var(--md-sys-color-tertiary-container);
 		color: var(--md-sys-color-tertiary);
 	}
 
-	button.mode-link.active {
+	.mode-link.active {
 		background: var(--md-sys-color-tertiary);
 		color: var(--md-sys-color-on-tertiary);
 	}
 
-	button.action-danger:hover:not(:disabled) {
+	.action-danger:hover:not(:disabled) {
 		background: var(--md-sys-color-error-container);
 		color: var(--md-sys-color-error);
 	}
 
-	button:disabled {
+	:is(.tool-btn, .size-btn, .zoom-btn, .zoom-step-btn):disabled {
 		opacity: 0.38;
 		cursor: not-allowed;
 	}
 
-	button.active {
+	:is(.tool-btn, .size-btn).active {
 		background: var(--md-sys-color-primary);
 		color: var(--md-sys-color-on-primary);
 	}
 
-	button.active:hover:not(:disabled) {
+	:is(.tool-btn, .size-btn).active:hover:not(:disabled) {
 		opacity: 0.88;
 	}
 
-	button.mode-erase.active {
+	.mode-erase.active {
 		background: var(--md-sys-color-warning-container);
 		border-color: color-mix(in oklch, var(--md-sys-color-warning) 45%, transparent);
 		color: var(--md-sys-color-warning);
 	}
 
-	button.mode-erase.active:hover:not(:disabled) {
+	.mode-erase.active:hover:not(:disabled) {
 		opacity: 1;
 		border-color: color-mix(in oklch, var(--md-sys-color-warning) 70%, transparent);
 	}
 
-	button.mode-capture.active {
+	.mode-capture.active {
 		background: var(--md-sys-color-secondary-container);
 		border-color: color-mix(in oklch, var(--md-sys-color-secondary) 45%, transparent);
 		color: var(--md-sys-color-on-secondary-container);
 	}
 
-	button.mode-capture.active:hover:not(:disabled) {
+	.mode-capture.active:hover:not(:disabled) {
 		opacity: 1;
 		border-color: color-mix(in oklch, var(--md-sys-color-secondary) 70%, transparent);
 	}
 
-	button.size-btn {
+	.size-btn {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -709,14 +709,6 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		flex-shrink: 0;
-	}
-
-	.cache-dot {
-		inline-size: 0.4375rem;
-		block-size: 0.4375rem;
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--md-sys-color-success);
 		flex-shrink: 0;
 	}
 

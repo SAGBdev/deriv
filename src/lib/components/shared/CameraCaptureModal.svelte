@@ -181,7 +181,7 @@
 				{/if}
 			</div>
 
-			<footer class="camera-actions">
+			<footer class="ui-actions">
 				<input
 					bind:this={fileInputEl}
 					type="file"
@@ -232,15 +232,6 @@
 		font-weight: 600;
 	}
 
-	.icon-btn {
-		inline-size: 2rem;
-		block-size: 2rem;
-	}
-
-	.icon-btn:hover {
-		background: var(--md-sys-color-surface-container-high);
-	}
-
 	.camera-stage {
 		position: relative;
 		aspect-ratio: 4 / 3;
@@ -273,13 +264,6 @@
 		text-align: center;
 		color: var(--md-sys-color-on-surface-variant);
 		font-size: var(--text-sm);
-	}
-
-	.camera-actions {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: var(--md-sys-space-2);
 	}
 
 	.primary-btn,

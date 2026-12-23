@@ -97,7 +97,7 @@
 		</div>
 
 		{#if scopeHint}
-			<p class="scope-hint">{scopeHint}</p>
+			<p class="ui-hint">{scopeHint}</p>
 		{/if}
 
 		<label class="ui-field field">
@@ -168,7 +168,7 @@
 					{/each}
 				</div>
 			</div>
-			<div class="cache-row">
+			<div class="ui-row">
 				<p class={['note', { 'note-cached': settings.cachedModelCount > 0 }]}>
 					{cacheSummaryNote}
 				</p>
@@ -210,14 +210,18 @@
 		{:else if settings.activeProviderId === 'byok'}
 			<div class="ui-field field">
 				<span id="byok-vendor-label">Provider</span>
-				<div class="segmented-group" role="radiogroup" aria-labelledby="byok-vendor-label">
+				<div
+					class="ui-segmented segmented-grid"
+					role="radiogroup"
+					aria-labelledby="byok-vendor-label"
+				>
 					{#each BYOK_VENDORS as vendor, index (vendor.id)}
 						<button
 							type="button"
 							role="radio"
 							aria-checked={settings.byokVendor === vendor.id}
 							tabindex={settings.byokVendor === vendor.id ? 0 : -1}
-							class={['segmented-btn', { active: settings.byokVendor === vendor.id }]}
+							class={['ui-segmented-btn', { active: settings.byokVendor === vendor.id }]}
 							onclick={() => settings.setByokVendor(vendor.id)}
 							onkeydown={(e) =>
 								handleRovingKeydown(e, {
@@ -304,23 +308,6 @@
 		letter-spacing: -0.015em;
 	}
 
-	.scope-hint {
-		margin: 0;
-		font-size: var(--text-xs);
-		line-height: 1.45;
-		color: var(--md-sys-color-on-surface-variant);
-		text-wrap: pretty;
-	}
-
-	.close-btn {
-		padding: var(--md-sys-space-1);
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.close-btn:hover {
-		background: var(--md-sys-color-primary-container);
-	}
-
 	.field {
 		font-size: var(--text-sm);
 		font-weight: 500;
@@ -328,8 +315,6 @@
 
 	.field input,
 	.field select {
-		padding-block: var(--md-sys-space-1-5);
-		padding-inline: var(--md-sys-space-2-5);
 		background: var(--md-sys-color-surface-container);
 	}
 
@@ -403,50 +388,9 @@
 		border: 1px solid var(--md-sys-color-outline-variant);
 	}
 
-	.segmented-group {
+	.segmented-grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--md-sys-space-0-5);
-		padding: var(--md-sys-space-0-5);
-		border-radius: var(--md-sys-shape-corner-medium);
-		border: 1px solid var(--md-sys-color-outline);
-		background: var(--md-sys-color-surface-container-high);
-		transition: border-color var(--motion) ease;
-	}
-
-	.segmented-group:hover {
-		border-color: var(--md-sys-color-outline-strong);
-	}
-
-	.segmented-btn {
-		border: 0;
-		border-radius: var(--md-sys-shape-corner-small);
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		font-size: var(--text-xs);
-		font-weight: 500;
-		padding-block: var(--md-sys-space-1-5);
-		padding-inline: var(--md-sys-space-2);
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			color var(--motion) ease;
-	}
-
-	.segmented-btn:hover:not(.active) {
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.segmented-btn.active {
-		background: var(--md-sys-color-primary);
-		color: var(--md-sys-color-on-primary);
-	}
-
-	.cache-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--md-sys-space-2);
 	}
 
 	.settings-footer {
@@ -457,7 +401,7 @@
 		background: var(--md-sys-color-surface);
 	}
 
-	.cache-row .note {
+	.ui-row .note {
 		flex: 1;
 	}
 

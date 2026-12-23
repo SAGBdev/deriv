@@ -239,7 +239,7 @@
 {#snippet resizeButtons()}
 	<button
 		type="button"
-		class="ui-btn-icon inspector-resize-btn"
+		class="ui-btn-icon ui-btn-icon-sm inspector-resize-btn"
 		onclick={() => canWiden && stepResize(STEP_WIDTH)}
 		aria-label="Widen inspector"
 		aria-disabled={!canWiden}
@@ -249,7 +249,7 @@
 	</button>
 	<button
 		type="button"
-		class="ui-btn-icon inspector-resize-btn"
+		class="ui-btn-icon ui-btn-icon-sm inspector-resize-btn"
 		onclick={() => canNarrow && stepResize(-STEP_WIDTH)}
 		aria-label="Narrow inspector"
 		aria-disabled={!canNarrow}
@@ -302,7 +302,7 @@
 											<span id="keyboard-shortcuts-heading" class="shortcut-label">
 												Single-key shortcuts
 											</span>
-											<p class="shortcut-desc">
+											<p class="ui-hint">
 												Allow unmodified keys (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>C</kbd>,
 												<kbd>S</kbd>,
 												<kbd>X</kbd>) on the canvas. <kbd>Ctrl+Z</kbd> and <kbd>Del</kbd> stay enabled.
@@ -323,7 +323,7 @@
 							{/if}
 						{/snippet}
 						{#snippet footer()}
-							<div class="settings-clear-row">
+							<div class="ui-row">
 								<p class="settings-note">
 									All canvas data, screenshots (10 MB cap), and settings stay in this browser.
 								</p>
@@ -397,7 +397,7 @@
 						{@render resizeButtons()}
 						<button
 							type="button"
-							class="ui-btn-icon inspector-close"
+							class="ui-btn-icon ui-btn-icon-sm inspector-close"
 							onclick={closeAllInspector}
 							aria-label="Close inspector"
 							title="Close inspector"
@@ -599,7 +599,7 @@
 		min-inline-size: 24px;
 		gap: var(--md-sys-space-1);
 		border: 0;
-		border-radius: calc(var(--md-sys-shape-corner-small) - 2px);
+		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: transparent;
 		color: var(--md-sys-color-on-surface-variant);
 		font-size: var(--text-xs);
@@ -636,8 +636,6 @@
 
 	.inspector-resize-btn {
 		display: none;
-		inline-size: 26px;
-		block-size: 26px;
 		border: 0;
 	}
 
@@ -646,8 +644,6 @@
 	}
 
 	.inspector-close {
-		inline-size: 26px;
-		block-size: 26px;
 		border: 0;
 	}
 
@@ -831,14 +827,6 @@
 		color: var(--md-sys-color-on-surface);
 	}
 
-	.shortcut-desc {
-		margin: 0;
-		font-size: var(--text-xs);
-		line-height: 1.45;
-		color: var(--md-sys-color-on-surface-variant);
-		text-wrap: pretty;
-	}
-
 	.toggle-switch {
 		position: relative;
 		flex-shrink: 0;
@@ -877,13 +865,6 @@
 	.toggle-switch.on .toggle-thumb {
 		background: var(--md-sys-color-on-primary);
 		transform: translateX(0.875rem);
-	}
-
-	.settings-clear-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--md-sys-space-2);
 	}
 
 	.settings-note {

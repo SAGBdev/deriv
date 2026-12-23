@@ -77,7 +77,7 @@
 			<Icon name="sliders" size={14} />
 			<span class="model-pill-label">{activeModelSummary}</span>
 			{#if activeModelCacheState === 'cached'}
-				<span class="cache-dot" aria-hidden="true"></span>
+				<span class="ui-status-dot cache-dot" aria-hidden="true"></span>
 			{/if}
 		</button>
 
@@ -189,14 +189,6 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.cache-dot {
-		inline-size: 0.4375rem;
-		block-size: 0.4375rem;
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--md-sys-color-success);
-		flex-shrink: 0;
 	}
 
 	.model-pill.active .cache-dot {

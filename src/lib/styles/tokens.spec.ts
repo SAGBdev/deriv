@@ -313,7 +313,9 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			['.ui-btn', '--md-sys-color-outline'],
 			['.ui-btn:hover:not(:disabled)', '--md-sys-color-outline-strong'],
 			['.ui-input', '--md-sys-color-outline'],
-			['.ui-input:hover', '--md-sys-color-outline-strong']
+			['.ui-input:hover', '--md-sys-color-outline-strong'],
+			['.ui-segmented', '--md-sys-color-outline'],
+			['.ui-segmented:hover', '--md-sys-color-outline-strong']
 		]);
 
 		const expectations: Record<
@@ -322,9 +324,7 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		> = {
 			'components/ocr/OcrSettingsPanel.svelte': [
 				['.model-radio-option', '--md-sys-color-outline'],
-				['.model-radio-option:hover:not(.active)', '--md-sys-color-outline-strong'],
-				['.segmented-group', '--md-sys-color-outline'],
-				['.segmented-group:hover', '--md-sys-color-outline-strong']
+				['.model-radio-option:hover:not(.active)', '--md-sys-color-outline-strong']
 			],
 			'components/workspace/InspectorPanel.svelte': [
 				['.toggle-switch', '--md-sys-color-outline'],

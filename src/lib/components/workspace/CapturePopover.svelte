@@ -76,7 +76,7 @@
 
 {#snippet popoverContent()}
 	{#if isModal}
-		<div class="modal-actions" role="group" aria-label="Capture actions">
+		<div class="ui-btn-group modal-actions" role="group" aria-label="Capture actions">
 			<CaptureActionBar
 				mode="modal"
 				isRecognizing={group.isRecognizing}
@@ -205,25 +205,6 @@
 		bottom: 10px;
 		left: 50%;
 		transform: translateX(-50%);
-		display: inline-flex;
-		border: 1px solid var(--md-sys-color-outline-variant);
-		border-radius: var(--md-sys-shape-corner-small);
-		box-shadow: var(--md-sys-elevation-level1);
-		background: var(--md-sys-color-surface-container);
-	}
-
-	.modal-actions :global(.tab-btn:first-child) {
-		border-start-start-radius: calc(var(--md-sys-shape-corner-small) - 1px);
-		border-end-start-radius: calc(var(--md-sys-shape-corner-small) - 1px);
-	}
-
-	.modal-actions :global(.tab-btn:last-child) {
-		border-start-end-radius: calc(var(--md-sys-shape-corner-small) - 1px);
-		border-end-end-radius: calc(var(--md-sys-shape-corner-small) - 1px);
-	}
-
-	.modal-actions :global(.tab-btn + .tab-btn) {
-		border-inline-start: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.popover-body {

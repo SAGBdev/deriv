@@ -564,7 +564,7 @@
 						onchange={(val: string) => (selectedModelValue = val)}
 					/>
 
-					<div class="crop-cta-group">
+					<div class="ui-actions">
 						<button
 							type="button"
 							class="ui-btn secondary-btn"
@@ -644,15 +644,6 @@
 		color: var(--md-sys-color-on-surface-subtle);
 		padding-inline: var(--md-sys-space-1-5);
 		border-radius: var(--md-sys-shape-corner-extra-small);
-		background: var(--md-sys-color-surface-container-high);
-	}
-
-	.close-btn {
-		inline-size: 2rem;
-		block-size: 2rem;
-	}
-
-	.close-btn:hover {
 		background: var(--md-sys-color-surface-container-high);
 	}
 
@@ -830,13 +821,6 @@
 		inline-size: 100%;
 		min-block-size: 2.375rem;
 		padding-inline: var(--md-sys-space-2-5);
-	}
-
-	.crop-cta-group {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: var(--md-sys-space-2);
 	}
 
 	.primary-btn,

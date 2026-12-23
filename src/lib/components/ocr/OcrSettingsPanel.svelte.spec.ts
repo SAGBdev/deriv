@@ -72,7 +72,7 @@ describe('OcrSettingsPanel', () => {
 		expect(radios[0]?.textContent).toContain('73 MB');
 		expect(radios[1]?.textContent).toContain(ONNX_MODEL_PRESETS[1].sizeHint);
 
-		const note = document.querySelector('#ocr-settings-panel .cache-row p.note');
+		const note = document.querySelector('#ocr-settings-panel .ui-row p.note');
 		expect(note?.textContent).toContain('1 of 4 models cached in browser');
 		expect(note?.textContent).toContain('Ready offline');
 

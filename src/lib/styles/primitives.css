@@ -34,6 +34,8 @@
 		align-items: center;
 		justify-content: center;
 		gap: var(--md-sys-space-2);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-3);
 		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-full);
 		background: var(--md-sys-color-surface);
@@ -89,6 +91,8 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+		inline-size: 2rem;
+		block-size: 2rem;
 		padding: 0;
 		border: 1px solid transparent;
 		border-radius: var(--md-sys-shape-corner-small);
@@ -99,6 +103,11 @@
 			background-color var(--motion) ease,
 			border-color var(--motion) ease,
 			color var(--motion) ease;
+	}
+
+	.ui-btn-icon-sm {
+		inline-size: 1.75rem;
+		block-size: 1.75rem;
 	}
 
 	.ui-btn-icon:hover:not(:disabled, [aria-disabled='true']) {
@@ -117,11 +126,79 @@
 		color: var(--md-sys-color-error);
 	}
 
-	.ui-btn:focus-visible,
-	.ui-btn-icon:focus-visible,
-	.ui-input:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
+	/* --- Joined icon-button bars & segmented controls --------------------- */
+	.ui-btn-group {
+		display: inline-flex;
+		align-items: center;
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface-container);
+		box-shadow: var(--md-sys-elevation-level1);
+	}
+
+	.ui-btn-group > .ui-btn-icon {
+		inline-size: 2rem;
+		block-size: 1.75rem;
+		border: 0;
+		border-radius: 0;
+	}
+
+	.ui-btn-group > .ui-btn-icon:first-child {
+		border-start-start-radius: calc(var(--md-sys-shape-corner-small) - 1px);
+		border-end-start-radius: calc(var(--md-sys-shape-corner-small) - 1px);
+	}
+
+	.ui-btn-group > .ui-btn-icon:last-child {
+		border-start-end-radius: calc(var(--md-sys-shape-corner-small) - 1px);
+		border-end-end-radius: calc(var(--md-sys-shape-corner-small) - 1px);
+	}
+
+	.ui-btn-group > .ui-btn-icon + .ui-btn-icon {
+		border-inline-start: 1px solid var(--md-sys-color-outline-variant);
+	}
+
+	.ui-btn-group > .ui-btn-icon:focus-visible {
+		position: relative;
+		z-index: var(--z-raised);
+	}
+
+	.ui-segmented {
+		display: flex;
+		align-items: center;
+		gap: var(--md-sys-space-0-5);
+		padding: var(--md-sys-space-0-5);
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-medium);
+		background: var(--md-sys-color-surface-container-high);
+		transition: border-color var(--motion) ease;
+	}
+
+	.ui-segmented:hover {
+		border-color: var(--md-sys-color-outline-strong);
+	}
+
+	.ui-segmented-btn {
+		border: 0;
+		border-radius: var(--md-sys-shape-corner-small);
+		background: transparent;
+		color: var(--md-sys-color-on-surface-variant);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2);
+		cursor: pointer;
+		transition:
+			background-color var(--motion) ease,
+			color var(--motion) ease;
+	}
+
+	.ui-segmented-btn:hover:not(.active) {
+		color: var(--md-sys-color-on-surface);
+	}
+
+	.ui-segmented-btn.active {
+		background: var(--md-sys-color-primary);
+		color: var(--md-sys-color-on-primary);
 	}
 
 	/* --- Forms ------------------------------------------------------------ */
@@ -136,6 +213,8 @@
 	.ui-input {
 		box-sizing: border-box;
 		inline-size: 100%;
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2-5);
 		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--md-sys-color-surface);
@@ -177,6 +256,36 @@
 		line-height: var(--leading-tight);
 		white-space: nowrap;
 		flex-shrink: 0;
+	}
+
+	.ui-status-dot {
+		inline-size: 0.4375rem;
+		block-size: 0.4375rem;
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--md-sys-color-success);
+		flex-shrink: 0;
+	}
+
+	.ui-hint {
+		margin: 0;
+		font-size: var(--text-xs);
+		line-height: var(--leading-normal);
+		color: var(--md-sys-color-on-surface-variant);
+		text-wrap: pretty;
+	}
+
+	.ui-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--md-sys-space-2);
+	}
+
+	.ui-actions {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--md-sys-space-2);
 	}
 }
 

@@ -191,7 +191,7 @@
 		<div class="chain-actions" role="group" aria-label="Group actions">
 			<button
 				type="button"
-				class={['ui-btn-icon', 'icon-btn', 'copy-btn', { copied }]}
+				class={['ui-btn-icon', 'ui-btn-icon-sm', 'icon-btn', 'copy-btn', { copied }]}
 				onclick={actions.onCopy}
 				disabled={!hasCopyableOutput}
 				aria-label={copied ? 'Copied group output' : 'Copy joined output'}
@@ -201,7 +201,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon icon-btn"
+				class="ui-btn-icon ui-btn-icon-sm icon-btn"
 				onclick={actions.onToggleZoom}
 				aria-label={isModal ? 'Exit expanded view' : 'Expand group view'}
 				title={isModal ? 'Exit expanded view' : 'Expand group view'}
@@ -210,7 +210,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon icon-btn"
+				class="ui-btn-icon ui-btn-icon-sm icon-btn"
 				onclick={actions.onClose}
 				aria-label="Close group"
 				title="Close"
@@ -397,7 +397,7 @@
 		font-weight: 500;
 		padding-block: 3px;
 		padding-inline: 8px;
-		border-radius: calc(var(--md-sys-shape-corner-small) - 2px);
+		border-radius: var(--md-sys-shape-corner-extra-small);
 		cursor: pointer;
 		transition:
 			background-color var(--motion) ease,
@@ -420,8 +420,6 @@
 	}
 
 	.icon-btn {
-		inline-size: 28px;
-		block-size: 28px;
 		border: 0;
 	}
 
