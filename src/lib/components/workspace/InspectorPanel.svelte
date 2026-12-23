@@ -237,7 +237,7 @@
 {#snippet resizeButtons()}
 	<button
 		type="button"
-		class="inspector-resize-btn"
+		class="ui-btn-icon inspector-resize-btn"
 		onclick={() => canWiden && stepResize(STEP_WIDTH)}
 		aria-label="Widen inspector"
 		aria-disabled={!canWiden}
@@ -247,7 +247,7 @@
 	</button>
 	<button
 		type="button"
-		class="inspector-resize-btn"
+		class="ui-btn-icon inspector-resize-btn"
 		onclick={() => canNarrow && stepResize(-STEP_WIDTH)}
 		aria-label="Narrow inspector"
 		aria-disabled={!canNarrow}
@@ -328,7 +328,7 @@
 								</p>
 								<button
 									type="button"
-									class="clear-all-btn"
+									class="ui-btn ui-btn-sm ui-btn-danger clear-all-btn"
 									onclick={onRequestClearAllData}
 									aria-label="Clear all data"
 								>
@@ -340,7 +340,7 @@
 					</OcrSettingsPanel>
 				{/if}
 			{:else}
-				<header class="inspector-header">
+				<header class="ui-panel-header inspector-header">
 					<div class="inspector-tabs" role="tablist" aria-label="Inspector views">
 						<button
 							id={inspectorTabId}
@@ -392,7 +392,7 @@
 						{@render resizeButtons()}
 						<button
 							type="button"
-							class="inspector-close"
+							class="ui-btn-icon inspector-close"
 							onclick={closeAllInspector}
 							aria-label="Close inspector"
 							title="Close inspector"
@@ -528,7 +528,7 @@
 {:else if captureGroups.length > 0}
 	<button
 		type="button"
-		class="inspector-reopen"
+		class="ui-btn ui-btn-sm inspector-reopen"
 		onclick={reopenInspector}
 		aria-label={`${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}, open inspector outline`}
 		title="Browse captures and linked groups"
@@ -568,10 +568,6 @@
 	}
 
 	.inspector-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--md-sys-space-2);
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-3);
 		border-block-end: 1px solid var(--md-sys-color-outline-variant);
@@ -620,11 +616,8 @@
 	}
 
 	.inspector-tab:focus-visible,
-	.inspector-resize-btn:focus-visible,
-	.inspector-close:focus-visible,
 	.outline-item:focus-visible,
-	.footer-link:focus-visible,
-	.inspector-reopen:focus-visible {
+	.footer-link:focus-visible {
 		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
@@ -643,43 +636,23 @@
 
 	.inspector-resize-btn {
 		display: none;
-		align-items: center;
-		justify-content: center;
 		inline-size: 26px;
 		block-size: 26px;
 		border: 0;
-		border-radius: var(--md-sys-shape-corner-small);
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
 	}
 
 	.inspector-resize-btn:hover:not([aria-disabled='true']) {
 		background: var(--md-sys-color-primary-container);
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.inspector-resize-btn[aria-disabled='true'] {
-		opacity: 0.38;
-		cursor: not-allowed;
 	}
 
 	.inspector-close {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		inline-size: 26px;
 		block-size: 26px;
 		border: 0;
-		border-radius: var(--md-sys-shape-corner-small);
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
 	}
 
 	.inspector-close:hover {
 		background: var(--md-sys-color-primary-container);
-		color: var(--md-sys-color-on-surface);
 	}
 
 	.inspector-body {
@@ -826,23 +799,12 @@
 		inset-block-end: var(--md-sys-space-3-5);
 		inset-inline-end: var(--md-sys-space-3-5);
 		z-index: 22;
-		display: inline-flex;
-		align-items: center;
-		gap: var(--md-sys-space-1-5);
 		padding-block: var(--md-sys-space-1-5);
-		padding-inline: var(--md-sys-space-2-5);
-		border-radius: var(--md-sys-shape-corner-full);
-		border: 1px solid var(--md-sys-color-outline-variant);
+		border-color: var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface-container);
-		color: var(--md-sys-color-on-surface);
-		font-size: var(--text-xs);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 		box-shadow: var(--md-sys-elevation-level2);
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease;
 	}
 
 	.inspector-reopen:hover {
@@ -948,20 +910,10 @@
 	}
 
 	.clear-all-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--md-sys-space-1-5);
 		padding-block: var(--md-sys-space-1-5);
-		padding-inline: var(--md-sys-space-2-5);
-		font-size: var(--text-xs);
-		font-weight: 500;
 		color: var(--md-sys-color-on-surface-variant);
 		background: var(--md-sys-color-surface-container-high);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-full);
-		white-space: nowrap;
 		flex-shrink: 0;
-		cursor: pointer;
 	}
 
 	.clear-all-btn:hover {

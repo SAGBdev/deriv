@@ -211,7 +211,7 @@
 						></div>
 					</div>
 					<div class="running-actions">
-						<button type="button" class="action-btn" onclick={handleCancel}>
+						<button type="button" class="ui-btn ui-btn-sm action-btn" onclick={handleCancel}>
 							<Icon name="x" size={14} />
 							<span>Cancel</span>
 						</button>
@@ -223,17 +223,21 @@
 					<p>{turn.error ?? 'Recognition failed.'}</p>
 				</div>
 				<div class="action-row">
-					<button type="button" class="action-btn primary" onclick={handleRetry}>
+					<button
+						type="button"
+						class="ui-btn ui-btn-sm ui-btn-primary action-btn primary"
+						onclick={handleRetry}
+					>
 						<Icon name="refresh-cw" size={14} />
 						<span>Retry</span>
 					</button>
-					<button type="button" class="action-btn" onclick={onOpenSettings}>
+					<button type="button" class="ui-btn ui-btn-sm action-btn" onclick={onOpenSettings}>
 						<Icon name="sliders" size={14} />
 						<span>Settings</span>
 					</button>
 					<button
 						type="button"
-						class="action-btn danger icon-only"
+						class="ui-btn ui-btn-sm ui-btn-danger action-btn danger icon-only"
 						onclick={handleDelete}
 						aria-label="Delete recognition {index}"
 						title="Delete"
@@ -244,13 +248,17 @@
 			{:else if turn.status === 'cancelled'}
 				<p class="cancelled-text">Recognition cancelled.</p>
 				<div class="action-row">
-					<button type="button" class="action-btn primary" onclick={handleRetry}>
+					<button
+						type="button"
+						class="ui-btn ui-btn-sm ui-btn-primary action-btn primary"
+						onclick={handleRetry}
+					>
 						<Icon name="refresh-cw" size={14} />
 						<span>Retry</span>
 					</button>
 					<button
 						type="button"
-						class="action-btn danger icon-only"
+						class="ui-btn ui-btn-sm ui-btn-danger action-btn danger icon-only"
 						onclick={handleDelete}
 						aria-label="Delete recognition {index}"
 						title="Delete"
@@ -272,7 +280,7 @@
 						<label class="sr-only" for={editorId}>LaTeX source for recognition {index}</label>
 						<textarea
 							id={editorId}
-							class="latex-textarea"
+							class="ui-input latex-textarea"
 							rows="3"
 							spellcheck="false"
 							value={turn.latex}
@@ -284,7 +292,14 @@
 				<div class="action-row">
 					<button
 						type="button"
-						class={['action-btn', 'primary', { copied: turn.copiedMode === 'llm' }]}
+						class={[
+							'ui-btn',
+							'ui-btn-sm',
+							'ui-btn-primary',
+							'action-btn',
+							'primary',
+							{ copied: turn.copiedMode === 'llm' }
+						]}
 						onclick={() => onCopy(turn.id, 'llm')}
 						disabled={!turn.latex.trim()}
 					>
@@ -294,7 +309,7 @@
 
 					<button
 						type="button"
-						class={['action-btn', { copied: turn.copiedMode === 'raw' }]}
+						class={['ui-btn', 'ui-btn-sm', 'action-btn', { copied: turn.copiedMode === 'raw' }]}
 						onclick={() => onCopy(turn.id, 'raw')}
 						disabled={!turn.latex.trim()}
 					>
@@ -304,7 +319,7 @@
 
 					<button
 						type="button"
-						class={['action-btn', { active: editing }]}
+						class={['ui-btn', 'ui-btn-sm', 'action-btn', { active: editing }]}
 						onclick={() => (editing = !editing)}
 						aria-expanded={editing}
 						aria-controls={editing ? editorId : undefined}
@@ -323,7 +338,7 @@
 						/>
 						<button
 							type="button"
-							class="action-btn icon-only"
+							class="ui-btn ui-btn-sm action-btn icon-only"
 							onclick={handleRerun}
 							aria-label="Rerun recognition {index}"
 							title="Rerun"
@@ -334,7 +349,7 @@
 
 					<button
 						type="button"
-						class="action-btn danger icon-only"
+						class="ui-btn ui-btn-sm ui-btn-danger action-btn danger icon-only"
 						onclick={handleDelete}
 						aria-label="Delete recognition {index}"
 						title="Delete"
@@ -554,15 +569,8 @@
 	}
 
 	.latex-textarea {
-		box-sizing: border-box;
-		inline-size: 100%;
 		padding: var(--md-sys-space-2-5);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface);
 		font-family: var(--font-mono);
-		font-size: var(--text-sm);
 		line-height: var(--leading-normal);
 		resize: vertical;
 	}
@@ -575,46 +583,13 @@
 	}
 
 	.action-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--md-sys-space-1-5);
 		min-block-size: 2.25rem;
-		padding-block: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--md-sys-color-outline-variant);
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface);
-		font-size: var(--text-xs);
-		font-weight: 500;
-		white-space: nowrap;
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease,
-			color var(--motion) ease;
+		border-color: var(--md-sys-color-outline-variant);
 	}
 
 	.action-btn:hover:not(:disabled) {
-		background: var(--md-sys-color-surface-container-high);
 		border-color: var(--md-sys-color-outline);
-	}
-
-	.action-btn:disabled {
-		opacity: 0.45;
-		cursor: not-allowed;
-	}
-
-	.action-btn.primary {
-		background: var(--md-sys-color-primary);
-		border-color: var(--md-sys-color-primary);
-		color: var(--md-sys-color-on-primary);
-	}
-
-	.action-btn.primary:hover:not(:disabled) {
-		opacity: 0.9;
-		background: var(--md-sys-color-primary);
 	}
 
 	.action-btn.copied {
@@ -629,9 +604,7 @@
 	}
 
 	.action-btn.danger:hover:not(:disabled) {
-		background: var(--md-sys-color-error-container);
 		border-color: color-mix(in oklch, var(--md-sys-color-error) 35%, transparent);
-		color: var(--md-sys-color-error);
 	}
 
 	.action-btn.icon-only {
@@ -651,17 +624,5 @@
 		min-block-size: 2rem;
 		max-inline-size: 10rem;
 		padding-inline: var(--md-sys-space-2);
-	}
-
-	.sr-only {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-		border: 0;
 	}
 </style>

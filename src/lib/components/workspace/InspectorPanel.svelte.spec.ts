@@ -6,6 +6,7 @@ import {
 	resetSharedOcrSettingsStore
 } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/tokens.css';
+import '#lib/styles/primitives.css';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import type { InspectorController } from './contracts.ts';
 import InspectorPanel from './InspectorPanel.svelte';

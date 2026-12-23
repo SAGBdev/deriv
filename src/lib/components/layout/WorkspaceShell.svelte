@@ -52,18 +52,6 @@
 		transform: translateY(0);
 	}
 
-	.sr-only {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-		border: 0;
-	}
-
 	.workspace {
 		position: relative;
 		inline-size: 100%;

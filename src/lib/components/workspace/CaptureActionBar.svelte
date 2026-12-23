@@ -47,7 +47,7 @@
 
 <button
 	type="button"
-	class="tab-btn"
+	class="ui-btn-icon tab-btn"
 	onclick={actions.onRerun}
 	disabled={isRecognizing}
 	aria-label="Re-run OCR"
@@ -57,7 +57,7 @@
 </button>
 <button
 	type="button"
-	class={['tab-btn', 'copy-capture-btn', { copied }]}
+	class={['ui-btn-icon', 'tab-btn', 'copy-capture-btn', { copied }]}
 	onclick={actions.onCopy}
 	disabled={isRecognizing || !canCopy}
 	aria-label={copied ? 'Copied for LLM' : 'Copy for LLM'}
@@ -67,7 +67,7 @@
 </button>
 <button
 	type="button"
-	class="tab-btn"
+	class="ui-btn-icon tab-btn"
 	onclick={actions.onToggleZoom}
 	aria-label={zoomAriaLabel}
 	title={zoomTitle}
@@ -76,7 +76,7 @@
 </button>
 <button
 	type="button"
-	class="tab-btn delete-capture-btn"
+	class="ui-btn-icon ui-btn-danger tab-btn delete-capture-btn"
 	onclick={actions.onDelete}
 	aria-label="Delete capture"
 	title="Delete capture"
@@ -86,7 +86,7 @@
 {#if mode === 'tab'}
 	<button
 		type="button"
-		class={['tab-btn', 'toggle-capture-btn', { open: isOpen }]}
+		class={['ui-btn-icon', 'tab-btn', 'toggle-capture-btn', { open: isOpen }]}
 		onclick={actions.onClose}
 		aria-label={isOpen ? 'Close captured formula' : 'Open captured formula'}
 		aria-expanded={isOpen}
@@ -101,24 +101,23 @@
 		{/if}
 	</button>
 {:else}
-	<button type="button" class="tab-btn" onclick={actions.onClose} aria-label="Close" title="Close">
+	<button
+		type="button"
+		class="ui-btn-icon tab-btn"
+		onclick={actions.onClose}
+		aria-label="Close"
+		title="Close"
+	>
 		<Icon name="x" size={14} />
 	</button>
 {/if}
 
 <style>
 	.tab-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		inline-size: 32px;
 		block-size: 28px;
-		padding: 0;
 		border: none;
 		border-radius: 0;
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
 	}
 
 	.tab-btn:focus-visible {
@@ -126,24 +125,13 @@
 		z-index: 1;
 	}
 
-	.tab-btn:hover:not(:disabled) {
+	.tab-btn:hover:not(:disabled, .delete-capture-btn) {
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.tab-btn:disabled {
-		opacity: 0.38;
-		cursor: not-allowed;
 	}
 
 	.copy-capture-btn.copied {
 		color: var(--md-sys-color-success);
 		background: var(--md-sys-color-success-container);
-	}
-
-	.delete-capture-btn:hover:not(:disabled) {
-		color: var(--md-sys-color-error);
-		background: var(--md-sys-color-error-container);
 	}
 
 	.toggle-capture-btn {

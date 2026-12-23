@@ -157,7 +157,7 @@
 </script>
 
 {#snippet chainContent()}
-	<header class="chain-header">
+	<header class="ui-panel-header chain-header">
 		<div class="chain-title-row">
 			<span class="chain-badge">
 				<Icon name="link-2" size={14} />
@@ -181,7 +181,7 @@
 		<div class="chain-actions" role="group" aria-label="Group actions">
 			<button
 				type="button"
-				class={['icon-btn', 'copy-btn', { copied }]}
+				class={['ui-btn-icon', 'icon-btn', 'copy-btn', { copied }]}
 				onclick={actions.onCopy}
 				disabled={!hasCopyableOutput}
 				aria-label={copied ? 'Copied group output' : 'Copy joined output'}
@@ -191,7 +191,7 @@
 			</button>
 			<button
 				type="button"
-				class="icon-btn"
+				class="ui-btn-icon icon-btn"
 				onclick={actions.onToggleZoom}
 				aria-label={isModal ? 'Exit expanded view' : 'Expand group view'}
 				title={isModal ? 'Exit expanded view' : 'Expand group view'}
@@ -200,7 +200,7 @@
 			</button>
 			<button
 				type="button"
-				class="icon-btn"
+				class="ui-btn-icon icon-btn"
 				onclick={actions.onClose}
 				aria-label="Close group"
 				title="Close"
@@ -257,7 +257,7 @@
 					<div class="step-fields">
 						<input
 							type="text"
-							class="step-latex"
+							class="ui-input step-latex"
 							value={step.latex}
 							oninput={(e) => actions.onLatexChange(step.id, e.currentTarget.value)}
 							onblur={flushPreviewRender}
@@ -267,7 +267,7 @@
 						/>
 						<input
 							type="text"
-							class="step-comment"
+							class="ui-input step-comment"
 							value={step.comment}
 							oninput={(e) => actions.onCommentChange(step.id, e.currentTarget.value)}
 							onblur={flushPreviewRender}
@@ -278,7 +278,7 @@
 					<div class="step-controls">
 						<button
 							type="button"
-							class="step-btn"
+							class="ui-btn-icon step-btn"
 							onclick={() => actions.onRerunCapture(step)}
 							disabled={step.isRecognizing}
 							aria-label={`Re-run OCR for step ${idx + 1}`}
@@ -288,7 +288,7 @@
 						</button>
 						<button
 							type="button"
-							class="step-btn unlink-btn"
+							class="ui-btn-icon ui-btn-danger step-btn unlink-btn"
 							onclick={() => actions.onUnlinkCapture(step.id)}
 							aria-label={`Unlink step ${idx + 1}`}
 							title="Unlink from group"
@@ -342,10 +342,6 @@
 	}
 
 	.chain-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--md-sys-space-2);
 		padding-block: var(--md-sys-space-2-5);
 		padding-inline: var(--md-sys-space-4);
 		background: var(--md-sys-color-tertiary-container);
@@ -409,11 +405,7 @@
 		color: var(--md-sys-color-on-primary);
 	}
 
-	.format-btn:focus-visible,
-	.icon-btn:focus-visible,
-	.step-btn:focus-visible,
-	.step-latex:focus-visible,
-	.step-comment:focus-visible {
+	.format-btn:focus-visible {
 		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
@@ -425,29 +417,14 @@
 	}
 
 	.icon-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 28px;
-		height: 28px;
+		inline-size: 28px;
+		block-size: 28px;
 		border: 0;
-		border-radius: var(--md-sys-shape-corner-small);
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			color var(--motion) ease;
 	}
 
 	.icon-btn:hover:not(:disabled) {
 		background: color-mix(in oklch, var(--md-sys-color-tertiary) 14%, transparent);
 		color: var(--md-sys-color-tertiary);
-	}
-
-	.icon-btn:disabled {
-		opacity: 0.38;
-		cursor: not-allowed;
 	}
 
 	.icon-btn.copy-btn.copied {
@@ -547,29 +524,17 @@
 
 	.step-latex,
 	.step-comment {
-		width: 100%;
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface);
 		padding-block: var(--md-sys-space-1-5);
 		padding-inline: var(--md-sys-space-2-5);
-		transition: border-color var(--motion) ease;
-	}
-
-	.step-latex:hover,
-	.step-comment:hover {
-		border-color: var(--md-sys-color-outline-strong);
+		font-size: var(--text-xs);
 	}
 
 	.step-latex {
 		font-family: var(--font-mono);
-		font-size: var(--text-xs);
 	}
 
 	.step-comment {
 		font-family: var(--font-sans);
-		font-size: var(--text-xs);
 		color: var(--md-sys-color-on-surface-variant);
 	}
 
@@ -581,31 +546,13 @@
 	}
 
 	.step-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 26px;
-		height: 26px;
+		inline-size: 26px;
+		block-size: 26px;
 		border: 0;
-		border-radius: var(--md-sys-shape-corner-small);
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
 	}
 
-	.step-btn:hover:not(:disabled) {
+	.step-btn:hover:not(:disabled, .unlink-btn) {
 		background: var(--md-sys-color-primary-container);
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.step-btn.unlink-btn:hover:not(:disabled) {
-		background: var(--md-sys-color-error-container);
-		color: var(--md-sys-color-error);
-	}
-
-	.step-btn:disabled {
-		opacity: 0.38;
-		cursor: not-allowed;
 	}
 
 	@keyframes chain-spin {

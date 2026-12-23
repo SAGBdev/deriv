@@ -34,10 +34,20 @@
 			<h2 id={titleId}>{title}</h2>
 			<p id={descriptionId}>{description}</p>
 			<div class="confirm-dialog-actions">
-				<button type="button" class="confirm-cancel-btn" data-cancel-dialog onclick={onCancel}>
+				<button
+					type="button"
+					class="ui-btn confirm-cancel-btn"
+					data-cancel-dialog
+					onclick={onCancel}
+				>
 					{cancelLabel} <kbd>Esc</kbd>
 				</button>
-				<button type="button" class="confirm-danger-btn" data-confirm-clear onclick={onConfirm}>
+				<button
+					type="button"
+					class="ui-btn confirm-danger-btn"
+					data-confirm-clear
+					onclick={onConfirm}
+				>
 					{confirmLabel}
 				</button>
 			</div>
@@ -82,21 +92,10 @@
 
 	.confirm-cancel-btn,
 	.confirm-danger-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		gap: var(--md-sys-space-1-5);
 		block-size: 2.5rem;
-		padding-block: 0;
 		padding-inline: var(--md-sys-space-4);
-		border-radius: var(--md-sys-shape-corner-full);
-		font-size: var(--text-sm);
-		font-weight: 500;
 		line-height: 1;
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease;
 	}
 
 	.confirm-cancel-btn:focus-visible,
@@ -107,9 +106,7 @@
 	}
 
 	.confirm-cancel-btn {
-		border: 1px solid var(--md-sys-color-outline);
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
 	}
 
 	.confirm-cancel-btn:hover {
@@ -118,13 +115,14 @@
 	}
 
 	.confirm-danger-btn {
-		border: 1px solid transparent;
+		border-color: transparent;
 		background: var(--md-sys-color-error);
 		color: var(--md-sys-color-on-primary);
 	}
 
 	.confirm-danger-btn:hover {
 		background: color-mix(in oklch, var(--md-sys-color-error) 88%, var(--md-sys-color-on-surface));
+		border-color: transparent;
 	}
 
 	.confirm-dialog-actions kbd {

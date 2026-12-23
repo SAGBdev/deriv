@@ -147,11 +147,11 @@
 <ModalDialog {open} {onClose} class="camera-dialog">
 	{#snippet children({ titleId })}
 		<div class="camera-dialog-body">
-			<header class="camera-header">
+			<header class="ui-panel-header camera-header">
 				<h2 id={titleId}>Capture formula photo</h2>
 				<button
 					type="button"
-					class="icon-btn"
+					class="ui-btn-icon icon-btn"
 					onclick={onClose}
 					aria-label="Close camera"
 					title="Close (Esc)"
@@ -192,12 +192,12 @@
 					aria-hidden="true"
 					onchange={handleNativeCameraChange}
 				/>
-				<button type="button" class="secondary-btn" onclick={() => fileInputEl?.click()}>
+				<button type="button" class="ui-btn secondary-btn" onclick={() => fileInputEl?.click()}>
 					Native Camera
 				</button>
 				<button
 					type="button"
-					class="primary-btn"
+					class="ui-btn ui-btn-primary primary-btn"
 					onclick={handleTakePhoto}
 					disabled={!stream || isStarting || isCapturing}
 				>
@@ -226,13 +226,6 @@
 		padding: var(--md-sys-space-5);
 	}
 
-	.camera-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--md-sys-space-2);
-	}
-
 	.camera-header h2 {
 		margin: 0;
 		font-size: var(--text-base);
@@ -240,28 +233,12 @@
 	}
 
 	.icon-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 2rem;
-		height: 2rem;
-		border-radius: var(--md-sys-shape-corner-small);
-		border: 1px solid transparent;
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
+		inline-size: 2rem;
+		block-size: 2rem;
 	}
 
 	.icon-btn:hover {
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.icon-btn:focus-visible,
-	.primary-btn:focus-visible,
-	.secondary-btn:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 2px;
 	}
 
 	.camera-stage {
@@ -307,48 +284,16 @@
 
 	.primary-btn,
 	.secondary-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--md-sys-space-2);
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-4);
-		border-radius: var(--md-sys-shape-corner-full);
-		font-size: var(--text-sm);
-		font-weight: 500;
-		cursor: pointer;
-		border: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.secondary-btn {
+		border-color: var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
 	}
 
 	.secondary-btn:hover {
 		background: var(--md-sys-color-surface);
-	}
-
-	.primary-btn {
-		background: var(--md-sys-color-primary);
-		border-color: var(--md-sys-color-primary);
-		color: var(--md-sys-color-on-primary);
-	}
-
-	.primary-btn:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		white-space: nowrap;
-		border: 0;
 	}
 </style>

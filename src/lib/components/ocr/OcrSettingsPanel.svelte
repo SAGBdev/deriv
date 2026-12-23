@@ -90,11 +90,16 @@
 	{@attach attachPanel}
 >
 	<div class="settings-body">
-		<div class="popover-header">
+		<div class="ui-panel-header popover-header">
 			<h2 id="ocr-settings-title" class="popover-title">OCR Settings</h2>
 			<div class="popover-header-actions">
 				{@render headerActions?.()}
-				<button type="button" class="close-btn" onclick={onClose} aria-label="Close settings">
+				<button
+					type="button"
+					class="ui-btn-icon close-btn"
+					onclick={onClose}
+					aria-label="Close settings"
+				>
 					<Icon name="x" />
 				</button>
 			</div>
@@ -104,9 +109,10 @@
 			<p class="scope-hint">{scopeHint}</p>
 		{/if}
 
-		<label class="field">
+		<label class="ui-field field">
 			<span>Default OCR Provider</span>
 			<select
+				class="ui-input"
 				aria-label="Default OCR provider"
 				value={settings.activeProviderId}
 				onchange={(e) => {
@@ -124,7 +130,7 @@
 		</label>
 
 		{#if settings.activeProviderId === 'onnx-worker'}
-			<div class="field">
+			<div class="ui-field field">
 				<span id="onnx-model-label">In-Browser ONNX Model</span>
 				<div class="model-radio-list" role="radiogroup" aria-labelledby="onnx-model-label">
 					{#each ONNX_MODEL_PRESETS as preset, index (preset.id)}
@@ -153,7 +159,7 @@
 								<span class="model-option-tagline">{preset.tagline}</span>
 							</span>
 							{#if isCached}
-								<span class="cache-badge cached">
+								<span class="ui-badge cache-badge cached">
 									<Icon name="check" size={12} />
 									<span>
 										Cached · {cacheEntry && cacheEntry.bytes > 0
@@ -162,7 +168,7 @@
 									</span>
 								</span>
 							{:else}
-								<span class="cache-badge uncached">
+								<span class="ui-badge cache-badge uncached">
 									<Icon name="download" size={12} />
 									<span>{preset.sizeHint}</span>
 								</span>
@@ -177,7 +183,7 @@
 				</p>
 				<button
 					type="button"
-					class="flush-cache-btn"
+					class="ui-btn ui-btn-sm ui-btn-danger flush-cache-btn"
 					disabled={flushDisabled}
 					onclick={() => void settings.flushCache()}
 					aria-label="Flush cache"
@@ -187,18 +193,20 @@
 				</button>
 			</div>
 		{:else if settings.activeProviderId === 'ollama'}
-			<label class="field">
+			<label class="ui-field field">
 				<span>Ollama Base URL</span>
 				<input
+					class="ui-input"
 					type="url"
 					value={settings.ollamaUrl}
 					oninput={(e) => settings.setOllamaUrl(e.currentTarget.value)}
 					placeholder="http://localhost:11434"
 				/>
 			</label>
-			<label class="field">
+			<label class="ui-field field">
 				<span>Model Name</span>
 				<input
+					class="ui-input"
 					type="text"
 					value={settings.ollamaModel}
 					oninput={(e) => settings.setOllamaModel(e.currentTarget.value)}
@@ -209,7 +217,7 @@
 				Start Ollama with <code>OLLAMA_ORIGINS="{ollamaOrigin}"</code> so your browser can call localhost.
 			</p>
 		{:else if settings.activeProviderId === 'byok'}
-			<div class="field">
+			<div class="ui-field field">
 				<span id="byok-vendor-label">Provider</span>
 				<div class="segmented-group" role="radiogroup" aria-labelledby="byok-vendor-label">
 					{#each BYOK_VENDORS as vendor, index (vendor.id)}
@@ -235,9 +243,10 @@
 					{/each}
 				</div>
 			</div>
-			<label class="field">
+			<label class="ui-field field">
 				<span>API Key (stored locally in your browser)</span>
 				<input
+					class="ui-input"
 					type="password"
 					value={settings.byokApiKey}
 					oninput={(e) => settings.setByokApiKey(e.currentTarget.value)}
@@ -245,9 +254,10 @@
 					autocomplete="off"
 				/>
 			</label>
-			<label class="field">
+			<label class="ui-field field">
 				<span>Model</span>
 				<input
+					class="ui-input"
 					type="text"
 					value={settings.byokModel}
 					oninput={(e) => settings.setByokModel(e.currentTarget.value)}
@@ -311,13 +321,6 @@
 		gap: var(--md-sys-space-4);
 	}
 
-	.popover-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--md-sys-space-2);
-	}
-
 	.popover-header-actions {
 		display: inline-flex;
 		align-items: center;
@@ -341,15 +344,8 @@
 	}
 
 	.close-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		padding: var(--md-sys-space-1);
-		border: 1px solid transparent;
-		background: transparent;
 		color: var(--md-sys-color-on-surface);
-		border-radius: var(--md-sys-shape-corner-small);
-		cursor: pointer;
 	}
 
 	.close-btn:hover {
@@ -357,31 +353,15 @@
 	}
 
 	.field {
-		display: flex;
-		flex-direction: column;
-		gap: var(--md-sys-space-1);
 		font-size: var(--text-sm);
 		font-weight: 500;
-		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.field input,
 	.field select {
-		inline-size: 100%;
-		box-sizing: border-box;
-		font-size: var(--text-sm);
 		padding-block: var(--md-sys-space-1-5);
 		padding-inline: var(--md-sys-space-2-5);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--md-sys-color-surface-container);
-		color: var(--md-sys-color-on-surface);
-		transition: border-color var(--motion) ease;
-	}
-
-	.field input:hover,
-	.field select:hover {
-		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.model-radio-list {
@@ -445,20 +425,6 @@
 		font-weight: 400;
 		line-height: var(--leading-tight);
 		color: var(--md-sys-color-on-surface-variant);
-	}
-
-	.cache-badge {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--md-sys-space-1);
-		padding-block: var(--md-sys-space-0-5);
-		padding-inline: var(--md-sys-space-2);
-		border-radius: var(--md-sys-shape-corner-full);
-		font-size: var(--text-xs);
-		font-weight: 500;
-		line-height: var(--leading-tight);
-		white-space: nowrap;
-		flex-shrink: 0;
 	}
 
 	.cache-badge.cached {
@@ -553,31 +519,16 @@
 	}
 
 	.flush-cache-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--md-sys-space-1-5);
 		padding-block: var(--md-sys-space-1-5);
-		padding-inline: var(--md-sys-space-2-5);
-		font-size: var(--text-xs);
-		font-weight: 500;
 		color: var(--md-sys-color-on-surface-variant);
 		background: var(--md-sys-color-surface-container-high);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-full);
-		white-space: nowrap;
 		flex-shrink: 0;
-		cursor: pointer;
 	}
 
 	.flush-cache-btn:hover:not(:disabled) {
 		color: var(--md-sys-color-error);
 		background: var(--md-sys-color-error-container);
 		border-color: var(--md-sys-color-outline-strong);
-	}
-
-	.flush-cache-btn:disabled {
-		opacity: 0.48;
-		cursor: not-allowed;
 	}
 
 	@media (min-width: 48rem) {

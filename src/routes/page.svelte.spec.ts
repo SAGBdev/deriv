@@ -7,6 +7,7 @@ import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import Toast from '#lib/components/ui/Toast.svelte';
 import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/tokens.css';
+import '#lib/styles/primitives.css';
 import { themeStore } from '#lib/theme.svelte.ts';
 import { resetToast } from '#lib/ui/toast.svelte.ts';
 import Page from './+page.svelte';

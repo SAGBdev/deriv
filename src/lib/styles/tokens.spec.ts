@@ -11,6 +11,7 @@ interface OklchColor {
 
 const SRC_DIR = resolve(import.meta.dirname, '..', '..');
 const TOKENS_CSS = readFileSync(resolve(import.meta.dirname, 'tokens.css'), 'utf-8');
+const PRIMITIVES_CSS = readFileSync(resolve(import.meta.dirname, 'primitives.css'), 'utf-8');
 
 /** Extract `--name: value;` declarations from the `:root` block. */
 function parseRootTokens(css: string): Map<string, string> {
@@ -290,6 +291,30 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 
 	it('maps interactive control selectors to accessible outline and toggle thumb tokens', () => {
 		const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		const checkRules = (
+			label: string,
+			css: string,
+			rules: ReadonlyArray<readonly [selector: string, token: string]>
+		) => {
+			const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
+			for (const [selector, token] of rules) {
+				const ruleRe = new RegExp(
+					`(?:^|[}\\n,])\\s*${escapeRe(selector)}\\s*(?:,[^{]*)?\\{([^}]*)\\}`,
+					'g'
+				);
+				const decls = Array.from(clean.matchAll(ruleRe), (m) => m[1]).join('\n');
+				expect(decls, `${label} ${selector}`).toContain(`var(${token})`);
+			}
+		};
+
+		// Shared UI primitives enforce WCAG 2.2 AA outline tokens globally
+		checkRules('styles/primitives.css', PRIMITIVES_CSS, [
+			['.ui-btn', '--md-sys-color-outline'],
+			['.ui-btn:hover:not(:disabled)', '--md-sys-color-outline-strong'],
+			['.ui-input', '--md-sys-color-outline'],
+			['.ui-input:hover', '--md-sys-color-outline-strong']
+		]);
+
 		const expectations: Record<
 			string,
 			ReadonlyArray<readonly [selector: string, token: string]>
@@ -298,18 +323,12 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 				['.model-radio-option', '--md-sys-color-outline'],
 				['.model-radio-option:hover:not(.active)', '--md-sys-color-outline-strong'],
 				['.segmented-group', '--md-sys-color-outline'],
-				['.segmented-group:hover', '--md-sys-color-outline-strong'],
-				['.flush-cache-btn', '--md-sys-color-outline'],
-				['.flush-cache-btn:hover:not(:disabled)', '--md-sys-color-outline-strong']
+				['.segmented-group:hover', '--md-sys-color-outline-strong']
 			],
 			'components/workspace/InspectorPanel.svelte': [
 				['.toggle-switch', '--md-sys-color-outline'],
 				['.toggle-switch:hover:not(.on)', '--md-sys-color-outline-strong'],
 				['.toggle-thumb', '--md-sys-color-on-surface-subtle']
-			],
-			'components/ui/ConfirmDialog.svelte': [
-				['.confirm-cancel-btn', '--md-sys-color-outline'],
-				['.confirm-cancel-btn:hover', '--md-sys-color-outline-strong']
 			],
 			'components/workspace/ToolRail.svelte': [
 				['.mode-group', '--md-sys-color-outline'],
@@ -317,40 +336,43 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 				['.model-trigger:not(.active)', '--md-sys-color-outline'],
 				['.model-trigger:not(.active):hover:not(:disabled)', '--md-sys-color-outline-strong']
 			],
-			'components/workspace/CanvasStage.svelte': [
-				['.sample-dock-btn', '--md-sys-color-outline'],
-				['.sample-dock-btn:hover:not(:disabled)', '--md-sys-color-outline-strong']
-			],
-			'components/simple/SimpleHeader.svelte': [
-				['.canvas-link', '--md-sys-color-outline'],
-				['.canvas-link:hover', '--md-sys-color-outline-strong'],
-				['.model-pill', '--md-sys-color-outline'],
-				['.model-pill:hover', '--md-sys-color-outline-strong']
-			],
 			'components/simple/SimpleFeed.svelte': [
 				['.sample-card', '--md-sys-color-outline'],
 				['.sample-card:hover:not(:disabled)', '--md-sys-color-outline-strong']
-			],
-			'components/simple/SimpleComposer.svelte': [
-				['.composer-btn', '--md-sys-color-outline'],
-				['.composer-btn:hover:not(:disabled)', '--md-sys-color-outline-strong']
 			]
 		};
 
 		for (const [relPath, rules] of Object.entries(expectations)) {
-			const style = (
+			const style =
 				readFileSync(resolve(import.meta.dirname, '..', relPath), 'utf-8').match(
 					/<style>([\s\S]*?)<\/style>/
-				)?.[1] ?? ''
-			).replace(/\/\*[\s\S]*?\*\//g, '');
+				)?.[1] ?? '';
+			checkRules(relPath, style, rules);
+		}
 
-			for (const [selector, token] of rules) {
-				const ruleRe = new RegExp(
-					`(?:^|[}\\n,])\\s*${escapeRe(selector)}\\s*(?:,[^{]*)?\\{([^}]*)\\}`,
-					'g'
+		// Verify controls migrated to .ui-btn still carry the primitive class
+		const migratedToUiBtn: Record<string, readonly string[]> = {
+			'components/ocr/OcrSettingsPanel.svelte': ['flush-cache-btn'],
+			'components/ui/ConfirmDialog.svelte': ['confirm-cancel-btn'],
+			'components/workspace/CanvasStage.svelte': ['sample-dock-btn'],
+			'components/simple/SimpleHeader.svelte': ['canvas-link', 'model-pill'],
+			'components/simple/SimpleComposer.svelte': ['composer-btn']
+		};
+
+		for (const [relPath, classes] of Object.entries(migratedToUiBtn)) {
+			const source = readFileSync(resolve(import.meta.dirname, '..', relPath), 'utf-8');
+			const template = source.replace(/<style>[\s\S]*?<\/style>/g, '');
+			for (const cls of classes) {
+				const classAttrs = Array.from(
+					template.matchAll(/class=(?:"([^"]*)"|\{\[([\s\S]*?)\]\})/g),
+					(m) => m[1] ?? m[2]
 				);
-				const decls = Array.from(style.matchAll(ruleRe), (m) => m[1]).join('\n');
-				expect(decls, `${relPath} ${selector}`).toContain(`var(${token})`);
+				const hasUiBtn = classAttrs.some((attr) => {
+					const hasPrimitive = /\bui-btn\b/.test(attr);
+					const hasClass = new RegExp(`\\b${escapeRe(cls)}\\b`).test(attr);
+					return hasPrimitive && hasClass;
+				});
+				expect(hasUiBtn, `${relPath} .${cls} uses .ui-btn`).toBe(true);
 			}
 		}
 	});
@@ -446,5 +468,15 @@ describe('design token hygiene', () => {
 
 		expect(unused, 'unreferenced :root tokens in tokens.css').toEqual([]);
 		expect(undefinedRefs, 'undefined CSS custom property references').toEqual([]);
+	});
+
+	it('keeps primitives.css free of hardcoded colors and referencing only valid tokens', () => {
+		const clean = PRIMITIVES_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+		const rawColors = clean.match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(/g) ?? [];
+		const refs = [...clean.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]);
+		const missing = refs.filter((name) => !tokens.has(name));
+
+		expect(rawColors, 'hardcoded color literals in primitives.css').toEqual([]);
+		expect(missing, 'undefined tokens in primitives.css').toEqual([]);
 	});
 });

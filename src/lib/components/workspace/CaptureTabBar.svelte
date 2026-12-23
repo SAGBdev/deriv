@@ -140,6 +140,7 @@
 			>
 				<div
 					class={[
+						'ui-panel',
 						'capture-tab',
 						{
 							open: isOpen,
@@ -152,7 +153,7 @@
 				>
 					<button
 						type="button"
-						class={['tab-btn', 'tab-drag-handle', { active: isMoving }]}
+						class={['ui-btn-icon', 'tab-btn', 'tab-drag-handle', { active: isMoving }]}
 						onpointerdown={(e) => actions.onStartDrag(e, group)}
 						onpointermove={actions.onMoveDrag}
 						onpointerup={actions.onFinishDrag}
@@ -166,7 +167,7 @@
 					</button>
 					<button
 						type="button"
-						class={['tab-btn', 'tab-link-handle', { active: isLinking }]}
+						class={['ui-btn-icon', 'tab-btn', 'tab-link-handle', { active: isLinking }]}
 						onpointerdown={(e) => actions.onStartLink(e, group)}
 						onpointermove={actions.onMoveLink}
 						onpointerup={actions.onFinishLink}
@@ -197,10 +198,14 @@
 				</div>
 
 				{#if isMoving}
-					<div class="inline-panel move-panel" role="group" aria-label="Move capture controls">
+					<div
+						class="ui-panel inline-panel move-panel"
+						role="group"
+						aria-label="Move capture controls"
+					>
 						<button
 							type="button"
-							class="inline-btn"
+							class="ui-btn-icon inline-btn"
 							data-move-nudge
 							onclick={() => actions.onNudgeCapture?.(group.id, 0, -24)}
 							aria-label="Move capture up"
@@ -210,7 +215,7 @@
 						</button>
 						<button
 							type="button"
-							class="inline-btn"
+							class="ui-btn-icon inline-btn"
 							data-move-nudge
 							onclick={() => actions.onNudgeCapture?.(group.id, 0, 24)}
 							aria-label="Move capture down"
@@ -220,7 +225,7 @@
 						</button>
 						<button
 							type="button"
-							class="inline-btn"
+							class="ui-btn-icon inline-btn"
 							data-move-nudge
 							onclick={() => actions.onNudgeCapture?.(group.id, -24, 0)}
 							aria-label="Move capture left"
@@ -230,7 +235,7 @@
 						</button>
 						<button
 							type="button"
-							class="inline-btn"
+							class="ui-btn-icon inline-btn"
 							data-move-nudge
 							onclick={() => actions.onNudgeCapture?.(group.id, 24, 0)}
 							aria-label="Move capture right"
@@ -240,7 +245,7 @@
 						</button>
 						<button
 							type="button"
-							class="inline-done-btn"
+							class="ui-btn ui-btn-sm inline-done-btn"
 							onclick={() => handleExitMoveMode(group.id)}
 							aria-label="Finish moving capture"
 						>
@@ -251,7 +256,7 @@
 
 				{#if isLinking}
 					<div
-						class="inline-panel link-panel"
+						class="ui-panel inline-panel link-panel"
 						role="group"
 						aria-label="Select target capture to link"
 					>
@@ -273,7 +278,7 @@
 						{/if}
 						<button
 							type="button"
-							class="inline-done-btn"
+							class="ui-btn ui-btn-sm inline-done-btn"
 							onclick={() => handleCancelLinkPicker(group.id)}
 							aria-label="Cancel linking"
 						>
@@ -310,10 +315,6 @@
 	.capture-tab {
 		display: inline-flex;
 		align-items: stretch;
-		background: var(--md-sys-color-surface-container-lowest);
-		border: 1px solid var(--md-sys-color-outline-variant);
-		border-radius: var(--md-sys-shape-corner-medium);
-		box-shadow: var(--md-sys-elevation-level2);
 		opacity: 0.68;
 		transition:
 			opacity var(--motion) ease,
@@ -341,17 +342,10 @@
 	}
 
 	.capture-tab :global(.tab-btn) {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		inline-size: 34px;
 		block-size: 32px;
-		padding: 0;
 		border: none;
 		border-radius: 0;
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
 	}
 
 	.capture-tab :global(.tab-btn:first-child) {
@@ -383,11 +377,6 @@
 		color: var(--md-sys-color-secondary);
 	}
 
-	.capture-tab :global(.tab-btn:disabled) {
-		opacity: 0.38;
-		cursor: not-allowed;
-	}
-
 	.tab-drag-handle {
 		cursor: grab;
 		touch-action: none;
@@ -406,10 +395,6 @@
 		align-items: center;
 		gap: var(--md-sys-space-1);
 		padding: var(--md-sys-space-2);
-		background: var(--md-sys-color-surface-container-lowest);
-		border: 1px solid var(--md-sys-color-outline-variant);
-		border-radius: var(--md-sys-shape-corner-medium);
-		box-shadow: var(--md-sys-elevation-level2);
 		font-size: var(--text-xs);
 		color: var(--md-sys-color-on-surface);
 	}
@@ -465,42 +450,29 @@
 	}
 
 	.inline-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		inline-size: 1.625rem;
 		block-size: 1.625rem;
-		padding: 0;
-		border: 1px solid var(--md-sys-color-outline-variant);
+		border-color: var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
 	}
 
 	.inline-btn:hover {
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
 	}
 
 	.inline-done-btn {
-		border: 1px solid var(--md-sys-color-outline-variant);
+		border-color: var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
-		font-size: var(--text-xs);
-		font-weight: 500;
 		padding-block: var(--md-sys-space-0-5);
 		padding-inline: var(--md-sys-space-2);
-		cursor: pointer;
 	}
 
 	.inline-done-btn:hover {
 		background: var(--md-sys-color-surface);
 	}
 
-	.inline-btn:focus-visible,
-	.inline-done-btn:focus-visible,
 	.link-target-btn:focus-visible {
 		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;

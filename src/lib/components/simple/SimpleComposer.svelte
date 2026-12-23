@@ -60,7 +60,7 @@
 		<div class="composer-actions">
 			<button
 				type="button"
-				class="composer-btn primary"
+				class="ui-btn ui-btn-primary composer-btn primary"
 				onclick={handleCameraClick}
 				{disabled}
 				aria-label="Take photo with camera"
@@ -71,7 +71,7 @@
 
 			<button
 				type="button"
-				class="composer-btn"
+				class="ui-btn composer-btn"
 				onclick={() => galleryInputEl?.click()}
 				{disabled}
 				aria-label="Upload image from gallery"
@@ -114,35 +114,15 @@
 	}
 
 	.composer-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--md-sys-space-2);
 		flex: 1 1 0;
 		min-block-size: 2.875rem;
 		padding-inline: var(--md-sys-space-3-5);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-full);
 		background: var(--md-sys-color-surface-container);
-		color: var(--md-sys-color-on-surface);
-		font-size: var(--text-sm);
-		font-weight: 500;
-		white-space: nowrap;
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease,
-			opacity var(--motion) ease,
-			transform var(--motion) ease;
 	}
 
-	.composer-btn:hover:not(:disabled) {
+	.composer-btn:hover:not(:disabled, .primary) {
 		background: var(--md-sys-color-surface);
 		border-color: var(--md-sys-color-outline-strong);
-	}
-
-	.composer-btn:active:not(:disabled) {
-		transform: scale(0.985);
 	}
 
 	.composer-btn.primary {
@@ -153,24 +133,10 @@
 
 	.composer-btn.primary:hover:not(:disabled) {
 		opacity: 0.9;
-		background: var(--md-sys-color-primary);
 	}
 
 	.composer-btn:disabled {
 		opacity: 0.5;
-		cursor: not-allowed;
-	}
-
-	.sr-only {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-		border: 0;
 	}
 
 	@media (min-width: 36rem) {

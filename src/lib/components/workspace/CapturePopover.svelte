@@ -86,7 +86,7 @@
 			/>
 		</div>
 	{:else}
-		<div class="docked-header">
+		<div class="ui-panel-header docked-header">
 			<span class="docked-title">Capture</span>
 			<div class="docked-actions" role="group" aria-label="Capture actions">
 				<CaptureActionBar
@@ -120,7 +120,7 @@
 			</MathPreview>
 
 			<textarea
-				class="latex-input"
+				class="ui-input latex-input"
 				aria-label="LaTeX source"
 				placeholder="Edit LaTeX…"
 				value={group.latex}
@@ -132,7 +132,7 @@
 		<div class="popover-model-bar">
 			<div class="model-picker-row">
 				<span
-					class={['model-scope-badge', { overridden: isOverridden }]}
+					class={['ui-badge', 'model-scope-badge', { overridden: isOverridden }]}
 					title={isOverridden
 						? 'Overridden for this capture only (does not change global default)'
 						: 'Using global default OCR model'}
@@ -292,27 +292,15 @@
 	}
 
 	.latex-input {
-		width: 100%;
 		flex: 1;
 		min-height: 56px;
-		box-sizing: border-box;
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
 		line-height: 1.5;
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
 		resize: none;
-		transition:
-			border-color var(--motion) ease,
-			background-color var(--motion) ease;
-	}
-
-	.latex-input:hover {
-		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.latex-input:focus {
@@ -336,10 +324,6 @@
 	}
 
 	.model-scope-badge {
-		flex-shrink: 0;
-		font-size: var(--text-xs);
-		font-weight: 500;
-		line-height: 1.2;
 		padding-block: 3px;
 		padding-inline: 6px;
 		border-radius: var(--md-sys-shape-corner-extra-small);
@@ -392,10 +376,6 @@
 	}
 
 	.docked-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--md-sys-space-2);
 		padding-block: var(--md-sys-space-1-5);
 		padding-inline: var(--md-sys-space-2-5);
 		border-block-end: 1px solid var(--md-sys-color-outline-variant);

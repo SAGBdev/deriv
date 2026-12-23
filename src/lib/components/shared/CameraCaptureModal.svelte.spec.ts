@@ -3,6 +3,7 @@ import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import '#lib/styles/tokens.css';
+import '#lib/styles/primitives.css';
 import CameraCaptureModal from './CameraCaptureModal.svelte';
 
 function isOpaqueBackground(color: string): boolean {

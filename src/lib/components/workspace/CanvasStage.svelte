@@ -180,7 +180,7 @@
 
 	{#if !controller.hasContent}
 		<div
-			class="sample-dock"
+			class="ui-panel sample-dock"
 			role="group"
 			aria-label="Try a sample math image"
 			onpointerdown={(e) => e.stopPropagation()}
@@ -189,7 +189,7 @@
 			{#each SAMPLE_MATH_IMAGES as sample (sample.id)}
 				<button
 					type="button"
-					class="sample-dock-btn"
+					class="ui-btn ui-btn-sm sample-dock-btn"
 					disabled={sampleLoader.loadingSampleId !== null}
 					onclick={() => void sampleLoader.load(sample, (blob) => controller.importImageBlob(blob))}
 					aria-label="{sample.caption} — insert {sample.label} sample"
@@ -202,14 +202,14 @@
 	{/if}
 
 	<div
-		class="pan-controls"
+		class="ui-panel pan-controls"
 		role="group"
 		aria-label="Canvas pan controls"
 		onpointerdown={(e) => e.stopPropagation()}
 	>
 		<button
 			type="button"
-			class="pan-btn pan-up"
+			class="ui-btn-icon pan-btn pan-up"
 			onclick={() => controller.panBy(0, -80)}
 			aria-label="Pan canvas up"
 			title="Pan up"
@@ -218,7 +218,7 @@
 		</button>
 		<button
 			type="button"
-			class="pan-btn pan-left"
+			class="ui-btn-icon pan-btn pan-left"
 			onclick={() => controller.panBy(-80, 0)}
 			aria-label="Pan canvas left"
 			title="Pan left"
@@ -227,7 +227,7 @@
 		</button>
 		<button
 			type="button"
-			class="pan-btn pan-reset"
+			class="ui-btn-icon pan-btn pan-reset"
 			onclick={controller.resetView}
 			aria-label="Reset canvas view"
 			title="Reset view (0)"
@@ -236,7 +236,7 @@
 		</button>
 		<button
 			type="button"
-			class="pan-btn pan-right"
+			class="ui-btn-icon pan-btn pan-right"
 			onclick={() => controller.panBy(80, 0)}
 			aria-label="Pan canvas right"
 			title="Pan right"
@@ -245,7 +245,7 @@
 		</button>
 		<button
 			type="button"
-			class="pan-btn pan-down"
+			class="ui-btn-icon pan-btn pan-down"
 			onclick={() => controller.panBy(0, 80)}
 			aria-label="Pan canvas down"
 			title="Pan down"
@@ -303,7 +303,7 @@
 	{#each visibleChains as { chain, x, y } (chain.id)}
 		<button
 			type="button"
-			class={['chain-pill', { active: controller.openChainId === chain.id }]}
+			class={['ui-btn', 'ui-btn-sm', 'chain-pill', { active: controller.openChainId === chain.id }]}
 			style:transform="translate3d({x}px, {y}px, 0)"
 			aria-pressed={controller.openChainId === chain.id}
 			aria-label={`Toggle joined group of ${chain.orderedIds.length} captures`}
@@ -382,36 +382,12 @@
 		grid-template-rows: repeat(3, 1.625rem);
 		gap: var(--md-sys-space-0-5);
 		padding: var(--md-sys-space-1-5);
-		border-radius: var(--md-sys-shape-corner-medium);
-		border: 1px solid var(--md-sys-color-outline-variant);
 		background: color-mix(in oklch, var(--md-sys-color-surface-container-lowest) 94%, transparent);
-		box-shadow: var(--md-sys-elevation-level2);
 		backdrop-filter: blur(8px);
 	}
 
 	.pan-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		padding: 0;
-		border: 1px solid transparent;
 		border-radius: var(--md-sys-shape-corner-extra-small);
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			color var(--motion) ease;
-	}
-
-	.pan-btn:hover {
-		background: var(--md-sys-state-hover);
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.pan-btn:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
 	}
 
 	.pan-up {
@@ -461,34 +437,20 @@
 		top: 0;
 		z-index: 26;
 		will-change: transform;
-		display: inline-flex;
-		align-items: center;
 		gap: 4px;
-		padding-block: 4px;
 		padding-inline: 8px;
-		border-radius: var(--md-sys-shape-corner-full);
-		border: 1px solid color-mix(in oklch, var(--md-sys-color-tertiary) 45%, transparent);
+		border-color: color-mix(in oklch, var(--md-sys-color-tertiary) 45%, transparent);
 		background: var(--md-sys-color-tertiary-container);
 		color: var(--md-sys-color-on-tertiary-container);
-		font-family: var(--font-sans);
-		font-size: var(--text-xs);
 		font-weight: 600;
-		cursor: pointer;
 		box-shadow: var(--md-sys-elevation-level1);
-		transition:
-			background-color var(--motion) ease,
-			color var(--motion) ease;
 	}
 
 	.chain-pill:hover,
 	.chain-pill.active {
 		background: var(--md-sys-color-tertiary);
+		border-color: color-mix(in oklch, var(--md-sys-color-tertiary) 45%, transparent);
 		color: var(--md-sys-color-on-primary);
-	}
-
-	.chain-pill:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 2px;
 	}
 
 	/* Subtle warm-paper grain texture over the canvas */
@@ -545,9 +507,7 @@
 		padding-block: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-3);
 		border-radius: var(--md-sys-shape-corner-full);
-		border: 1px solid var(--md-sys-color-outline-variant);
 		background: color-mix(in oklch, var(--md-sys-color-surface-container-lowest) 94%, transparent);
-		box-shadow: var(--md-sys-elevation-level2);
 		backdrop-filter: blur(8px);
 	}
 
@@ -558,28 +518,10 @@
 	}
 
 	.sample-dock-btn {
-		display: inline-flex;
-		align-items: center;
 		gap: var(--md-sys-space-1);
 		min-inline-size: 24px;
 		min-block-size: 2rem;
-		padding-block: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface);
-		font-size: var(--text-xs);
-		font-weight: 500;
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease;
-	}
-
-	.sample-dock-btn:hover:not(:disabled) {
-		background: var(--md-sys-color-surface-container-high);
-		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.sample-dock-btn:disabled {

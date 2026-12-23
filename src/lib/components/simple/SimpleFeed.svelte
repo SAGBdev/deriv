@@ -86,26 +86,26 @@
 				drag to crop a specific equation.
 			</p>
 			<ul class="empty-hints" aria-label="Session details">
-				<li>
+				<li class="ui-badge">
 					<Icon name="camera" size={14} />
 					<span>Camera or gallery below</span>
 				</li>
-				<li>
+				<li class="ui-badge">
 					<Icon name="crop" size={14} />
 					<span>Optional area crop</span>
 				</li>
-				<li>
+				<li class="ui-badge">
 					<Icon name="copy" size={14} />
 					<span>1-tap <code>$$…$$</code> copy</span>
 				</li>
 				{#if activeModelCacheStatus && activeModelCacheStatus.supported && activeModelCacheStatus.checked}
 					{#if activeModelCacheStatus.cached}
-						<li class="hint-cached">
+						<li class="ui-badge hint-cached">
 							<Icon name="check" size={14} />
 							<span>{activeModelCacheStatus.name} cached · Ready offline</span>
 						</li>
 					{:else}
-						<li>
+						<li class="ui-badge">
 							<Icon name="download" size={14} />
 							<span>First run downloads {activeModelCacheStatus.sizeHint} once</span>
 						</li>
@@ -231,16 +231,13 @@
 	}
 
 	.empty-hints li {
-		display: inline-flex;
-		align-items: center;
 		gap: var(--md-sys-space-1-5);
 		padding-block: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-2-5);
-		border-radius: var(--md-sys-shape-corner-full);
 		border: 1px solid var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface-container);
-		font-size: var(--text-xs);
 		color: var(--md-sys-color-on-surface-variant);
+		font-weight: 400;
 	}
 
 	.empty-hints li.hint-cached {
@@ -324,17 +321,5 @@
 		font-size: var(--text-xs);
 		font-weight: 500;
 		color: var(--md-sys-color-on-surface-variant);
-	}
-
-	.sr-only {
-		position: absolute;
-		inline-size: 1px;
-		block-size: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-		border: 0;
 	}
 </style>

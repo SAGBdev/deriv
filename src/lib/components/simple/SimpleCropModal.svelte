@@ -364,16 +364,16 @@
 	{#snippet children({ titleId })}
 		{#if staged}
 			<div class="crop-modal-body">
-				<header class="crop-header">
+				<header class="ui-panel-header crop-header">
 					<div class="crop-title-group">
 						<h2 id={titleId}>Preview &amp; crop</h2>
 						{#if staged.width > 0 && staged.height > 0}
-							<span class="dim-badge">{staged.width}×{staged.height}</span>
+							<span class="ui-badge dim-badge">{staged.width}×{staged.height}</span>
 						{/if}
 					</div>
 					<button
 						type="button"
-						class="close-btn"
+						class="ui-btn-icon close-btn"
 						onclick={onCancel}
 						aria-label="Close preview"
 						title="Cancel (Esc)"
@@ -464,10 +464,18 @@
 							<span>Area selected · {cropWidthPct}% × {cropHeightPct}%</span>
 						</span>
 						<div class="crop-toolbar-actions">
-							<button type="button" class="reset-btn" onclick={() => selectCenterCrop(false)}>
+							<button
+								type="button"
+								class="ui-btn ui-btn-sm reset-btn"
+								onclick={() => selectCenterCrop(false)}
+							>
 								<span>Center 80%</span>
 							</button>
-							<button type="button" class="reset-btn" onclick={() => clearCrop(true)}>
+							<button
+								type="button"
+								class="ui-btn ui-btn-sm reset-btn"
+								onclick={() => clearCrop(true)}
+							>
 								<Icon name="rotate-ccw" size={13} />
 								<span>Full image</span>
 							</button>
@@ -477,7 +485,7 @@
 						<button
 							bind:this={selectRegionBtnEl}
 							type="button"
-							class="reset-btn"
+							class="ui-btn ui-btn-sm reset-btn"
 							onclick={() => selectCenterCrop(true)}
 						>
 							<Icon name="crop" size={13} />
@@ -488,9 +496,10 @@
 
 				{#if hasSelection && crop}
 					<div class="crop-adjust-row" role="group" aria-label="Crop bounds in percent">
-						<label class="crop-field">
+						<label class="ui-field crop-field">
 							<span>Left %</span>
 							<input
+								class="ui-input"
 								type="number"
 								min="0"
 								max={Math.round((1 - MIN_CROP_FRACTION) * 100)}
@@ -499,9 +508,10 @@
 								oninput={(e) => handleEdgePercentInput('x', e)}
 							/>
 						</label>
-						<label class="crop-field">
+						<label class="ui-field crop-field">
 							<span>Top %</span>
 							<input
+								class="ui-input"
 								type="number"
 								min="0"
 								max={Math.round((1 - MIN_CROP_FRACTION) * 100)}
@@ -510,9 +520,10 @@
 								oninput={(e) => handleEdgePercentInput('y', e)}
 							/>
 						</label>
-						<label class="crop-field">
+						<label class="ui-field crop-field">
 							<span>Width %</span>
 							<input
+								class="ui-input"
 								type="number"
 								min={Math.round(MIN_CROP_FRACTION * 100)}
 								max={100 - cropLeftPct}
@@ -521,9 +532,10 @@
 								oninput={(e) => handleEdgePercentInput('width', e)}
 							/>
 						</label>
-						<label class="crop-field">
+						<label class="ui-field crop-field">
 							<span>Height %</span>
 							<input
+								class="ui-input"
 								type="number"
 								min={Math.round(MIN_CROP_FRACTION * 100)}
 								max={100 - cropTopPct}
@@ -545,12 +557,17 @@
 					/>
 
 					<div class="crop-cta-group">
-						<button type="button" class="secondary-btn" onclick={onCancel} disabled={isSubmitting}>
+						<button
+							type="button"
+							class="ui-btn secondary-btn"
+							onclick={onCancel}
+							disabled={isSubmitting}
+						>
 							Cancel
 						</button>
 						<button
 							type="button"
-							class="primary-btn"
+							class="ui-btn ui-btn-primary primary-btn"
 							onclick={handleConfirm}
 							disabled={isSubmitting}
 						>
@@ -597,10 +614,6 @@
 	}
 
 	.crop-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--md-sys-space-2);
 		flex-shrink: 0;
 	}
 
@@ -619,30 +632,20 @@
 
 	.dim-badge {
 		font-family: var(--font-mono);
-		font-size: var(--text-xs);
+		font-weight: 400;
 		color: var(--md-sys-color-on-surface-subtle);
-		padding-block: var(--md-sys-space-0-5);
 		padding-inline: var(--md-sys-space-1-5);
 		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: var(--md-sys-color-surface-container-high);
 	}
 
 	.close-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		inline-size: 2rem;
 		block-size: 2rem;
-		border: 1px solid transparent;
-		border-radius: var(--md-sys-shape-corner-small);
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		cursor: pointer;
 	}
 
 	.close-btn:hover {
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
 	}
 
 	.crop-stage {
@@ -787,23 +790,13 @@
 	}
 
 	.crop-field {
-		display: flex;
-		flex-direction: column;
 		gap: var(--md-sys-space-0-5);
-		font-size: var(--text-xs);
-		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.crop-field input {
-		box-sizing: border-box;
-		inline-size: 100%;
 		min-block-size: 2rem;
 		padding-inline: var(--md-sys-space-2);
 		padding-block: var(--md-sys-space-1);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface);
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
 	}
@@ -817,22 +810,10 @@
 	}
 
 	.reset-btn {
-		display: inline-flex;
-		align-items: center;
 		gap: var(--md-sys-space-1);
-		padding-block: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-2);
-		border: 1px solid var(--md-sys-color-outline-variant);
+		border-color: var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface);
-		font-size: var(--text-xs);
-		font-weight: 500;
-		cursor: pointer;
-	}
-
-	.reset-btn:hover {
-		background: var(--md-sys-color-surface-container-high);
 	}
 
 	.crop-footer {
@@ -858,22 +839,13 @@
 
 	.primary-btn,
 	.secondary-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: var(--md-sys-space-2);
 		min-block-size: 2.625rem;
 		padding-inline: var(--md-sys-space-3-5);
-		border-radius: var(--md-sys-shape-corner-full);
-		font-size: var(--text-sm);
-		font-weight: 500;
-		cursor: pointer;
-		border: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.secondary-btn {
+		border-color: var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--md-sys-color-on-surface);
 	}
 
 	.secondary-btn:hover:not(:disabled) {
@@ -882,19 +854,6 @@
 
 	.primary-btn {
 		flex: 1 1 auto;
-		background: var(--md-sys-color-primary);
-		border-color: var(--md-sys-color-primary);
-		color: var(--md-sys-color-on-primary);
-	}
-
-	.primary-btn:hover:not(:disabled) {
-		opacity: 0.9;
-	}
-
-	.primary-btn:disabled,
-	.secondary-btn:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
 	}
 
 	@media (min-width: 30rem) {

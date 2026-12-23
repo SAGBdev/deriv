@@ -27,7 +27,7 @@
 </script>
 
 <select
-	class={['ocr-model-select', className]}
+	class={['ui-input', 'ocr-model-select', className]}
 	aria-label={ariaLabel}
 	{value}
 	{ondblclick}
@@ -50,25 +50,10 @@
 
 <style>
 	.ocr-model-select {
+		inline-size: auto;
 		font-family: var(--font-sans);
 		font-size: var(--text-xs);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface);
 		cursor: pointer;
 		text-overflow: ellipsis;
-		transition:
-			border-color var(--motion) ease,
-			background-color var(--motion) ease;
-	}
-
-	.ocr-model-select:hover {
-		border-color: var(--md-sys-color-outline-strong);
-	}
-
-	.ocr-model-select:focus-visible {
-		outline: 2px solid var(--md-sys-color-primary);
-		outline-offset: 1px;
 	}
 </style>

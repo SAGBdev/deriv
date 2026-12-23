@@ -58,7 +58,7 @@
 		<a class="brand-link" href={resolve('/')} aria-label="Deriv home">
 			<BrandMark />
 		</a>
-		<a class="canvas-link" href={resolve('/')} aria-label="Open infinite canvas">
+		<a class="ui-btn ui-btn-sm canvas-link" href={resolve('/')} aria-label="Open infinite canvas">
 			<Icon name="write" size={14} />
 			<span>Canvas</span>
 		</a>
@@ -67,7 +67,7 @@
 	<div class="header-end">
 		<button
 			type="button"
-			class={['model-pill', { active: settingsOpen }]}
+			class={['ui-btn', 'ui-btn-sm', 'model-pill', { active: settingsOpen }]}
 			onclick={onOpenSettings}
 			aria-label={modelAriaLabel}
 			aria-expanded={settingsOpen}
@@ -83,7 +83,7 @@
 
 		<button
 			type="button"
-			class="icon-btn"
+			class="ui-btn-icon icon-btn"
 			onclick={onCycleTheme}
 			aria-label="Theme: {themeLabel}"
 			title="Theme: {themeLabel} (click to switch)"
@@ -94,7 +94,7 @@
 		{#if hasTurns}
 			<button
 				type="button"
-				class="clear-btn"
+				class="ui-btn-icon ui-btn-danger clear-btn"
 				onclick={handleClear}
 				aria-label="Clear conversation"
 				title="Clear conversation"
@@ -147,23 +147,11 @@
 	}
 
 	.canvas-link {
-		display: inline-flex;
-		align-items: center;
 		gap: var(--md-sys-space-1);
 		min-block-size: 2.25rem;
 		padding-inline: var(--md-sys-space-3);
-		border-radius: var(--md-sys-shape-corner-full);
-		border: 1px solid var(--md-sys-color-outline);
 		background: var(--md-sys-color-surface-container-lowest);
 		color: var(--md-sys-color-on-surface-variant);
-		font-size: var(--text-xs);
-		font-weight: 500;
-		text-decoration: none;
-		white-space: nowrap;
-		transition:
-			background-color var(--motion) ease,
-			color var(--motion) ease,
-			border-color var(--motion) ease;
 	}
 
 	.canvas-link:hover {
@@ -173,32 +161,19 @@
 	}
 
 	.model-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--md-sys-space-1-5);
 		flex: 0 1 auto;
 		min-inline-size: 0;
 		min-block-size: 2.25rem;
 		max-inline-size: 11rem;
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-full);
 		background: var(--md-sys-color-surface-container-lowest);
-		color: var(--md-sys-color-on-surface);
-		font-size: var(--text-xs);
-		font-weight: 500;
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease,
-			color var(--motion) ease;
 	}
 
 	.model-pill > :global(svg) {
 		flex-shrink: 0;
 	}
 
-	.model-pill:hover {
+	.model-pill:hover:not(.active) {
 		background: var(--md-sys-color-surface);
 		border-color: var(--md-sys-color-outline-strong);
 	}
@@ -230,34 +205,13 @@
 
 	.icon-btn,
 	.clear-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		gap: var(--md-sys-space-1);
 		min-inline-size: 2rem;
 		min-block-size: 2rem;
 		padding-inline: var(--md-sys-space-1-5);
-		border: 1px solid transparent;
-		border-radius: var(--md-sys-shape-corner-small);
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
 		font-size: var(--text-xs);
 		font-weight: 500;
-		cursor: pointer;
 		flex-shrink: 0;
-		transition:
-			background-color var(--motion) ease,
-			color var(--motion) ease;
-	}
-
-	.icon-btn:hover {
-		background: var(--md-sys-state-hover);
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.clear-btn:hover {
-		background: var(--md-sys-color-error-container);
-		color: var(--md-sys-color-error);
 	}
 
 	.clear-label {

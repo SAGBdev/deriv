@@ -5,6 +5,7 @@ import { resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/tokens.css';
+import '#lib/styles/primitives.css';
 import { themeStore } from '#lib/theme.svelte.ts';
 import { resetToast } from '#lib/ui/toast.svelte.ts';
 import SimplePage from './+page.svelte';
