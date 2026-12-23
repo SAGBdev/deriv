@@ -9,7 +9,8 @@ import {
 	type CanvasImage,
 	type CaptureGroup,
 	type GroupDragState,
-	type LinkDragState
+	type LinkDragState,
+	type SelectionSnapshot
 } from './types.ts';
 import type { WorkspaceRuntime } from './workspace-runtime.ts';
 
@@ -17,6 +18,7 @@ const STROKE_COLOR = '#171614';
 const ERASER_SCREEN_RADIUS = 12;
 const MIN_STROKE_SCREEN_SPACING = 1.5;
 const MIN_LINK_DRAG_SCREEN_DISTANCE = 4;
+const CLICK_MOVE_THRESHOLD_PX = MIN_CAPTURE_SIZE;
 
 type GestureSource = 'canvas' | 'handle';
 
@@ -60,6 +62,19 @@ type LinkDragGesture = BaseActiveGesture & {
 	startScreen: { x: number; y: number } | null;
 };
 
+type LinkPickerPressGesture = BaseActiveGesture & {
+	kind: 'link-picker-press';
+	fromId: string;
+	targetCaptureId: string | null;
+	startScreen: { x: number; y: number };
+};
+
+type SelectionPressGesture = BaseActiveGesture & {
+	kind: 'selection-press';
+	target: { kind: 'link'; id: string } | { kind: 'clear' };
+	startScreen: { x: number; y: number };
+};
+
 type ActiveGesture =
 	| { kind: 'idle' }
 	| PanGesture
@@ -67,7 +82,9 @@ type ActiveGesture =
 	| EraseGesture
 	| MarqueeGesture
 	| GroupDragGesture
-	| LinkDragGesture;
+	| LinkDragGesture
+	| LinkPickerPressGesture
+	| SelectionPressGesture;
 
 export interface PointerRenderOverlayState {
 	activeStroke: Stroke | null;
@@ -196,6 +213,8 @@ export class CanvasInputStateMachine {
 			case 'idle':
 			case 'pan':
 			case 'erase':
+			case 'link-picker-press':
+			case 'selection-press':
 				return {
 					activeStroke: null,
 					linkDrag: null,
@@ -244,6 +263,9 @@ export class CanvasInputStateMachine {
 				return true;
 			case 'erase':
 				// Keep already-applied undo snapshot so erased strokes remain undoable.
+				return true;
+			case 'link-picker-press':
+			case 'selection-press':
 				return true;
 		}
 	}
@@ -352,10 +374,19 @@ export class CanvasInputStateMachine {
 		}
 	}
 
+	private captureSelectionSnapshot(): SelectionSnapshot {
+		return {
+			selectedCaptureIds: [...this.state.selectedCaptureIds],
+			selectedImageIds: [...this.state.selectedImageIds],
+			selectedLinkId: this.state.selectedLinkId
+		};
+	}
+
 	private createGroupDragState(
 		groups: readonly CaptureGroup[],
 		images: readonly CanvasImage[],
 		startWorld: { x: number; y: number },
+		priorSelection: SelectionSnapshot,
 		toggleOnClick: { kind: 'capture' | 'image'; id: string } | null = null
 	): GroupDragState {
 		const seenCaptureIds: Record<string, true> = {};
@@ -396,6 +427,7 @@ export class CanvasInputStateMachine {
 			offsetX: 0,
 			offsetY: 0,
 			toggleOnClick,
+			priorSelection,
 			undoTaken: false,
 			moved: false
 		};
@@ -406,6 +438,7 @@ export class CanvasInputStateMachine {
 		startWorld: { x: number; y: number },
 		isMultiModifier: boolean
 	): GroupDragState {
+		const priorSelection = this.captureSelectionSnapshot();
 		const runSync = this.ctx.flushSync ?? ((fn: () => void) => fn());
 		let toggleOnClick: { kind: 'capture' | 'image'; id: string } | null = null;
 		runSync(() => {
@@ -436,7 +469,13 @@ export class CanvasInputStateMachine {
 		const activeImageSet = new Set(this.state.selectedImageIds);
 		const groupsToMove = this.ctx.doc.captureGroups.filter((g) => activeCaptureSet.has(g.id));
 		const imagesToMove = this.ctx.doc.images.filter((img) => activeImageSet.has(img.id));
-		return this.createGroupDragState(groupsToMove, imagesToMove, startWorld, toggleOnClick);
+		return this.createGroupDragState(
+			groupsToMove,
+			imagesToMove,
+			startWorld,
+			priorSelection,
+			toggleOnClick
+		);
 	}
 
 	private applyGroupDrag(drag: GroupDragState, wx: number, wy: number): void {
@@ -543,6 +582,7 @@ export class CanvasInputStateMachine {
 		if (drag.undoTaken) {
 			this.ctx.doc.popUndoSnapshot();
 		}
+		this.state.setSelection(drag.priorSelection);
 		this.ctx.doc.unfreezeChains();
 		this.ctx.viewport.scheduleRender();
 	}
@@ -646,6 +686,7 @@ export class CanvasInputStateMachine {
 			return;
 		}
 		e.stopPropagation();
+		const priorSelection = this.captureSelectionSnapshot();
 		if (!this.state.selectedCaptureSet.has(group.id)) {
 			this.state.selectSingleCapture(group.id);
 		}
@@ -663,7 +704,7 @@ export class CanvasInputStateMachine {
 			pointerId: e.pointerId,
 			captureTarget: getElementCaptureTarget(e.currentTarget),
 			source: 'handle',
-			drag: this.createGroupDragState(groupsToMove, imagesToMove, { x: wx, y: wy })
+			drag: this.createGroupDragState(groupsToMove, imagesToMove, { x: wx, y: wy }, priorSelection)
 		});
 		this.ctx.viewport.scheduleRender();
 	};
@@ -738,11 +779,18 @@ export class CanvasInputStateMachine {
 		const linkingFromId = this.state.linkingFromCaptureId;
 		if (linkingFromId) {
 			const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
-			if (captureHit && this.ctx.doc.canCreateLink(linkingFromId, captureHit.id)) {
-				this.ctx.completeLinkSelection(captureHit.id);
-			} else {
-				this.ctx.cancelLinkPicker();
-			}
+			const targetCaptureId =
+				captureHit && this.ctx.doc.canCreateLink(linkingFromId, captureHit.id)
+					? captureHit.id
+					: null;
+			this.beginGesture({
+				kind: 'link-picker-press',
+				pointerId: e.pointerId,
+				captureTarget: this.ctx.viewport.canvas,
+				fromId: linkingFromId,
+				targetCaptureId,
+				startScreen: { x: sx, y: sy }
+			});
 			return;
 		}
 
@@ -765,6 +813,7 @@ export class CanvasInputStateMachine {
 					source: 'canvas',
 					drag: this.selectAndCreateGroupDrag(hit, { x: wx, y: wy }, isMultiModifier)
 				});
+				this.ctx.viewport.scheduleRender();
 			} else {
 				const linkHit = findLinkAt(
 					this.ctx.doc.links,
@@ -774,12 +823,23 @@ export class CanvasInputStateMachine {
 					wy
 				);
 				if (linkHit) {
-					this.state.selectLink(linkHit.id);
+					this.beginGesture({
+						kind: 'selection-press',
+						pointerId: e.pointerId,
+						captureTarget: this.ctx.viewport.canvas,
+						target: { kind: 'link', id: linkHit.id },
+						startScreen: { x: sx, y: sy }
+					});
 				} else if (!isMultiModifier) {
-					this.state.clearSelection();
+					this.beginGesture({
+						kind: 'selection-press',
+						pointerId: e.pointerId,
+						captureTarget: this.ctx.viewport.canvas,
+						target: { kind: 'clear' },
+						startScreen: { x: sx, y: sy }
+					});
 				}
 			}
-			this.ctx.viewport.scheduleRender();
 		} else if (mode === 'link') {
 			const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
 			if (captureHit) {
@@ -799,12 +859,13 @@ export class CanvasInputStateMachine {
 					wx,
 					wy
 				);
-				if (linkHit) {
-					this.state.selectLink(linkHit.id);
-				} else {
-					this.state.clearSelection();
-				}
-				this.ctx.viewport.scheduleRender();
+				this.beginGesture({
+					kind: 'selection-press',
+					pointerId: e.pointerId,
+					captureTarget: this.ctx.viewport.canvas,
+					target: linkHit ? { kind: 'link', id: linkHit.id } : { kind: 'clear' },
+					startScreen: { x: sx, y: sy }
+				});
 			}
 		} else if (mode === 'write') {
 			const pt: Point = { x: wx, y: wy, pressure: getPressure(e) };
@@ -919,6 +980,9 @@ export class CanvasInputStateMachine {
 				this.ctx.viewport.scheduleRender();
 				return;
 			}
+			case 'link-picker-press':
+			case 'selection-press':
+				return;
 		}
 	};
 
@@ -926,7 +990,10 @@ export class CanvasInputStateMachine {
 		if (this.activeGesture.kind === 'idle' || this.activeGesture.pointerId !== e.pointerId) {
 			return;
 		}
-		if (e.type === 'pointercancel') {
+		const isPendingDiscretePress =
+			this.activeGesture.kind === 'link-picker-press' ||
+			this.activeGesture.kind === 'selection-press';
+		if (e.type === 'pointercancel' || (isPendingDiscretePress && e.type === 'lostpointercapture')) {
 			this.cancelActiveGesture();
 			return;
 		}
@@ -935,6 +1002,53 @@ export class CanvasInputStateMachine {
 		switch (gesture.kind) {
 			case 'idle':
 				return;
+			case 'link-picker-press': {
+				if (this.state.linkingFromCaptureId !== gesture.fromId) {
+					return;
+				}
+				const { sx, sy, wx, wy } = this.getCanvasPoint(e);
+				const releaseHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
+				if (gesture.targetCaptureId !== null) {
+					if (
+						releaseHit &&
+						releaseHit.id === gesture.targetCaptureId &&
+						this.ctx.doc.canCreateLink(gesture.fromId, releaseHit.id)
+					) {
+						this.ctx.completeLinkSelection(releaseHit.id);
+					}
+				} else {
+					const movedDistance = Math.hypot(sx - gesture.startScreen.x, sy - gesture.startScreen.y);
+					const hitEligibleCapture =
+						releaseHit !== undefined && this.ctx.doc.canCreateLink(gesture.fromId, releaseHit.id);
+					if (movedDistance <= CLICK_MOVE_THRESHOLD_PX && !hitEligibleCapture) {
+						this.ctx.cancelLinkPicker();
+					}
+				}
+				return;
+			}
+			case 'selection-press': {
+				const { sx, sy, wx, wy } = this.getCanvasPoint(e);
+				if (gesture.target.kind === 'link') {
+					const releaseLink = findLinkAt(
+						this.ctx.doc.links,
+						this.ctx.doc.captureById,
+						this.state.camera,
+						wx,
+						wy
+					);
+					if (releaseLink && releaseLink.id === gesture.target.id) {
+						this.state.selectLink(releaseLink.id);
+						this.ctx.viewport.scheduleRender();
+					}
+				} else {
+					const movedDistance = Math.hypot(sx - gesture.startScreen.x, sy - gesture.startScreen.y);
+					if (movedDistance <= CLICK_MOVE_THRESHOLD_PX) {
+						this.state.clearSelection();
+						this.ctx.viewport.scheduleRender();
+					}
+				}
+				return;
+			}
 			case 'link-drag':
 				if (gesture.drag.targetId) {
 					if (gesture.source === 'handle') {

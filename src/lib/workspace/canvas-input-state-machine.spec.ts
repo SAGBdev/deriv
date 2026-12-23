@@ -584,4 +584,244 @@ describe('CanvasInputStateMachine', () => {
 		expect(g1.rect.y).toBe(120);
 		expect(doc.undoCount).toBe(1);
 	});
+
+	it('defers link-picker completion and cancellation to pointerup and aborts on drag-away, pointercancel, or lostpointercapture', () => {
+		const canvas = createCaptureMock();
+		const { doc, state, input, spies } = createHarness({ canvas: canvas as unknown as Element });
+		const g1 = makeGroup('g1', 20, 20);
+		const g2 = makeGroup('g2', 200, 20);
+		const g3 = makeGroup('g3', 400, 20);
+		doc.captureGroups = [g1, g2, g3];
+		state.setLinkingFromCaptureId('g1');
+
+		// pointerdown on eligible target g2 must not complete or cancel immediately
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 1, clientX: 240, clientY: 50 })
+		);
+		expect(spies.completeLinkSelection).not.toHaveBeenCalled();
+		expect(spies.cancelLinkPicker).not.toHaveBeenCalled();
+		expect(canvas.setPointerCapture).toHaveBeenCalledWith(1);
+
+		// Moving off g2 before pointerup aborts and leaves linkingFromCaptureId active
+		input.handlePointerMove(
+			makePointerEvent('pointermove', { pointerId: 1, clientX: 440, clientY: 50 })
+		);
+		input.finishPointer(makePointerEvent('pointerup', { pointerId: 1, clientX: 440, clientY: 50 }));
+		expect(spies.completeLinkSelection).not.toHaveBeenCalled();
+		expect(spies.cancelLinkPicker).not.toHaveBeenCalled();
+		expect(state.linkingFromCaptureId).toBe('g1');
+		expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1);
+
+		// pointercancel aborts pending target press
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 2, clientX: 240, clientY: 50 })
+		);
+		input.finishPointer(
+			makePointerEvent('pointercancel', { pointerId: 2, clientX: 240, clientY: 50 })
+		);
+		expect(spies.completeLinkSelection).not.toHaveBeenCalled();
+		expect(spies.cancelLinkPicker).not.toHaveBeenCalled();
+		expect(state.linkingFromCaptureId).toBe('g1');
+
+		// lostpointercapture aborts pending target press without committing
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 3, clientX: 240, clientY: 50 })
+		);
+		input.finishPointer(
+			makePointerEvent('lostpointercapture', { pointerId: 3, clientX: 240, clientY: 50 })
+		);
+		expect(spies.completeLinkSelection).not.toHaveBeenCalled();
+		expect(spies.cancelLinkPicker).not.toHaveBeenCalled();
+
+		// Deliberate press + release on same eligible target commits
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 4, clientX: 240, clientY: 50 })
+		);
+		input.finishPointer(makePointerEvent('pointerup', { pointerId: 4, clientX: 242, clientY: 51 }));
+		expect(spies.completeLinkSelection).toHaveBeenCalledTimes(1);
+		expect(spies.completeLinkSelection).toHaveBeenCalledWith('g2');
+
+		// Empty canvas press dragged past threshold aborts cancellation
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 5, clientX: 500, clientY: 300 })
+		);
+		expect(spies.cancelLinkPicker).not.toHaveBeenCalled();
+		input.finishPointer(
+			makePointerEvent('pointerup', { pointerId: 5, clientX: 530, clientY: 300 })
+		);
+		expect(spies.cancelLinkPicker).not.toHaveBeenCalled();
+
+		// Empty canvas press released within click threshold cancels link picker
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 6, clientX: 500, clientY: 300 })
+		);
+		input.finishPointer(
+			makePointerEvent('pointerup', { pointerId: 6, clientX: 503, clientY: 302 })
+		);
+		expect(spies.cancelLinkPicker).toHaveBeenCalledTimes(1);
+	});
+
+	it('defers link selection and empty-canvas selection clearing to pointerup in select and link modes', () => {
+		const { doc, state, input } = createHarness();
+		const g1 = makeGroup('g1', 50, 50);
+		const g2 = makeGroup('g2', 250, 50);
+		doc.captureGroups = [g1, g2];
+		doc.createLink('g1', 'g2');
+		const linkId = doc.links[0].id;
+		// Link runs between right edge of g1 (150, 80) and left edge of g2 (250, 80); midpoint is (200, 80)
+
+		// Select mode: link press does not mutate on pointerdown; dragging off or cancelling aborts
+		state.setMode('select');
+		state.selectSingleCapture('g1');
+
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 1, clientX: 200, clientY: 80 })
+		);
+		expect(state.selectedLinkId).toBeNull();
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+		input.finishPointer(
+			makePointerEvent('pointerup', { pointerId: 1, clientX: 200, clientY: 200 })
+		);
+		expect(state.selectedLinkId).toBeNull();
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 2, clientX: 200, clientY: 80 })
+		);
+		input.finishPointer(
+			makePointerEvent('pointercancel', { pointerId: 2, clientX: 200, clientY: 80 })
+		);
+		expect(state.selectedLinkId).toBeNull();
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+
+		// Deliberate release on link commits selection
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 3, clientX: 200, clientY: 80 })
+		);
+		expect(state.selectedLinkId).toBeNull();
+		input.finishPointer(makePointerEvent('pointerup', { pointerId: 3, clientX: 200, clientY: 80 }));
+		expect(state.selectedLinkId).toBe(linkId);
+		expect(state.selectedCaptureIds).toEqual([]);
+
+		// Empty canvas press in select mode: drag away or pointercancel preserves selection; tap clears
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 4, clientX: 500, clientY: 300 })
+		);
+		expect(state.selectedLinkId).toBe(linkId);
+		input.finishPointer(
+			makePointerEvent('pointerup', { pointerId: 4, clientX: 530, clientY: 300 })
+		);
+		expect(state.selectedLinkId).toBe(linkId);
+
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 5, clientX: 500, clientY: 300 })
+		);
+		input.finishPointer(
+			makePointerEvent('pointercancel', { pointerId: 5, clientX: 500, clientY: 300 })
+		);
+		expect(state.selectedLinkId).toBe(linkId);
+
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 6, clientX: 500, clientY: 300 })
+		);
+		input.finishPointer(
+			makePointerEvent('pointerup', { pointerId: 6, clientX: 503, clientY: 302 })
+		);
+		expect(state.selectedLinkId).toBeNull();
+
+		// Link mode: link selection and empty-canvas clearing also defer to pointerup
+		state.setMode('link');
+		state.selectSingleCapture('g1');
+
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 7, clientX: 200, clientY: 80 })
+		);
+		expect(state.selectedLinkId).toBeNull();
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+		input.finishPointer(makePointerEvent('pointerup', { pointerId: 7, clientX: 200, clientY: 80 }));
+		expect(state.selectedLinkId).toBe(linkId);
+
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 8, clientX: 500, clientY: 300 })
+		);
+		expect(state.selectedLinkId).toBe(linkId);
+		input.finishPointer(
+			makePointerEvent('pointerup', { pointerId: 8, clientX: 530, clientY: 300 })
+		);
+		expect(state.selectedLinkId).toBe(linkId);
+
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 9, clientX: 500, clientY: 300 })
+		);
+		input.finishPointer(
+			makePointerEvent('pointerup', { pointerId: 9, clientX: 502, clientY: 301 })
+		);
+		expect(state.selectedLinkId).toBeNull();
+	});
+
+	it('restores prior selection and geometry when cancelling canvas or handle group drags', () => {
+		const { doc, state, input } = createHarness();
+		const g1 = makeGroup('g1', 50, 50);
+		const g2 = makeGroup('g2', 250, 50);
+		doc.captureGroups = [g1, g2];
+		doc.images = [
+			{
+				id: 'img-1',
+				rect: { x: 50, y: 200, width: 100, height: 80 },
+				canvas: {} as HTMLCanvasElement
+			}
+		];
+		doc.createLink('g1', 'g2');
+		const linkId = doc.links[0].id;
+
+		// Canvas drag cancelled via pointercancel restores prior selected link and rect
+		state.setMode('select');
+		state.selectLink(linkId);
+		input.handlePointerDown(
+			makePointerEvent('pointerdown', { pointerId: 1, clientX: 80, clientY: 80 })
+		);
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+		expect(state.selectedLinkId).toBeNull();
+		input.handlePointerMove(
+			makePointerEvent('pointermove', { pointerId: 1, clientX: 140, clientY: 110 })
+		);
+		expect(g1.rect.x).toBe(110);
+		input.finishPointer(
+			makePointerEvent('pointercancel', { pointerId: 1, clientX: 140, clientY: 110 })
+		);
+		expect(g1.rect).toEqual({ x: 50, y: 50, width: 100, height: 60 });
+		expect(state.selectedLinkId).toBe(linkId);
+		expect(state.selectedCaptureIds).toEqual([]);
+		expect(state.selectedImageIds).toEqual([]);
+
+		// Handle drag cancelled via cancelActiveGesture (Escape) restores prior image selection and rect
+		state.selectSingleImage('img-1');
+		input.startHandleDrag(
+			makePointerEvent('pointerdown', { pointerId: 2, clientX: 280, clientY: 80 }),
+			g2
+		);
+		expect(state.selectedCaptureIds).toEqual(['g2']);
+		expect(state.selectedImageIds).toEqual([]);
+		input.moveHandleDrag(
+			makePointerEvent('pointermove', { pointerId: 2, clientX: 340, clientY: 120 })
+		);
+		expect(g2.rect.x).toBe(310);
+		expect(input.cancelActiveGesture()).toBe(true);
+		expect(g2.rect).toEqual({ x: 250, y: 50, width: 100, height: 60 });
+		expect(state.selectedImageIds).toEqual(['img-1']);
+		expect(state.selectedCaptureIds).toEqual([]);
+		expect(state.selectedLinkId).toBeNull();
+
+		// Handle drag cancelled via pointercancel restores prior capture selection
+		state.selectSingleCapture('g1');
+		input.startHandleDrag(
+			makePointerEvent('pointerdown', { pointerId: 3, clientX: 280, clientY: 80 }),
+			g2
+		);
+		expect(state.selectedCaptureIds).toEqual(['g2']);
+		input.finishHandleDrag(
+			makePointerEvent('pointercancel', { pointerId: 3, clientX: 320, clientY: 100 })
+		);
+		expect(state.selectedCaptureIds).toEqual(['g1']);
+	});
 });

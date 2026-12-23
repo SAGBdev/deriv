@@ -524,3 +524,215 @@ describe('CanvasController state-drift regressions', () => {
 		}
 	});
 });
+
+describe('CanvasController pointer cancellation (WCAG 2.5.2)', () => {
+	it('defers link-picker actions to pointerup across mouse, touch, and pen and aborts on drag-away or pointercancel', () => {
+		const controller = makeController();
+		const doc = getDoc(controller);
+		const { cleanup } = attachTestCanvas(controller);
+		try {
+			const g1 = makeGroup('g1', 60, 100);
+			const g2 = makeGroup('g2', 260, 100);
+			doc.captureGroups = [g1, g2];
+			controller.toggleLinkPicker('g1');
+			expect(controller.linkingFromCaptureId).toBe('g1');
+
+			// Touch pointerdown on g2 must not complete linking before pointerup
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', {
+					button: 0,
+					pointerId: 1,
+					pointerType: 'touch',
+					clientX: 300,
+					clientY: 130
+				})
+			);
+			expect(controller.linkingFromCaptureId).toBe('g1');
+			expect(doc.links).toHaveLength(0);
+
+			// Sliding off g2 before pointerup aborts and keeps link picker active
+			controller.handlePointerMove(
+				new PointerEvent('pointermove', {
+					button: 0,
+					pointerId: 1,
+					pointerType: 'touch',
+					clientX: 500,
+					clientY: 300
+				})
+			);
+			controller.finishPointer(
+				new PointerEvent('pointerup', {
+					button: 0,
+					pointerId: 1,
+					pointerType: 'touch',
+					clientX: 500,
+					clientY: 300
+				})
+			);
+			expect(controller.linkingFromCaptureId).toBe('g1');
+			expect(doc.links).toHaveLength(0);
+
+			// Pen pointercancel on g2 aborts cleanly
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', {
+					button: 0,
+					pointerId: 2,
+					pointerType: 'pen',
+					clientX: 300,
+					clientY: 130
+				})
+			);
+			controller.finishPointer(
+				new PointerEvent('pointercancel', {
+					button: 0,
+					pointerId: 2,
+					pointerType: 'pen',
+					clientX: 300,
+					clientY: 130
+				})
+			);
+			expect(controller.linkingFromCaptureId).toBe('g1');
+			expect(doc.links).toHaveLength(0);
+
+			// Deliberate mouse tap on g2 completes link selection on pointerup
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', {
+					button: 0,
+					pointerId: 3,
+					pointerType: 'mouse',
+					clientX: 300,
+					clientY: 130
+				})
+			);
+			expect(doc.links).toHaveLength(0);
+			controller.finishPointer(
+				new PointerEvent('pointerup', {
+					button: 0,
+					pointerId: 3,
+					pointerType: 'mouse',
+					clientX: 300,
+					clientY: 130
+				})
+			);
+			expect(controller.linkingFromCaptureId).toBeNull();
+			expect(doc.links).toHaveLength(1);
+
+			// Re-open link picker: empty canvas press dragged past threshold aborts; tap cancels
+			controller.toggleLinkPicker('g2');
+			expect(controller.linkingFromCaptureId).toBe('g2');
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', {
+					button: 0,
+					pointerId: 4,
+					pointerType: 'mouse',
+					clientX: 550,
+					clientY: 400
+				})
+			);
+			expect(controller.linkingFromCaptureId).toBe('g2');
+			controller.finishPointer(
+				new PointerEvent('pointerup', {
+					button: 0,
+					pointerId: 4,
+					pointerType: 'mouse',
+					clientX: 600,
+					clientY: 400
+				})
+			);
+			expect(controller.linkingFromCaptureId).toBe('g2');
+
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', {
+					button: 0,
+					pointerId: 5,
+					pointerType: 'mouse',
+					clientX: 550,
+					clientY: 400
+				})
+			);
+			controller.finishPointer(
+				new PointerEvent('pointerup', {
+					button: 0,
+					pointerId: 5,
+					pointerType: 'mouse',
+					clientX: 552,
+					clientY: 401
+				})
+			);
+			expect(controller.linkingFromCaptureId).toBeNull();
+		} finally {
+			controller.dispose();
+			cleanup();
+		}
+	});
+
+	it('defers link selection and empty-canvas clearing in select mode and restores prior selection on Escape or pointercancel during drag', () => {
+		const controller = makeController();
+		const doc = getDoc(controller);
+		const { cleanup } = attachTestCanvas(controller);
+		try {
+			const g1 = makeGroup('g1', 100, 100);
+			const g2 = makeGroup('g2', 300, 100);
+			doc.captureGroups = [g1, g2];
+			doc.createLink('g1', 'g2');
+			controller.setMode('select');
+
+			// pointerdown on link midpoint (260, 130) must not select link until pointerup
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', { button: 0, pointerId: 1, clientX: 260, clientY: 130 })
+			);
+			expect(controller.hasSelection).toBe(false);
+			controller.finishPointer(
+				new PointerEvent('pointerup', { button: 0, pointerId: 1, clientX: 260, clientY: 130 })
+			);
+			expect(controller.hasSelection).toBe(true);
+
+			// pointerdown on empty canvas must not clear selection until pointerup within threshold
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', { button: 0, pointerId: 2, clientX: 600, clientY: 450 })
+			);
+			expect(controller.hasSelection).toBe(true);
+			controller.finishPointer(
+				new PointerEvent('pointerup', { button: 0, pointerId: 2, clientX: 640, clientY: 450 })
+			);
+			expect(controller.hasSelection).toBe(true);
+
+			// Start dragging g1 while link is selected, then cancel with Escape -> restores geometry & prior link selection
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', { button: 0, pointerId: 3, clientX: 140, clientY: 130 })
+			);
+			expect(controller.selectedCaptureSet.has('g1')).toBe(true);
+			controller.handlePointerMove(
+				new PointerEvent('pointermove', { button: 0, pointerId: 3, clientX: 200, clientY: 180 })
+			);
+			expect(controller.captureGroups[0].rect.x).toBe(160);
+			controller.handleKeyDown(new KeyboardEvent('keydown', { key: 'Escape' }));
+			expect(controller.captureGroups[0].rect.x).toBe(100);
+			expect(controller.captureGroups[0].rect.y).toBe(100);
+			expect(controller.selectedCaptureSet.has('g1')).toBe(false);
+			expect(controller.hasSelection).toBe(true);
+
+			// Start handle drag on g2 while g1 is selected, then pointercancel -> restores g1 selection & geometry
+			controller.selectCapture('g1');
+			controller.startHandleDrag(
+				new PointerEvent('pointerdown', { button: 0, pointerId: 4, clientX: 340, clientY: 130 }),
+				controller.captureGroups[1]
+			);
+			expect(controller.selectedCaptureSet.has('g2')).toBe(true);
+			controller.moveHandleDrag(
+				new PointerEvent('pointermove', { button: 0, pointerId: 4, clientX: 390, clientY: 170 })
+			);
+			expect(controller.captureGroups[1].rect.x).toBe(350);
+			controller.finishHandleDrag(
+				new PointerEvent('pointercancel', { button: 0, pointerId: 4, clientX: 390, clientY: 170 })
+			);
+			expect(controller.captureGroups[1].rect.x).toBe(300);
+			expect(controller.captureGroups[1].rect.y).toBe(100);
+			expect(controller.selectedCaptureSet.has('g1')).toBe(true);
+			expect(controller.selectedCaptureSet.has('g2')).toBe(false);
+		} finally {
+			controller.dispose();
+			cleanup();
+		}
+	});
+});
