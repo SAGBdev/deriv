@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SaveCanvasSlicesInput } from './storage.ts';
+import { clearCanvasState, type SaveCanvasSlicesInput } from './storage.ts';
 import {
 	CanvasPersistenceManager,
 	type PersistenceSourceState
@@ -280,5 +280,43 @@ describe('CanvasPersistenceManager', () => {
 			'delete-start',
 			'delete-end'
 		]);
+	});
+
+	it('skips queued flushes that were enqueued before clearCanvasState', async () => {
+		const savedPayloads: SaveCanvasSlicesInput[] = [];
+		let releaseFirstSave!: () => void;
+
+		const persistence = new CanvasPersistenceManager({
+			getState: () => ({
+				camera: { x: 0, y: 0, zoom: 1 },
+				strokes: [],
+				images: [],
+				getImageBlob: () => undefined,
+				captureGroups: [],
+				links: []
+			}),
+			saveSlices: (payload) => {
+				savedPayloads.push(payload);
+				if (savedPayloads.length === 1) {
+					return new Promise<void>((resolve) => {
+						releaseFirstSave = resolve;
+					});
+				}
+				return Promise.resolve();
+			}
+		});
+
+		persistence.schedulePersist('camera');
+		persistence.flush();
+		persistence.schedulePersist('captures');
+		persistence.flush();
+
+		await clearCanvasState();
+		releaseFirstSave();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(savedPayloads).toHaveLength(1);
+		expect(savedPayloads[0].captures).toBeUndefined();
 	});
 });

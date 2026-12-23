@@ -566,5 +566,29 @@ describe('storage', () => {
 			expect(mock.data.has('default')).toBe(false);
 			expect(mock.strokesStore.has('after-delete')).toBe(true);
 		});
+
+		it('drops an in-flight saveCanvasSlices write if clearCanvasState runs before its write transaction', async () => {
+			installMockIndexedDb();
+
+			const pendingSave = saveCanvasSlices({
+				camera: { x: 10, y: 20, zoom: 1 },
+				captures: [
+					{
+						id: 'stale-capture',
+						rect: { x: 0, y: 0, width: 100, height: 60 },
+						modelLabel: 'Mock',
+						modelOverride: null,
+						latex: 'x',
+						comment: '',
+						ocrNote: null
+					}
+				]
+			});
+			await clearCanvasState();
+			await pendingSave;
+
+			const restored = await loadCanvasState();
+			expect(restored).toBeNull();
+		});
 	});
 });

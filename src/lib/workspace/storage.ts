@@ -55,6 +55,12 @@ export {
 	type StrokeDeltaInput
 };
 
+let storageEpoch = 0;
+
+export function getStorageEpoch(): number {
+	return storageEpoch;
+}
+
 export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 	const db = await openDb();
 	if (!db) return null;
@@ -159,10 +165,12 @@ export async function saveCanvasSlices(input: SaveCanvasSlicesInput): Promise<vo
 		input.imageDelta !== undefined;
 	if (!hasAnySlice) return;
 
+	const epoch = storageEpoch;
 	const db = await openDb();
-	if (!db) return;
+	if (!db || epoch !== storageEpoch) return;
 
 	await migrateLegacyDataIfNeeded(db);
+	if (epoch !== storageEpoch) return;
 
 	const mainEntries: [string, unknown][] = [];
 
@@ -196,6 +204,7 @@ export async function saveCanvasSlices(input: SaveCanvasSlicesInput): Promise<vo
 	}
 
 	const imagePlan = await resolveImagePlan(db, input);
+	if (epoch !== storageEpoch) return;
 	let imageOrderIndex = -1;
 	let imageSizesIndex = -1;
 	if (imagePlan) {
@@ -217,7 +226,7 @@ export async function saveCanvasSlices(input: SaveCanvasSlicesInput): Promise<vo
 		deleteImageIds: imagePlan?.deleteIds ?? []
 	});
 
-	if (!saved && imagePlan && imagePlan.put.length > 0) {
+	if (!saved && imagePlan && imagePlan.put.length > 0 && epoch === storageEpoch) {
 		// Quota fallback: preserve non-image slices without image blobs
 		const fallbackEntries = mainEntries.slice();
 		if (imageOrderIndex >= 0) {
@@ -239,6 +248,7 @@ export async function saveCanvasSlices(input: SaveCanvasSlicesInput): Promise<vo
 }
 
 export async function clearCanvasState(): Promise<void> {
+	storageEpoch += 1;
 	const db = await openDb();
 	if (!db) return;
 
@@ -262,6 +272,7 @@ export async function clearCanvasState(): Promise<void> {
 }
 
 export async function deleteCanvasDatabase(): Promise<void> {
+	storageEpoch += 1;
 	clearCachedDb();
 	resetMigratedDbs();
 	if (typeof indexedDB === 'undefined') return;

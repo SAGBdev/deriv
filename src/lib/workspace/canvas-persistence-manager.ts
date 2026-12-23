@@ -1,6 +1,7 @@
 import { compressCanvasForStorage, decodeImageBlobToCanvas } from '#lib/canvas/export.ts';
 import {
 	deleteCanvasDatabase,
+	getStorageEpoch,
 	loadCanvasState,
 	saveCanvasSlices,
 	type PersistedCanvasState,
@@ -194,6 +195,7 @@ export class CanvasPersistenceManager {
 	}
 
 	flush(): void {
+		this.cancelPendingSave();
 		const toSave = Object.keys(this.dirtySlices) as StorageSlice[];
 		this.dirtySlices = {};
 		if (toSave.length === 0) return;
@@ -263,7 +265,11 @@ export class CanvasPersistenceManager {
 			}
 		}
 
-		void this.enqueueWrite(() => this.saveSlices(payload)).catch(() => {});
+		const epoch = getStorageEpoch();
+		void this.enqueueWrite(() => {
+			if (epoch !== getStorageEpoch()) return;
+			return this.saveSlices(payload);
+		}).catch(() => {});
 	}
 
 	async loadHydratedState(): Promise<HydratedCanvasState | null> {
