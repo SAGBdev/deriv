@@ -1,48 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/geometry.ts';
-import type { Stroke } from '#lib/canvas/types.ts';
 import { computeCaptureChains } from './graph.ts';
 import { CanvasDocumentState, diffImages, diffStrokes } from './canvas-document-state.svelte.ts';
-import type { CanvasImage, CaptureGroup } from './types.ts';
+import { createTestCaptureGroup, createTestImage, createTestStroke } from './test-helpers.ts';
 
 vi.mock('./graph.ts', { spy: true });
 
-function makeStroke(id: string, x: number, y: number): Stroke {
-	const points = [
-		{ x, y, pressure: 0.5 },
-		{ x: x + 20, y: y + 10, pressure: 0.6 }
-	];
-	return {
-		id,
-		points,
-		bounds: computeBounds(points, 4),
-		color: '#171614',
-		baseWidth: 4
-	};
-}
-
-function makeGroup(id: string, x: number, y: number): CaptureGroup {
-	return {
-		id,
-		rect: { x, y, width: 100, height: 60 },
-		modelLabel: 'Mock',
-		modelOverride: null,
-		latex: 'x',
-		comment: '',
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: false
-	};
-}
-
-function makeImage(id: string, x: number, y: number): CanvasImage {
-	return {
-		id,
-		rect: { x, y, width: 80, height: 40 },
-		canvas: {} as HTMLCanvasElement
-	};
-}
+const makeStroke = createTestStroke;
+const makeGroup = createTestCaptureGroup;
+const makeImage = (id: string, x: number, y: number) =>
+	createTestImage(id, x, y, { width: 80, height: 40 });
 
 describe('CanvasDocumentState', () => {
 	it('keeps strokeCount synced across all stroke mutations without manual counter updates', () => {

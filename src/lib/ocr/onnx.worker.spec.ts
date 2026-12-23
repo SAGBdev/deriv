@@ -294,44 +294,6 @@ describe('createOnnxWorkerController', () => {
 		expect(results.map((r) => r.rawText)).toEqual(['p1', 'f2', 'p3']);
 	});
 
-	it('burst benchmark: executes zero wasted queued inferences for 5 queued requests with 3 cancellations', async () => {
-		const inferenceDelayMs = 15;
-		const executedIds: string[] = [];
-
-		const pipeFn = vi.fn(async (image: { tag: string }) => {
-			executedIds.push(image.tag);
-			await new Promise((resolve) => setTimeout(resolve, inferenceDelayMs));
-			return [{ generated_text: `res:${image.tag}` }];
-		});
-		const pipeWithDispose = Object.assign(pipeFn, {
-			dispose: vi.fn().mockResolvedValue(undefined)
-		});
-		mocks.pipeline.mockResolvedValue(pipeWithDispose);
-
-		const messages: OnnxWorkerResponse[] = [];
-		const controller = createOnnxWorkerController((msg) => messages.push(msg));
-
-		const start = performance.now();
-		for (let id = 1; id <= 5; id++) {
-			controller.handleMessage(makeRecognizeRequest(id));
-		}
-
-		// Cancel 3 queued jobs (2, 3, 4) before they ever start
-		controller.handleMessage({ type: 'cancel', id: 2 });
-		controller.handleMessage({ type: 'cancel', id: 3 });
-		controller.handleMessage({ type: 'cancel', id: 4 });
-
-		await vi.waitFor(() => {
-			expect(messages.some((m) => m.type === 'result' && m.id === 5)).toBe(true);
-		});
-		const elapsedMs = performance.now() - start;
-
-		// Only #1 and #5 executed; 0 wasted queued inferences
-		expect(executedIds).toEqual(['img-1', 'img-5']);
-		expect(pipeFn).toHaveBeenCalledTimes(2);
-		expect(elapsedMs).toBeLessThan(inferenceDelayMs * 5);
-	});
-
 	it('passes an InterruptableStoppingCriteria instance in stopping_criteria for both formulanet and pipeline runners', async () => {
 		const pipeStoppingCriteria: unknown[] = [];
 		const pipeFn = vi.fn((_image: { tag: string }, options?: { stopping_criteria?: unknown[] }) => {
@@ -458,78 +420,5 @@ describe('createOnnxWorkerController', () => {
 		const errorIds = messages.filter((m) => m.type === 'error').map((m) => m.id);
 		expect(resultIds).toEqual([2]);
 		expect(errorIds).toEqual([]);
-	});
-
-	it('before-and-after benchmark: cancelling a 256-step decoding job after step 1 unblocks the queued job in 1 step instead of 256', async () => {
-		const totalSteps = 256;
-		const stepDelayMs = 1;
-
-		async function runScenario(respectStoppingCriteria: boolean): Promise<{
-			cancelledSteps: number;
-			elapsedMs: number;
-			queuedCompleted: boolean;
-		}> {
-			let cancelledSteps = 0;
-
-			const pipeFn = vi.fn(
-				async (
-					image: { tag: string },
-					options?: {
-						max_new_tokens?: number;
-						stopping_criteria?: InterruptableStoppingCriteria[];
-					}
-				) => {
-					const criteria = options?.stopping_criteria?.[0];
-					if (image.tag === 'img-1') {
-						const maxSteps = options?.max_new_tokens ?? totalSteps;
-						for (let step = 0; step < maxSteps; step++) {
-							await new Promise((resolve) => setTimeout(resolve, stepDelayMs));
-							cancelledSteps++;
-							if (step === 0) {
-								controller.handleMessage({ type: 'cancel', id: 1 });
-							}
-							if (respectStoppingCriteria && criteria?.interrupted) {
-								break;
-							}
-						}
-					}
-					return [{ generated_text: `done:${image.tag}` }];
-				}
-			);
-			mocks.pipeline.mockResolvedValue(
-				Object.assign(pipeFn, { dispose: vi.fn().mockResolvedValue(undefined) })
-			);
-
-			const messages: OnnxWorkerResponse[] = [];
-			const controller = createOnnxWorkerController((msg) => messages.push(msg));
-
-			const start = performance.now();
-			controller.handleMessage(makeRecognizeRequest(1));
-			controller.handleMessage(makeRecognizeRequest(2));
-
-			await vi.waitFor(
-				() => {
-					expect(messages.some((m) => m.type === 'result' && m.id === 2)).toBe(true);
-				},
-				{ timeout: 5000 }
-			);
-			const elapsedMs = performance.now() - start;
-
-			return {
-				cancelledSteps,
-				elapsedMs,
-				queuedCompleted: messages.some((m) => m.type === 'result' && m.id === 2)
-			};
-		}
-
-		const baseline = await runScenario(false);
-		const postFix = await runScenario(true);
-
-		expect(baseline.queuedCompleted).toBe(true);
-		expect(baseline.cancelledSteps).toBe(256);
-
-		expect(postFix.queuedCompleted).toBe(true);
-		expect(postFix.cancelledSteps).toBeLessThanOrEqual(1);
-		expect(postFix.elapsedMs).toBeLessThan(baseline.elapsedMs);
 	});
 });

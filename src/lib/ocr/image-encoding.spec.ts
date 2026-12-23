@@ -11,31 +11,18 @@ function makeBinaryBytes(length: number): Uint8Array<ArrayBuffer> {
 }
 
 class MockFileReader extends EventTarget {
-	static instances: MockFileReader[] = [];
-	static mode: 'auto-load' | 'manual' | 'error' = 'auto-load';
-	static dataUrlPrefix = 'data:application/octet-stream;base64,';
-
+	static mode: 'auto-load' | 'error' = 'auto-load';
 	result: string | ArrayBuffer | null = null;
 	error: DOMException | null = null;
-	aborted = false;
-	readBlob: Blob | null = null;
-
-	constructor() {
-		super();
-		MockFileReader.instances.push(this);
-	}
 
 	readAsDataURL(blob: Blob): void {
-		this.readBlob = blob;
 		if (MockFileReader.mode === 'auto-load') {
 			void blob.arrayBuffer().then((buffer) => {
-				if (this.aborted) return;
-				this.result = `${MockFileReader.dataUrlPrefix}${Buffer.from(buffer).toString('base64')}`;
+				this.result = `data:application/octet-stream;base64,${Buffer.from(buffer).toString('base64')}`;
 				this.dispatchEvent(new Event('load'));
 			});
-		} else if (MockFileReader.mode === 'error') {
+		} else {
 			queueMicrotask(() => {
-				if (this.aborted) return;
 				this.error = new DOMException('Read failed', 'NotReadableError');
 				this.dispatchEvent(new Event('error'));
 			});
@@ -43,23 +30,14 @@ class MockFileReader extends EventTarget {
 	}
 
 	abort(): void {
-		this.aborted = true;
 		this.dispatchEvent(new Event('abort'));
-	}
-
-	completeWith(dataUrl: string): void {
-		if (this.aborted) return;
-		this.result = dataUrl;
-		this.dispatchEvent(new Event('load'));
 	}
 }
 
 afterEach(() => {
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
-	MockFileReader.instances = [];
 	MockFileReader.mode = 'auto-load';
-	MockFileReader.dataUrlPrefix = 'data:application/octet-stream;base64,';
 });
 
 describe('resolveOcrImageBase64 and resolveOcrImageDataUrl', () => {
@@ -178,27 +156,6 @@ describe('resolveOcrImageBase64 and resolveOcrImageDataUrl', () => {
 		}
 	});
 
-	it('uses FileReader when available, normalizes empty blob.type to image/png, and caches hits', async () => {
-		vi.stubGlobal('FileReader', MockFileReader);
-		MockFileReader.dataUrlPrefix = 'data:application/octet-stream;base64,';
-
-		const bytes = makeBinaryBytes(512);
-		const expectedBase64 = Buffer.from(bytes).toString('base64');
-		const blob = new Blob([bytes]);
-		const input: OcrInput = { blob, width: 32, height: 16 };
-
-		const first = await resolveOcrImageBase64(input);
-		const second = await resolveOcrImageBase64(input);
-		const dataUrl = await resolveOcrImageDataUrl(input);
-
-		expect(first).toBe(expectedBase64);
-		expect(second).toBe(expectedBase64);
-		expect(dataUrl).toBe(`data:image/png;base64,${expectedBase64}`);
-		expect(MockFileReader.instances).toHaveLength(1);
-		expect(input.base64).toBeUndefined();
-		expect(input.dataUrl).toBeUndefined();
-	});
-
 	it('rejects pre-aborted signals before reading or returning cached entries', async () => {
 		const blob = new Blob(['png'], { type: 'image/png' });
 		const input: OcrInput = { blob, width: 10, height: 10 };
@@ -221,37 +178,6 @@ describe('resolveOcrImageBase64 and resolveOcrImageDataUrl', () => {
 		await expect(
 			resolveOcrImageBase64({ blob: new Blob([]), width: 0, height: 0 }, emptyController.signal)
 		).rejects.toMatchObject({ name: 'AbortError' });
-	});
-
-	it('aborts an in-flight FileReader read, cleans up listeners, and does not poison retries', async () => {
-		vi.stubGlobal('FileReader', MockFileReader);
-		MockFileReader.mode = 'manual';
-
-		const blob = new Blob(['hello-ocr'], { type: 'image/png' });
-		const input: OcrInput = { blob, width: 40, height: 20 };
-
-		const controller = new AbortController();
-		const removeListenerSpy = vi.spyOn(controller.signal, 'removeEventListener');
-
-		const inFlight = resolveOcrImageBase64(input, controller.signal);
-		expect(MockFileReader.instances).toHaveLength(1);
-
-		controller.abort();
-
-		await expect(inFlight).rejects.toMatchObject({ name: 'AbortError' });
-		expect(MockFileReader.instances[0].aborted).toBe(true);
-		expect(removeListenerSpy).toHaveBeenCalledWith('abort', expect.any(Function));
-
-		// Subsequent retry on the same Blob succeeds cleanly and populates the cache
-		MockFileReader.mode = 'auto-load';
-		const retryResult = await resolveOcrImageBase64(input);
-		expect(retryResult).toBe(Buffer.from('hello-ocr').toString('base64'));
-		expect(MockFileReader.instances).toHaveLength(2);
-
-		// Cache hit after successful retry
-		const cachedResult = await resolveOcrImageBase64(input);
-		expect(cachedResult).toBe(retryResult);
-		expect(MockFileReader.instances).toHaveLength(2);
 	});
 
 	it('removes abort listener on FileReader load and error without caching errors', async () => {

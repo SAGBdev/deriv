@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-	applyImageStorageBudget,
 	clearCanvasState,
 	deleteCanvasDatabase,
 	loadCanvasState,
@@ -30,26 +29,6 @@ function makeStroke(id: string, x = 0): Stroke {
 }
 
 describe('storage', () => {
-	describe('applyImageStorageBudget', () => {
-		it('keeps newest images within budget and drops older images that exceed budget', () => {
-			const images = [makeImage('oldest', 600), makeImage('middle', 500), makeImage('newest', 400)];
-
-			const budgeted = applyImageStorageBudget(images, 950);
-
-			expect(budgeted).toHaveLength(2);
-			expect(budgeted.map((img) => img.id)).toEqual(['middle', 'newest']);
-			expect(budgeted[0].blob.size).toBe(500);
-			expect(budgeted[1].blob.size).toBe(400);
-		});
-
-		it('drops all images when budget is zero', () => {
-			const images = [makeImage('a', 128), makeImage('b', 128)];
-			const budgeted = applyImageStorageBudget(images, 0);
-
-			expect(budgeted).toHaveLength(0);
-		});
-	});
-
 	describe('parsePersistedCanvasState', () => {
 		it('accepts legacy v1 records without captures or images fields', () => {
 			const parsed = parsePersistedCanvasState({

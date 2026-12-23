@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { clearCanvasState } from '#lib/workspace/storage.ts';
+import { dragCaptureBox, pasteTestImage } from '#lib/workspace/test-helpers.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import Toast from '#lib/components/ui/Toast.svelte';
 import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
@@ -140,60 +141,9 @@ describe('+page.svelte', () => {
 		expect(document.activeElement).toBe(settingsTrigger.element());
 	});
 
-	async function pasteTestImage(width: number, height: number, name = 'equation.png') {
-		const offscreen = document.createElement('canvas');
-		offscreen.width = width;
-		offscreen.height = height;
-		const ctx = offscreen.getContext('2d')!;
-		ctx.fillStyle = '#ffffff';
-		ctx.fillRect(0, 0, width, height);
-		ctx.fillStyle = '#111111';
-		ctx.fillRect(10, 10, Math.max(10, width - 20), Math.max(10, height - 20));
-		const pngBlob = await new Promise<Blob>((resolve) =>
-			offscreen.toBlob((blob) => resolve(blob!), 'image/png')
-		);
-		const file = new File([pngBlob], name, { type: 'image/png' });
-		const dataTransfer = new DataTransfer();
-		dataTransfer.items.add(file);
-		window.dispatchEvent(
-			new ClipboardEvent('paste', {
-				clipboardData: dataTransfer,
-				bubbles: true,
-				cancelable: true
-			})
-		);
-	}
-
-	async function dragCaptureBox(x1: number, y1: number, x2: number, y2: number, pointerId = 50) {
+	async function dragCapture(x1: number, y1: number, x2: number, y2: number, pointerId = 50) {
 		await page.getByRole('button', { name: 'Capture' }).click();
-		const canvasEl = document.querySelector('canvas')!;
-		canvasEl.dispatchEvent(
-			new PointerEvent('pointerdown', {
-				clientX: x1,
-				clientY: y1,
-				button: 0,
-				pointerId,
-				bubbles: true
-			})
-		);
-		canvasEl.dispatchEvent(
-			new PointerEvent('pointermove', {
-				clientX: x2,
-				clientY: y2,
-				button: 0,
-				pointerId,
-				bubbles: true
-			})
-		);
-		canvasEl.dispatchEvent(
-			new PointerEvent('pointerup', {
-				clientX: x2,
-				clientY: y2,
-				button: 0,
-				pointerId,
-				bubbles: true
-			})
-		);
+		dragCaptureBox(document.querySelector('canvas')!, x1, y1, x2, y2, pointerId);
 	}
 
 	it('places pasted screenshots without auto-OCR and captures exact sub-regions over them', async () => {
@@ -217,7 +167,7 @@ describe('+page.svelte', () => {
 		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
 		const centerX = stageRect.left + stageRect.width / 2;
 		const centerY = stageRect.top + stageRect.height / 2;
-		await dragCaptureBox(centerX - 120, centerY - 50, centerX - 10, centerY + 30, 51);
+		await dragCapture(centerX - 120, centerY - 50, centerX - 10, centerY + 30, 51);
 
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
 
@@ -226,7 +176,7 @@ describe('+page.svelte', () => {
 		expect((popover.element() as HTMLTextAreaElement).value).toContain('\\int');
 
 		// Drag a second sub-region capture box over the right half of the same image
-		await dragCaptureBox(centerX + 10, centerY - 50, centerX + 120, centerY + 30, 52);
+		await dragCapture(centerX + 10, centerY - 50, centerX + 120, centerY + 30, 52);
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
 
 		// Moving the image in Select mode moves both attached capture boxes with it
@@ -299,7 +249,7 @@ describe('+page.svelte', () => {
 		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
 		const centerX = stageRect.left + stageRect.width / 2;
 		const centerY = stageRect.top + stageRect.height / 2;
-		await dragCaptureBox(centerX - 60, centerY - 30, centerX + 60, centerY + 30, 60);
+		await dragCapture(centerX - 60, centerY - 30, centerX + 60, centerY + 30, 60);
 
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
 		const firstTab = document.querySelector('.capture-tab')!;
@@ -532,7 +482,7 @@ describe('+page.svelte', () => {
 		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
 		const centerX = stageRect.left + stageRect.width / 2;
 		const centerY = stageRect.top + stageRect.height / 2;
-		await dragCaptureBox(centerX - 100, centerY - 60, centerX + 100, centerY + 60, 61);
+		await dragCapture(centerX - 100, centerY - 60, centerX + 100, centerY + 60, 61);
 
 		await expect.poll(() => document.querySelector('.popover.docked')).not.toBeNull();
 		const separator = page.getByRole('separator', { name: 'Resize inspector panel' });
@@ -561,7 +511,7 @@ describe('+page.svelte', () => {
 		expect(reopenOne.element().textContent?.trim()).toBe('1');
 
 		// Adding a second capture and collapsing updates to plural accessible name
-		await dragCaptureBox(centerX + 20, centerY - 40, centerX + 90, centerY + 40, 65);
+		await dragCapture(centerX + 20, centerY - 40, centerX + 90, centerY + 40, 65);
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
 		await page.getByRole('button', { name: 'Close inspector' }).click();
 		const reopenTwo = page.getByRole('button', { name: '2 captures, open inspector outline' });
@@ -590,7 +540,7 @@ describe('+page.svelte', () => {
 		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
 		const centerX = stageRect.left + stageRect.width / 2;
 		const centerY = stageRect.top + stageRect.height / 2;
-		await dragCaptureBox(centerX - 70, centerY - 40, centerX + 70, centerY + 40, 62);
+		await dragCapture(centerX - 70, centerY - 40, centerX + 70, centerY + 40, 62);
 
 		const textarea = page.getByRole('textbox', { name: 'LaTeX source' });
 		await expect.element(textarea).toBeVisible();
@@ -630,7 +580,7 @@ describe('+page.svelte', () => {
 		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
 		const centerX = stageRect.left + stageRect.width / 2;
 		const centerY = stageRect.top + stageRect.height / 2;
-		await dragCaptureBox(centerX - 50, centerY - 30, centerX + 50, centerY + 30, 63);
+		await dragCapture(centerX - 50, centerY - 30, centerX + 50, centerY + 30, 63);
 
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
 		await new Promise((resolve) => setTimeout(resolve, 450));
@@ -678,8 +628,8 @@ describe('+page.svelte', () => {
 		const cy = stageRect.top + stageRect.height / 2;
 
 		// Create two capture regions over the pasted image
-		await dragCaptureBox(cx - 120, cy - 60, cx - 20, cy - 10, 71);
-		await dragCaptureBox(cx + 20, cy + 10, cx + 120, cy + 60, 72);
+		await dragCapture(cx - 120, cy - 60, cx - 20, cy - 10, 71);
+		await dragCapture(cx + 20, cy + 10, cx + 120, cy + 60, 72);
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
 
 		// Close individual popovers so both capture boxes are clear

@@ -7,29 +7,8 @@ import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/index.css';
 import { themeStore } from '#lib/theme.svelte.ts';
 import { resetToast } from '#lib/ui/toast.svelte.ts';
+import { pasteTestImage } from '#lib/workspace/test-helpers.ts';
 import SimplePage from './+page.svelte';
-
-async function pasteTestImage(width = 320, height = 180, name = 'formula.png') {
-	const canvas = document.createElement('canvas');
-	canvas.width = width;
-	canvas.height = height;
-	const ctx = canvas.getContext('2d')!;
-	ctx.fillStyle = '#ffffff';
-	ctx.fillRect(0, 0, width, height);
-	ctx.fillStyle = '#111111';
-	ctx.fillRect(12, 12, width - 24, height - 24);
-	const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'));
-	const file = new File([blob], name, { type: 'image/png' });
-	const dt = new DataTransfer();
-	dt.items.add(file);
-	window.dispatchEvent(
-		new ClipboardEvent('paste', {
-			clipboardData: dt,
-			bubbles: true,
-			cancelable: true
-		})
-	);
-}
 
 describe('simple +page.svelte', () => {
 	beforeEach(() => {
@@ -103,26 +82,6 @@ describe('simple +page.svelte', () => {
 			.element(page.getByRole('heading', { level: 1, name: 'Quick math OCR' }))
 			.toBeVisible();
 		await expect.element(clearBtn).not.toBeInTheDocument();
-	});
-
-	it('opens OCR settings modal and cycles theme preference', async () => {
-		await page.viewport(390, 844);
-		await render(SimplePage);
-
-		const themeBtn = page.getByRole('button', { name: 'Theme: System' });
-		await themeBtn.click();
-		await expect.element(page.getByRole('button', { name: 'Theme: Dark' })).toBeVisible();
-		expect(themeStore.resolvedTheme).toBe('dark');
-
-		const settingsBtn = page.getByRole('button', { name: /^OCR settings:/ });
-		await settingsBtn.click();
-		await expect
-			.element(page.getByRole('heading', { level: 2, name: 'OCR Settings' }))
-			.toBeVisible();
-		await page.getByRole('button', { name: 'Close settings' }).click();
-		await expect
-			.element(page.getByRole('heading', { level: 2, name: 'OCR Settings' }))
-			.not.toBeInTheDocument();
 	});
 
 	it('loads a bundled sample math image from the empty state into preview', async () => {

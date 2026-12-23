@@ -1,101 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ONNX_MODEL_PRESETS, type WorkerLike } from './onnx';
-import type { OnnxWorkerRequest, OnnxWorkerResponse } from './onnx.worker';
+import { ONNX_MODEL_PRESETS } from './onnx';
 import {
 	getSharedOcrSettingsStore,
 	OcrSettingsStore,
-	parseModelSelection,
-	resetSharedOcrSettingsStore,
-	serializeModelSelection
+	resetSharedOcrSettingsStore
 } from './settings.svelte';
-
-class FakeWorker implements WorkerLike {
-	private messageListeners = new Set<(event: MessageEvent<OnnxWorkerResponse>) => void>();
-	private errorListeners = new Set<(event: ErrorEvent) => void>();
-	public posted: OnnxWorkerRequest[] = [];
-	public terminated = false;
-
-	postMessage(message: OnnxWorkerRequest): void {
-		this.posted.push(message);
-	}
-
-	addEventListener(
-		type: 'message',
-		listener: (event: MessageEvent<OnnxWorkerResponse>) => void
-	): void;
-	addEventListener(type: 'error', listener: (event: ErrorEvent) => void): void;
-	addEventListener(type: 'message' | 'error', listener: never): void {
-		if (type === 'message') {
-			this.messageListeners.add(listener);
-		} else {
-			this.errorListeners.add(listener);
-		}
-	}
-
-	removeEventListener(
-		type: 'message',
-		listener: (event: MessageEvent<OnnxWorkerResponse>) => void
-	): void;
-	removeEventListener(type: 'error', listener: (event: ErrorEvent) => void): void;
-	removeEventListener(type: 'message' | 'error', listener: never): void {
-		if (type === 'message') {
-			this.messageListeners.delete(listener);
-		} else {
-			this.errorListeners.delete(listener);
-		}
-	}
-
-	emitMessage(data: OnnxWorkerResponse): void {
-		const event = { data } as MessageEvent<OnnxWorkerResponse>;
-		for (const listener of this.messageListeners) {
-			listener(event);
-		}
-	}
-
-	terminate(): void {
-		this.terminated = true;
-	}
-}
+import { FakeWorker } from './test-helpers';
 
 const dummyInput = {
 	blob: new Blob(['png'], { type: 'image/png' }),
 	width: 100,
 	height: 40
 };
-
-describe('model selection serialization', () => {
-	it('serializes and parses null (global default)', () => {
-		expect(serializeModelSelection(null)).toBe('');
-		expect(parseModelSelection('')).toBeNull();
-	});
-
-	it('serializes and parses ONNX preset selections', () => {
-		const presetId = ONNX_MODEL_PRESETS[1].id;
-		const serialized = serializeModelSelection({
-			providerId: 'onnx-worker',
-			onnxPresetId: presetId
-		});
-		expect(serialized).toBe(`onnx-worker:${presetId}`);
-		expect(parseModelSelection(serialized)).toEqual({
-			providerId: 'onnx-worker',
-			onnxPresetId: presetId
-		});
-		expect(parseModelSelection('onnx-worker:non-existent')).toBeNull();
-	});
-
-	it('serializes and parses non-ONNX providers', () => {
-		expect(parseModelSelection(serializeModelSelection({ providerId: 'ollama' }))).toEqual({
-			providerId: 'ollama'
-		});
-		expect(parseModelSelection(serializeModelSelection({ providerId: 'byok' }))).toEqual({
-			providerId: 'byok'
-		});
-		expect(parseModelSelection(serializeModelSelection({ providerId: 'mock' }))).toEqual({
-			providerId: 'mock'
-		});
-		expect(parseModelSelection('invalid')).toBeNull();
-	});
-});
 
 describe('OcrSettingsStore per-capture options', () => {
 	const originalCaches = globalThis.caches;

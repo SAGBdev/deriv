@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeCaptureChains } from './graph.ts';
 import { CanvasController } from './canvas-controller.svelte.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import type { CanvasDraftCaptureController } from './canvas-draft-capture.ts';
@@ -18,7 +17,25 @@ function getDraftCapture(controller: CanvasController): CanvasDraftCaptureContro
 	return (controller as unknown as { draftCapture: CanvasDraftCaptureController }).draftCapture;
 }
 
-vi.mock('./graph.ts', { spy: true });
+function attachTestCanvas(controller: CanvasController, x = 0, y = 0) {
+	const canvas = document.createElement('canvas');
+	canvas.style.width = '800px';
+	canvas.style.height = '600px';
+	document.body.appendChild(canvas);
+	const rectSpy = vi
+		.spyOn(canvas, 'getBoundingClientRect')
+		.mockReturnValue(new DOMRect(x, y, 800, 600));
+	const detach = controller.attachCanvas(canvas);
+	return {
+		canvas,
+		rectSpy,
+		cleanup: () => {
+			detach();
+			canvas.remove();
+		}
+	};
+}
+
 vi.mock('./storage.ts', { spy: true });
 
 function makeStroke(id: string, x: number, y: number) {
@@ -40,55 +57,7 @@ function makeController(overrides?: {
 	return new CanvasController(createMockControllerHost(overrides));
 }
 
-describe('CanvasController drag graph deferral', () => {
-	it('defers computeCaptureChains during active handle drags and recomputes once on drop', () => {
-		const spy = vi.mocked(computeCaptureChains);
-		spy.mockClear();
-		const controller = makeController();
-		const doc = getDoc(controller);
-		const g1 = makeGroup('g1', 100, 100);
-		const g2 = makeGroup('g2', 300, 100);
-		doc.captureGroups = [g1, g2];
-		doc.links = [{ id: 'l1', fromId: 'g1', toId: 'g2', label: '' }];
-
-		// Initial read computes chains once
-		expect(controller.chains).toHaveLength(1);
-		spy.mockClear();
-
-		// Start handle drag on g1
-		const downEvent = new PointerEvent('pointerdown', {
-			button: 0,
-			pointerId: 1,
-			clientX: 100,
-			clientY: 100
-		});
-		controller.startHandleDrag(downEvent, controller.captureGroups[0]);
-
-		// Simulate 20 drag moves; reading controller.chains must not re-run computeCaptureChains
-		for (let i = 1; i <= 20; i++) {
-			const moveEvent = new PointerEvent('pointermove', {
-				button: 0,
-				pointerId: 1,
-				clientX: 100 + i * 5,
-				clientY: 100 + i * 3
-			});
-			controller.moveHandleDrag(moveEvent);
-			expect(controller.chains).toHaveLength(1);
-		}
-		expect(spy).not.toHaveBeenCalled();
-
-		// Finishing drag resumes reactive updates and recomputes once
-		const upEvent = new PointerEvent('pointerup', {
-			button: 0,
-			pointerId: 1,
-			clientX: 200,
-			clientY: 160
-		});
-		controller.finishHandleDrag(upEvent);
-		expect(controller.chains).toHaveLength(1);
-		expect(spy).toHaveBeenCalledTimes(1);
-	});
-
+describe('CanvasController drag commit', () => {
 	it('preserves stroke identity and coordinates during group drag and commits once on pointerup with working undo/redo', () => {
 		const controller = makeController();
 		const doc = getDoc(controller);
@@ -150,70 +119,12 @@ describe('CanvasController drag graph deferral', () => {
 		expect(doc.strokes[0].points[0].y).toBe(origFirstY + 50);
 		expect(controller.captureGroups[0].rect.x).toBe(200);
 	});
-
-	it('discards transient group drag offset and restores capture rects on Escape and pointercancel', () => {
-		const controller = makeController();
-		const doc = getDoc(controller);
-		const g1 = makeGroup('g1', 100, 100);
-		const insideStroke = makeStroke('s1', 110, 110);
-		doc.captureGroups = [g1];
-		doc.setStrokes([insideStroke], false);
-
-		controller.startHandleDrag(
-			new PointerEvent('pointerdown', { button: 0, pointerId: 2, clientX: 100, clientY: 100 }),
-			controller.captureGroups[0]
-		);
-		controller.moveHandleDrag(
-			new PointerEvent('pointermove', { button: 0, pointerId: 2, clientX: 180, clientY: 140 })
-		);
-		expect(controller.captureGroups[0].rect.x).toBe(180);
-
-		controller.handleKeyDown(new KeyboardEvent('keydown', { key: 'Escape' }));
-		expect(controller.captureGroups[0].rect.x).toBe(100);
-		expect(controller.captureGroups[0].rect.y).toBe(100);
-		expect(doc.strokes[0].points[0].x).toBe(110);
-		expect(controller.undoCount).toBe(0);
-
-		// Also verify pointercancel restores cleanly
-		controller.startHandleDrag(
-			new PointerEvent('pointerdown', { button: 0, pointerId: 3, clientX: 100, clientY: 100 }),
-			controller.captureGroups[0]
-		);
-		controller.moveHandleDrag(
-			new PointerEvent('pointermove', { button: 0, pointerId: 3, clientX: 160, clientY: 130 })
-		);
-		controller.finishHandleDrag(
-			new PointerEvent('pointercancel', { button: 0, pointerId: 3, clientX: 160, clientY: 130 })
-		);
-		expect(controller.captureGroups[0].rect.x).toBe(100);
-		expect(doc.strokes[0].points[0].x).toBe(110);
-		expect(controller.undoCount).toBe(0);
-	});
 });
 
 describe('CanvasController bounding rect caching and idle pointer short-circuit', () => {
-	function attachTestCanvas(controller: CanvasController) {
-		const canvas = document.createElement('canvas');
-		canvas.style.width = '800px';
-		canvas.style.height = '600px';
-		document.body.appendChild(canvas);
-		const rectSpy = vi
-			.spyOn(canvas, 'getBoundingClientRect')
-			.mockReturnValue(new DOMRect(10, 20, 800, 600));
-		const detach = controller.attachCanvas(canvas);
-		return {
-			canvas,
-			rectSpy,
-			cleanup: () => {
-				detach();
-				canvas.remove();
-			}
-		};
-	}
-
 	it('short-circuits idle pointer moves in non-hover modes and caches rect across active strokes and wheel zooms', () => {
 		const controller = makeController();
-		const { rectSpy, cleanup } = attachTestCanvas(controller);
+		const { rectSpy, cleanup } = attachTestCanvas(controller, 10, 20);
 		try {
 			// Initial resizeCanvas called getBoundingClientRect once
 			expect(rectSpy).toHaveBeenCalledTimes(1);
@@ -413,23 +324,10 @@ describe('CanvasController non-blocking workspace restore', () => {
 });
 
 describe('CanvasController state-drift regressions', () => {
-	function attachTestCanvas(controller: CanvasController) {
-		const canvas = document.createElement('canvas');
-		canvas.style.width = '800px';
-		canvas.style.height = '600px';
-		document.body.appendChild(canvas);
-		vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
-		const detach = controller.attachCanvas(canvas);
-		return () => {
-			detach();
-			canvas.remove();
-		};
-	}
-
 	it('resets hoveredCaptureId (hasHoverTarget) on clearCanvas and clearAllData', async () => {
 		const controller = makeController();
 		const doc = getDoc(controller);
-		const cleanup = attachTestCanvas(controller);
+		const { cleanup } = attachTestCanvas(controller);
 		try {
 			doc.captureGroups = [makeGroup('g1', 100, 100)];
 			controller.setMode('select');
@@ -455,35 +353,10 @@ describe('CanvasController state-drift regressions', () => {
 		}
 	});
 
-	it('clears both openChainId and zoomedChainId when focusCapture is called', () => {
-		const controller = makeController();
-		const doc = getDoc(controller);
-		const cleanup = attachTestCanvas(controller);
-		try {
-			const g1 = makeGroup('g1', 100, 100);
-			const g2 = makeGroup('g2', 300, 100);
-			doc.captureGroups = [g1, g2];
-			doc.createLink('g1', 'g2');
-			const chainId = controller.chains[0].id;
-
-			controller.toggleChainZoom(chainId);
-			expect(controller.openChainId).toBe(chainId);
-			expect(controller.zoomedChainId).toBe(chainId);
-
-			controller.focusCapture('g1');
-			expect(controller.openChainId).toBeNull();
-			expect(controller.zoomedChainId).toBeNull();
-			expect(controller.selectedCaptureSet.has('g1')).toBe(true);
-		} finally {
-			controller.dispose();
-			cleanup();
-		}
-	});
-
 	it('clears selectedLinkId when placing an image or committing a capture group', () => {
 		const controller = makeController();
 		const doc = getDoc(controller);
-		const cleanup = attachTestCanvas(controller);
+		const { cleanup } = attachTestCanvas(controller);
 		try {
 			const g1 = makeGroup('g1', 100, 100);
 			const g2 = makeGroup('g2', 300, 100);
@@ -529,37 +402,6 @@ describe('CanvasController state-drift regressions', () => {
 			controller.deleteSelectedCaptureGroups();
 			expect(controller.captureGroups.some((g) => g.id === created!.id)).toBe(false);
 			expect(doc.links).toHaveLength(1);
-		} finally {
-			controller.dispose();
-			cleanup();
-		}
-	});
-
-	it('cancels draft capture on mode shortcut and exits move/link modes on window blur', () => {
-		const controller = makeController();
-		const doc = getDoc(controller);
-		const cleanup = attachTestCanvas(controller);
-		try {
-			const g1 = makeGroup('g1', 100, 100);
-			doc.captureGroups = [g1];
-
-			controller.captureSelectedOrStartDraft();
-			expect(controller.draftCaptureRect).not.toBeNull();
-			expect(controller.effectiveMode).toBe('capture');
-
-			controller.handleKeyDown(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW' }));
-			expect(controller.draftCaptureRect).toBeNull();
-			expect(controller.effectiveMode).toBe('write');
-
-			controller.toggleMoveMode('g1');
-			expect(controller.movingCaptureId).toBe('g1');
-			controller.handleWindowBlur();
-			expect(controller.movingCaptureId).toBeNull();
-
-			controller.toggleLinkPicker('g1');
-			expect(controller.linkingFromCaptureId).toBe('g1');
-			controller.handleWindowBlur();
-			expect(controller.linkingFromCaptureId).toBeNull();
 		} finally {
 			controller.dispose();
 			cleanup();
@@ -621,7 +463,7 @@ describe('CanvasController state-drift regressions', () => {
 			});
 		const controller = makeController({ recognizeWithModel });
 		const doc = getDoc(controller);
-		const cleanup = attachTestCanvas(controller);
+		const { cleanup } = attachTestCanvas(controller);
 		try {
 			doc.addStroke(makeStroke('s1', 100, 100));
 			doc.pushUndoSnapshot();

@@ -112,29 +112,32 @@ describe('drawStroke', () => {
 		}
 	});
 
+	class MockPath2D {
+		static instances: MockPath2D[] = [];
+		moveToCalls = 0;
+		lineToCalls = 0;
+		arcCalls = 0;
+		closePathCalls = 0;
+		constructor() {
+			MockPath2D.instances.push(this);
+		}
+		moveTo() {
+			this.moveToCalls++;
+		}
+		lineTo() {
+			this.lineToCalls++;
+		}
+		arc() {
+			this.arcCalls++;
+		}
+		closePath() {
+			this.closePathCalls++;
+		}
+	}
+
 	it('caches Path2D geometry across repeated frames and invalidates on point mutation or uniformWidth', () => {
 		const pathInstances: MockPath2D[] = [];
-		class MockPath2D {
-			moveToCalls = 0;
-			lineToCalls = 0;
-			arcCalls = 0;
-			closePathCalls = 0;
-			constructor() {
-				pathInstances.push(this);
-			}
-			moveTo() {
-				this.moveToCalls++;
-			}
-			lineTo() {
-				this.lineToCalls++;
-			}
-			arc() {
-				this.arcCalls++;
-			}
-			closePath() {
-				this.closePathCalls++;
-			}
-		}
+		MockPath2D.instances = pathInstances;
 
 		vi.stubGlobal('Path2D', MockPath2D);
 		try {
@@ -241,27 +244,7 @@ describe('drawStroke', () => {
 
 	it('freezes finalized segments into a single Path2D and invalidates when uniformPressure flips', () => {
 		const pathInstances: MockPath2D[] = [];
-		class MockPath2D {
-			moveToCalls = 0;
-			lineToCalls = 0;
-			arcCalls = 0;
-			closePathCalls = 0;
-			constructor() {
-				pathInstances.push(this);
-			}
-			moveTo() {
-				this.moveToCalls++;
-			}
-			lineTo() {
-				this.lineToCalls++;
-			}
-			arc() {
-				this.arcCalls++;
-			}
-			closePath() {
-				this.closePathCalls++;
-			}
-		}
+		MockPath2D.instances = pathInstances;
 
 		vi.stubGlobal('Path2D', MockPath2D);
 		try {

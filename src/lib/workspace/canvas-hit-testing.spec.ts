@@ -1,29 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { findCaptureGroupAt, findImageAt, findLinkAt } from './canvas-hit-testing.ts';
-import type { CanvasImage, CaptureGroup, CaptureLink } from './types.ts';
+import { createTestCaptureGroup, createTestImage } from './test-helpers.ts';
+import type { CaptureGroup, CaptureLink } from './types.ts';
 
-function makeGroup(id: string, x: number, y: number, width = 100, height = 60): CaptureGroup {
-	return {
-		id,
-		rect: { x, y, width, height },
-		modelLabel: 'Mock',
-		modelOverride: null,
-		latex: 'x',
-		comment: '',
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: false
-	};
-}
+const makeGroup = (id: string, x: number, y: number, width = 100, height = 60) =>
+	createTestCaptureGroup(id, x, y, { width, height });
 
-function makeImage(id: string, x: number, y: number, width = 120, height = 80): CanvasImage {
-	return {
-		id,
-		rect: { x, y, width, height },
-		canvas: {} as HTMLCanvasElement
-	};
-}
+const makeImage = (id: string, x: number, y: number, width = 120, height = 80) =>
+	createTestImage(id, x, y, { width, height });
 
 describe('canvas-hit-testing', () => {
 	it('returns the topmost capture group containing a world point', () => {

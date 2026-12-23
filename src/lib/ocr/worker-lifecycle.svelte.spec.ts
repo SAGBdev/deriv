@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { clearCanvasState } from '#lib/workspace/storage.ts';
+import { pasteTestImage } from '#lib/workspace/test-helpers.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import type { OnnxWorkerRequest, OnnxWorkerResponse } from '#lib/ocr/onnx.worker.ts';
@@ -57,28 +58,6 @@ class MockBrowserWorker {
 	terminate(): void {
 		this.terminated = true;
 	}
-}
-
-async function pasteTestImage(width = 240, height = 120, name = 'eq.png') {
-	const canvas = document.createElement('canvas');
-	canvas.width = width;
-	canvas.height = height;
-	const ctx = canvas.getContext('2d')!;
-	ctx.fillStyle = '#ffffff';
-	ctx.fillRect(0, 0, width, height);
-	ctx.fillStyle = '#111111';
-	ctx.fillRect(12, 12, width - 24, height - 24);
-	const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'));
-	const file = new File([blob], name, { type: 'image/png' });
-	const dt = new DataTransfer();
-	dt.items.add(file);
-	window.dispatchEvent(
-		new ClipboardEvent('paste', {
-			clipboardData: dt,
-			bubbles: true,
-			cancelable: true
-		})
-	);
 }
 
 describe('shared ONNX worker lifecycle across /simple and /', () => {

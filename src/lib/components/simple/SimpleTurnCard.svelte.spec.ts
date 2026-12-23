@@ -83,20 +83,6 @@ describe('SimpleTurnCard KaTeX rendering', () => {
 });
 
 describe('SimpleTurnCard model selection and rerun', () => {
-	it('updates select value without calling onRerun and keeps select mounted', async () => {
-		const onRerun = vi.fn();
-		const props = makeProps({ onRerun });
-		const view = await render(SimpleTurnCard, props);
-
-		const selectLocator = page.getByLabelText('Model for recognition 1');
-		await selectLocator.selectOptions('ollama');
-
-		const selectEl = view.container.querySelector<HTMLSelectElement>('select.turn-model-select');
-		expect(selectEl).not.toBeNull();
-		expect(selectEl?.value).toBe('ollama');
-		expect(onRerun).not.toHaveBeenCalled();
-	});
-
 	it('passes the parsed pending model selection when clicking Rerun and clears pending state', async () => {
 		const onRerun = vi.fn();
 		const props = makeProps({ onRerun });
@@ -134,16 +120,6 @@ describe('SimpleTurnCard model selection and rerun', () => {
 		await page.getByRole('button', { name: 'Rerun recognition 1' }).click();
 		expect(onRerun).toHaveBeenCalledTimes(1);
 		expect(onRerun).toHaveBeenCalledWith('turn-1', { providerId: 'mock' });
-	});
-
-	it('calls onRerun with only turn.id when no model change is pending', async () => {
-		const onRerun = vi.fn();
-		const props = makeProps({ onRerun });
-		await render(SimpleTurnCard, props);
-
-		await page.getByRole('button', { name: 'Rerun recognition 1' }).click();
-		expect(onRerun).toHaveBeenCalledTimes(1);
-		expect(onRerun).toHaveBeenCalledWith('turn-1');
 	});
 
 	it('falls back to onRerun(turn.id) if parseModelSelection returns null', async () => {

@@ -1,34 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/geometry.ts';
 import type { SaveCanvasSlicesInput } from './storage.ts';
-import type { Stroke } from '#lib/canvas/types.ts';
 import {
 	CanvasPersistenceManager,
 	type PersistenceSourceState
 } from './canvas-persistence-manager.ts';
-import type { CanvasImage } from './types.ts';
+import { createTestImage, createTestStroke } from './test-helpers.ts';
 
-function makeStroke(id: string): Stroke {
-	const points = [
-		{ x: 0, y: 0, pressure: 0.5 },
-		{ x: 10, y: 10, pressure: 0.5 }
-	];
-	return {
-		id,
-		points,
-		bounds: computeBounds(points, 4),
-		color: '#171614',
-		baseWidth: 4
-	};
-}
-
-function makeImage(id: string): CanvasImage {
-	return {
-		id,
-		rect: { x: 10, y: 20, width: 100, height: 50 },
-		canvas: {} as HTMLCanvasElement
-	};
-}
+const makeStroke = (id: string) => createTestStroke(id, 0, 0);
+const makeImage = (id: string) => createTestImage(id, 10, 20, { width: 100, height: 50 });
 
 describe('CanvasPersistenceManager', () => {
 	beforeEach(() => {

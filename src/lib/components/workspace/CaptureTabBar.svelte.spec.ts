@@ -1,21 +1,10 @@
 import { render } from 'vitest-browser-svelte';
 import { describe, expect, it, vi } from 'vitest';
-import type { CaptureGroup } from '#lib/workspace/types.ts';
+import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
 import CaptureTabBar from './CaptureTabBar.svelte';
 
-function makeGroup(id: string, x: number, y: number): CaptureGroup {
-	return {
-		id,
-		rect: { x, y, width: 120, height: 60 },
-		modelLabel: 'Mock',
-		modelOverride: null,
-		latex: 'x',
-		comment: '',
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: false
-	};
+function makeGroup(id: string, x: number, y: number) {
+	return createTestCaptureGroup(id, x, y, { width: 120, height: 60 });
 }
 
 function baseHandlers() {

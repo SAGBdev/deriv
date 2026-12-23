@@ -1,21 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createHistorySnapshot, pruneSelectionToSnapshot, pushBoundedSnapshot } from './history.ts';
-import type { CaptureGroup, HistorySnapshot } from './types.ts';
+import { createTestCaptureGroup } from './test-helpers.ts';
+import type { HistorySnapshot } from './types.ts';
 
-function makeGroup(id: string): CaptureGroup {
-	return {
-		id,
-		rect: { x: 0, y: 0, width: 100, height: 50 },
-		modelLabel: 'Mock',
-		modelOverride: null,
-		latex: 'x',
-		comment: '',
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: false
-	};
-}
+const makeGroup = (id: string) => createTestCaptureGroup(id, 0, 0, { width: 100, height: 50 });
 
 describe('history helpers', () => {
 	it('clones rects and links so mutations do not leak into snapshots', () => {

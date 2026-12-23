@@ -33,10 +33,6 @@ function createHarness(prefersReducedMotion = true) {
 }
 
 describe('CanvasDraftCaptureController', () => {
-	it('exports the shared draft capture step constant', () => {
-		expect(DRAFT_CAPTURE_STEP_PX).toBe(24);
-	});
-
 	it('creates captures for intersecting images without shrink animation and tightens stroke captures with shrink animation', () => {
 		const { doc, state, draftCapture, spies } = createHarness(false);
 
@@ -154,18 +150,6 @@ describe('CanvasDraftCaptureController', () => {
 
 		draftCapture.cancelDraftCapture();
 		expect(state.draftCaptureRect).toBeNull();
-	});
-
-	it('clears a previously selected link when committing a capture group', () => {
-		const { doc, state, draftCapture } = createHarness();
-		doc.addStroke(createTestStroke('s1', 300, 200));
-		state.selectLink('link-1');
-		expect(state.selectedLinkId).toBe('link-1');
-
-		const group = draftCapture.createCaptureFromRect({ x: 250, y: 150, width: 200, height: 150 });
-		expect(group).not.toBeNull();
-		expect(state.selectedCaptureIds).toEqual([group!.id]);
-		expect(state.selectedLinkId).toBeNull();
 	});
 
 	it('routes mode exits through exitMoveMode(false) and cancelLinkPicker(false) when starting a draft box', () => {

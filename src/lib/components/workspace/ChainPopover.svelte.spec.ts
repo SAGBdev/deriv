@@ -2,24 +2,14 @@ import { render } from 'vitest-browser-svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
 import type { CaptureChain } from '#lib/workspace/graph.ts';
+import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
 import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
 import ChainPopover from './ChainPopover.svelte';
 
 vi.mock('#lib/ocr/katex.ts', { spy: true });
 
 function makeGroup(id: string, latex: string, comment = ''): CaptureGroup {
-	return {
-		id,
-		rect: { x: 0, y: 0, width: 120, height: 60 },
-		modelLabel: 'Mock',
-		modelOverride: null,
-		latex,
-		comment,
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: false
-	};
+	return createTestCaptureGroup(id, 0, 0, { width: 120, height: 60, latex, comment });
 }
 
 function makeChain(ids: string[] = ['g1', 'g2']): CaptureChain {
@@ -90,39 +80,7 @@ describe('ChainPopover KaTeX memoization', () => {
 		expect(renderKatexSpy).toHaveBeenCalledWith('x = 2');
 	});
 
-	it('renders immediately on mount and debounces edits in aligned mode', async () => {
-		await loadKatex();
-		vi.useFakeTimers();
-		const renderKatexSpy = vi.mocked(renderKatexSync);
-		renderKatexSpy.mockClear();
-
-		const g1 = makeGroup('g1', 'x^2 + 1');
-		const g2 = makeGroup('g2', '2x = 4');
-		const props = makeProps([g1, g2], 'aligned');
-
-		const view = await render(ChainPopover, props);
-		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
-		expect(view.container.querySelector('.katex')).not.toBeNull();
-
-		renderKatexSpy.mockClear();
-		const g2Updated = makeGroup('g2', 'x = 2');
-		await view.rerender({ ...props, groups: [g1, g2Updated] });
-
-		// Debounced: should not re-render synchronously, and previous KaTeX stays visible
-		expect(renderKatexSpy).not.toHaveBeenCalled();
-		expect(view.container.querySelector('.katex')).not.toBeNull();
-		expect(view.container.querySelector('.katex-fallback')).toBeNull();
-
-		await vi.advanceTimersByTimeAsync(149);
-		expect(renderKatexSpy).not.toHaveBeenCalled();
-
-		await vi.advanceTimersByTimeAsync(1);
-		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
-		expect(renderKatexSpy).toHaveBeenCalledWith(expect.stringContaining('x &= 2'));
-		expect(view.container.querySelector('.katex')).not.toBeNull();
-	});
-
-	it('coalesces rapid LaTeX and comment updates within 150 ms into a single render', async () => {
+	it('renders immediately on mount and coalesces rapid aligned-mode edits over 150 ms', async () => {
 		await loadKatex();
 		vi.useFakeTimers();
 		const renderKatexSpy = vi.mocked(renderKatexSync);
@@ -134,6 +92,7 @@ describe('ChainPopover KaTeX memoization', () => {
 
 		const view = await render(ChainPopover, props);
 		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+		expect(view.container.querySelector('.katex')).not.toBeNull();
 
 		renderKatexSpy.mockClear();
 		await view.rerender({ ...props, groups: [g1, makeGroup('g2', '2x = 40', 'step')] });
@@ -142,12 +101,19 @@ describe('ChainPopover KaTeX memoization', () => {
 		await vi.advanceTimersByTimeAsync(50);
 		await view.rerender({ ...props, groups: [g1, makeGroup('g2', 'x = 20', 'divide by 2')] });
 
+		// Debounced: previous KaTeX stays visible with zero intermediate re-renders
+		expect(renderKatexSpy).not.toHaveBeenCalled();
+		expect(view.container.querySelector('.katex')).not.toBeNull();
+		expect(view.container.querySelector('.katex-fallback')).toBeNull();
+
+		await vi.advanceTimersByTimeAsync(149);
 		expect(renderKatexSpy).not.toHaveBeenCalled();
 
-		await vi.advanceTimersByTimeAsync(150);
+		await vi.advanceTimersByTimeAsync(1);
 		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
 		expect(renderKatexSpy).toHaveBeenCalledWith(expect.stringContaining('x &= 20'));
 		expect(renderKatexSpy).toHaveBeenCalledWith(expect.stringContaining('divide by 2'));
+		expect(view.container.querySelector('.katex')).not.toBeNull();
 	});
 
 	it('flushes a pending debounced render immediately on input blur without double rendering', async () => {

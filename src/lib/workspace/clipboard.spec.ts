@@ -1,21 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildCopiedCaptureBundle, materializePastedBundle } from './clipboard.ts';
-import type { CaptureGroup } from './types.ts';
+import { createTestCaptureGroup } from './test-helpers.ts';
 
-function makeGroup(id: string, x: number, y: number): CaptureGroup {
-	return {
-		id,
-		rect: { x, y, width: 100, height: 60 },
-		modelLabel: 'Mock',
-		modelOverride: null,
-		latex: `f_${id}(x)`,
-		comment: '',
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: false
-	};
-}
+const makeGroup = (id: string, x: number, y: number) =>
+	createTestCaptureGroup(id, x, y, { latex: `f_${id}(x)` });
 
 describe('clipboard bundle helpers', () => {
 	it('bundles selected captures, intersecting strokes, and internal links then remaps IDs on paste', () => {

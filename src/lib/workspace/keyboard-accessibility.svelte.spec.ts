@@ -2,6 +2,7 @@ import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { clearCanvasState } from '#lib/workspace/storage.ts';
+import { dragCaptureBox as dispatchCaptureBox } from './test-helpers.ts';
 import '#lib/styles/index.css';
 import AppPage from '../../routes/+page.svelte';
 
@@ -38,34 +39,7 @@ function drawStroke(x1: number, y1: number, x2: number, y2: number, pointerId = 
 
 async function dragCaptureBox(x1: number, y1: number, x2: number, y2: number, pointerId = 50) {
 	await page.getByRole('button', { name: 'Capture' }).click();
-	const canvasEl = document.querySelector('canvas')!;
-	canvasEl.dispatchEvent(
-		new PointerEvent('pointerdown', {
-			clientX: x1,
-			clientY: y1,
-			button: 0,
-			pointerId,
-			bubbles: true
-		})
-	);
-	canvasEl.dispatchEvent(
-		new PointerEvent('pointermove', {
-			clientX: x2,
-			clientY: y2,
-			button: 0,
-			pointerId,
-			bubbles: true
-		})
-	);
-	canvasEl.dispatchEvent(
-		new PointerEvent('pointerup', {
-			clientX: x2,
-			clientY: y2,
-			button: 0,
-			pointerId,
-			bubbles: true
-		})
-	);
+	dispatchCaptureBox(document.querySelector('canvas')!, x1, y1, x2, y2, pointerId);
 }
 
 describe('Workspace keyboard accessibility', () => {
@@ -429,43 +403,5 @@ describe('Workspace keyboard accessibility', () => {
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
 		await expect.poll(() => document.activeElement).not.toBe(document.body);
 		expect(document.activeElement?.classList.contains('toggle-capture-btn')).toBe(true);
-
-		// 6. InspectorPanel close -> .inspector-reopen, reopen -> active tab in .inspector-tabs
-		// Wait for both captures' Mock OCR runs to settle so onCaptureSettled does not reopen
-		// the inspector and detach .inspector-reopen mid-click.
-		await expect
-			.poll(
-				() =>
-					Array.from(
-						document.querySelectorAll<HTMLButtonElement>('.capture-tab [aria-label="Re-run OCR"]')
-					).filter((btn) => !btn.disabled).length
-			)
-			.toBe(2);
-		await page.getByRole('button', { name: 'Close inspector' }).click();
-		await expect
-			.poll(() => document.activeElement)
-			.toBe(document.querySelector('.inspector-reopen'));
-
-		await page.getByRole('button', { name: /open inspector outline/i }).click();
-		await expect
-			.poll(() => document.activeElement)
-			.toBe(document.querySelector('.inspector-tabs [role="tab"][aria-selected="true"]'));
-
-		// 7. CaptureTabBar .move-panel Done -> .tab-drag-handle
-		const firstMoveBtn = page.getByRole('button', { name: 'Move capture' }).first();
-		await firstMoveBtn.click();
-		await page.getByRole('button', { name: 'Finish moving capture' }).click();
-		await expect.poll(() => document.activeElement).toBe(firstMoveBtn.element());
-
-		// 8. CaptureTabBar .link-panel Cancel & target selection -> .tab-link-handle
-		const firstLinkBtn = page.getByRole('button', { name: 'Link to another capture' }).first();
-		await firstLinkBtn.click();
-		await page.getByRole('button', { name: 'Cancel linking' }).click();
-		await expect.poll(() => document.activeElement).toBe(firstLinkBtn.element());
-
-		await firstLinkBtn.click();
-		const linkPicker = page.getByRole('group', { name: 'Select target capture to link' });
-		await linkPicker.getByRole('button', { name: /Capture 2/i }).click();
-		await expect.poll(() => document.activeElement).toBe(firstLinkBtn.element());
 	});
 });

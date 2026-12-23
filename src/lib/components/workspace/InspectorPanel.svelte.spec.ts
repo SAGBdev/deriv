@@ -7,6 +7,7 @@ import {
 } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/index.css';
 import { computeCaptureChains } from '#lib/workspace/graph.ts';
+import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import type { InspectorController } from './contracts.ts';
 import InspectorPanel from './InspectorPanel.svelte';
@@ -44,18 +45,7 @@ function createMockController(captureGroups: CaptureGroup[] = []): InspectorCont
 }
 
 function makeOpenCapture(id = 'cap-1'): CaptureGroup {
-	return {
-		id,
-		rect: { x: 0, y: 0, width: 120, height: 60 },
-		latex: 'x^2',
-		isRecognizing: false,
-		ocrError: null,
-		modelLabel: 'Mock',
-		comment: '',
-		ocrNote: null,
-		ocrProgress: null,
-		modelOverride: null
-	};
+	return createTestCaptureGroup(id, 0, 0, { width: 120, height: 60, latex: 'x^2' });
 }
 
 describe('InspectorPanel', () => {

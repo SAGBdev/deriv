@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
+import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import CapturePopover from './CapturePopover.svelte';
 import type { CapturePopoverActions, CapturePopoverOcrContext } from './contracts.ts';
@@ -56,19 +57,13 @@ function makeActions(overrides: Partial<CapturePopoverActions> = {}): CapturePop
 }
 
 function makeGroup(overrides: Partial<CaptureGroup> = {}): CaptureGroup {
-	return {
-		id: 'cap-1',
-		rect: { x: 40, y: 40, width: 200, height: 120 },
+	return createTestCaptureGroup('cap-1', 40, 40, {
+		width: 200,
+		height: 120,
 		modelLabel: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
-		modelOverride: null,
 		latex: 'x^2 + 1',
-		comment: '',
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: false,
 		...overrides
-	};
+	});
 }
 
 describe('CapturePopover model selector', () => {
@@ -113,31 +108,6 @@ describe('CapturePopover model selector', () => {
 
 		await select.selectOptions('');
 		expect(onChangeModel).toHaveBeenCalledWith(null);
-	});
-
-	it('renders a non-landmark div when docked and a labeled dialog when modal', async () => {
-		const dockedRender = await render(CapturePopover, {
-			group: makeGroup(),
-			presentation: 'docked',
-			ocr: makeOcr('Pix2Text MFR 1.5'),
-			actions: makeActions()
-		});
-
-		expect(dockedRender.container.querySelector('aside')).toBeNull();
-		expect(dockedRender.container.querySelector('div.popover.docked')).not.toBeNull();
-		await dockedRender.unmount();
-
-		await render(CapturePopover, {
-			group: makeGroup(),
-			presentation: 'modal',
-			captureIndex: 2,
-			ocr: makeOcr('Pix2Text MFR 1.5'),
-			actions: makeActions()
-		});
-
-		await expect
-			.element(page.getByRole('dialog', { name: 'Captured LaTeX result 2' }))
-			.toBeVisible();
 	});
 
 	it('links progress element to status text and announces OCR errors assertively', async () => {
@@ -186,10 +156,11 @@ describe('CapturePopover model selector', () => {
 		const rendered = await render(CapturePopover, {
 			...baseProps,
 			group: makeGroup(),
+			captureIndex: 2,
 			presentation: 'modal' as const
 		});
 
-		const dialog = page.getByRole('dialog', { name: 'Captured LaTeX result' });
+		const dialog = page.getByRole('dialog', { name: 'Captured LaTeX result 2' });
 		await expect.element(dialog).toBeVisible();
 		const dialogEl = dialog.element();
 		expect(dialogEl.tagName).toBe('DIALOG');
@@ -205,6 +176,7 @@ describe('CapturePopover model selector', () => {
 			presentation: 'docked' as const
 		});
 		expect(document.activeElement).toBe(trigger);
+		expect(rendered.container.querySelector('aside')).toBeNull();
 		expect(rendered.container.querySelector('div.popover.docked')).not.toBeNull();
 
 		trigger.remove();

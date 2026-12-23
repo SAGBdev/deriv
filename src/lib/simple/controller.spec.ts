@@ -206,7 +206,8 @@ describe('SimpleOcrController', () => {
 	});
 
 	it('defers dimension discovery to preview onload without upfront decode and passes knownDimensions to prepareImage', async () => {
-		const createImageBitmapSpy = vi.spyOn(globalThis, 'createImageBitmap');
+		const createImageBitmapSpy = vi.fn();
+		vi.stubGlobal('createImageBitmap', createImageBitmapSpy);
 		const prepareImage = vi.fn(
 			(blob: Blob, _crop: unknown, knownDimensions?: { width: number; height: number }) =>
 				Promise.resolve({
@@ -261,7 +262,7 @@ describe('SimpleOcrController', () => {
 			expect(revokedUrls).toContain('blob:lazy-3');
 		} finally {
 			controller.dispose();
-			createImageBitmapSpy.mockRestore();
+			vi.unstubAllGlobals();
 		}
 	});
 

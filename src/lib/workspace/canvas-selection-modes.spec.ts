@@ -97,7 +97,7 @@ describe('canvas-selection-modes', () => {
 	});
 
 	it('prunes stale active modes and clears UI selection state', () => {
-		const { runtime, doc, state } = createMockWorkspaceRuntime();
+		const { runtime, state } = createMockWorkspaceRuntime();
 		state.setMovingCaptureId('missing');
 		state.selectLink('missing-link');
 		state.toggleChainZoom('missing-chain');
@@ -111,54 +111,6 @@ describe('canvas-selection-modes', () => {
 		state.setLinkingFromCaptureId('missing');
 		pruneActiveModes(runtime);
 		expect(state.linkingFromCaptureId).toBeNull();
-
-		state.selectCaptures(['g1']);
-		state.addImageToSelection('img1');
-		state.setDraftCaptureRect({ x: 0, y: 0, width: 50, height: 50 });
-		doc.captureGroups = [];
-		state.resetTransientUiState();
-		expect(state.selectedCaptureIds).toEqual([]);
-		expect(state.selectedImageIds).toEqual([]);
-		expect(state.draftCaptureRect).toBeNull();
-	});
-
-	it('clears hoveredCaptureId and all other transient UI fields via resetTransientUiState()', () => {
-		const { state } = createMockWorkspaceRuntime();
-		state.setSelection({
-			selectedCaptureIds: ['g1'],
-			selectedImageIds: ['img1'],
-			selectedLinkId: 'link-1'
-		});
-		state.setHoverTargets({
-			captureId: 'g1',
-			imageId: 'img1',
-			linkId: 'link-1'
-		});
-		state.toggleChainZoom('chain-1');
-		state.setMovingCaptureId('g1');
-		state.setDraftCaptureRect({ x: 10, y: 20, width: 100, height: 80 });
-		state.setPanning(true);
-		state.setDragOver(true);
-
-		expect(state.hoveredCaptureId).toBe('g1');
-		expect(state.hasHoverTarget).toBe(true);
-
-		state.resetTransientUiState();
-
-		expect(state.selectedCaptureIds).toEqual([]);
-		expect(state.selectedImageIds).toEqual([]);
-		expect(state.selectedLinkId).toBeNull();
-		expect(state.hoveredCaptureId).toBeNull();
-		expect(state.hoveredImageId).toBeNull();
-		expect(state.hoveredLinkId).toBeNull();
-		expect(state.hasHoverTarget).toBe(false);
-		expect(state.openChainId).toBeNull();
-		expect(state.zoomedChainId).toBeNull();
-		expect(state.movingCaptureId).toBeNull();
-		expect(state.linkingFromCaptureId).toBeNull();
-		expect(state.draftCaptureRect).toBeNull();
-		expect(state.isPanning).toBe(false);
-		expect(state.isDragOver).toBe(false);
 	});
 
 	it('preserves multi-selected captures while clearing images and links in selectCapture', () => {

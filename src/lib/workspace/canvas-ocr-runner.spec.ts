@@ -5,22 +5,12 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
-import { CanvasOcrRunner } from './canvas-ocr-runner.ts';
+import { CanvasOcrRunner, type CanvasOcrRunnerDependencies } from './canvas-ocr-runner.ts';
+import { createTestCaptureGroup } from './test-helpers.ts';
 import type { CaptureGroup } from './types.ts';
 
 function makeGroup(id: string): CaptureGroup {
-	return {
-		id,
-		rect: { x: 0, y: 0, width: 100, height: 60 },
-		modelLabel: 'Mock',
-		modelOverride: null,
-		latex: '',
-		comment: '',
-		ocrNote: null,
-		ocrError: null,
-		ocrProgress: null,
-		isRecognizing: true
-	};
+	return createTestCaptureGroup(id, 0, 0, { latex: '', isRecognizing: true });
 }
 
 const FAKE_OCR_INPUT: OcrInput = {
@@ -40,10 +30,26 @@ function makeOcrResult(latex: string, note?: string): OcrResult {
 	};
 }
 
+function createRunner(group: CaptureGroup, overrides: Partial<CanvasOcrRunnerDependencies> = {}) {
+	const onCaptureSettled = vi.fn();
+	const onPersistCaptures = vi.fn();
+	const runner = new CanvasOcrRunner({
+		exportRegion: () => Promise.resolve(FAKE_OCR_INPUT),
+		recognizeWithModel: () => Promise.resolve(makeOcrResult('x')),
+		getModelLabel: () => 'Mock',
+		getStrokes: () => [],
+		getImages: () => [],
+		getCaptureGroup: () => group,
+		onCaptureSettled,
+		onPersistCaptures,
+		...overrides
+	});
+	return { runner, onCaptureSettled, onPersistCaptures };
+}
+
 describe('CanvasOcrRunner', () => {
 	it('exports region, reports progress, updates group latex/note, and opens popover on success', async () => {
 		const group = makeGroup('g1');
-		const onCaptureSettled = vi.fn();
 		const exportRegion = vi.fn(() => Promise.resolve(FAKE_OCR_INPUT));
 		const recognizeWithModel = vi.fn(
 			(
@@ -61,15 +67,10 @@ describe('CanvasOcrRunner', () => {
 			}
 		);
 
-		const runner = new CanvasOcrRunner({
+		const { runner, onCaptureSettled } = createRunner(group, {
 			exportRegion,
 			recognizeWithModel,
-			getModelLabel: () => 'Mock',
-			getStrokes: () => [],
-			getImages: () => [],
-			getCaptureGroup: (id) => (id === 'g1' ? group : undefined),
-			onCaptureSettled,
-			onPersistCaptures: vi.fn()
+			getCaptureGroup: (id) => (id === 'g1' ? group : undefined)
 		});
 
 		await runner.runCaptureGroup(group);
@@ -85,24 +86,16 @@ describe('CanvasOcrRunner', () => {
 
 	it('cancels in-flight recognition on abortCapture without overwriting group state', async () => {
 		const group = makeGroup('g1');
-		const onCaptureSettled = vi.fn();
 		let receivedSignal: AbortSignal | undefined;
 		let resolveRecognize!: (value: OcrResult) => void;
 
-		const runner = new CanvasOcrRunner({
-			exportRegion: () => Promise.resolve(FAKE_OCR_INPUT),
+		const { runner, onCaptureSettled } = createRunner(group, {
 			recognizeWithModel: (_input, _override, options) => {
 				receivedSignal = options?.signal;
 				return new Promise<OcrResult>((resolve) => {
 					resolveRecognize = resolve;
 				});
-			},
-			getModelLabel: () => 'Mock',
-			getStrokes: () => [],
-			getImages: () => [],
-			getCaptureGroup: () => group,
-			onCaptureSettled,
-			onPersistCaptures: vi.fn()
+			}
 		});
 
 		const runPromise = runner.runCaptureGroup(group);
@@ -122,17 +115,8 @@ describe('CanvasOcrRunner', () => {
 
 	it('records ocrError when recognition fails with a non-abort error', async () => {
 		const group = makeGroup('g1');
-		const onCaptureSettled = vi.fn();
-
-		const runner = new CanvasOcrRunner({
-			exportRegion: () => Promise.resolve(FAKE_OCR_INPUT),
-			recognizeWithModel: () => Promise.reject(new Error('Network offline')),
-			getModelLabel: () => 'Mock',
-			getStrokes: () => [],
-			getImages: () => [],
-			getCaptureGroup: () => group,
-			onCaptureSettled,
-			onPersistCaptures: vi.fn()
+		const { runner, onCaptureSettled } = createRunner(group, {
+			recognizeWithModel: () => Promise.reject(new Error('Network offline'))
 		});
 
 		await runner.runCaptureGroup(group);
@@ -144,18 +128,9 @@ describe('CanvasOcrRunner', () => {
 
 	it('updates modelOverride, persists captures, and reruns OCR on setCaptureModelOverride', async () => {
 		const group = makeGroup('g1');
-		const onPersistCaptures = vi.fn();
-		const recognizeWithModel = vi.fn(() => Promise.resolve(makeOcrResult('\\alpha')));
-
-		const runner = new CanvasOcrRunner({
-			exportRegion: () => Promise.resolve(FAKE_OCR_INPUT),
-			recognizeWithModel,
-			getModelLabel: () => 'Custom Model',
-			getStrokes: () => [],
-			getImages: () => [],
-			getCaptureGroup: () => group,
-			onCaptureSettled: vi.fn(),
-			onPersistCaptures
+		const { runner, onPersistCaptures } = createRunner(group, {
+			recognizeWithModel: vi.fn(() => Promise.resolve(makeOcrResult('\\alpha'))),
+			getModelLabel: () => 'Custom Model'
 		});
 
 		runner.setCaptureModelOverride(group, { providerId: 'mock' });
@@ -171,21 +146,14 @@ describe('CanvasOcrRunner', () => {
 	it('ignores stale group object and writes OCR results to the live capture looked up by ID', async () => {
 		const stale = makeGroup('g1');
 		let live: CaptureGroup | undefined = stale;
-		const onCaptureSettled = vi.fn();
 		let resolveRecognize!: (value: OcrResult) => void;
 
-		const runner = new CanvasOcrRunner({
-			exportRegion: () => Promise.resolve(FAKE_OCR_INPUT),
+		const { runner, onCaptureSettled } = createRunner(stale, {
 			recognizeWithModel: () =>
 				new Promise<OcrResult>((resolve) => {
 					resolveRecognize = resolve;
 				}),
-			getModelLabel: () => 'Mock',
-			getStrokes: () => [],
-			getImages: () => [],
-			getCaptureGroup: (id) => (id === 'g1' ? live : undefined),
-			onCaptureSettled,
-			onPersistCaptures: vi.fn()
+			getCaptureGroup: (id) => (id === 'g1' ? live : undefined)
 		});
 
 		const runPromise = runner.runCaptureGroup(stale);
