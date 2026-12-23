@@ -3,12 +3,13 @@
 </script>
 
 <script lang="ts">
+	import { flushSync, untrack } from 'svelte';
 	import { announcePolite, clearAnnouncerThrottle } from '#lib/a11y/announcer.svelte.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
-	import { composeChainLatex, composeChainOutput } from '#lib/workspace/chain-format.ts';
+	import { composeChainLatex } from '#lib/workspace/chain-format.ts';
 	import type { CaptureChain } from '#lib/workspace/graph.ts';
 	import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
 	import type { ChainPopoverActions, PopoverPresentation } from './contracts.ts';
@@ -72,6 +73,8 @@
 		wasRecognizingAny = recognizing;
 	});
 
+	const PREVIEW_DEBOUNCE_MS = 150;
+
 	const chainNodes = $derived(
 		orderedGroups.map((g) => ({
 			latex: g.latex,
@@ -79,11 +82,60 @@
 		}))
 	);
 
-	const combinedLatex = $derived(
-		format === 'markdown' ? '' : composeChainLatex(chainNodes, format)
+	const hasCopyableOutput = $derived(
+		orderedGroups.some((g) => Boolean(g.latex.trim() || g.comment.trim()))
 	);
 
-	const combinedOutput = $derived(composeChainOutput(chainNodes, format));
+	let previewLatex = $state('');
+
+	let lastRenderContextKey: string | null = null;
+	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function clearPreviewDebounce() {
+		if (debounceTimer !== null) {
+			clearTimeout(debounceTimer);
+			debounceTimer = null;
+		}
+	}
+
+	function flushPreviewRender() {
+		if (debounceTimer === null || format === 'markdown') return;
+		clearPreviewDebounce();
+		flushSync(() => {
+			previewLatex = hasCopyableOutput ? composeChainLatex(chainNodes, format) : '';
+		});
+	}
+
+	$effect(() => {
+		if (format === 'markdown') {
+			previewLatex = '';
+			lastRenderContextKey = null;
+			return;
+		}
+
+		const currentFormat = format;
+		const nodes = chainNodes;
+		const contextKey = `${chain.id}:${currentFormat}`;
+		const contextChanged = contextKey !== lastRenderContextKey;
+		lastRenderContextKey = contextKey;
+
+		if (!hasCopyableOutput) {
+			previewLatex = '';
+			return;
+		}
+
+		if (contextChanged || !untrack(() => previewLatex)) {
+			previewLatex = composeChainLatex(nodes, currentFormat);
+			return;
+		}
+
+		debounceTimer = setTimeout(() => {
+			debounceTimer = null;
+			previewLatex = composeChainLatex(nodes, currentFormat);
+		}, PREVIEW_DEBOUNCE_MS);
+
+		return clearPreviewDebounce;
+	});
 
 	const FORMAT_OPTIONS: { value: ChainFormat; label: string; title: string }[] = [
 		{
@@ -131,7 +183,7 @@
 				type="button"
 				class={['icon-btn', 'copy-btn', { copied }]}
 				onclick={actions.onCopy}
-				disabled={!combinedOutput.trim()}
+				disabled={!hasCopyableOutput}
 				aria-label={copied ? 'Copied group output' : 'Copy joined output'}
 				title={copied ? 'Copied!' : 'Copy joined output'}
 			>
@@ -165,7 +217,7 @@
 			{/if}
 
 			{#if format === 'markdown'}
-				{#if orderedGroups.some((g) => g.latex.trim() || g.comment.trim())}
+				{#if hasCopyableOutput}
 					<div class="markdown-preview">
 						{#each orderedGroups as step, idx (step.id)}
 							{#if step.comment.trim() || step.latex.trim()}
@@ -189,9 +241,9 @@
 				{:else}
 					<p class="empty-preview">No LaTeX recognized yet.</p>
 				{/if}
-			{:else if combinedLatex}
+			{:else if previewLatex}
 				<div class="katex-output">
-					<MathPreview latex={combinedLatex} scrollable={false} />
+					<MathPreview latex={previewLatex} scrollable={false} />
 				</div>
 			{:else}
 				<p class="empty-preview">No LaTeX recognized yet.</p>
@@ -208,6 +260,7 @@
 							class="step-latex"
 							value={step.latex}
 							oninput={(e) => actions.onLatexChange(step.id, e.currentTarget.value)}
+							onblur={flushPreviewRender}
 							placeholder="LaTeX expression…"
 							aria-label={`Step ${idx + 1} LaTeX`}
 							spellcheck="false"
@@ -217,6 +270,7 @@
 							class="step-comment"
 							value={step.comment}
 							oninput={(e) => actions.onCommentChange(step.id, e.currentTarget.value)}
+							onblur={flushPreviewRender}
 							placeholder="Add comment (optional)…"
 							aria-label={`Step ${idx + 1} comment`}
 						/>

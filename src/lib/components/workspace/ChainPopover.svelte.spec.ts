@@ -1,8 +1,8 @@
 import { render } from 'vitest-browser-svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
 import type { CaptureChain } from '#lib/workspace/graph.ts';
-import type { CaptureGroup } from '#lib/workspace/types.ts';
+import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
 import ChainPopover from './ChainPopover.svelte';
 
 vi.mock('#lib/ocr/katex.ts', { spy: true });
@@ -22,6 +22,49 @@ function makeGroup(id: string, latex: string, comment = ''): CaptureGroup {
 	};
 }
 
+function makeChain(ids: string[] = ['g1', 'g2']): CaptureChain {
+	const links: CaptureChain['links'] = [];
+	for (let idx = 0; idx < ids.length - 1; idx++) {
+		const fromId = ids[idx];
+		const toId = ids[idx + 1];
+		if (fromId && toId) {
+			links.push({ id: `l${idx + 1}`, fromId, toId, label: '' });
+		}
+	}
+	return {
+		id: ids[0] ?? 'g1',
+		orderedIds: ids,
+		links,
+		nodeIndexById: new Map(ids.map((id, idx) => [id, idx + 1])),
+		bounds: { x: 0, y: 0, width: 200, height: 120 },
+		terminalId: ids[ids.length - 1] ?? 'g1'
+	};
+}
+
+function makeProps(groups: CaptureGroup[], format: ChainFormat = 'aligned', chain = makeChain()) {
+	return {
+		chain,
+		groups,
+		presentation: 'docked' as const,
+		format,
+		copied: false,
+		actions: {
+			onSetFormat: vi.fn(),
+			onLatexChange: vi.fn(),
+			onCommentChange: vi.fn(),
+			onRerunCapture: vi.fn(),
+			onUnlinkCapture: vi.fn(),
+			onCopy: vi.fn(),
+			onToggleZoom: vi.fn(),
+			onClose: vi.fn()
+		}
+	};
+}
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
 describe('ChainPopover KaTeX memoization', () => {
 	it('does not re-render unchanged step LaTeX in markdown mode on unrelated updates', async () => {
 		await loadKatex();
@@ -29,35 +72,7 @@ describe('ChainPopover KaTeX memoization', () => {
 		renderKatexSpy.mockClear();
 		const g1 = makeGroup('g1', 'x^2 + 1', 'first');
 		const g2 = makeGroup('g2', '2x = 4', 'second');
-		const chain: CaptureChain = {
-			id: 'g1',
-			orderedIds: ['g1', 'g2'],
-			links: [{ id: 'l1', fromId: 'g1', toId: 'g2', label: '' }],
-			nodeIndexById: new Map([
-				['g1', 1],
-				['g2', 2]
-			]),
-			bounds: { x: 0, y: 0, width: 200, height: 120 },
-			terminalId: 'g2'
-		};
-
-		const props = {
-			chain,
-			groups: [g1, g2],
-			presentation: 'docked' as const,
-			format: 'markdown' as const,
-			copied: false,
-			actions: {
-				onSetFormat: vi.fn(),
-				onLatexChange: vi.fn(),
-				onCommentChange: vi.fn(),
-				onRerunCapture: vi.fn(),
-				onUnlinkCapture: vi.fn(),
-				onCopy: vi.fn(),
-				onToggleZoom: vi.fn(),
-				onClose: vi.fn()
-			}
-		};
+		const props = makeProps([g1, g2], 'markdown');
 
 		const view = await render(ChainPopover, props);
 		expect(renderKatexSpy).toHaveBeenCalledWith('x^2 + 1');
@@ -75,50 +90,195 @@ describe('ChainPopover KaTeX memoization', () => {
 		expect(renderKatexSpy).toHaveBeenCalledWith('x = 2');
 	});
 
-	it('calls renderKatexSync once per LaTeX edit in aligned mode instead of twice', async () => {
+	it('renders immediately on mount and debounces edits in aligned mode', async () => {
 		await loadKatex();
+		vi.useFakeTimers();
 		const renderKatexSpy = vi.mocked(renderKatexSync);
 		renderKatexSpy.mockClear();
 
 		const g1 = makeGroup('g1', 'x^2 + 1');
 		const g2 = makeGroup('g2', '2x = 4');
-		const chain: CaptureChain = {
-			id: 'g1',
-			orderedIds: ['g1', 'g2'],
-			links: [{ id: 'l1', fromId: 'g1', toId: 'g2', label: '' }],
-			nodeIndexById: new Map([
-				['g1', 1],
-				['g2', 2]
-			]),
-			bounds: { x: 0, y: 0, width: 200, height: 120 },
-			terminalId: 'g2'
-		};
+		const props = makeProps([g1, g2], 'aligned');
 
-		const props = {
-			chain,
-			groups: [g1, g2],
-			presentation: 'docked' as const,
-			format: 'aligned' as const,
-			copied: false,
-			actions: {
-				onSetFormat: vi.fn(),
-				onLatexChange: vi.fn(),
-				onCommentChange: vi.fn(),
-				onRerunCapture: vi.fn(),
-				onUnlinkCapture: vi.fn(),
-				onCopy: vi.fn(),
-				onToggleZoom: vi.fn(),
-				onClose: vi.fn()
-			}
-		};
+		const view = await render(ChainPopover, props);
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+		expect(view.container.querySelector('.katex')).not.toBeNull();
+
+		renderKatexSpy.mockClear();
+		const g2Updated = makeGroup('g2', 'x = 2');
+		await view.rerender({ ...props, groups: [g1, g2Updated] });
+
+		// Debounced: should not re-render synchronously, and previous KaTeX stays visible
+		expect(renderKatexSpy).not.toHaveBeenCalled();
+		expect(view.container.querySelector('.katex')).not.toBeNull();
+		expect(view.container.querySelector('.katex-fallback')).toBeNull();
+
+		await vi.advanceTimersByTimeAsync(149);
+		expect(renderKatexSpy).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+		expect(renderKatexSpy).toHaveBeenCalledWith(expect.stringContaining('x &= 2'));
+		expect(view.container.querySelector('.katex')).not.toBeNull();
+	});
+
+	it('coalesces rapid LaTeX and comment updates within 150 ms into a single render', async () => {
+		await loadKatex();
+		vi.useFakeTimers();
+		const renderKatexSpy = vi.mocked(renderKatexSync);
+		renderKatexSpy.mockClear();
+
+		const g1 = makeGroup('g1', 'x^2 + 1', 'start');
+		const g2 = makeGroup('g2', '2x = 4', 'step');
+		const props = makeProps([g1, g2], 'aligned');
 
 		const view = await render(ChainPopover, props);
 		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
 
 		renderKatexSpy.mockClear();
-		const g2Updated = makeGroup('g2', 'x = 2');
-		await view.rerender({ ...props, groups: [g1, g2Updated] });
+		await view.rerender({ ...props, groups: [g1, makeGroup('g2', '2x = 40', 'step')] });
+		await vi.advanceTimersByTimeAsync(50);
+		await view.rerender({ ...props, groups: [g1, makeGroup('g2', '2x = 40', 'step 2')] });
+		await vi.advanceTimersByTimeAsync(50);
+		await view.rerender({ ...props, groups: [g1, makeGroup('g2', 'x = 20', 'divide by 2')] });
+
+		expect(renderKatexSpy).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(150);
 		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
-		expect(view.container.querySelector('.katex')).not.toBeNull();
+		expect(renderKatexSpy).toHaveBeenCalledWith(expect.stringContaining('x &= 20'));
+		expect(renderKatexSpy).toHaveBeenCalledWith(expect.stringContaining('divide by 2'));
+	});
+
+	it('flushes a pending debounced render immediately on input blur without double rendering', async () => {
+		await loadKatex();
+		vi.useFakeTimers();
+		const renderKatexSpy = vi.mocked(renderKatexSync);
+		renderKatexSpy.mockClear();
+
+		const g1 = makeGroup('g1', 'a + b = c');
+		const g2 = makeGroup('g2', 'a = c - b');
+		const props = makeProps([g1, g2], 'gather');
+
+		const view = await render(ChainPopover, props);
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+
+		renderKatexSpy.mockClear();
+		await view.rerender({ ...props, groups: [g1, makeGroup('g2', 'b = c - a')] });
+		expect(renderKatexSpy).not.toHaveBeenCalled();
+
+		const latexInput = view.container.querySelectorAll<HTMLInputElement>('input.step-latex')[1];
+		expect(latexInput).not.toBeUndefined();
+		latexInput.dispatchEvent(new FocusEvent('blur'));
+
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+		expect(renderKatexSpy).toHaveBeenCalledWith(expect.stringContaining('b = c - a'));
+
+		// Pending timer should have been cancelled so advancing time does not re-render
+		await vi.advanceTimersByTimeAsync(200);
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+
+		// Comment input blur also flushes pending updates
+		renderKatexSpy.mockClear();
+		await view.rerender({ ...props, groups: [g1, makeGroup('g2', 'b = c - a', 'rearranged')] });
+		expect(renderKatexSpy).not.toHaveBeenCalled();
+
+		const commentInput = view.container.querySelectorAll<HTMLInputElement>('input.step-comment')[1];
+		expect(commentInput).not.toBeUndefined();
+		commentInput.dispatchEvent(new FocusEvent('blur'));
+
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+		expect(renderKatexSpy).toHaveBeenCalledWith(expect.stringContaining('rearranged'));
+		await vi.advanceTimersByTimeAsync(200);
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+	});
+
+	it('skips renderKatexSync when typing and deleting back to the same LaTeX', async () => {
+		await loadKatex();
+		vi.useFakeTimers();
+		const renderKatexSpy = vi.mocked(renderKatexSync);
+		renderKatexSpy.mockClear();
+
+		const g1 = makeGroup('g1', 'x^2 + 1');
+		const g2 = makeGroup('g2', '2x = 4');
+		const props = makeProps([g1, g2], 'aligned');
+
+		const view = await render(ChainPopover, props);
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+
+		renderKatexSpy.mockClear();
+		await view.rerender({ ...props, groups: [g1, makeGroup('g2', '2x = 45')] });
+		await vi.advanceTimersByTimeAsync(60);
+		await view.rerender({ ...props, groups: [g1, makeGroup('g2', '2x = 4')] });
+
+		await vi.advanceTimersByTimeAsync(200);
+		expect(renderKatexSpy).not.toHaveBeenCalled();
+	});
+
+	it('renders immediately on chain.id or format change, clears when empty, and cancels stale timers on markdown switch and unmount', async () => {
+		await loadKatex();
+		vi.useFakeTimers();
+		const renderKatexSpy = vi.mocked(renderKatexSync);
+		renderKatexSpy.mockClear();
+
+		const g1 = makeGroup('g1', 'x = 1');
+		const g2 = makeGroup('g2', 'y = 2');
+		const props = makeProps([g1, g2], 'aligned');
+
+		const view = await render(ChainPopover, props);
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+
+		// Switching chain.id renders immediately
+		renderKatexSpy.mockClear();
+		const g3 = makeGroup('g3', 'z = 3');
+		const g4 = makeGroup('g4', 'w = 4');
+		await view.rerender({ ...props, chain: makeChain(['g3', 'g4']), groups: [g3, g4] });
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+		expect(renderKatexSpy).toHaveBeenCalledWith(expect.stringContaining('z &= 3'));
+
+		// Switching aligned -> gather renders immediately
+		renderKatexSpy.mockClear();
+		await view.rerender({ ...props, format: 'gather' });
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+		expect(renderKatexSpy).toHaveBeenCalledWith(expect.stringContaining('\\begin{gather}'));
+
+		// Queue an edit, then switch to markdown: pending gather timer must be cancelled
+		renderKatexSpy.mockClear();
+		await view.rerender({ ...props, format: 'gather', groups: [g1, makeGroup('g2', 'y = 3')] });
+		expect(renderKatexSpy).not.toHaveBeenCalled();
+
+		await view.rerender({ ...props, format: 'markdown', groups: [g1, makeGroup('g2', 'y = 3')] });
+		const callsAfterMarkdownSwitch = renderKatexSpy.mock.calls.length;
+		await vi.advanceTimersByTimeAsync(200);
+		expect(renderKatexSpy).toHaveBeenCalledTimes(callsAfterMarkdownSwitch);
+
+		// Clearing all output in aligned mode disables copy button and clears preview immediately
+		renderKatexSpy.mockClear();
+		await view.rerender({ ...props, format: 'aligned', groups: [g1, g2] });
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+
+		renderKatexSpy.mockClear();
+		await view.rerender({
+			...props,
+			format: 'aligned',
+			groups: [makeGroup('g1', '   '), makeGroup('g2', '')]
+		});
+		expect(renderKatexSpy).not.toHaveBeenCalled();
+		expect(view.container.querySelector('.empty-preview')).not.toBeNull();
+		const copyBtn = view.container.querySelector<HTMLButtonElement>('button.copy-btn');
+		expect(copyBtn?.disabled).toBe(true);
+
+		// Transitioning back from empty to non-empty renders immediately
+		renderKatexSpy.mockClear();
+		await view.rerender({ ...props, format: 'aligned', groups: [g1, g2] });
+		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
+
+		// Queue an edit, then unmount: pending timer must be cancelled
+		renderKatexSpy.mockClear();
+		await view.rerender({ ...props, format: 'aligned', groups: [g1, makeGroup('g2', 'y = 9')] });
+		expect(renderKatexSpy).not.toHaveBeenCalled();
+		await view.unmount();
+		await vi.advanceTimersByTimeAsync(200);
+		expect(renderKatexSpy).not.toHaveBeenCalled();
 	});
 });
