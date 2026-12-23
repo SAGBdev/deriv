@@ -694,7 +694,7 @@
 		padding-block: var(--md-sys-space-1-5);
 		padding-inline: var(--md-sys-space-2);
 		border-radius: var(--md-sys-shape-corner-small);
-		border: 1px solid var(--md-sys-color-outline-variant);
+		border: 1px solid var(--md-sys-color-outline);
 		background: var(--md-sys-color-surface);
 		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-xs);
@@ -707,7 +707,7 @@
 
 	.outline-item:hover {
 		background: var(--md-sys-color-primary-container);
-		border-color: var(--md-sys-color-outline-variant);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.outline-item.active {
@@ -799,7 +799,6 @@
 
 	.inspector-reopen:hover {
 		background: var(--md-sys-color-primary-container);
-		border-color: var(--md-sys-color-outline);
 	}
 
 	.shortcuts-section {

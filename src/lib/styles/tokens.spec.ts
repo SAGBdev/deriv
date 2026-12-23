@@ -326,7 +326,16 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 				['.model-radio-option', '--md-sys-color-outline'],
 				['.model-radio-option:hover:not(.active)', '--md-sys-color-outline-strong']
 			],
+			'components/workspace/CaptureTabBar.svelte': [
+				['.capture-tab', '--md-sys-color-outline'],
+				['.capture-tab:hover:not(.selected, .error)', '--md-sys-color-outline-strong'],
+				['.link-target-btn', '--md-sys-color-outline'],
+				['.inline-btn', '--md-sys-color-outline'],
+				['.inline-btn:hover', '--md-sys-color-outline-strong']
+			],
 			'components/workspace/InspectorPanel.svelte': [
+				['.outline-item', '--md-sys-color-outline'],
+				['.outline-item:hover', '--md-sys-color-outline-strong'],
 				['.toggle-switch', '--md-sys-color-outline'],
 				['.toggle-switch:hover:not(.on)', '--md-sys-color-outline-strong'],
 				['.toggle-thumb', '--md-sys-color-on-surface-subtle']
@@ -340,6 +349,12 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			'components/simple/SimpleFeed.svelte': [
 				['.sample-card', '--md-sys-color-outline'],
 				['.sample-card:hover:not(:disabled)', '--md-sys-color-outline-strong']
+			],
+			'components/simple/SimpleTurnCard.svelte': [
+				['.thumb-btn', '--md-sys-color-outline'],
+				['.thumb-btn:hover', '--md-sys-color-outline-strong'],
+				['.action-btn.copied', '--md-sys-color-success'],
+				['.action-btn.danger:hover:not(:disabled)', '--md-sys-color-error']
 			]
 		};
 
@@ -351,18 +366,38 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			checkRules(relPath, style, rules);
 		}
 
-		// Verify controls migrated to .ui-btn still carry the primitive class
+		// Verify .capture-tab renders at full opacity at rest so outline/icon contrast stays >= 3:1
+		const captureTabStyle =
+			readFileSync(
+				resolve(import.meta.dirname, '..', 'components/workspace/CaptureTabBar.svelte'),
+				'utf-8'
+			).match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
+		const captureTabRule = captureTabStyle.match(/\.capture-tab\s*\{([^}]*)\}/)?.[1] ?? '';
+		expect(captureTabRule, 'CaptureTabBar .capture-tab resting opacity').toMatch(
+			/opacity\s*:\s*1\b/
+		);
+
+		// Verify controls migrated to .ui-btn still carry the primitive class and don't downgrade borders
 		const migratedToUiBtn: Record<string, readonly string[]> = {
 			'components/ocr/OcrSettingsPanel.svelte': ['flush-cache-btn'],
 			'components/ui/ConfirmDialog.svelte': ['confirm-cancel-btn'],
 			'components/workspace/CanvasStage.svelte': ['sample-dock-btn'],
+			'components/workspace/CaptureTabBar.svelte': ['inline-done-btn'],
+			'components/workspace/InspectorPanel.svelte': ['inspector-reopen'],
 			'components/simple/SimpleHeader.svelte': ['canvas-link', 'model-pill'],
-			'components/simple/SimpleComposer.svelte': ['composer-btn']
+			'components/simple/SimpleComposer.svelte': ['composer-btn'],
+			'components/simple/SimpleCropModal.svelte': ['reset-btn', 'secondary-btn'],
+			'components/simple/SimpleTurnCard.svelte': ['action-btn'],
+			'components/shared/CameraCaptureModal.svelte': ['secondary-btn']
 		};
 
 		for (const [relPath, classes] of Object.entries(migratedToUiBtn)) {
 			const source = readFileSync(resolve(import.meta.dirname, '..', relPath), 'utf-8');
 			const template = source.replace(/<style>[\s\S]*?<\/style>/g, '');
+			const cleanStyle = (source.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '').replace(
+				/\/\*[\s\S]*?\*\//g,
+				''
+			);
 			for (const cls of classes) {
 				const classAttrs = Array.from(
 					template.matchAll(/class=(?:"([^"]*)"|\{\[([\s\S]*?)\]\})/g),
@@ -374,6 +409,29 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 					return hasPrimitive && hasClass;
 				});
 				expect(hasUiBtn, `${relPath} .${cls} uses .ui-btn`).toBe(true);
+
+				const restDecls = Array.from(
+					cleanStyle.matchAll(
+						new RegExp(`(?:^|[}\\n,])\\s*\\.${escapeRe(cls)}\\s*(?:,[^{]*)?\\{([^}]*)\\}`, 'g')
+					),
+					(m) => m[1]
+				).join('\n');
+				expect(restDecls, `${relPath} .${cls} does not downgrade border`).not.toContain(
+					'var(--md-sys-color-outline-variant)'
+				);
+
+				const hoverDecls = Array.from(
+					cleanStyle.matchAll(
+						new RegExp(
+							`(?:^|[}\\n,])\\s*\\.${escapeRe(cls)}:hover(?::not\\([^)]*\\))?\\s*(?:,[^{]*)?\\{([^}]*)\\}`,
+							'g'
+						)
+					),
+					(m) => m[1]
+				).join('\n');
+				expect(hoverDecls, `${relPath} .${cls}:hover does not downgrade border`).not.toMatch(
+					/border(?:-color)?\s*:[^;]*var\(--md-sys-color-outline(?:-variant)?\)/
+				);
 			}
 		}
 	});
