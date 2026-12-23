@@ -3,7 +3,6 @@ import {
 	deleteCanvasDatabase,
 	loadCanvasState,
 	saveCanvasSlices,
-	type PersistedCanvasImage,
 	type PersistedCanvasState,
 	type SaveCanvasSlicesInput,
 	type StorageSlice
@@ -216,9 +215,11 @@ export class CanvasPersistenceManager {
 			saved.strokes.length > 0 || saved.captures.length > 0 || saved.images.length > 0;
 		if (!hasSavedContent) return null;
 
-		const restoredImages = (
-			await Promise.all(saved.images.map((item) => this.hydrateImage(item)))
-		).filter((item): item is CanvasImage => item !== null);
+		const restoredImages: CanvasImage[] = saved.images.map((item) => ({
+			id: item.id,
+			rect: { ...item.rect },
+			persistedBlob: item.blob
+		}));
 		const restoredCaptures = saved.captures.map((item) => hydratePersistedCapture(item));
 
 		return {
@@ -327,19 +328,5 @@ export class CanvasPersistenceManager {
 		this.cancelPendingSave();
 		this.clearDirtyTracking();
 		await this.deleteDatabase();
-	}
-
-	private async hydrateImage(item: PersistedCanvasImage): Promise<CanvasImage | null> {
-		try {
-			const canvas = await this.decodeImageBlob(item.blob);
-			return {
-				id: item.id,
-				rect: { ...item.rect },
-				canvas,
-				persistedBlob: item.blob
-			};
-		} catch {
-			return null;
-		}
 	}
 }

@@ -148,4 +148,46 @@ describe('single async PNG export', () => {
 		expect(loaded.region.width).toBe(320);
 		expect(loaded.region.height).toBe(160);
 	});
+
+	it('decodes intersecting unhydrated images on demand from persistedBlob and closes temporary bitmaps', async () => {
+		const { canvas, ctx } = createMockCanvas();
+		vi.stubGlobal('document', {
+			createElement: vi.fn((tag: string) => {
+				if (tag !== 'canvas') throw new Error(`Unexpected tag: ${tag}`);
+				return canvas;
+			})
+		});
+
+		const mockBitmap = {
+			width: 400,
+			height: 200,
+			close: vi.fn()
+		};
+		const createImageBitmapMock = vi.fn(() => Promise.resolve(mockBitmap));
+		vi.stubGlobal('createImageBitmap', createImageBitmapMock);
+
+		const visibleBlob = new Blob(['visible-img'], { type: 'image/webp' });
+		const offscreenBlob = new Blob(['offscreen-img'], { type: 'image/webp' });
+
+		const region = await exportRegionToPng(
+			[],
+			{ x: 0, y: 0, width: 100, height: 50 },
+			{ padding: 0, scale: 2 },
+			[
+				{ rect: { x: 0, y: 0, width: 100, height: 50 }, persistedBlob: visibleBlob },
+				{ rect: { x: 500, y: 500, width: 100, height: 50 }, persistedBlob: offscreenBlob }
+			]
+		);
+
+		// Only the intersecting image is decoded, native scale 4x (400 / 100) is preserved
+		expect(createImageBitmapMock).toHaveBeenCalledTimes(1);
+		expect(createImageBitmapMock).toHaveBeenCalledWith(visibleBlob, {
+			imageOrientation: 'from-image'
+		});
+		expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+		expect(ctx.drawImage).toHaveBeenCalledWith(mockBitmap, 0, 0, 100, 50);
+		expect(region.width).toBe(400);
+		expect(region.height).toBe(200);
+		expect(mockBitmap.close).toHaveBeenCalledTimes(1);
+	});
 });

@@ -143,10 +143,10 @@ describe('CanvasPersistenceManager', () => {
 		expect(deleteDatabase).toHaveBeenCalledTimes(1);
 	});
 
-	it('hydrates saved state and skips images that fail decoding', async () => {
-		const goodBlob = new Blob(['ok']);
-		const badBlob = new Blob(['corrupt']);
-		const fakeCanvas = { width: 10, height: 10 } as HTMLCanvasElement;
+	it('hydrates saved state with lightweight image placeholders without eager decoding', async () => {
+		const blob1 = new Blob(['ok']);
+		const blob2 = new Blob(['second']);
+		const decodeImageBlob = vi.fn(() => Promise.reject(new Error('should not decode eagerly')));
 
 		const persistence = new CanvasPersistenceManager({
 			getState: () => ({
@@ -163,23 +163,26 @@ describe('CanvasPersistenceManager', () => {
 					captures: [],
 					links: [{ id: 'l1', fromId: 'a', toId: 'b', label: '' }],
 					images: [
-						{ id: 'good', rect: { x: 0, y: 0, width: 10, height: 10 }, blob: goodBlob },
-						{ id: 'bad', rect: { x: 0, y: 0, width: 10, height: 10 }, blob: badBlob }
+						{ id: 'img-1', rect: { x: 0, y: 0, width: 10, height: 10 }, blob: blob1 },
+						{ id: 'img-2', rect: { x: 500, y: 500, width: 20, height: 20 }, blob: blob2 }
 					],
 					updatedAt: 1
 				}),
-			decodeImageBlob: (blob) => {
-				if (blob === badBlob) return Promise.reject(new Error('decode failed'));
-				return Promise.resolve(fakeCanvas);
-			}
+			decodeImageBlob
 		});
 
 		const hydrated = await persistence.loadHydratedState();
 		expect(hydrated).not.toBeNull();
 		expect(hydrated!.camera).toEqual({ x: 5, y: 6, zoom: 2 });
 		expect(hydrated!.strokes).toHaveLength(1);
-		expect(hydrated!.images).toHaveLength(1);
-		expect(hydrated!.images[0].id).toBe('good');
-		expect(hydrated!.images[0].canvas).toBe(fakeCanvas);
+		expect(hydrated!.images).toHaveLength(2);
+		expect(hydrated!.images[0]).toEqual({
+			id: 'img-1',
+			rect: { x: 0, y: 0, width: 10, height: 10 },
+			persistedBlob: blob1
+		});
+		expect(hydrated!.images[0].canvas).toBeUndefined();
+		expect(hydrated!.images[1].persistedBlob).toBe(blob2);
+		expect(decodeImageBlob).not.toHaveBeenCalled();
 	});
 });

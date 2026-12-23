@@ -903,4 +903,63 @@ describe('renderWorkspaceCanvas', () => {
 		expect(borderIdx).toBeGreaterThan(strokeIdx);
 		expect(badgeIdx).toBeGreaterThan(borderIdx);
 	});
+
+	it('renders rounded border frame for undecoded visible images and invalidates backdropCache mid-stroke once decoded', () => {
+		stubCanvasTheme();
+		const backdropContexts: ReturnType<typeof makeMockCtx>[] = [];
+		class MockOffscreenCanvas {
+			width: number;
+			height: number;
+			ctx: ReturnType<typeof makeMockCtx>;
+			constructor(w: number, h: number) {
+				this.width = w;
+				this.height = h;
+				this.ctx = makeMockCtx();
+				backdropContexts.push(this.ctx);
+			}
+			getContext() {
+				return this.ctx;
+			}
+		}
+		vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
+
+		const ctx = makeMockCtx();
+		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
+		const pendingImage: CanvasImage = {
+			id: 'img-pending',
+			rect: { x: 60, y: 60, width: 140, height: 90 },
+			persistedBlob: new Blob(['img'])
+		};
+		const activeStroke = makeStroke('s-active', 100, 100);
+
+		// Frame 1: undecoded visible image draws border frame without calling drawImage on backdrop
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({
+				images: [pendingImage],
+				activeStroke,
+				baseSceneVersion: 0
+			})
+		);
+		expect(backdropContexts).toHaveLength(1);
+		expect(backdropContexts[0].drawImage).not.toHaveBeenCalled();
+		expect(backdropContexts[0].roundRect).toHaveBeenCalledTimes(1);
+		expect(backdropContexts[0].stroke).toHaveBeenCalledTimes(1);
+
+		// Frame 2: image decode finishes during active stroke -> new images array & bumped baseSceneVersion invalidates backdropCache
+		const decodedSurface = { width: 280, height: 180 } as unknown as ImageBitmap;
+		pendingImage.canvas = decodedSurface;
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({
+				images: [pendingImage],
+				activeStroke,
+				baseSceneVersion: 1
+			})
+		);
+		expect(backdropContexts[0].drawImage).toHaveBeenCalledTimes(1);
+		expect(backdropContexts[0].drawImage).toHaveBeenCalledWith(decodedSurface, 60, 60, 140, 90);
+	});
 });

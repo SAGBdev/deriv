@@ -4,9 +4,11 @@ import type { Stroke } from '#lib/canvas/types.ts';
 import { computeCaptureChains } from './graph.ts';
 import { CanvasController } from './canvas-controller.svelte.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
+import * as storage from './storage.ts';
 import type { CaptureGroup } from './types.ts';
 
 vi.mock('./graph.ts', { spy: true });
+vi.mock('./storage.ts', { spy: true });
 
 function makeStroke(id: string, x: number, y: number): Stroke {
 	const points = [
@@ -313,5 +315,110 @@ describe('CanvasController non-blocking image import', () => {
 		});
 
 		controller.dispose();
+	});
+});
+
+describe('CanvasController non-blocking workspace restore', () => {
+	it('restores strokes, camera, captures, links, and image placeholders before image decodes resolve and preserves early strokes', async () => {
+		// Create a real 2x2 PNG blob for createImageBitmap
+		const imgCanvas = document.createElement('canvas');
+		imgCanvas.width = 20;
+		imgCanvas.height = 10;
+		const imgBlob = await new Promise<Blob>((resolve) =>
+			imgCanvas.toBlob((b) => resolve(b!), 'image/png')
+		);
+		const offscreenBlob = new Blob([imgBlob], { type: 'image/png' });
+
+		const savedStroke = makeStroke('saved-s1', 40, 40);
+		const loadSpy = vi.spyOn(storage, 'loadCanvasState').mockResolvedValue({
+			camera: { x: 15, y: 25, zoom: 1.25 },
+			strokes: [savedStroke],
+			captures: [
+				{
+					id: 'cap-1',
+					rect: { x: 30, y: 30, width: 120, height: 70 },
+					modelLabel: 'Mock',
+					modelOverride: null,
+					latex: 'x^2',
+					comment: '',
+					ocrNote: null
+				}
+			],
+			links: [{ id: 'l-1', fromId: 'cap-1', toId: 'cap-2', label: '' }],
+			images: [
+				{ id: 'img-visible', rect: { x: 50, y: 50, width: 160, height: 100 }, blob: imgBlob },
+				{
+					id: 'img-offscreen',
+					rect: { x: 4000, y: 4000, width: 160, height: 100 },
+					blob: offscreenBlob
+				}
+			],
+			updatedAt: Date.now()
+		});
+
+		const origCreateImageBitmap = window.createImageBitmap.bind(window);
+		let releaseDecode!: () => void;
+		const decodeGate = new Promise<void>((resolve) => {
+			releaseDecode = resolve;
+		});
+		const bitmapSpy = vi
+			.spyOn(window, 'createImageBitmap')
+			.mockImplementation(async (...args: Parameters<typeof window.createImageBitmap>) => {
+				await decodeGate;
+				return origCreateImageBitmap(...args);
+			});
+
+		const controller = makeController();
+		const canvas = document.createElement('canvas');
+		canvas.style.width = '800px';
+		canvas.style.height = '600px';
+		document.body.appendChild(canvas);
+		vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
+		const detach = controller.attachCanvas(canvas);
+
+		try {
+			// Restores strokes, camera, captures, links, and image placeholders while decode is still pending
+			await vi.waitFor(() => {
+				expect(controller.strokeCount).toBe(1);
+			});
+			expect(controller.camera).toEqual({ x: 15, y: 25, zoom: 1.25 });
+			expect(controller.captureGroups).toHaveLength(1);
+			expect(controller.links).toHaveLength(1);
+			expect(controller.images).toHaveLength(2);
+			expect(controller.images[0].canvas).toBeUndefined();
+			expect(controller.images[1].canvas).toBeUndefined();
+
+			// Drawing immediately while image decode is pending keeps all restored content + new stroke
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', { button: 0, pointerId: 7, clientX: 200, clientY: 200 })
+			);
+			controller.handlePointerMove(
+				new PointerEvent('pointermove', { button: 0, pointerId: 7, clientX: 240, clientY: 220 })
+			);
+			controller.finishPointer(
+				new PointerEvent('pointerup', { button: 0, pointerId: 7, clientX: 240, clientY: 220 })
+			);
+			expect(controller.strokeCount).toBe(2);
+			expect(controller.captureGroups).toHaveLength(1);
+			expect(controller.images).toHaveLength(2);
+
+			// Only the visible image queued a decode; offscreen image did not
+			expect(bitmapSpy).toHaveBeenCalledTimes(1);
+			expect(bitmapSpy).toHaveBeenCalledWith(imgBlob, { imageOrientation: 'from-image' });
+
+			// Releasing decode hydrates only the visible image
+			releaseDecode();
+			await vi.waitFor(() => {
+				expect(controller.images[0].canvas).toBeDefined();
+			});
+			expect(controller.images[1].canvas).toBeUndefined();
+		} finally {
+			releaseDecode();
+			detach();
+			controller.dispose();
+			canvas.remove();
+			bitmapSpy.mockRestore();
+			loadSpy.mockRestore();
+		}
 	});
 });
