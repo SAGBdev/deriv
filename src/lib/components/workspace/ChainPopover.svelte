@@ -9,11 +9,8 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
-	import {
-		composeChainLatex,
-		composeChainOutput,
-		type CaptureChain
-	} from '#lib/workspace/graph.ts';
+	import { composeChainLatex, composeChainOutput } from '#lib/workspace/chain-format.ts';
+	import type { CaptureChain } from '#lib/workspace/graph.ts';
 	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
 	import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
 

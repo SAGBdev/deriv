@@ -2,12 +2,8 @@ import { applyCameraTransform, screenToWorld } from '#lib/canvas/camera.ts';
 import { rectsIntersect } from '#lib/canvas/geometry.ts';
 import { drawStroke } from '#lib/canvas/stroke-renderer.ts';
 import type { Camera, Rect, Stroke } from '#lib/canvas/types.ts';
-import {
-	clipRayToRectEdge,
-	computeLinkCurve,
-	type CaptureChain,
-	type LinkCurveGeometry
-} from './graph.ts';
+import type { CaptureChain } from './graph.ts';
+import { clipRayToRectEdge, computeLinkCurve, type LinkCurveGeometry } from './link-geometry.ts';
 import type { CanvasImage, CaptureGroup, CaptureLink, LinkDragState, ShrinkAnim } from './types.ts';
 
 interface CachedCanvasTheme {

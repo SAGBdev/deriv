@@ -8,8 +8,8 @@ import {
 	collectStrokesForGroups as collectStrokesForGroupsPure,
 	materializePastedBundle
 } from './clipboard.ts';
+import { composeChainOutput } from './chain-format.ts';
 import {
-	composeChainOutput,
 	computeCaptureChains,
 	hasDirectLink,
 	wouldCreateCycle,
