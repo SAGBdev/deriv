@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFocusRegistry, focusTarget } from './focus-registry.ts';
 import {
 	activeFocusableElement,
 	focusFirst,
@@ -17,6 +18,7 @@ interface MockElementOptions {
 	tagName?: string;
 	type?: string;
 	inertAncestor?: boolean;
+	docOrder?: number;
 }
 
 function createMockElement(opts: MockElementOptions = {}) {
@@ -24,6 +26,7 @@ function createMockElement(opts: MockElementOptions = {}) {
 	const hasTabIndexAttr = opts.hasTabIndexAttr ?? false;
 	const disabled = opts.disabled ?? false;
 	const visible = opts.visible ?? true;
+	const docOrder = opts.docOrder;
 
 	const el = {
 		isConnected: opts.isConnected ?? true,
@@ -42,7 +45,18 @@ function createMockElement(opts: MockElementOptions = {}) {
 			if (opts.inertAncestor && selector.includes('[inert]')) return {};
 			return null;
 		},
-		checkVisibility: () => visible
+		checkVisibility: () => visible,
+		...(docOrder !== undefined
+			? {
+					__docOrder: docOrder,
+					compareDocumentPosition: (other: { __docOrder?: number }) => {
+						const otherOrder = other.__docOrder ?? 0;
+						if (docOrder < otherOrder) return 4; // DOCUMENT_POSITION_FOLLOWING
+						if (docOrder > otherOrder) return 2; // DOCUMENT_POSITION_PRECEDING
+						return 0;
+					}
+				}
+			: {})
 	} as unknown as HTMLElement;
 
 	return { el, focus };
@@ -98,35 +112,94 @@ describe('a11y focus helper', () => {
 		expect(landmark.focus).toHaveBeenCalledTimes(1);
 	});
 
-	it('resolves CSS selectors and lazy resolver functions after tick()', async () => {
+	it('resolves typed focus targets and lazy resolver functions after tick()', async () => {
+		const registry = createFocusRegistry();
 		const fallback = createMockElement({ tabIndex: -1, hasTabIndexAttr: true });
-		const querySelector = vi.fn((selector: string) =>
-			selector === '#workspace-main' ? fallback.el : null
-		);
-		vi.stubGlobal('document', { querySelector });
+		registry.register('workspace-main', fallback.el);
 
 		let lazyTarget: HTMLElement | null = null;
-		const candidates: FocusCandidate[] = [() => lazyTarget, '.missing-target', '#workspace-main'];
+		const candidates: FocusCandidate[] = [
+			() => lazyTarget,
+			focusTarget('inspector-reopen'),
+			focusTarget('workspace-main')
+		];
 
-		const promise = restoreFocusAfterTick(candidates);
-		// Even if lazyTarget stays null, selector fallback resolves after tick()
+		const promise = restoreFocusAfterTick(candidates, { registry });
 		const result = await promise;
 
 		expect(result).toBe(fallback.el);
-		expect(querySelector).toHaveBeenCalledWith('.missing-target');
-		expect(querySelector).toHaveBeenCalledWith('#workspace-main');
 		expect(fallback.focus).toHaveBeenCalledTimes(1);
+		expect(fallback.focus).toHaveBeenCalledWith();
 
-		// When lazy resolver yields a connected element after tick(), it wins over selector fallback
+		// When lazy resolver yields a connected element after tick(), it wins over registry fallback
 		const lateEl = createMockElement();
 		fallback.focus.mockClear();
-		const latePromise = restoreFocusAfterTick([() => lazyTarget, '#workspace-main']);
+		const latePromise = restoreFocusAfterTick([() => lazyTarget, focusTarget('workspace-main')], {
+			registry,
+			preventScroll: true
+		});
 		lazyTarget = lateEl.el;
 		const lateResult = await latePromise;
 
 		expect(lateResult).toBe(lateEl.el);
 		expect(lateEl.focus).toHaveBeenCalledTimes(1);
+		expect(lateEl.focus).toHaveBeenCalledWith({ preventScroll: true });
 		expect(fallback.focus).not.toHaveBeenCalled();
+	});
+
+	it('supports keyed and unkeyed registration, multiple targets, DOM order, and cleanup', () => {
+		const registry = createFocusRegistry();
+		const turn1Primary = createMockElement({ disabled: true, docOrder: 1 });
+		const turn1Edit = createMockElement({ docOrder: 2 });
+		const turn2Primary = createMockElement({ docOrder: 3 });
+
+		// Register out of DOM order to verify compareDocumentPosition sorting
+		const detachTurn2 = registry.register(
+			['simple-turn-primary', 'simple-turn-action'],
+			turn2Primary.el,
+			'turn-2'
+		);
+		const detachTurn1Primary = registry.register(
+			['simple-turn-primary', 'simple-turn-action'],
+			turn1Primary.el,
+			'turn-1'
+		);
+		const detachTurn1Edit = registry.register('simple-turn-action', turn1Edit.el, 'turn-1');
+
+		// Keyed lookup for turn-2 finds turn-2's primary button
+		expect(registry.resolve('simple-turn-primary', 'turn-2')).toBe(turn2Primary.el);
+
+		// Keyed lookup for turn-1 skips disabled primary and finds enabled edit action
+		expect(registry.resolve('simple-turn-primary', 'turn-1')).toBeNull();
+		expect(registry.resolve('simple-turn-action', 'turn-1')).toBe(turn1Edit.el);
+
+		// Unkeyed lookup sorts in DOM order and skips disabled turn1Primary
+		expect(focusFirst([focusTarget('simple-turn-action')], { registry })).toBe(turn1Edit.el);
+		expect(turn1Edit.focus).toHaveBeenCalledTimes(1);
+
+		// Detaching removes both keyed and unkeyed entries
+		detachTurn1Edit();
+		expect(registry.resolve('simple-turn-action', 'turn-1')).toBeNull();
+		expect(registry.resolve('simple-turn-action')).toBe(turn2Primary.el);
+
+		detachTurn1Primary();
+		detachTurn2();
+		expect(registry.resolveAll('simple-turn-primary')).toEqual([]);
+		expect(registry.resolveAll('simple-turn-action')).toEqual([]);
+	});
+
+	it('cleans up elements automatically when the @attach teardown runs', () => {
+		const registry = createFocusRegistry();
+		const btn = createMockElement();
+
+		const attachment = registry.attach('simple-model-pill');
+		const cleanup = attachment(btn.el);
+
+		expect(registry.resolve('simple-model-pill')).toBe(btn.el);
+		if (typeof cleanup === 'function') {
+			cleanup();
+		}
+		expect(registry.resolve('simple-model-pill')).toBeNull();
 	});
 
 	it('returns the active focusable element excluding document.body', () => {
@@ -146,18 +219,59 @@ describe('a11y focus helper', () => {
 		expect(activeFocusableElement()).toBe(btn.el);
 	});
 
-	it('returns null safely when no candidate is focusable or document is unavailable', async () => {
+	it('handles missing registry and unfocusable candidates safely', async () => {
 		const disconnected = createMockElement({ isConnected: false });
 		expect(isFocusableElement(null)).toBe(false);
 		expect(isFocusableElement(disconnected.el)).toBe(false);
 
-		const result = await restoreFocusAfterTick([null, undefined, '.nonexistent', disconnected.el]);
+		const result = await restoreFocusAfterTick([
+			null,
+			undefined,
+			focusTarget('simple-main'),
+			disconnected.el
+		]);
 
 		expect(result).toBeNull();
 		expect(disconnected.focus).not.toHaveBeenCalled();
 	});
 
-	it('cancels superseded restoreFocusAfterTick calls so only the latest call focuses', async () => {
+	it('cancels superseded restoreFocusAfterTick calls per registry without blocking other registries', async () => {
+		const sharedRegistry = createFocusRegistry();
+		const separateRegistry = createFocusRegistry();
+
+		const firstTarget = createMockElement();
+		const secondTarget = createMockElement();
+		const isolatedTarget = createMockElement();
+
+		sharedRegistry.register('simple-turn-action', firstTarget.el, 't1');
+		sharedRegistry.register('simple-turn-action', secondTarget.el, 't2');
+		separateRegistry.register('workspace-main', isolatedTarget.el);
+
+		const firstPromise = restoreFocusAfterTick([focusTarget('simple-turn-action', 't1')], {
+			registry: sharedRegistry
+		});
+		const secondPromise = restoreFocusAfterTick([focusTarget('simple-turn-action', 't2')], {
+			registry: sharedRegistry
+		});
+		const separatePromise = restoreFocusAfterTick([focusTarget('workspace-main')], {
+			registry: separateRegistry
+		});
+
+		const [firstResult, secondResult, separateResult] = await Promise.all([
+			firstPromise,
+			secondPromise,
+			separatePromise
+		]);
+
+		expect(firstResult).toBeNull();
+		expect(firstTarget.focus).not.toHaveBeenCalled();
+		expect(secondResult).toBe(secondTarget.el);
+		expect(secondTarget.focus).toHaveBeenCalledTimes(1);
+		expect(separateResult).toBe(isolatedTarget.el);
+		expect(isolatedTarget.focus).toHaveBeenCalledTimes(1);
+	});
+
+	it('cancels superseded restoreFocusAfterTick calls using module fallback when no registry is given', async () => {
 		const firstTarget = createMockElement();
 		const secondTarget = createMockElement();
 

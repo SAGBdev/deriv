@@ -4,6 +4,7 @@
 		announcePolite,
 		clearAnnouncerThrottle
 	} from '#lib/a11y/announcer.svelte.ts';
+	import { focusTarget, useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import { activeFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -41,9 +42,9 @@
 	}: Props = $props();
 
 	let editing = $state(false);
-	let cardEl = $state<HTMLElement | null>(null);
 
 	const editorId = $props.id();
+	const focusRegistry = useFocusRegistry();
 
 	const committedModelValue = $derived(
 		turn.modelOverride ? serializeModelSelection(turn.modelOverride) : activeModelValue
@@ -74,13 +75,16 @@
 	let lastAnnouncedError: string | null = null;
 
 	function focusCardPrimaryControl() {
-		void restoreFocusAfterTick([
-			() => cardEl?.querySelector<HTMLElement>('.running-actions .action-btn'),
-			() => cardEl?.querySelector<HTMLElement>('.action-btn.primary'),
-			() => cardEl?.querySelector<HTMLElement>('.action-btn'),
-			() => cardEl?.querySelector<HTMLElement>('.thumb-btn'),
-			'#simple-main'
-		]);
+		void restoreFocusAfterTick(
+			[
+				focusTarget('simple-turn-running-action', turn.id),
+				focusTarget('simple-turn-primary', turn.id),
+				focusTarget('simple-turn-action', turn.id),
+				focusTarget('simple-turn-thumb', turn.id),
+				focusTarget('simple-main')
+			],
+			{ registry: focusRegistry }
+		);
 	}
 
 	$effect(() => {
@@ -97,13 +101,16 @@
 			}
 		}
 		if (wasRunning && !running) {
-			void restoreFocusAfterTick([
-				activeFocusableElement,
-				() => cardEl?.querySelector<HTMLElement>('.action-btn.primary'),
-				() => cardEl?.querySelector<HTMLElement>('.action-btn'),
-				() => cardEl?.querySelector<HTMLElement>('.thumb-btn'),
-				'#simple-main'
-			]);
+			void restoreFocusAfterTick(
+				[
+					activeFocusableElement,
+					focusTarget('simple-turn-primary', turn.id),
+					focusTarget('simple-turn-action', turn.id),
+					focusTarget('simple-turn-thumb', turn.id),
+					focusTarget('simple-main')
+				],
+				{ registry: focusRegistry }
+			);
 		}
 		wasRunning = running;
 		return () => {
@@ -136,13 +143,16 @@
 		// Schedule fallback focus before notifying parent so SimpleFeed's neighbor
 		// handoff supersedes this token via restoreFocusAfterTick's latest-wins guard,
 		// while standalone usage still restores focus to a surviving control or #simple-main.
-		void restoreFocusAfterTick([
-			activeFocusableElement,
-			'.turn-exchange .action-btn.primary',
-			'.turn-exchange .action-btn',
-			'.turn-exchange .thumb-btn',
-			'#simple-main'
-		]);
+		void restoreFocusAfterTick(
+			[
+				activeFocusableElement,
+				focusTarget('simple-turn-primary'),
+				focusTarget('simple-turn-action'),
+				focusTarget('simple-turn-thumb'),
+				focusTarget('simple-main')
+			],
+			{ registry: focusRegistry }
+		);
 		onDelete(turn.id);
 	}
 
@@ -162,17 +172,13 @@
 	}
 </script>
 
-<article
-	bind:this={cardEl}
-	class="turn-exchange"
-	data-turn-id={turn.id}
-	aria-label="Recognition {index}"
->
+<article class="turn-exchange" data-turn-id={turn.id} aria-label="Recognition {index}">
 	<div class="bubble-row user-row">
 		<div class="user-bubble">
 			<button
 				type="button"
 				class="thumb-btn"
+				{@attach focusRegistry?.attach('simple-turn-thumb', turn.id)}
 				onclick={() => onInspectImage(turn)}
 				aria-label="View full-size image for recognition {index}"
 			>
@@ -221,7 +227,15 @@
 						></div>
 					</div>
 					<div class="running-actions">
-						<button type="button" class="ui-btn ui-btn-sm action-btn" onclick={handleCancel}>
+						<button
+							type="button"
+							class="ui-btn ui-btn-sm action-btn"
+							{@attach focusRegistry?.attach(
+								['simple-turn-running-action', 'simple-turn-action'],
+								turn.id
+							)}
+							onclick={handleCancel}
+						>
 							<Icon name="x" size={14} />
 							<span>Cancel</span>
 						</button>
@@ -236,18 +250,25 @@
 					<button
 						type="button"
 						class="ui-btn ui-btn-sm ui-btn-primary action-btn primary"
+						{@attach focusRegistry?.attach(['simple-turn-primary', 'simple-turn-action'], turn.id)}
 						onclick={handleRetry}
 					>
 						<Icon name="refresh-cw" size={14} />
 						<span>Retry</span>
 					</button>
-					<button type="button" class="ui-btn ui-btn-sm action-btn" onclick={onOpenSettings}>
+					<button
+						type="button"
+						class="ui-btn ui-btn-sm action-btn"
+						{@attach focusRegistry?.attach('simple-turn-action', turn.id)}
+						onclick={onOpenSettings}
+					>
 						<Icon name="sliders" size={14} />
 						<span>Settings</span>
 					</button>
 					<button
 						type="button"
 						class="ui-btn ui-btn-sm ui-btn-danger action-btn danger icon-only"
+						{@attach focusRegistry?.attach('simple-turn-action', turn.id)}
 						onclick={handleDelete}
 						aria-label="Delete recognition {index}"
 						title="Delete"
@@ -261,6 +282,7 @@
 					<button
 						type="button"
 						class="ui-btn ui-btn-sm ui-btn-primary action-btn primary"
+						{@attach focusRegistry?.attach(['simple-turn-primary', 'simple-turn-action'], turn.id)}
 						onclick={handleRetry}
 					>
 						<Icon name="refresh-cw" size={14} />
@@ -269,6 +291,7 @@
 					<button
 						type="button"
 						class="ui-btn ui-btn-sm ui-btn-danger action-btn danger icon-only"
+						{@attach focusRegistry?.attach('simple-turn-action', turn.id)}
 						onclick={handleDelete}
 						aria-label="Delete recognition {index}"
 						title="Delete"
@@ -311,6 +334,7 @@
 							'primary',
 							{ copied: turn.copiedMode === 'llm' }
 						]}
+						{@attach focusRegistry?.attach(['simple-turn-primary', 'simple-turn-action'], turn.id)}
 						onclick={() => onCopy(turn.id, 'llm')}
 						disabled={!turn.latex.trim()}
 					>
@@ -321,6 +345,7 @@
 					<button
 						type="button"
 						class={['ui-btn', 'ui-btn-sm', 'action-btn', { copied: turn.copiedMode === 'raw' }]}
+						{@attach focusRegistry?.attach('simple-turn-action', turn.id)}
 						onclick={() => onCopy(turn.id, 'raw')}
 						disabled={!turn.latex.trim()}
 					>
@@ -331,6 +356,7 @@
 					<button
 						type="button"
 						class={['ui-btn', 'ui-btn-sm', 'action-btn', { active: editing }]}
+						{@attach focusRegistry?.attach('simple-turn-action', turn.id)}
 						onclick={() => (editing = !editing)}
 						aria-expanded={editing}
 						aria-controls={editing ? editorId : undefined}
@@ -350,6 +376,7 @@
 						<button
 							type="button"
 							class="ui-btn ui-btn-sm action-btn icon-only"
+							{@attach focusRegistry?.attach('simple-turn-action', turn.id)}
 							onclick={handleRerun}
 							aria-label="Rerun recognition {index}"
 							title="Rerun"
@@ -361,6 +388,7 @@
 					<button
 						type="button"
 						class="ui-btn ui-btn-sm ui-btn-danger action-btn danger icon-only"
+						{@attach focusRegistry?.attach('simple-turn-action', turn.id)}
 						onclick={handleDelete}
 						aria-label="Delete recognition {index}"
 						title="Delete"

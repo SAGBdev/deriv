@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 
 	interface Props {
@@ -8,6 +9,8 @@
 	}
 
 	let { disabled = false, onPickFile, onOpenDesktopCamera }: Props = $props();
+
+	const focusRegistry = useFocusRegistry();
 
 	let cameraInputEl = $state<HTMLInputElement | null>(null);
 	let galleryInputEl = $state<HTMLInputElement | null>(null);
@@ -61,6 +64,7 @@
 			<button
 				type="button"
 				class="ui-btn ui-btn-primary composer-btn"
+				{@attach focusRegistry?.attach('simple-composer-btn')}
 				onclick={handleCameraClick}
 				{disabled}
 				aria-label="Take photo with camera"
@@ -72,6 +76,7 @@
 			<button
 				type="button"
 				class="ui-btn composer-btn"
+				{@attach focusRegistry?.attach('simple-composer-btn')}
 				onclick={() => galleryInputEl?.click()}
 				{disabled}
 				aria-label="Upload image from gallery"

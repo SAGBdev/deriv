@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import type { CaptureBarActions } from './contracts.ts';
 
@@ -11,6 +12,8 @@
 		isZoomed?: boolean;
 		hasError?: boolean;
 		captureIndex?: number;
+		captureId?: string;
+		isSelected?: boolean;
 		actions: CaptureBarActions;
 	}
 
@@ -23,8 +26,12 @@
 		isZoomed = false,
 		hasError = false,
 		captureIndex,
+		captureId,
+		isSelected = false,
 		actions
 	}: Props = $props();
+
+	const focusRegistry = useFocusRegistry();
 
 	const rerunAriaLabel = $derived(
 		captureIndex !== undefined ? `Re-run OCR for capture ${captureIndex}` : 'Re-run OCR'
@@ -129,6 +136,12 @@
 	<button
 		type="button"
 		class={['ui-btn-icon', 'tab-btn', 'toggle-capture-btn', { open: isOpen }]}
+		{@attach captureId !== undefined
+			? focusRegistry?.attach(
+					isSelected ? ['capture-toggle', 'capture-toggle-selected'] : 'capture-toggle',
+					captureId
+				)
+			: undefined}
 		onclick={actions.onClose}
 		aria-label={toggleAriaLabel}
 		aria-expanded={isOpen}

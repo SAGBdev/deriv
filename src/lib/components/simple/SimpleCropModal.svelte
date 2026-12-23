@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
+	import { useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import { restoreFocusAfterTick, type FocusCandidate } from '#lib/a11y/focus.ts';
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -59,6 +60,7 @@
 	let surfaceEl = $state<HTMLDivElement | null>(null);
 	let cropBoxEl = $state<HTMLDivElement | null>(null);
 	let selectRegionBtnEl = $state<HTMLButtonElement | null>(null);
+	const focusRegistry = useFocusRegistry();
 
 	let cachedSurfaceRect: DOMRect | null = null;
 	let pendingPointerClient: { x: number; y: number } | null = null;
@@ -264,7 +266,7 @@
 		crop = { ...DEFAULT_CROP_RECT };
 		announceCropBounds(crop);
 		if (focusBox) {
-			void restoreFocusAfterTick([() => cropBoxEl]);
+			void restoreFocusAfterTick([() => cropBoxEl], { registry: focusRegistry });
 		}
 	}
 
@@ -272,7 +274,7 @@
 		crop = null;
 		announcePolite('Crop cleared. Full image selected.');
 		if (focusSelectButton) {
-			void restoreFocusAfterTick([() => selectRegionBtnEl]);
+			void restoreFocusAfterTick([() => selectRegionBtnEl], { registry: focusRegistry });
 		}
 	}
 

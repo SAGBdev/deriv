@@ -2,6 +2,7 @@ import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
+import { createFocusRegistry, FOCUS_REGISTRY_CONTEXT_KEY } from '#lib/a11y/focus-registry.ts';
 import { loadKatex, renderKatexSync } from '#lib/latex/katex.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
 import type { SimpleTurn } from '#lib/simple/types.ts';
@@ -181,11 +182,12 @@ describe('SimpleTurnCard model selection and rerun', () => {
 		document.body.appendChild(simpleMain);
 
 		try {
+			const focusRegistry = createFocusRegistry();
+			focusRegistry.register('simple-main', simpleMain);
 			const turn = $state(makeTurn('', { status: 'running' }));
 			let unmountView: (() => Promise<void>) | null = null;
-			const view = await render(
-				SimpleTurnCard,
-				makeProps({
+			const view = await render(SimpleTurnCard, {
+				props: makeProps({
 					turn,
 					onCancel: () => {
 						turn.status = 'cancelled';
@@ -197,8 +199,9 @@ describe('SimpleTurnCard model selection and rerun', () => {
 					onDelete: () => {
 						void unmountView?.();
 					}
-				})
-			);
+				}),
+				context: new Map([[FOCUS_REGISTRY_CONTEXT_KEY, focusRegistry]])
+			});
 			unmountView = view.unmount;
 
 			// Cancel (running -> cancelled) focuses Retry

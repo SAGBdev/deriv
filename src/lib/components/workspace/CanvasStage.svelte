@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
-	import { activeFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
+	import { focusTarget, useFocusRegistry } from '#lib/a11y/focus-registry.ts';
+	import {
+		activeFocusableElement,
+		restoreFocusAfterTick,
+		type FocusCandidate
+	} from '#lib/a11y/focus.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
@@ -64,32 +69,36 @@
 	});
 
 	const sampleLoader = new SampleLoader();
+	const focusRegistry = useFocusRegistry();
 	let mainEl = $state<HTMLElement | null>(null);
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 
 	$effect(() => {
 		controller.setDraftCaptureSettledHandler((outcome, group, announceCancel) => {
 			if (outcome === 'committed') {
-				const groupSelector = group
-					? `.capture-tab-anchor[data-capture-id="${CSS.escape(group.id)}"] .toggle-capture-btn`
-					: null;
-				void restoreFocusAfterTick([
-					groupSelector,
-					'.capture-tab.selected .toggle-capture-btn',
-					'.inspector-tab.active',
-					'.mode-guide .guide-action',
+				const candidates: FocusCandidate[] = [];
+				if (group) {
+					candidates.push(focusTarget('capture-toggle', group.id));
+				}
+				candidates.push(
+					focusTarget('capture-toggle-selected'),
+					focusTarget('inspector-tab-active'),
+					focusTarget('mode-guide-action'),
 					() => canvasEl,
 					() => mainEl
-				]);
+				);
+				void restoreFocusAfterTick(candidates, { registry: focusRegistry });
 				return;
 			}
 
 			if (announceCancel) {
-				void restoreFocusAfterTick([() => canvasEl, () => mainEl]);
+				void restoreFocusAfterTick([() => canvasEl, () => mainEl], { registry: focusRegistry });
 				return;
 			}
 
-			void restoreFocusAfterTick([activeFocusableElement, () => canvasEl, () => mainEl]);
+			void restoreFocusAfterTick([activeFocusableElement, () => canvasEl, () => mainEl], {
+				registry: focusRegistry
+			});
 		});
 
 		return () => {
@@ -101,6 +110,7 @@
 <main
 	id="workspace-main"
 	bind:this={mainEl}
+	{@attach focusRegistry?.attach('workspace-main')}
 	tabindex="-1"
 	aria-label="Math canvas workspace"
 	class={['canvas-stage', { 'drag-over': controller.isDragOver }]}
@@ -113,6 +123,7 @@
 	<canvas
 		bind:this={canvasEl}
 		{@attach controller.attachCanvas}
+		{@attach focusRegistry?.attach('workspace-canvas')}
 		role="application"
 		aria-roledescription="interactive math canvas"
 		tabindex="0"

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import {
 		activeFocusableElement,
 		isFocusableElement,
@@ -52,6 +53,7 @@
 	const uid = $props.id();
 	const titleId = `${uid}-title`;
 	const descriptionId = `${uid}-desc`;
+	const focusRegistry = useFocusRegistry();
 
 	const computedLabelledBy = $derived(ariaLabel ? undefined : titleId);
 	const computedDescribedBy = $derived(hasDescription ? descriptionId : undefined);
@@ -97,11 +99,14 @@
 			}
 			const fallbackCandidates = getFallbackCandidates();
 			if (fallbackCandidates.length > 0) {
-				void restoreFocusAfterTick([
-					() => (isFocusableElement(previousFocus) ? previousFocus : null),
-					activeFocusableElement,
-					...fallbackCandidates
-				]);
+				void restoreFocusAfterTick(
+					[
+						() => (isFocusableElement(previousFocus) ? previousFocus : null),
+						activeFocusableElement,
+						...fallbackCandidates
+					],
+					{ registry: focusRegistry }
+				);
 			}
 		};
 	}

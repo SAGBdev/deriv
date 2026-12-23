@@ -1,6 +1,7 @@
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { describe, expect, it, vi } from 'vitest';
+import { createFocusRegistry, FOCUS_REGISTRY_CONTEXT_KEY } from '#lib/a11y/focus-registry.ts';
 import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
 import CaptureTabBar from './CaptureTabBar.svelte';
@@ -86,17 +87,20 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		};
 
 		const view = await render(CaptureTabBar, {
-			groups: [g1, g2],
-			camera: { x: 0, y: 0, zoom: 1 },
-			state: {
-				selectedIds: new Set<string>(['g1']),
-				movingCaptureId: 'g1',
-				linkingFromCaptureId: null,
-				eligibleLinkTargets: [],
-				viewportWidth: 800,
-				viewportHeight: 600
+			props: {
+				groups: [g1, g2],
+				camera: { x: 0, y: 0, zoom: 1 },
+				state: {
+					selectedIds: new Set<string>(['g1']),
+					movingCaptureId: 'g1',
+					linkingFromCaptureId: null,
+					eligibleLinkTargets: [],
+					viewportWidth: 800,
+					viewportHeight: 600
+				},
+				actions
 			},
-			actions
+			context: new Map([[FOCUS_REGISTRY_CONTEXT_KEY, createFocusRegistry()]])
 		});
 
 		const doneBtn = document.querySelector<HTMLButtonElement>('.move-panel .inline-done-btn')!;
@@ -171,15 +175,18 @@ describe('CaptureTabBar culling and transform positioning', () => {
 
 		try {
 			const view = await render(CaptureTabBar, {
-				groups: [g1],
-				camera: { x: 0, y: 0, zoom: 1 },
-				state: {
-					selectedIds: new Set<string>(['g1']),
-					movingCaptureId: 'g1',
-					viewportWidth: 800,
-					viewportHeight: 600
+				props: {
+					groups: [g1],
+					camera: { x: 0, y: 0, zoom: 1 },
+					state: {
+						selectedIds: new Set<string>(['g1']),
+						movingCaptureId: 'g1',
+						viewportWidth: 800,
+						viewportHeight: 600
+					},
+					actions: baseHandlers()
 				},
-				actions: baseHandlers()
+				context: new Map([[FOCUS_REGISTRY_CONTEXT_KEY, createFocusRegistry()]])
 			});
 
 			externalBtn.focus();

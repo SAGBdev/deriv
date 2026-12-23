@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+	import { focusTarget, useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
@@ -53,6 +54,7 @@
 	const inspectorTabId = `${uid}-tab-inspector`;
 	const outlineTabId = `${uid}-tab-outline`;
 	const panelId = `${uid}-panel`;
+	const focusRegistry = useFocusRegistry();
 
 	let outlineExpanded = $state(false);
 	let resizing = $state(false);
@@ -216,25 +218,38 @@
 				controller.closePopover();
 			}
 		}
-		void restoreFocusAfterTick(['.inspector-reopen', 'canvas', '#workspace-main']);
+		void restoreFocusAfterTick(
+			[
+				focusTarget('inspector-reopen'),
+				focusTarget('workspace-canvas'),
+				focusTarget('workspace-main')
+			],
+			{ registry: focusRegistry }
+		);
 	}
 
 	function reopenInspector() {
 		outlineExpanded = true;
-		void restoreFocusAfterTick([
-			`#${outlineTabId}`,
-			'.inspector-tabs [role="tab"][aria-selected="true"]',
-			'.inspector-tabs .inspector-tab'
-		]);
+		void restoreFocusAfterTick(
+			[
+				focusTarget('inspector-outline-tab'),
+				focusTarget('inspector-tab-active'),
+				focusTarget('inspector-tab')
+			],
+			{ registry: focusRegistry }
+		);
 	}
 
 	function restoreAfterDockedClose() {
-		void restoreFocusAfterTick([
-			'.inspector-reopen',
-			'.inspector-tabs [role="tab"][aria-selected="true"]',
-			'canvas',
-			'#workspace-main'
-		]);
+		void restoreFocusAfterTick(
+			[
+				focusTarget('inspector-reopen'),
+				focusTarget('inspector-tab-active'),
+				focusTarget('workspace-canvas'),
+				focusTarget('workspace-main')
+			],
+			{ registry: focusRegistry }
+		);
 	}
 
 	function handleCloseDockedChain() {
@@ -364,6 +379,9 @@
 								aria-controls={panelId}
 								tabindex={!outlineExpanded ? 0 : -1}
 								class={['inspector-tab', { active: !outlineExpanded }]}
+								{@attach focusRegistry?.attach(
+									!outlineExpanded ? ['inspector-tab', 'inspector-tab-active'] : 'inspector-tab'
+								)}
 								onclick={() => (outlineExpanded = false)}
 								onkeydown={(e) =>
 									handleRovingKeydown(e, {
@@ -386,6 +404,11 @@
 							aria-controls={panelId}
 							tabindex={!hasInspectorTarget || outlineExpanded ? 0 : -1}
 							class={['inspector-tab', { active: !hasInspectorTarget || outlineExpanded }]}
+							{@attach focusRegistry?.attach(
+								!hasInspectorTarget || outlineExpanded
+									? ['inspector-outline-tab', 'inspector-tab', 'inspector-tab-active']
+									: ['inspector-outline-tab', 'inspector-tab']
+							)}
 							onclick={() => (outlineExpanded = true)}
 							onkeydown={(e) => {
 								if (!hasInspectorTarget) return;
@@ -554,6 +577,7 @@
 	<button
 		type="button"
 		class="ui-btn ui-btn-sm inspector-reopen"
+		{@attach focusRegistry?.attach('inspector-reopen')}
 		onclick={reopenInspector}
 		aria-label={`${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}, open inspector outline`}
 		title="Browse captures and linked groups"

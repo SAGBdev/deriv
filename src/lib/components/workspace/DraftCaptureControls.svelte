@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera, Rect } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -28,6 +29,8 @@
 		onCommit,
 		onCancel
 	}: Props = $props();
+
+	const focusRegistry = useFocusRegistry();
 
 	const position = $derived.by(() => {
 		const bottomCenter = worldToScreen(rect.x + rect.width / 2, rect.y + rect.height, camera);
@@ -147,6 +150,7 @@
 		<button
 			type="button"
 			class="ui-btn ui-btn-sm inline-primary-btn"
+			{@attach focusRegistry?.attach('draft-primary')}
 			onclick={onCommit}
 			aria-label="Run OCR on capture box"
 			title="Run OCR (Enter)"

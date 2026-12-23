@@ -1,6 +1,7 @@
 import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { createFocusRegistry, FOCUS_REGISTRY_CONTEXT_KEY } from '#lib/a11y/focus-registry.ts';
 import {
 	getSharedOcrSettingsStore,
 	resetSharedOcrSettingsStore
@@ -194,13 +195,16 @@ describe('InspectorPanel', () => {
 		const ocrSettings = getSharedOcrSettingsStore();
 
 		await render(InspectorPanel, {
-			controller,
-			ocrSettings,
-			settingsOpen: false,
-			width: 360,
-			onResize: vi.fn(),
-			onCloseSettings: vi.fn(),
-			onRequestClearAllData: vi.fn()
+			props: {
+				controller,
+				ocrSettings,
+				settingsOpen: false,
+				width: 360,
+				onResize: vi.fn(),
+				onCloseSettings: vi.fn(),
+				onRequestClearAllData: vi.fn()
+			},
+			context: new Map([[FOCUS_REGISTRY_CONTEXT_KEY, createFocusRegistry()]])
 		});
 
 		const closeBtn = page.getByRole('button', { name: 'Close inspector' });
@@ -226,6 +230,8 @@ describe('InspectorPanel', () => {
 		document.body.appendChild(workspaceMain);
 
 		try {
+			const focusRegistry = createFocusRegistry();
+			focusRegistry.register('workspace-main', workspaceMain);
 			const capture = makeOpenCapture();
 			let captureGroups = $state<CaptureGroup[]>([capture]);
 			let openCaptureSet = $state(new Set<string>([capture.id]));
@@ -246,13 +252,16 @@ describe('InspectorPanel', () => {
 			const ocrSettings = getSharedOcrSettingsStore();
 
 			await render(InspectorPanel, {
-				controller,
-				ocrSettings,
-				settingsOpen: false,
-				width: 360,
-				onResize: vi.fn(),
-				onCloseSettings: vi.fn(),
-				onRequestClearAllData: vi.fn()
+				props: {
+					controller,
+					ocrSettings,
+					settingsOpen: false,
+					width: 360,
+					onResize: vi.fn(),
+					onCloseSettings: vi.fn(),
+					onRequestClearAllData: vi.fn()
+				},
+				context: new Map([[FOCUS_REGISTRY_CONTEXT_KEY, focusRegistry]])
 			});
 
 			await page.getByRole('button', { name: 'Close inspector' }).click();

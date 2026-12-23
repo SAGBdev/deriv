@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { focusTarget, useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import BrandMark from '#lib/components/shared/BrandMark.svelte';
@@ -30,6 +31,8 @@
 		onClear
 	}: Props = $props();
 
+	const focusRegistry = useFocusRegistry();
+
 	const modelCacheSuffix = $derived(
 		activeModelCacheState === 'cached'
 			? ' · Cached in browser (ready offline)'
@@ -49,7 +52,14 @@
 
 	function handleClear() {
 		onClear();
-		void restoreFocusAfterTick(['#simple-main', '.composer-btn', '.model-pill']);
+		void restoreFocusAfterTick(
+			[
+				focusTarget('simple-main'),
+				focusTarget('simple-composer-btn'),
+				focusTarget('simple-model-pill')
+			],
+			{ registry: focusRegistry }
+		);
 	}
 </script>
 
@@ -68,6 +78,7 @@
 		<button
 			type="button"
 			class={['ui-btn', 'ui-btn-sm', 'model-pill', { active: settingsOpen }]}
+			{@attach focusRegistry?.attach('simple-model-pill')}
 			onclick={onOpenSettings}
 			aria-label={modelAriaLabel}
 			aria-expanded={settingsOpen}

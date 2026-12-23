@@ -14,6 +14,7 @@
 
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { focusTarget, provideFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import SimpleComposer from '#lib/components/simple/SimpleComposer.svelte';
 	import SimpleFeed from '#lib/components/simple/SimpleFeed.svelte';
 	import SimpleHeader from '#lib/components/simple/SimpleHeader.svelte';
@@ -29,6 +30,7 @@
 	import { extractImageFile, hasImageTransfer } from '#lib/workspace/canvas-media-ingestion.ts';
 	import { isTypingTarget } from '#lib/workspace/keyboard.ts';
 
+	const focusRegistry = provideFocusRegistry();
 	const ocrSettings = getSharedOcrSettingsStore();
 	const sampleLoader = new SampleLoader();
 
@@ -195,10 +197,19 @@
 			modelOptions={ocrSettings.modelOptions}
 			isSubmitting={controller.isSubmitting}
 			fallbackFocus={[
-				'.turn-exchange:last-of-type .running-actions .action-btn',
-				'.turn-exchange:last-of-type .action-btn.primary',
-				'.turn-exchange:last-of-type .thumb-btn',
-				'#simple-main'
+				() => {
+					const lastId = controller.turns.at(-1)?.id;
+					return lastId ? focusRegistry.resolve('simple-turn-running-action', lastId) : null;
+				},
+				() => {
+					const lastId = controller.turns.at(-1)?.id;
+					return lastId ? focusRegistry.resolve('simple-turn-primary', lastId) : null;
+				},
+				() => {
+					const lastId = controller.turns.at(-1)?.id;
+					return lastId ? focusRegistry.resolve('simple-turn-thumb', lastId) : null;
+				},
+				focusTarget('simple-main')
 			]}
 			onCancel={controller.cancelStaged}
 			onConfirm={(crop: NormalizedRect | null, modelOverride: OcrModelSelection | null) =>

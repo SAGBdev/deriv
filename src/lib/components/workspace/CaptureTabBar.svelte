@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { focusTarget, useFocusRegistry, type FocusTargetId } from '#lib/a11y/focus-registry.ts';
 	import { activeFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera } from '#lib/canvas/types.ts';
@@ -27,23 +28,20 @@
 	const viewportWidth = $derived(tabState.viewportWidth ?? 0);
 	const viewportHeight = $derived(tabState.viewportHeight ?? 0);
 
-	let tabsEl = $state<HTMLDivElement | null>(null);
+	const focusRegistry = useFocusRegistry();
 
-	function findCaptureTabButton(groupId: string, selector: string): HTMLElement | null {
-		const scope = tabsEl ?? (typeof document !== 'undefined' ? document : null);
-		if (!scope) return null;
-		const anchor = scope.querySelector<HTMLElement>(
-			`.capture-tab-anchor[data-capture-id="${CSS.escape(groupId)}"]`
-		);
-		return anchor?.querySelector<HTMLElement>(selector) ?? null;
-	}
-
-	function restoreCaptureButton(groupId: string, selector: string, preserveActive = false) {
-		const target = () => findCaptureTabButton(groupId, selector);
+	function restoreCaptureButton(groupId: string, targetId: FocusTargetId, preserveActive = false) {
+		const target = focusTarget(targetId, groupId);
 		void restoreFocusAfterTick(
 			preserveActive
-				? [activeFocusableElement, target, 'canvas', '#workspace-main']
-				: [target, 'canvas', '#workspace-main']
+				? [
+						activeFocusableElement,
+						target,
+						focusTarget('workspace-canvas'),
+						focusTarget('workspace-main')
+					]
+				: [target, focusTarget('workspace-canvas'), focusTarget('workspace-main')],
+			{ registry: focusRegistry }
 		);
 	}
 
@@ -55,7 +53,7 @@
 		groupId: string,
 		callback: (() => unknown) | undefined
 	) {
-		const selector = mode === 'move' ? '.tab-drag-handle' : '.tab-link-handle';
+		const targetId: FocusTargetId = mode === 'move' ? 'capture-drag-handle' : 'capture-link-handle';
 		if (mode === 'move') {
 			handledMoveExitId = groupId;
 		} else {
@@ -66,7 +64,7 @@
 			handledLinkExitId = null;
 			return;
 		}
-		restoreCaptureButton(groupId, selector, false);
+		restoreCaptureButton(groupId, targetId, false);
 	}
 
 	function handleExitMoveMode(groupId: string) {
@@ -88,7 +86,7 @@
 			if (handledMoveExitId === prevMovingId) {
 				handledMoveExitId = null;
 			} else {
-				restoreCaptureButton(prevMovingId, '.tab-drag-handle', true);
+				restoreCaptureButton(prevMovingId, 'capture-drag-handle', true);
 			}
 		} else if (current !== null && handledMoveExitId !== null) {
 			handledMoveExitId = null;
@@ -103,7 +101,7 @@
 			if (handledLinkExitId === prevLinkingId) {
 				handledLinkExitId = null;
 			} else {
-				restoreCaptureButton(prevLinkingId, '.tab-link-handle', true);
+				restoreCaptureButton(prevLinkingId, 'capture-link-handle', true);
 			}
 		} else if (current !== null && handledLinkExitId !== null) {
 			handledLinkExitId = null;
@@ -181,13 +179,14 @@
 </script>
 
 {#if visibleGroups.length > 0}
-	<div bind:this={tabsEl} class="capture-tabs">
+	<div class="capture-tabs">
 		{#each visibleGroups as { group, index, x, y } (group.id)}
 			{@const isMoving = movingCaptureId === group.id}
 			{@const isLinking = linkingFromCaptureId === group.id}
 			{@const isOpen = openIds.has(group.id)}
 			{@const isZoomed = zoomedCaptureId === group.id}
 			{@const isCopied = copiedCaptureId === group.id}
+			{@const isSelected = tabState.selectedIds.has(group.id) || isMoving || isLinking}
 			<div
 				class="capture-tab-anchor"
 				data-capture-id={group.id}
@@ -203,7 +202,7 @@
 						'capture-tab',
 						{
 							open: isOpen,
-							selected: tabState.selectedIds.has(group.id) || isMoving || isLinking,
+							selected: isSelected,
 							error: Boolean(group.ocrError)
 						}
 					]}
@@ -213,6 +212,7 @@
 					<button
 						type="button"
 						class={['ui-btn-icon', 'tab-btn', 'tab-drag-handle', { active: isMoving }]}
+						{@attach focusRegistry?.attach('capture-drag-handle', group.id)}
 						onpointerdown={(e) => startDragHandle(e, group)}
 						onpointermove={actions.onMoveDrag}
 						onpointerup={(e) => finishDragHandle(e, group.id)}
@@ -228,6 +228,7 @@
 					<button
 						type="button"
 						class={['ui-btn-icon', 'tab-btn', 'tab-link-handle', { active: isLinking }]}
+						{@attach focusRegistry?.attach('capture-link-handle', group.id)}
 						onpointerdown={(e) => startLinkHandle(e, group)}
 						onpointermove={actions.onMoveLink}
 						onpointerup={(e) => finishLinkHandle(e, group.id)}
@@ -249,6 +250,8 @@
 						{isZoomed}
 						hasError={Boolean(group.ocrError)}
 						captureIndex={index}
+						captureId={group.id}
+						{isSelected}
 						actions={{
 							onRerun: () => actions.onRerun(group),
 							onCopy: () => actions.onCopy(group),

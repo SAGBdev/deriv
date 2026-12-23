@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
+	import { focusTarget, useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import type { WorkspaceMode } from '#lib/workspace/types.ts';
 	import Tooltip from '#lib/components/ui/Tooltip.svelte';
@@ -31,20 +32,23 @@
 		onCommitDraft
 	}: Props = $props();
 	const guideItemsId = $props.id();
+	const focusRegistry = useFocusRegistry();
 
 	let collapsed = $state(loadCollapsed());
-	let guideEl = $state<HTMLDivElement | null>(null);
 
 	const showGuide = $derived(mode === 'capture' || mode === 'link');
 
 	function handleCaptureAction() {
 		onCaptureAction?.();
-		void restoreFocusAfterTick([
-			() => guideEl?.querySelector<HTMLElement>('.guide-action'),
-			'.draft-panel .inline-primary-btn',
-			'canvas',
-			'#workspace-main'
-		]);
+		void restoreFocusAfterTick(
+			[
+				focusTarget('mode-guide-action'),
+				focusTarget('draft-primary'),
+				focusTarget('workspace-canvas'),
+				focusTarget('workspace-main')
+			],
+			{ registry: focusRegistry }
+		);
 	}
 
 	function toggleCollapsed() {
@@ -76,7 +80,7 @@
 </script>
 
 {#if showGuide}
-	<div bind:this={guideEl} class={['mode-guide', { collapsed }]} data-mode={mode}>
+	<div class={['mode-guide', { collapsed }]} data-mode={mode}>
 		<span class="ui-label guide-title">{MODE_LABELS[mode]}</span>
 
 		{#if !collapsed}
@@ -96,9 +100,21 @@
 
 		{#if mode === 'capture' && onCaptureAction}
 			{#if hasDraftCapture && onCommitDraft}
-				<button type="button" class="guide-action" onclick={onCommitDraft}> Run OCR </button>
+				<button
+					type="button"
+					class="guide-action"
+					{@attach focusRegistry?.attach('mode-guide-action')}
+					onclick={onCommitDraft}
+				>
+					Run OCR
+				</button>
 			{:else}
-				<button type="button" class="guide-action" onclick={handleCaptureAction}>
+				<button
+					type="button"
+					class="guide-action"
+					{@attach focusRegistry?.attach('mode-guide-action')}
+					onclick={handleCaptureAction}
+				>
 					{hasSelectedImage ? 'Capture selected' : 'Capture region'}
 				</button>
 			{/if}

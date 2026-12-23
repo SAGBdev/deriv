@@ -17,6 +17,7 @@
 
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { provideFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import WorkspaceShell from '#lib/components/layout/WorkspaceShell.svelte';
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
 	import {
@@ -67,6 +68,7 @@
 		return DEFAULT_INSPECTOR_WIDTH;
 	}
 
+	provideFocusRegistry();
 	const ocrSettings = getSharedOcrSettingsStore();
 
 	let sidebarThin = $state<boolean>(loadSidebarThin());

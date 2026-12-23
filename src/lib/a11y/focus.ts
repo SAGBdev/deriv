@@ -1,7 +1,21 @@
 import { tick } from 'svelte';
+import type { FocusRegistry, FocusTargetRef } from './focus-registry.ts';
+
+function isFocusTargetRef(value: unknown): value is FocusTargetRef {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		'target' in value &&
+		typeof (value as { target?: unknown }).target === 'string'
+	);
+}
 
 export type FocusCandidate =
-	HTMLElement | null | undefined | string | (() => HTMLElement | null | undefined);
+	HTMLElement | null | undefined | FocusTargetRef | (() => HTMLElement | null | undefined);
+
+export interface RestoreFocusOptions extends FocusOptions {
+	registry?: FocusRegistry | null;
+}
 
 function isHiddenByStyle(el: HTMLElement): boolean {
 	if (el.hidden) return true;
@@ -54,11 +68,13 @@ export function activeFocusableElement(): HTMLElement | null {
 	return isFocusableElement(active) ? active : null;
 }
 
-export function resolveFocusCandidate(candidate: FocusCandidate): HTMLElement | null {
+export function resolveFocusCandidate(
+	candidate: FocusCandidate,
+	registry?: FocusRegistry | null
+): HTMLElement | null {
 	if (!candidate) return null;
-	if (typeof candidate === 'string') {
-		if (typeof document === 'undefined') return null;
-		return document.querySelector<HTMLElement>(candidate);
+	if (isFocusTargetRef(candidate)) {
+		return registry ? registry.resolve(candidate.target, candidate.key) : null;
 	}
 	if (typeof candidate === 'function') {
 		return candidate() ?? null;
@@ -68,12 +84,41 @@ export function resolveFocusCandidate(candidate: FocusCandidate): HTMLElement | 
 
 export function focusFirst(
 	candidates: readonly FocusCandidate[],
-	options?: FocusOptions
+	options?: RestoreFocusOptions
 ): HTMLElement | null {
+	const registry = options?.registry;
+	const focusOptions =
+		options && 'registry' in options
+			? {
+					...(options.preventScroll !== undefined ? { preventScroll: options.preventScroll } : {}),
+					...('focusVisible' in options && options.focusVisible !== undefined
+						? { focusVisible: options.focusVisible }
+						: {})
+				}
+			: options;
+	const hasFocusOptions = focusOptions && Object.keys(focusOptions).length > 0;
 	for (const candidate of candidates) {
-		const el = resolveFocusCandidate(candidate);
+		if (isFocusTargetRef(candidate)) {
+			if (!registry) continue;
+			for (const el of registry.resolveAll(candidate.target, candidate.key)) {
+				if (isFocusableElement(el)) {
+					if (hasFocusOptions) {
+						el.focus(focusOptions);
+					} else {
+						el.focus();
+					}
+					return el;
+				}
+			}
+			continue;
+		}
+		const el = resolveFocusCandidate(candidate, registry);
 		if (isFocusableElement(el)) {
-			el.focus(options);
+			if (hasFocusOptions) {
+				el.focus(focusOptions);
+			} else {
+				el.focus();
+			}
 			return el;
 		}
 	}
@@ -84,10 +129,11 @@ let focusRestoreToken = 0;
 
 export async function restoreFocusAfterTick(
 	candidates: readonly FocusCandidate[],
-	options?: FocusOptions
+	options?: RestoreFocusOptions
 ): Promise<HTMLElement | null> {
-	const token = ++focusRestoreToken;
+	const registry = options?.registry;
+	const token = registry ? registry.nextToken() : ++focusRestoreToken;
 	await tick();
-	if (token !== focusRestoreToken) return null;
+	if (registry ? !registry.isCurrentToken(token) : token !== focusRestoreToken) return null;
 	return focusFirst(candidates, options);
 }
