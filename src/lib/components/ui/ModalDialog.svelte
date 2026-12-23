@@ -171,8 +171,13 @@
 		overflow: hidden;
 	}
 
+	.modal-dialog:modal {
+		overscroll-behavior: contain;
+	}
+
 	.modal-dialog::backdrop {
 		background: var(--md-sys-color-scrim);
 		backdrop-filter: blur(4px);
+		overscroll-behavior: contain;
 	}
 </style>

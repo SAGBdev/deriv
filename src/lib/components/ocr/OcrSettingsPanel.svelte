@@ -283,7 +283,7 @@
 		inset-block-start: 6rem;
 		inset-inline-start: 50%;
 		transform: translateX(-50%);
-		z-index: 25;
+		z-index: var(--z-popover);
 		inline-size: 21.25rem;
 		max-inline-size: calc(100vw - 1.5rem);
 		background: var(--md-sys-color-surface-container);

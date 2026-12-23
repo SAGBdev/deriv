@@ -164,7 +164,7 @@
 		position: fixed;
 		inset: auto;
 		margin: 0;
-		z-index: 60;
+		z-index: var(--z-toast);
 		padding-block: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-2);
 		border-radius: var(--md-sys-shape-corner-extra-small);

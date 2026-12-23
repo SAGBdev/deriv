@@ -9,9 +9,10 @@ interface OklchColor {
 	alpha: number;
 }
 
-const SRC_DIR = resolve(import.meta.dirname, '..', '..');
-const TOKENS_CSS = readFileSync(resolve(import.meta.dirname, 'tokens.css'), 'utf-8');
-const PRIMITIVES_CSS = readFileSync(resolve(import.meta.dirname, 'primitives.css'), 'utf-8');
+const STYLES_DIR = import.meta.dirname;
+const SRC_DIR = resolve(STYLES_DIR, '..', '..');
+const TOKENS_CSS = readFileSync(resolve(STYLES_DIR, 'tokens.css'), 'utf-8');
+const PRIMITIVES_CSS = readFileSync(resolve(STYLES_DIR, 'primitives.css'), 'utf-8');
 
 /** Extract `--name: value;` declarations from the `:root` block. */
 function parseRootTokens(css: string): Map<string, string> {
@@ -470,13 +471,63 @@ describe('design token hygiene', () => {
 		expect(undefinedRefs, 'undefined CSS custom property references').toEqual([]);
 	});
 
-	it('keeps primitives.css free of hardcoded colors and referencing only valid tokens', () => {
-		const clean = PRIMITIVES_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-		const rawColors = clean.match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(/g) ?? [];
-		const refs = [...clean.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]);
-		const missing = refs.filter((name) => !tokens.has(name));
+	it('keeps non-token stylesheets in src/lib/styles/ free of hardcoded colors and referencing only valid tokens', () => {
+		const styleFiles = readdirSync(STYLES_DIR).filter(
+			(name) => name.endsWith('.css') && name !== 'tokens.css'
+		);
 
-		expect(rawColors, 'hardcoded color literals in primitives.css').toEqual([]);
-		expect(missing, 'undefined tokens in primitives.css').toEqual([]);
+		expect(styleFiles).toContain('index.css');
+		expect(styleFiles).toContain('primitives.css');
+
+		for (const name of styleFiles) {
+			const clean = readFileSync(resolve(STYLES_DIR, name), 'utf-8').replace(
+				/\/\*[\s\S]*?\*\//g,
+				''
+			);
+			const rawColors = clean.match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(/g) ?? [];
+			const refs = [...clean.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]);
+			const missing = refs.filter((ref) => !tokens.has(ref));
+
+			expect(rawColors, `hardcoded color literals in ${name}`).toEqual([]);
+			expect(missing, `undefined tokens in ${name}`).toEqual([]);
+		}
+	});
+
+	it('disallows raw numeric z-index literals in Svelte component styles', () => {
+		const svelteFiles = collectSourceFiles(SRC_DIR).filter((file) => file.endsWith('.svelte'));
+		const violations: string[] = [];
+
+		for (const file of svelteFiles) {
+			const content = readFileSync(file, 'utf-8');
+			for (const styleMatch of content.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+				const clean = styleMatch[1].replace(/\/\*[\s\S]*?\*\//g, '');
+				for (const decl of clean.matchAll(/z-index\s*:\s*([^;}\n]+)/g)) {
+					const value = decl[1].trim();
+					if (!/^(?:auto|var\(--z-[\w-]+\))$/.test(value)) {
+						violations.push(`${file.slice(SRC_DIR.length + 1)}: z-index: ${value}`);
+					}
+				}
+			}
+		}
+
+		expect(violations, 'raw z-index declarations in .svelte <style> blocks').toEqual([]);
+	});
+
+	it('disallows raw hex/rgb/hsl color literals in Svelte component styles', () => {
+		const svelteFiles = collectSourceFiles(SRC_DIR).filter((file) => file.endsWith('.svelte'));
+		const violations: string[] = [];
+
+		for (const file of svelteFiles) {
+			const content = readFileSync(file, 'utf-8');
+			for (const styleMatch of content.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+				const clean = styleMatch[1].replace(/\/\*[\s\S]*?\*\//g, '');
+				const rawColors = clean.match(/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/g);
+				if (rawColors) {
+					violations.push(`${file.slice(SRC_DIR.length + 1)}: ${rawColors.join(', ')}`);
+				}
+			}
+		}
+
+		expect(violations, 'raw hex/rgb/hsl colors in .svelte <style> blocks').toEqual([]);
 	});
 });

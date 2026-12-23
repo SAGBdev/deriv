@@ -36,7 +36,7 @@
 		position: fixed;
 		inset-block-start: var(--md-sys-space-3);
 		inset-inline-start: var(--md-sys-space-3);
-		z-index: 100;
+		z-index: var(--z-top);
 		padding-inline: var(--md-sys-space-3);
 		padding-block: var(--md-sys-space-2);
 		border-radius: var(--md-sys-shape-corner-small);

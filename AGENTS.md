@@ -48,13 +48,16 @@ Follow this loop on every task so changes stay safe and predictable without need
 
 - Use semantic HTML before ARIA or JS handlers; never use clickable `<div>`/`<span>` (`<button>` for actions, `<a>` for navigation).
 - Keep one `<h1>` per view; never skip heading levels for styling.
-- Provide visible `:focus-visible` states (using `--color-focus`) and comfortable hit targets on all interactive controls.
+- Provide visible `:focus-visible` states (using `--md-sys-color-primary`) and comfortable hit targets on all interactive controls.
 - Reserve media space upfront (`aspect-ratio` or explicit dimensions); prioritize above-the-fold media and lazy-load the rest.
 
 ### Tokens & Color (`oklch`)
 
-- All design tokens live in [`src/lib/styles/tokens.css`](./src/lib/styles/tokens.css) (imported globally in `src/routes/+layout.svelte`) using a 2-tier system: raw primitives (Warm Matte Paper / Mid-Dark Graphite neutral palette, status hues, radii, elevation, motion) → semantic aliases (`--color-bg*`, `--color-shell`, `--color-fg*`, `--color-border*`, `--color-accent*`, `--color-focus`, `--color-{info,success,warning,danger}*`). Components consume semantic tokens only.
-- Ban hardcoded color, font-family, spacing, and sizing literals inside component styles.
+- **Single CSS entry point**: Import [`src/lib/styles/index.css`](./src/lib/styles/index.css) once in `src/routes/+layout.svelte` (and in isolated `.svelte.spec.ts` files). It declares `@layer reset, tokens, base, components, utilities;` upfront and imports `./tokens.css` and `./primitives.css`. Do not import `tokens.css` or `primitives.css` separately.
+- **Canonical tokens**: All design tokens live in [`src/lib/styles/tokens.css`](./src/lib/styles/tokens.css) using a 2-tier system: raw primitives (Warm Matte Paper / Mid-Dark Graphite neutral palette, status hues, radii, elevation, motion) → canonical Material 3–inspired semantic tokens (`--md-sys-color-*`, `--md-sys-state-*`, `--md-sys-shape-*`, `--md-sys-space-*`, `--md-sys-elevation-*`), plus Deriv-specific canvas, typography, layout, motion, and layering (`--z-*`) tokens. Components consume semantic tokens only.
+- **Layering & contrast**: Use semantic `--z-*` tokens (or `auto`) for all `z-index` declarations — raw numeric `z-index` literals in `.svelte` `<style>` blocks fail `tokens.spec.ts`. `@media (prefers-contrast: more)` in `tokens.css` steps up border/outline tokens automatically for OS high-contrast preferences.
+- **Shared primitives (anti-duplication)**: Reuse classes from [`src/lib/styles/primitives.css`](./src/lib/styles/primitives.css) (`.ui-btn*`, `.ui-input`, `.ui-field`, `.ui-panel*`, `.ui-badge`, `.ui-label`, `.sr-only`). When a CSS pattern repeats 3+ times across components, extract it into a shared primitive in `@layer components` or `@layer utilities` so unlayered scoped styles can override cleanly without `!important`.
+- Ban hardcoded color, font-family, spacing, and sizing literals inside component styles (`tokens.spec.ts` enforces zero raw hex/rgb/hsl color literals in `.svelte` `<style>` blocks).
 - Use `oklch` instead of hex/RGB; keep chroma restrained for sRGB gamut and readable contrast while preserving Deriv's soft rounded surface radii.
 - Derive theme and interaction states with `light-dark()` + `data-theme` and `color-mix()` in `oklch` instead of hardcoding extra values.
 
@@ -69,7 +72,7 @@ Follow this loop on every task so changes stay safe and predictable without need
 ### Layout & CSS
 
 - Prefer intrinsic CSS Grid/Flexbox with `gap` over rigid media-query grids; use `@container` queries for context-dependent components.
-- Declare `@layer` order once upfront (reset/base → components → utilities) to prevent specificity wars.
+- Declare `@layer` order once upfront (`src/lib/styles/index.css`) to prevent specificity wars.
 - Stick to Baseline Widely Available CSS features; avoid heavy polyfills.
 
 ### Components, Icons & Motion

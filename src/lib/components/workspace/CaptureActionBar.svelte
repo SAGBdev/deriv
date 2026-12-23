@@ -122,7 +122,7 @@
 
 	.tab-btn:focus-visible {
 		position: relative;
-		z-index: 1;
+		z-index: var(--z-raised);
 	}
 
 	.tab-btn:hover:not(:disabled, .delete-capture-btn) {

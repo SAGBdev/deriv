@@ -312,7 +312,7 @@
 		position: fixed;
 		inset-block-start: var(--md-sys-space-3);
 		inset-inline-start: var(--md-sys-space-3);
-		z-index: 100;
+		z-index: var(--z-top);
 		padding-inline: var(--md-sys-space-3);
 		padding-block: var(--md-sys-space-2);
 		border-radius: var(--md-sys-shape-corner-small);
@@ -331,7 +331,7 @@
 	.drop-overlay {
 		position: fixed;
 		inset: 0;
-		z-index: 50;
+		z-index: var(--z-drop-overlay);
 		display: grid;
 		place-items: center;
 		background: var(--md-sys-color-scrim);

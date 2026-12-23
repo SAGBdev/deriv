@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import '#lib/styles/tokens.css';
-	import '#lib/styles/primitives.css';
+	import '#lib/styles/index.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 	import Toast from '#lib/components/ui/Toast.svelte';

@@ -296,7 +296,7 @@
 		position: absolute;
 		inset: 0;
 		pointer-events: none;
-		z-index: 27;
+		z-index: var(--z-stage-tab);
 		overflow: hidden;
 	}
 
@@ -360,7 +360,7 @@
 
 	.capture-tab :global(.tab-btn:focus-visible) {
 		position: relative;
-		z-index: 1;
+		z-index: var(--z-raised);
 	}
 
 	.capture-tab :global(.tab-btn + .tab-btn) {

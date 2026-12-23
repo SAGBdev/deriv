@@ -1,0 +1,11 @@
+/*
+ * Deriv Styles Entry Point
+ *
+ * Single CSS import for routes and isolated component tests.
+ * Declares cascade layer order once upfront so unlayered scoped Svelte styles
+ * can override shared primitives cleanly without !important.
+ */
+@layer reset, tokens, base, components, utilities;
+
+@import './tokens.css';
+@import './primitives.css';

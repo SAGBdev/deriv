@@ -6,8 +6,7 @@ import { clearCanvasState } from '#lib/workspace/storage.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import type { OnnxWorkerRequest, OnnxWorkerResponse } from '#lib/ocr/onnx.worker.ts';
-import '#lib/styles/tokens.css';
-import '#lib/styles/primitives.css';
+import '#lib/styles/index.css';
 import AppPage from '../../routes/+page.svelte';
 import SimplePage from '../../routes/simple/+page.svelte';
 

@@ -22,7 +22,7 @@
 		inset-block-start: var(--md-sys-space-3-5);
 		inset-inline-start: 50%;
 		transform: translateX(-50%);
-		z-index: 60;
+		z-index: var(--z-toast);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		line-height: var(--leading-tight);

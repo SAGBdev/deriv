@@ -113,7 +113,7 @@
 				{/if}
 			</ul>
 			<section class="sample-section" aria-label="Sample math images">
-				<span class="sample-heading">Try a sample</span>
+				<span class="ui-label">Try a sample</span>
 				<div class="sample-grid">
 					{#each SAMPLE_MATH_IMAGES as sample (sample.id)}
 						<button
@@ -260,14 +260,6 @@
 		gap: var(--md-sys-space-2);
 		padding-block-start: var(--md-sys-space-2);
 		border-block-start: 1px solid var(--md-sys-color-outline-variant);
-	}
-
-	.sample-heading {
-		font-size: var(--text-xs);
-		font-weight: 600;
-		color: var(--md-sys-color-on-surface-subtle);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
 	}
 
 	.sample-grid {

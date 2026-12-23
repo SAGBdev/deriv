@@ -110,7 +110,7 @@
 	.simple-header {
 		position: sticky;
 		inset-block-start: 0;
-		z-index: 20;
+		z-index: var(--z-chrome);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;

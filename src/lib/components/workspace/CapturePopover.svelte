@@ -87,7 +87,7 @@
 		</div>
 	{:else}
 		<div class="ui-panel-header docked-header">
-			<span class="docked-title">Capture</span>
+			<span class="ui-label docked-title">Capture</span>
 			<div class="docked-actions" role="group" aria-label="Capture actions">
 				<CaptureActionBar
 					mode="docked"
@@ -241,7 +241,7 @@
 	}
 
 	:global(::view-transition-group(capture-popover-zoom)) {
-		z-index: 100;
+		z-index: var(--z-top);
 		animation-duration: 220ms;
 		animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 	}
@@ -383,10 +383,6 @@
 	}
 
 	.docked-title {
-		font-size: var(--text-xs);
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
 		color: var(--md-sys-color-on-surface-variant);
 	}
 

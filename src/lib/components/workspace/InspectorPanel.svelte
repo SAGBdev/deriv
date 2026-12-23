@@ -416,7 +416,7 @@
 						{:else}
 							{#if chains.length > 0}
 								<section class="outline-section" aria-label="Linked groups">
-									<h2 class="outline-heading">Linked groups</h2>
+									<h2 class="ui-label outline-heading">Linked groups</h2>
 									<ul class="outline-list">
 										{#each chains as chain, idx (chain.id)}
 											<li>
@@ -445,7 +445,7 @@
 							{/if}
 
 							<section class="outline-section" aria-label="Captures">
-								<h2 class="outline-heading">Captures</h2>
+								<h2 class="ui-label outline-heading">Captures</h2>
 								<ul class="outline-list">
 									{#each captureGroups as group, idx (group.id)}
 										<li>
@@ -543,7 +543,7 @@
 		position: fixed;
 		inset-inline: var(--md-sys-space-2);
 		inset-block-end: var(--md-sys-space-2);
-		z-index: 28;
+		z-index: var(--z-overlay);
 		max-block-size: min(56dvh, 460px);
 		display: flex;
 		flex-direction: column;
@@ -679,11 +679,6 @@
 
 	.outline-heading {
 		margin: 0;
-		font-size: var(--text-xs);
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	.outline-list {
@@ -798,7 +793,7 @@
 		position: fixed;
 		inset-block-end: var(--md-sys-space-3-5);
 		inset-inline-end: var(--md-sys-space-3-5);
-		z-index: 22;
+		z-index: var(--z-chrome);
 		padding-block: var(--md-sys-space-1-5);
 		border-color: var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface-container);
@@ -926,7 +921,7 @@
 		.inspector-shell {
 			position: relative;
 			inset: auto;
-			z-index: 12;
+			z-index: var(--z-inspector);
 			flex-shrink: 0;
 			inline-size: var(--inspector-width, var(--inspector-width-default));
 			max-block-size: none;
@@ -951,7 +946,7 @@
 			inset-inline-start: -12px;
 			inline-size: 24px;
 			cursor: col-resize;
-			z-index: 20;
+			z-index: var(--z-chrome);
 			border-radius: var(--md-sys-shape-corner-full);
 			background: transparent;
 			transition: background-color var(--motion) ease;

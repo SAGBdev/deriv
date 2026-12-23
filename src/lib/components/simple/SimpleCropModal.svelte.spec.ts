@@ -5,8 +5,7 @@ import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
 import type { NormalizedRect, StagedImage } from '#lib/simple/types.ts';
-import '#lib/styles/tokens.css';
-import '#lib/styles/primitives.css';
+import '#lib/styles/index.css';
 import SimpleCropModal from './SimpleCropModal.svelte';
 
 async function createStagedImage(width = 320, height = 180): Promise<StagedImage> {

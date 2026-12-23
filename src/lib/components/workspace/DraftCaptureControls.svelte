@@ -188,7 +188,7 @@
 		position: absolute;
 		inset-inline-start: 0;
 		inset-block-start: 0;
-		z-index: 28;
+		z-index: var(--z-overlay);
 		will-change: transform;
 		pointer-events: auto;
 	}

@@ -486,7 +486,7 @@
 	/* Base / mobile: single-row scrollable shell rail behind the elevated canvas sheet */
 	.tool-rail {
 		position: relative;
-		z-index: 1;
+		z-index: var(--z-raised);
 		inline-size: 100%;
 		box-sizing: border-box;
 		display: flex;

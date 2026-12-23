@@ -6,7 +6,6 @@
  * - Dark: Mid-Dark Neutral Graphite (L ~0.225 canvas to prevent mirror glare & halation)
  * Semantic status hues are perceptually balanced and reserved for functional meaning.
  */
-@layer reset, base, components, utilities;
 
 :root {
 	color-scheme: light dark;
@@ -207,6 +206,20 @@
 
 	/* Motion */
 	--motion: 150ms;
+
+	/* Layering scale */
+	--z-raised: 1;
+	--z-canvas: 10;
+	--z-inspector: 12;
+	--z-stage-control: 16;
+	--z-chrome: 20;
+	--z-popover: 25;
+	--z-stage-pill: 26;
+	--z-stage-tab: 27;
+	--z-overlay: 28;
+	--z-drop-overlay: 50;
+	--z-toast: 60;
+	--z-top: 100;
 }
 
 /* Typed <color> custom properties so light-dark()/color-mix() resolve before Canvas2D reads them */
@@ -246,6 +259,17 @@
 @media (prefers-reduced-motion: reduce) {
 	:root {
 		--motion: 0s;
+	}
+}
+
+@media (prefers-contrast: more) {
+	:root {
+		--paper-border-subtle: oklch(0.2 0.005 var(--neutral-hue) / 0.42);
+		--paper-border-control: oklch(0.4 0.006 var(--neutral-hue));
+		--paper-border-control-strong: oklch(0.28 0.006 var(--neutral-hue));
+		--graphite-border-subtle: oklch(0.925 0.003 var(--neutral-hue) / 0.36);
+		--graphite-border-control: oklch(0.76 0.004 var(--neutral-hue));
+		--graphite-border-control-strong: oklch(0.86 0.004 var(--neutral-hue));
 	}
 }
 

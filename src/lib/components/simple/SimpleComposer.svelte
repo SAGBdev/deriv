@@ -87,7 +87,7 @@
 	.composer-bar {
 		position: sticky;
 		inset-block-end: 0;
-		z-index: 20;
+		z-index: var(--z-chrome);
 		flex-shrink: 0;
 		padding-block-start: var(--md-sys-space-3);
 		padding-block-end: max(var(--md-sys-space-2-5), env(safe-area-inset-bottom));

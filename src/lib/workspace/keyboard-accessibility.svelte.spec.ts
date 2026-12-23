@@ -2,8 +2,7 @@ import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { clearCanvasState } from '#lib/workspace/storage.ts';
-import '#lib/styles/tokens.css';
-import '#lib/styles/primitives.css';
+import '#lib/styles/index.css';
 import AppPage from '../../routes/+page.svelte';
 
 function drawStroke(x1: number, y1: number, x2: number, y2: number, pointerId = 10) {

@@ -321,7 +321,7 @@
 	/* Elevated main canvas sheet sitting on top of the shell/gutter */
 	.canvas-stage {
 		position: relative;
-		z-index: 10;
+		z-index: var(--z-canvas);
 		flex: 1;
 		min-width: 0;
 		min-height: 0;
@@ -372,7 +372,7 @@
 		position: absolute;
 		inset-block-start: var(--md-sys-space-2-5);
 		inset-inline-start: var(--md-sys-space-2-5);
-		z-index: 16;
+		z-index: var(--z-stage-control);
 		display: grid;
 		grid-template-areas:
 			'. up .'
@@ -435,7 +435,7 @@
 		position: absolute;
 		left: 0;
 		top: 0;
-		z-index: 26;
+		z-index: var(--z-stage-pill);
 		will-change: transform;
 		gap: 4px;
 		padding-inline: 8px;
@@ -473,7 +473,7 @@
 	.drop-overlay {
 		position: absolute;
 		inset: 0;
-		z-index: 20;
+		z-index: var(--z-chrome);
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -500,7 +500,7 @@
 		position: absolute;
 		inset-block-start: var(--md-sys-space-2-5);
 		inset-inline-end: var(--md-sys-space-2-5);
-		z-index: 16;
+		z-index: var(--z-stage-control);
 		display: inline-flex;
 		align-items: center;
 		gap: var(--md-sys-space-1);

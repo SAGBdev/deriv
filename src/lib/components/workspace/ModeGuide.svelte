@@ -86,7 +86,7 @@
 
 {#if showGuide}
 	<div bind:this={guideEl} class={['mode-guide', { collapsed }]} data-mode={mode}>
-		<span class="guide-title">{MODE_LABELS[mode]}</span>
+		<span class="ui-label guide-title">{MODE_LABELS[mode]}</span>
 
 		{#if !collapsed}
 			<div class="guide-items">
@@ -137,7 +137,7 @@
 		inset-block-end: var(--md-sys-space-2-5);
 		inset-inline-start: 50%;
 		transform: translateX(-50%);
-		z-index: 15;
+		z-index: var(--z-stage-control);
 		max-inline-size: calc(100% - var(--md-sys-space-4));
 		align-items: center;
 		gap: var(--md-sys-space-3);
@@ -176,9 +176,6 @@
 	}
 
 	.guide-title {
-		font-size: var(--text-xs);
-		font-weight: 600;
-		text-transform: uppercase;
 		letter-spacing: 0.05em;
 		color: var(--md-sys-color-on-surface);
 		flex-shrink: 0;
