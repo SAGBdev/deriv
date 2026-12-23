@@ -5,9 +5,9 @@
 		clearAnnouncerThrottle
 	} from '#lib/a11y/announcer.svelte.ts';
 	import { isFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
+	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
-	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
+	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
@@ -41,32 +41,9 @@
 	}: Props = $props();
 
 	let editing = $state(false);
-	let katexLoaded = $state(isKatexLoaded());
 	let cardEl = $state<HTMLElement | null>(null);
 
 	const editorId = $props.id();
-
-	$effect(() => {
-		if (!turn.latex.trim()) return;
-		if (isKatexLoaded()) {
-			katexLoaded = true;
-			return;
-		}
-		let cancelled = false;
-		void loadKatex()
-			.then(() => {
-				if (!cancelled) katexLoaded = true;
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	const katexHtml = $derived.by(() => {
-		void katexLoaded;
-		return renderKatexSync(turn.latex);
-	});
 
 	const committedModelValue = $derived(
 		turn.modelOverride ? serializeModelSelection(turn.modelOverride) : activeModelValue
@@ -79,8 +56,6 @@
 		void committedModelValue;
 		pendingModelValue = null;
 	});
-	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
-	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
 
 	const progressPercent = $derived.by(() => {
 		const raw = turn.progress?.progress;
@@ -141,9 +116,8 @@
 		lastAnnouncedError = turn.error;
 	});
 
-	function handleModelChange(event: Event) {
-		const select = event.currentTarget as HTMLSelectElement;
-		pendingModelValue = select.value === committedModelValue ? null : select.value;
+	function handleModelChange(nextValue: string) {
+		pendingModelValue = nextValue === committedModelValue ? null : nextValue;
 	}
 
 	function handleCancel() {
@@ -297,14 +271,7 @@
 			{:else}
 				<div class="math-preview">
 					{#if turn.latex.trim()}
-						{#if katexHtml}
-							<ScrollableMath label="Rendered formula {index}">
-								<!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered by KaTeX with trust: false -->
-								{@html katexHtml}
-							</ScrollableMath>
-						{:else}
-							<code class="latex-fallback">{turn.latex}</code>
-						{/if}
+						<MathPreview latex={turn.latex} label="Rendered formula {index}" />
 					{:else}
 						<p class="empty-latex">Empty LaTeX output. Edit below or retry with another model.</p>
 					{/if}
@@ -357,23 +324,13 @@
 					</button>
 
 					<div class="rerun-group">
-						<select
+						<OcrModelSelect
 							class="turn-model-select"
-							aria-label="Model for recognition {index}"
+							ariaLabel="Model for recognition {index}"
 							value={selectedModelValue}
+							options={modelOptions}
 							onchange={handleModelChange}
-						>
-							<optgroup label="In-Browser ONNX">
-								{#each onnxOptions as opt (opt.value)}
-									<option value={opt.value}>{opt.label}</option>
-								{/each}
-							</optgroup>
-							<optgroup label="Providers">
-								{#each providerOptions as opt (opt.value)}
-									<option value={opt.value}>{opt.label}</option>
-								{/each}
-							</optgroup>
-						</select>
+						/>
 						<button
 							type="button"
 							class="action-btn icon-only"
@@ -404,7 +361,7 @@
 	.turn-exchange {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2-5);
+		gap: var(--md-sys-space-2-5);
 	}
 
 	.bubble-row {
@@ -424,23 +381,23 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 		max-inline-size: min(78%, 18rem);
 	}
 
 	.thumb-btn {
 		display: block;
-		padding: var(--space-1);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-		background: var(--color-bg-subtle);
+		padding: var(--md-sys-space-1);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-medium);
+		background: var(--md-sys-color-surface-container);
 		cursor: zoom-in;
 		overflow: hidden;
 		transition: border-color var(--motion) ease;
 	}
 
 	.thumb-btn:hover {
-		border-color: var(--color-border-strong);
+		border-color: var(--md-sys-color-outline);
 	}
 
 	.thumb-img {
@@ -450,18 +407,18 @@
 		inline-size: auto;
 		block-size: auto;
 		object-fit: contain;
-		border-radius: var(--radius-md);
-		background: var(--color-bg);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface);
 	}
 
 	.user-meta {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1);
-		padding-inline: var(--space-1-5);
+		gap: var(--md-sys-space-1);
+		padding-inline: var(--md-sys-space-1-5);
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	.model-bubble {
@@ -474,26 +431,30 @@
 		border: 1px solid var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-large);
 		background: var(--md-sys-color-surface-container-lowest);
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 		min-inline-size: 0;
 	}
 
 	.model-bubble.error {
-		border-color: color-mix(in oklch, var(--color-danger) 40%, var(--color-border));
+		border-color: color-mix(
+			in oklch,
+			var(--md-sys-color-error) 40%,
+			var(--md-sys-color-outline-variant)
+		);
 	}
 
 	.model-meta {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	.model-badge {
 		font-weight: 600;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -508,28 +469,28 @@
 	.running-state {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.progress-text {
 		margin: 0;
 		font-size: var(--text-sm);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.progress-track {
 		position: relative;
 		inline-size: 100%;
 		block-size: 0.375rem;
-		border-radius: var(--radius-pill);
-		background: var(--color-bg-muted);
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--md-sys-color-surface-container-high);
 		overflow: hidden;
 	}
 
 	.progress-fill {
 		block-size: 100%;
-		border-radius: var(--radius-pill);
-		background: var(--color-info);
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--md-sys-color-secondary);
 		transition: inline-size var(--motion) ease;
 	}
 
@@ -562,11 +523,11 @@
 	.error-state {
 		display: flex;
 		align-items: flex-start;
-		gap: var(--space-2);
-		padding: var(--space-2-5);
-		border-radius: var(--radius-md);
-		background: var(--color-danger-subtle);
-		color: var(--color-danger);
+		gap: var(--md-sys-space-2);
+		padding: var(--md-sys-space-2-5);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-error-container);
+		color: var(--md-sys-color-error);
 		font-size: var(--text-sm);
 	}
 
@@ -579,24 +540,22 @@
 	.empty-latex {
 		margin: 0;
 		font-size: var(--text-sm);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.math-preview {
 		padding: var(--md-sys-space-3);
 		border-radius: var(--md-sys-shape-corner-medium);
 		background: var(--md-sys-color-surface-container-low);
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--md-sys-color-outline-variant);
 		min-inline-size: 0;
 	}
 
-	.latex-fallback {
+	.math-preview :global(.katex-fallback) {
 		display: block;
 		overflow-x: auto;
 		white-space: pre-wrap;
 		word-break: break-word;
-		background: transparent;
-		padding: 0;
 	}
 
 	.latex-editor {
@@ -607,11 +566,11 @@
 	.latex-textarea {
 		box-sizing: border-box;
 		inline-size: 100%;
-		padding: var(--space-2-5);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-md);
-		background: var(--color-bg);
-		color: var(--color-fg);
+		padding: var(--md-sys-space-2-5);
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface);
 		font-family: var(--font-mono);
 		font-size: var(--text-sm);
 		line-height: var(--leading-normal);
@@ -622,21 +581,21 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 	}
 
 	.action-btn {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 		min-block-size: 2.25rem;
-		padding-block: var(--space-1);
+		padding-block: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--color-bg);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		white-space: nowrap;
@@ -648,8 +607,8 @@
 	}
 
 	.action-btn:hover:not(:disabled) {
-		background: var(--color-bg-muted);
-		border-color: var(--color-border-strong);
+		background: var(--md-sys-color-surface-container-high);
+		border-color: var(--md-sys-color-outline);
 	}
 
 	.action-btn:disabled {
@@ -658,55 +617,50 @@
 	}
 
 	.action-btn.primary {
-		background: var(--color-accent);
-		border-color: var(--color-accent);
-		color: var(--color-accent-fg);
+		background: var(--md-sys-color-primary);
+		border-color: var(--md-sys-color-primary);
+		color: var(--md-sys-color-on-primary);
 	}
 
 	.action-btn.primary:hover:not(:disabled) {
 		opacity: 0.9;
-		background: var(--color-accent);
+		background: var(--md-sys-color-primary);
 	}
 
 	.action-btn.copied {
-		background: var(--color-success-subtle);
-		border-color: color-mix(in oklch, var(--color-success) 45%, transparent);
-		color: var(--color-success);
+		background: var(--md-sys-color-success-container);
+		border-color: color-mix(in oklch, var(--md-sys-color-success) 45%, transparent);
+		color: var(--md-sys-color-success);
 	}
 
 	.action-btn.active {
-		background: var(--color-accent-subtle);
-		border-color: var(--color-border-strong);
+		background: var(--md-sys-color-primary-container);
+		border-color: var(--md-sys-color-outline);
 	}
 
 	.action-btn.danger:hover:not(:disabled) {
-		background: var(--color-danger-subtle);
-		border-color: color-mix(in oklch, var(--color-danger) 35%, transparent);
-		color: var(--color-danger);
+		background: var(--md-sys-color-error-container);
+		border-color: color-mix(in oklch, var(--md-sys-color-error) 35%, transparent);
+		color: var(--md-sys-color-error);
 	}
 
 	.action-btn.icon-only {
 		min-inline-size: 2rem;
-		padding-inline: var(--space-1-5);
+		padding-inline: var(--md-sys-space-1-5);
 	}
 
 	.rerun-group {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 		margin-inline-start: auto;
 		min-inline-size: 0;
 	}
 
-	.turn-model-select {
+	.rerun-group :global(.turn-model-select) {
 		min-block-size: 2rem;
 		max-inline-size: 10rem;
-		padding-inline: var(--space-2);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-sm);
-		background: var(--color-bg);
-		color: var(--color-fg);
-		font-size: var(--text-xs);
+		padding-inline: var(--md-sys-space-2);
 	}
 
 	.sr-only {

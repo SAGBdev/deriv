@@ -212,11 +212,11 @@
 <style>
 	:global(dialog.camera-dialog) {
 		width: min(100%, 34rem);
-		border-radius: var(--radius-lg);
-		background: var(--color-bg-subtle);
-		border: 1px solid var(--color-border);
-		box-shadow: var(--shadow-popover);
-		color: var(--color-fg);
+		border-radius: var(--md-sys-shape-corner-medium);
+		background: var(--md-sys-color-surface-container);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		box-shadow: var(--md-sys-elevation-level2);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.camera-dialog-body {
@@ -230,7 +230,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.camera-header h2 {
@@ -245,22 +245,22 @@
 		justify-content: center;
 		width: 2rem;
 		height: 2rem;
-		border-radius: var(--radius-md);
+		border-radius: var(--md-sys-shape-corner-small);
 		border: 1px solid transparent;
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 	}
 
 	.icon-btn:hover {
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.icon-btn:focus-visible,
 	.primary-btn:focus-visible,
 	.secondary-btn:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 2px;
 	}
 
@@ -269,9 +269,9 @@
 		aspect-ratio: 4 / 3;
 		width: 100%;
 		overflow: hidden;
-		border-radius: var(--radius-lg);
-		background: var(--color-bg);
-		border: 1px solid var(--color-border);
+		border-radius: var(--md-sys-shape-corner-medium);
+		background: var(--md-sys-color-surface);
+		border: 1px solid var(--md-sys-color-outline-variant);
 		display: grid;
 		place-items: center;
 	}
@@ -291,10 +291,10 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-2);
-		padding: var(--space-4);
+		gap: var(--md-sys-space-2);
+		padding: var(--md-sys-space-4);
 		text-align: center;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		font-size: var(--text-sm);
 	}
 
@@ -302,7 +302,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.primary-btn,
@@ -310,29 +310,29 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-4);
 		border-radius: var(--md-sys-shape-corner-full);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		cursor: pointer;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.secondary-btn {
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.secondary-btn:hover {
-		background: var(--color-bg);
+		background: var(--md-sys-color-surface);
 	}
 
 	.primary-btn {
-		background: var(--color-accent);
-		border-color: var(--color-accent);
-		color: var(--color-accent-fg);
+		background: var(--md-sys-color-primary);
+		border-color: var(--md-sys-color-primary);
+		color: var(--md-sys-color-on-primary);
 	}
 
 	.primary-btn:disabled {

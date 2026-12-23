@@ -13,10 +13,7 @@ function makeGroup(id: string, x: number, y: number): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: true,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
@@ -57,7 +54,6 @@ describe('clipboard bundle helpers', () => {
 
 		expect(pasted.captureGroups[0].rect.x).toBe(110);
 		expect(pasted.captureGroups[0].rect.y).toBe(120);
-		expect(pasted.captureGroups[0].open).toBe(false);
 		expect(pasted.strokes[0].bounds.x).toBe(120);
 		expect(pasted.links).toEqual([
 			{

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/camera.ts';
+import { computeBounds } from '#lib/canvas/geometry.ts';
 import type { Stroke } from '#lib/canvas/types.ts';
 import { computeCaptureChains } from './graph.ts';
 import { drawDotGrid, renderWorkspaceCanvas, type RenderWorkspaceParams } from './renderer.ts';
@@ -16,22 +16,23 @@ function makeCapture(id: string, x: number, y: number, width = 120, height = 60)
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
-function stubCanvasTheme() {
+function stubCanvasTheme(overrides: Record<string, string> = {}) {
+	const values: Record<string, string> = {
+		'--canvas-dot-color': 'rgba(0,0,0,0.2)',
+		'--canvas-selection-stroke': '#0b6884',
+		'--canvas-selection-fill': 'rgba(11,104,132,0.12)',
+		'--canvas-chain-color': '#5d3fb8',
+		'--md-sys-shape-corner-medium': '12px',
+		...overrides
+	};
 	const getComputedStyleMock = vi.fn(() => ({
 		backgroundColor: '#f4f3f1',
 		color: '#171614',
-		caretColor: 'rgba(0,0,0,0.2)',
-		accentColor: '#0b6884',
-		textDecorationColor: 'rgba(11,104,132,0.12)',
-		outlineColor: '#5d3fb8',
-		getPropertyValue: () => '12px'
+		getPropertyValue: (name: string) => values[name] ?? ''
 	}));
 	vi.stubGlobal('getComputedStyle', getComputedStyleMock);
 	return getComputedStyleMock;
@@ -240,16 +241,7 @@ describe('drawDotGrid', () => {
 
 describe('renderWorkspaceCanvas', () => {
 	it('culls off-screen strokes and images while drawing intersecting, edge-touching, and active strokes', () => {
-		const getComputedStyleMock = vi.fn(() => ({
-			backgroundColor: '#f4f3f1',
-			color: '#171614',
-			caretColor: 'rgba(0,0,0,0.2)',
-			accentColor: '#0b6884',
-			textDecorationColor: 'rgba(11,104,132,0.12)',
-			outlineColor: '#5d3fb8',
-			getPropertyValue: () => '12px'
-		}));
-		vi.stubGlobal('getComputedStyle', getComputedStyleMock);
+		stubCanvasTheme();
 
 		const ctx = makeMockCtx();
 		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
@@ -259,16 +251,16 @@ describe('renderWorkspaceCanvas', () => {
 		const offscreenStroke = makeStroke('s-off', 2000, 2000);
 		const activeOffscreen = makeStroke('s-active', 3000, 3000);
 
-		const visibleImage = {
+		const visibleImage: CanvasImage = {
 			id: 'img-vis',
 			rect: { x: 50, y: 50, width: 100, height: 80 },
 			canvas: {} as HTMLCanvasElement
-		} as CanvasImage;
-		const offscreenImage = {
+		};
+		const offscreenImage: CanvasImage = {
 			id: 'img-off',
 			rect: { x: 1500, y: 1500, width: 100, height: 80 },
 			canvas: {} as HTMLCanvasElement
-		} as CanvasImage;
+		};
 
 		renderWorkspaceCanvas(
 			ctx as unknown as CanvasRenderingContext2D,
@@ -290,16 +282,7 @@ describe('renderWorkspaceCanvas', () => {
 	});
 
 	it('caches getComputedStyle tokens per canvas and re-reads only when resolvedTheme toggles', () => {
-		const getComputedStyleMock = vi.fn(() => ({
-			backgroundColor: '#f4f3f1',
-			color: '#171614',
-			caretColor: 'rgba(0,0,0,0.2)',
-			accentColor: '#0b6884',
-			textDecorationColor: 'rgba(11,104,132,0.12)',
-			outlineColor: '#5d3fb8',
-			getPropertyValue: () => '12px'
-		}));
-		vi.stubGlobal('getComputedStyle', getComputedStyleMock);
+		const getComputedStyleMock = stubCanvasTheme();
 
 		const ctx = makeMockCtx();
 		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
@@ -412,13 +395,54 @@ describe('renderWorkspaceCanvas', () => {
 		expect(ctx.quadraticCurveTo).toHaveBeenCalled();
 	});
 
-	it('advances and cleans up offscreen shrinkAnims while skipping draw calls', () => {
+	it('falls back to theme defaults when --canvas-* custom properties are empty or unevaluated', () => {
+		stubCanvasTheme({
+			'--canvas-dot-color': '',
+			'--canvas-selection-stroke': 'var(--md-sys-color-secondary)',
+			'--canvas-selection-fill': 'color-mix(in oklab, red 12%, transparent)',
+			'--canvas-chain-color': 'light-dark(#5d3fb8, #b594f6)'
+		});
+		const ctx = makeMockCtx();
+		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
+		const c1 = makeCapture('c1', 40, 40, 120, 60);
+		const c2 = makeCapture('c2', 260, 40, 120, 60);
+		const links: CaptureLink[] = [{ id: 'l1', fromId: 'c1', toId: 'c2', label: '' }];
+		const chains = computeCaptureChains([c1, c2], links);
+
+		const strokeStyles: string[] = [];
+		const fillStyles: string[] = [];
+		ctx.stroke.mockImplementation(() => {
+			strokeStyles.push(ctx.strokeStyle);
+		});
+		ctx.fill.mockImplementation(() => {
+			fillStyles.push(ctx.fillStyle);
+		});
+
+		renderWorkspaceCanvas(
+			ctx as unknown as CanvasRenderingContext2D,
+			canvasEl,
+			makeParams({
+				resolvedTheme: 'dark',
+				captureGroups: [c1, c2],
+				selectedCaptureSet: new Set(['c1']),
+				links,
+				chains
+			})
+		);
+
+		expect(fillStyles).toContain('rgba(193, 190, 184, 0.2)');
+		expect(strokeStyles).toContain('#6dcce0');
+		expect(fillStyles).toContain('rgba(109, 204, 224, 0.12)');
+		expect(strokeStyles).toContain('#b594f6');
+	});
+
+	it('advances offscreen shrinkAnims while skipping draw calls and without mutating caller state', () => {
 		stubCanvasTheme();
 		const ctx = makeMockCtx();
 		const canvasEl = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
 		const offscreenCapture = makeCapture('cap-anim', 3000, 3000, 120, 60);
 
-		const now = performance.now();
+		const now = 1000;
 		const activeAnims: Record<string, ShrinkAnim | undefined> = {
 			'cap-anim': {
 				from: { x: 2980, y: 2980, width: 160, height: 100 },
@@ -431,13 +455,13 @@ describe('renderWorkspaceCanvas', () => {
 		const needsMore = renderWorkspaceCanvas(
 			ctx as unknown as CanvasRenderingContext2D,
 			canvasEl,
-			makeParams({ captureGroups: [offscreenCapture], shrinkAnims: activeAnims })
+			makeParams({ captureGroups: [offscreenCapture], shrinkAnims: activeAnims, now })
 		);
 		expect(needsMore).toBe(true);
 		expect(activeAnims['cap-anim']).toBeDefined();
 		expect(ctx.roundRect).not.toHaveBeenCalled();
 
-		// Expired animation is cleaned up and returns false
+		// Expired animation returns false and leaves caller shrinkAnims untouched
 		activeAnims['cap-anim'] = {
 			from: { x: 2980, y: 2980, width: 160, height: 100 },
 			to: { x: 3000, y: 3000, width: 120, height: 60 },
@@ -447,10 +471,10 @@ describe('renderWorkspaceCanvas', () => {
 		const needsMoreAfter = renderWorkspaceCanvas(
 			ctx as unknown as CanvasRenderingContext2D,
 			canvasEl,
-			makeParams({ captureGroups: [offscreenCapture], shrinkAnims: activeAnims })
+			makeParams({ captureGroups: [offscreenCapture], shrinkAnims: activeAnims, now })
 		);
 		expect(needsMoreAfter).toBe(false);
-		expect(activeAnims['cap-anim']).toBeUndefined();
+		expect(activeAnims['cap-anim']).toBeDefined();
 	});
 
 	it('caches stepNumberByCaptureId by chains reference across repeated frames', () => {
@@ -591,6 +615,43 @@ describe('renderWorkspaceCanvas', () => {
 			resolvedTheme: 'dark'
 		});
 		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
+
+		// Frame 5: dpr change invalidates and redraws backdrop
+		backdropCtx.stroke.mockClear();
+		renderWorkspaceCanvas(ctx as unknown as CanvasRenderingContext2D, canvasEl, {
+			...baseParams,
+			camera: { x: 25, y: 0, zoom: 1 },
+			resolvedTheme: 'dark',
+			dpr: 2
+		});
+		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
+
+		// Frame 6: hoveredImageId change invalidates when images are present
+		const images: CanvasImage[] = [
+			{
+				id: 'img-1',
+				rect: { x: 10, y: 10, width: 60, height: 40 },
+				canvas: {} as HTMLCanvasElement
+			}
+		];
+		renderWorkspaceCanvas(ctx as unknown as CanvasRenderingContext2D, canvasEl, {
+			...baseParams,
+			camera: { x: 25, y: 0, zoom: 1 },
+			resolvedTheme: 'dark',
+			dpr: 2,
+			images,
+			hoveredImageId: null
+		});
+		backdropCtx.fillRect.mockClear();
+		renderWorkspaceCanvas(ctx as unknown as CanvasRenderingContext2D, canvasEl, {
+			...baseParams,
+			camera: { x: 25, y: 0, zoom: 1 },
+			resolvedTheme: 'dark',
+			dpr: 2,
+			images,
+			hoveredImageId: 'img-1'
+		});
+		expect(backdropCtx.fillRect).toHaveBeenCalledTimes(1);
 	});
 
 	it('reuses OffscreenCanvas across pen lift, stamps only the appended stroke, and invalidates on in-place replacement or erase', () => {

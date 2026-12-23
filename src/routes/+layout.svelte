@@ -3,12 +3,20 @@
 	import '#lib/styles/tokens.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
+	import Toast from '#lib/components/ui/Toast.svelte';
+	import { themeStore } from '#lib/theme.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	const INTER_FONT_STYLESHEET =
 		'https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap';
 
 	let { children }: LayoutProps = $props();
+
+	$effect(() => {
+		document.documentElement.dataset.theme = themeStore.resolvedTheme;
+	});
+
+	$effect(() => themeStore.subscribeSystemPreference());
 
 	onMount(() => {
 		if (document.querySelector(`link[rel="stylesheet"][href="${INTER_FONT_STYLESHEET}"]`)) {
@@ -51,4 +59,5 @@
 </svelte:head>
 
 <LiveAnnouncer />
+<Toast />
 {@render children()}

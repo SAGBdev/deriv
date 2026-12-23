@@ -12,7 +12,7 @@ import {
 	type StoredOcrSettings
 } from '#lib/ocr/settings-repository.ts';
 import type * as ocr from '#lib/ocr/types.ts';
-import { ToastStore } from '#lib/ui/toast.svelte.ts';
+import { toastStore } from '#lib/ui/toast.svelte.ts';
 
 export { parseModelSelection, serializeModelSelection } from '#lib/ocr/selection.ts';
 export type { ActiveModelCacheState, ActiveOnnxCacheStatus } from '#lib/ocr/cache-store.svelte.ts';
@@ -35,12 +35,11 @@ export class OcrSettingsStore {
 
 	private readonly repository: OcrSettingsRepository;
 	private readonly cache = new OnnxModelCacheStore();
-	private readonly toast = new ToastStore();
 	private readonly activeRecognitions = new SvelteSet<AbortController>();
 	readonly providers: Record<ocr.OcrProviderId, ocr.OcrProvider>;
 
 	get cacheToast(): string | null {
-		return this.toast.message;
+		return toastStore.message;
 	}
 	get cacheSupported(): boolean {
 		return this.cache.cacheSupported;
@@ -179,12 +178,11 @@ export class OcrSettingsStore {
 		for (const ac of [...this.activeRecognitions]) ac.abort();
 		this.activeRecognitions.clear();
 		for (const provider of Object.values(this.providers)) provider.dispose?.();
-		this.toast.dispose();
 	}
 
 	async flushCache(): Promise<void> {
 		for (const provider of Object.values(this.providers)) provider.dispose?.();
-		this.toast.show(formatFlushCacheToast(await this.cache.flushCache()));
+		toastStore.show(formatFlushCacheToast(await this.cache.flushCache()));
 	}
 
 	async resetAll(): Promise<void> {
@@ -192,7 +190,7 @@ export class OcrSettingsStore {
 		await this.cache.flushCache();
 		this.applySettings(createDefaultOcrSettings());
 		this.repository.clear();
-		this.toast.show('Cleared all saved browser data');
+		toastStore.show('Cleared all saved browser data');
 	}
 }
 

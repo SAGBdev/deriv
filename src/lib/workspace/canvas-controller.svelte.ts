@@ -1,16 +1,16 @@
 import { flushSync } from 'svelte';
-import { SvelteSet } from 'svelte/reactivity';
 import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 import { exportRegionToPng } from '#lib/canvas/export.ts';
-import type { Camera, Rect } from '#lib/canvas/types.ts';
+import type { Rect } from '#lib/canvas/types.ts';
 import { formatForLlm } from '#lib/ocr/latex.ts';
 import { computeOcrStrokeWidth } from '#lib/ocr/preprocess.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
 import {
-	CanvasCameraController,
-	MAX_CAMERA_ZOOM,
-	MIN_CAMERA_ZOOM
-} from './canvas-camera-controller.ts';
+	browserOpenImageFilePicker,
+	browserRunViewTransition,
+	browserWriteClipboardText
+} from './browser-env.ts';
+import { CanvasCameraController } from './canvas-camera-controller.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import { CanvasDraftCaptureController, type DraftCaptureOutcome } from './canvas-draft-capture.ts';
 import { CanvasInputStateMachine } from './canvas-input-state-machine.ts';
@@ -19,13 +19,15 @@ import { CanvasMediaIngestion } from './canvas-media-ingestion.ts';
 import { CanvasOcrRunner } from './canvas-ocr-runner.ts';
 import { CanvasPersistenceManager } from './canvas-persistence-manager.ts';
 import { CanvasSelectionModes } from './canvas-selection-modes.ts';
+import { CanvasUiState } from './canvas-ui-state.svelte.ts';
 import {
-	browserOpenImageFilePicker,
-	browserRunViewTransition,
-	CanvasViewportAdapter
+	CanvasViewportAdapter,
+	computeViewportTiledRect,
+	fitImageSizeToViewport
 } from './canvas-viewport-adapter.ts';
 import type { CaptureChain } from './graph.ts';
 import { renderWorkspaceCanvas } from './renderer.ts';
+import type { StorageSlice } from './storage.ts';
 import type {
 	CanvasControllerHost,
 	CanvasImage,
@@ -34,36 +36,11 @@ import type {
 	ChainFormat,
 	WorkspaceMode
 } from './types.ts';
-import { PEN_SIZES } from './types.ts';
 
 export type { CanvasControllerHost } from './types.ts';
 
 export class CanvasController {
-	mode = $state<WorkspaceMode>('write');
-	penWidth = $state<number>(PEN_SIZES[1].width);
-	camera = $state<Camera>({ x: 0, y: 0, zoom: 1 });
-	spacePressed = $state(false);
-	ctrlPressed = $state(false);
-	isPanning = $state(false);
-	selectedImageIds = $state<string[]>([]);
-	hoveredImageId = $state<string | null>(null);
-	selectedCaptureIds = $state<string[]>([]);
-	hoveredCaptureId = $state<string | null>(null);
-	selectedLinkId = $state<string | null>(null);
-	hoveredLinkId = $state<string | null>(null);
-	openChainId = $state<string | null>(null);
-	zoomedChainId = $state<string | null>(null);
-	chainFormat = $state<ChainFormat>('aligned');
-	copiedChainId = $state<string | null>(null);
-	transitioningCaptureId = $state<string | null>(null);
-	movingCaptureId = $state<string | null>(null);
-	linkingFromCaptureId = $state<string | null>(null);
-	draftCaptureRect = $state<Rect | null>(null);
-	statusAnnouncement = $state<string>('');
-	isDragOver = $state(false);
-	viewportWidth = $state(0);
-	viewportHeight = $state(0);
-
+	private readonly ui = new CanvasUiState();
 	private readonly doc = new CanvasDocumentState();
 	private readonly persistence: CanvasPersistenceManager;
 	private readonly ocr: CanvasOcrRunner;
@@ -81,6 +58,8 @@ export class CanvasController {
 	private draftCaptureSettledHandler:
 		| ((outcome: DraftCaptureOutcome, group: CaptureGroup | null, announceCancel: boolean) => void)
 		| null = null;
+	private copiedChainTimer: ReturnType<typeof setTimeout> | null = null;
+	private copiedCaptureTimer: ReturnType<typeof setTimeout> | null = null;
 
 	get strokeCount() {
 		return this.doc.strokeCount;
@@ -119,28 +98,98 @@ export class CanvasController {
 		return this.doc.hasContent;
 	}
 
-	readonly effectiveMode = $derived<WorkspaceMode>(this.ctrlPressed ? 'select' : this.mode);
-	readonly selectedImageSet = $derived(new SvelteSet(this.selectedImageIds));
-	readonly selectedCaptureSet = $derived(new SvelteSet(this.selectedCaptureIds));
-	readonly hasSelection = $derived(
-		this.selectedCaptureIds.length > 0 ||
-			this.selectedImageIds.length > 0 ||
-			this.selectedLinkId !== null
-	);
-	readonly hasHoverTarget = $derived(
-		this.hoveredCaptureId !== null || this.hoveredImageId !== null || this.hoveredLinkId !== null
-	);
-	readonly zoomPercent = $derived(Math.round(this.camera.zoom * 100));
-	readonly canZoomIn = $derived(this.camera.zoom < MAX_CAMERA_ZOOM - 1e-6);
-	readonly canZoomOut = $derived(this.camera.zoom > MIN_CAMERA_ZOOM + 1e-6);
+	get penWidth() {
+		return this.ui.penWidth;
+	}
+	get camera() {
+		return this.ui.camera;
+	}
+	get spacePressed() {
+		return this.ui.spacePressed;
+	}
+	get isPanning() {
+		return this.ui.isPanning;
+	}
+	get selectedImageIds() {
+		return this.ui.selectedImageIds;
+	}
+	get openChainId() {
+		return this.ui.openChainId;
+	}
+	get zoomedChainId() {
+		return this.ui.zoomedChainId;
+	}
+	get chainFormat() {
+		return this.ui.chainFormat;
+	}
+	get copiedChainId() {
+		return this.ui.copiedChainId;
+	}
+	get openCaptureSet() {
+		return this.ui.openCaptureSet;
+	}
+	get zoomedCaptureId() {
+		return this.ui.zoomedCaptureId;
+	}
+	get copiedCaptureId() {
+		return this.ui.copiedCaptureId;
+	}
+	getImageBlob = (id: string): Blob | undefined => this.doc.getImageBlob(id);
+	get transitioningCaptureId() {
+		return this.ui.transitioningCaptureId;
+	}
+	get movingCaptureId() {
+		return this.ui.movingCaptureId;
+	}
+	get linkingFromCaptureId() {
+		return this.ui.linkingFromCaptureId;
+	}
+	get draftCaptureRect() {
+		return this.ui.draftCaptureRect;
+	}
+	get isDragOver() {
+		return this.ui.isDragOver;
+	}
+	get viewportWidth() {
+		return this.ui.viewportWidth;
+	}
+	get viewportHeight() {
+		return this.ui.viewportHeight;
+	}
+
+	get effectiveMode() {
+		return this.ui.effectiveMode;
+	}
+	get selectedImageSet() {
+		return this.ui.selectedImageSet;
+	}
+	get selectedCaptureSet() {
+		return this.ui.selectedCaptureSet;
+	}
+	get hasSelection() {
+		return this.ui.hasSelection;
+	}
+	get hasHoverTarget() {
+		return this.ui.hasHoverTarget;
+	}
+	get zoomPercent() {
+		return this.ui.zoomPercent;
+	}
+	get canZoomIn() {
+		return this.ui.canZoomIn;
+	}
+	get canZoomOut() {
+		return this.ui.canZoomOut;
+	}
 
 	constructor(host: CanvasControllerHost) {
 		this.host = host;
 		this.persistence = new CanvasPersistenceManager({
 			getState: () => ({
-				camera: this.camera,
+				camera: this.ui.camera,
 				strokes: this.doc.strokes,
 				images: this.doc.images,
+				getImageBlob: this.doc.getImageBlob,
 				captureGroups: this.doc.captureGroups,
 				links: this.doc.links
 			})
@@ -162,7 +211,8 @@ export class CanvasController {
 					},
 					images
 				),
-			onCaptureSettled: () => {
+			onCaptureSettled: (captureId) => {
+				this.ui.openCapture(captureId);
 				this.scheduleRender();
 				this.persistence.schedulePersist('captures');
 			},
@@ -170,51 +220,57 @@ export class CanvasController {
 		});
 		this.viewport = new CanvasViewportAdapter({
 			renderFrame: (ctx, canvas, m) => {
+				const now = performance.now();
+				this.draftCapture.pruneExpiredShrinkAnims(now);
 				const pointerOverlay = this.input.getRenderOverlayState();
 				return renderWorkspaceCanvas(ctx, canvas, {
-					camera: this.camera,
+					camera: this.ui.camera,
 					dpr: m.dpr,
 					viewportWidth: m.viewportWidth,
 					viewportHeight: m.viewportHeight,
 					resolvedTheme: this.host.getResolvedTheme(),
 					strokes: this.doc.strokes,
 					images: this.doc.images,
-					selectedImageSet: this.selectedImageSet,
-					hoveredImageId: this.hoveredImageId,
+					selectedImageSet: this.ui.selectedImageSet,
+					hoveredImageId: this.ui.hoveredImageId,
 					captureGroups: this.doc.captureGroups,
-					selectedCaptureSet: this.selectedCaptureSet,
-					hoveredCaptureId: this.hoveredCaptureId,
+					selectedCaptureSet: this.ui.selectedCaptureSet,
+					openCaptureSet: this.ui.openCaptureSet,
+					hoveredCaptureId: this.ui.hoveredCaptureId,
 					links: this.doc.links,
 					chains: this.doc.chains,
-					selectedLinkId: this.selectedLinkId,
-					hoveredLinkId: this.hoveredLinkId,
+					selectedLinkId: this.ui.selectedLinkId,
+					hoveredLinkId: this.ui.hoveredLinkId,
 					baseSceneVersion: this.doc.baseSceneVersion,
 					activeStroke: pointerOverlay.activeStroke,
 					linkDrag: pointerOverlay.linkDrag,
 					draggedStrokeOffset: pointerOverlay.draggedStrokeOffset,
 					shrinkAnims: this.draftCapture.getShrinkAnims(),
-					selectionRect: pointerOverlay.selectionRect ?? this.draftCaptureRect
+					selectionRect: pointerOverlay.selectionRect ?? this.ui.draftCaptureRect,
+					now
 				});
 			},
 			onViewportResize: (w, h) => {
-				this.viewportWidth = w;
-				this.viewportHeight = h;
+				this.ui.setViewportSize(w, h);
 			}
 		});
 		this.cameraController = new CanvasCameraController({
 			doc: this.doc,
-			state: this,
+			state: this.ui,
 			viewport: this.viewport,
 			persistence: this.persistence,
 			announce: this.announce
 		});
 		this.draftCapture = new CanvasDraftCaptureController({
 			doc: this.doc,
-			state: this,
+			state: this.ui,
 			viewport: this.viewport,
 			persistence: this.persistence,
 			host: this.host,
 			runCaptureGroup: (g) => this.ocr.runCaptureGroup(g),
+			exitMoveMode: (announceExit = true) => this.selectionModes.exitMoveMode(announceExit),
+			cancelLinkPicker: (announceCancel = true) =>
+				this.selectionModes.cancelLinkPicker(announceCancel),
 			announce: this.announce,
 			onDraftCaptureSettled: (outcome, group, announceCancel) => {
 				this.draftCaptureSettledHandler?.(outcome, group, announceCancel);
@@ -222,21 +278,21 @@ export class CanvasController {
 		});
 		this.selectionModes = new CanvasSelectionModes({
 			doc: this.doc,
-			state: this,
+			state: this.ui,
 			viewport: this.viewport,
 			persistence: this.persistence,
 			announce: this.announce
 		});
 		this.mediaIngestion = new CanvasMediaIngestion({
 			doc: this.doc,
-			state: this,
+			state: this.ui,
 			viewport: this.viewport,
 			addCanvasImage: (b, a) => this.addCanvasImage(b, a),
 			pasteCopiedCaptures: () => this.pasteCopiedCaptures()
 		});
 		this.input = new CanvasInputStateMachine({
 			doc: this.doc,
-			state: this,
+			state: this.ui,
 			viewport: this.viewport,
 			persistence: this.persistence,
 			createCaptureFromRect: (rect, options) =>
@@ -250,40 +306,52 @@ export class CanvasController {
 		});
 		this.keyboard = new CanvasKeyboardRouter({
 			doc: this.doc,
-			state: this,
+			state: this.ui,
 			viewport: this.viewport,
 			host: this.host,
-			panBy: this.cameraController.panBy,
-			zoomIn: this.cameraController.zoomIn,
-			zoomOut: this.cameraController.zoomOut,
-			resetView: this.cameraController.resetView,
-			fitAllContent: this.cameraController.fitAllContent,
-			captureSelectedOrStartDraft: () => {
-				this.draftCapture.captureSelectedOrStartDraft();
+			camera: {
+				panBy: this.cameraController.panBy,
+				zoomIn: this.cameraController.zoomIn,
+				zoomOut: this.cameraController.zoomOut,
+				resetView: this.cameraController.resetView,
+				fitAllContent: this.cameraController.fitAllContent
 			},
-			nudgeDraftCapture: this.draftCapture.nudgeDraftCapture,
-			resizeDraftCapture: this.draftCapture.resizeDraftCapture,
-			commitDraftCapture: () => {
-				this.draftCapture.commitDraftCapture();
+			draftCapture: {
+				captureSelectedOrStartDraft: () => {
+					this.draftCapture.captureSelectedOrStartDraft();
+				},
+				nudgeDraftCapture: this.draftCapture.nudgeDraftCapture,
+				resizeDraftCapture: this.draftCapture.resizeDraftCapture,
+				commitDraftCapture: () => {
+					this.draftCapture.commitDraftCapture();
+				},
+				cancelDraftCapture: this.draftCapture.cancelDraftCapture
 			},
-			cancelDraftCapture: this.draftCapture.cancelDraftCapture,
-			nudgeCapture: this.nudgeCapture,
-			exitMoveMode: this.selectionModes.exitMoveMode,
-			cancelLinkPicker: this.selectionModes.cancelLinkPicker,
-			cancelActiveGesture: () => this.input.cancelActiveGesture(),
-			handleEscapeOverlayOrSelection: () => this.selectionModes.handleEscapeOverlayOrSelection(),
-			undo: this.undo,
-			redo: this.redo,
-			deleteSelectedCaptureGroups: this.deleteSelectedCaptureGroups
+			selection: {
+				setMode: this.setMode,
+				nudgeCapture: this.nudgeCapture,
+				exitMoveMode: this.selectionModes.exitMoveMode,
+				cancelLinkPicker: this.selectionModes.cancelLinkPicker,
+				handleEscapeOverlayOrSelection: () => this.selectionModes.handleEscapeOverlayOrSelection()
+			},
+			document: {
+				undo: this.undo,
+				redo: this.redo,
+				deleteSelectedCaptureGroups: this.deleteSelectedCaptureGroups
+			},
+			input: {
+				cancelActiveGesture: () => this.input.cancelActiveGesture()
+			}
 		});
 	}
 
 	announce = (message: string) => {
-		this.statusAnnouncement = message;
+		this.ui.setStatusAnnouncement(message);
 		announcePolite(message);
 		if (this.announcementTimer !== null) clearTimeout(this.announcementTimer);
 		this.announcementTimer = setTimeout(() => {
-			if (this.statusAnnouncement === message) this.statusAnnouncement = '';
+			this.announcementTimer = null;
+			this.ui.clearStatusAnnouncementIf(message);
 		}, 3000);
 	};
 	scheduleRender = () => this.viewport.scheduleRender();
@@ -294,7 +362,7 @@ export class CanvasController {
 				void this.persistence.loadHydratedState().then((restored) => {
 					if (cancelled || !restored || this.hasContent) return;
 					this.doc.applyRestoredState(restored);
-					this.camera = restored.camera;
+					this.ui.setCamera(restored.camera);
 					this.scheduleRender();
 				});
 			},
@@ -306,17 +374,16 @@ export class CanvasController {
 	};
 
 	setMode = (nextMode: WorkspaceMode) => {
-		if (nextMode !== 'capture' && this.draftCaptureRect !== null) {
+		if (nextMode !== 'capture' && this.ui.draftCaptureRect !== null) {
 			this.draftCapture.cancelDraftCapture(false);
 		}
-		this.mode = nextMode;
+		this.ui.setMode(nextMode);
 	};
 	setPenWidth = (width: number) => {
-		if (this.draftCaptureRect !== null) {
+		if (this.ui.draftCaptureRect !== null) {
 			this.draftCapture.cancelDraftCapture(false);
 		}
-		this.penWidth = width;
-		this.mode = 'write';
+		this.ui.setPenWidth(width);
 	};
 	createCaptureFromRect = (rect: Rect) => this.draftCapture.createCaptureFromRect(rect);
 	captureSelectedOrStartDraft = () => this.draftCapture.captureSelectedOrStartDraft();
@@ -346,10 +413,13 @@ export class CanvasController {
 	toggleMoveMode = (id: string) => this.selectionModes.toggleMoveMode(id);
 	exitMoveMode = (announceExit = true) => this.selectionModes.exitMoveMode(announceExit);
 	nudgeCapture = (id: string, dx: number, dy: number) => {
-		const res = this.doc.nudgeCapture(id, dx / this.camera.zoom, dy / this.camera.zoom);
+		const res = this.doc.nudgeCapture(id, dx / this.ui.camera.zoom, dy / this.ui.camera.zoom);
 		if (!res.moved) return;
 		this.scheduleRender();
-		this.persistence.persistNudge(res.movedStrokeIds);
+		this.persistence.applyDocumentChange({
+			dirtyStrokeIds: res.movedStrokeIds,
+			slices: ['captures']
+		});
 	};
 
 	toggleLinkPicker = (fromId: string) => this.selectionModes.toggleLinkPicker(fromId);
@@ -366,32 +436,36 @@ export class CanvasController {
 	toggleChainPopover = (chainId: string) => this.selectionModes.toggleChainPopover(chainId);
 	closeChainPopover = () => this.selectionModes.closeChainPopover();
 	toggleChainZoom = (chainId: string) => this.selectionModes.toggleChainZoom(chainId);
-	setChainFormat = (format: ChainFormat) => (this.chainFormat = format);
+	setChainFormat = (format: ChainFormat) => this.ui.setChainFormat(format);
 	copyChainOutput = async (chain: CaptureChain) => {
-		const output = this.doc.composeChainText(chain, this.chainFormat);
+		const output = this.doc.composeChainText(chain, this.ui.chainFormat);
 		if (!output.trim()) return;
-		await navigator.clipboard.writeText(output);
+		await (this.host.writeClipboardText ?? browserWriteClipboardText)(output);
+		if (this.disposed) return;
 		announcePolite('Copied joined group output to clipboard.');
-		this.copiedChainId = chain.id;
-		setTimeout(() => {
-			if (this.copiedChainId === chain.id) this.copiedChainId = null;
+		this.ui.setCopiedChainId(chain.id);
+		if (this.copiedChainTimer !== null) clearTimeout(this.copiedChainTimer);
+		this.copiedChainTimer = setTimeout(() => {
+			this.copiedChainTimer = null;
+			this.ui.clearCopiedChainIdIf(chain.id);
 		}, 1500);
 	};
 
 	toggleCapturePopover = (id: string) => {
 		this.selectionModes.clearHiddenCaptureIds();
-		if (this.doc.toggleCapturePopoverState(id)) this.scheduleRender();
+		if (!this.captureGroups.some((g) => g.id === id)) return;
+		this.ui.toggleCapturePopover(id);
+		this.scheduleRender();
 	};
 	toggleCaptureZoom = (id: string) => {
 		if (!this.captureGroups.some((g) => g.id === id)) return;
 		(this.host.runViewTransition ?? browserRunViewTransition)(
 			() => {
-				if (this.doc.toggleCaptureZoomState(id)) this.scheduleRender();
+				this.ui.toggleCaptureZoom(id);
+				this.scheduleRender();
 			},
-			() => (this.transitioningCaptureId = id),
-			() => {
-				if (this.transitioningCaptureId === id) this.transitioningCaptureId = null;
-			}
+			() => this.ui.setTransitioningCaptureId(id),
+			() => this.ui.clearTransitioningCaptureIdIf(id)
 		);
 	};
 	rerunCaptureGroup = (group: CaptureGroup) => this.ocr.rerunCaptureGroup(group);
@@ -399,72 +473,100 @@ export class CanvasController {
 		this.ocr.setCaptureModelOverride(group, override);
 
 	deleteSelectedCaptureGroups = () => {
-		if (!this.hasSelection) return;
+		if (!this.ui.hasSelection) return;
 		if (
-			this.selectedLinkId &&
-			this.selectedCaptureIds.length === 0 &&
-			this.selectedImageIds.length === 0
+			this.ui.selectedLinkId &&
+			this.ui.selectedCaptureIds.length === 0 &&
+			this.ui.selectedImageIds.length === 0
 		) {
-			this.deleteLink(this.selectedLinkId);
+			this.deleteLink(this.ui.selectedLinkId);
 			return;
 		}
 		const result = this.doc.deleteSelection({
-			selectedCaptureIds: this.selectedCaptureIds,
-			selectedImageSet: this.selectedImageSet,
-			selectedLinkId: this.selectedLinkId
+			selectedCaptureIds: this.ui.selectedCaptureIds,
+			selectedImageSet: this.ui.selectedImageSet,
+			selectedLinkId: this.ui.selectedLinkId
 		});
 		if (!result) return;
 		for (const id of Object.keys(result.deletedCaptureIds)) {
 			this.ocr.abortCapture(id);
 			this.draftCapture.clearShrinkAnim(id);
 		}
-		this.selectedCaptureIds = [];
-		this.selectedImageIds = [];
-		this.selectedLinkId = null;
+		this.ui.clearSelection();
 		this.selectionModes.pruneActiveModes();
 		this.scheduleRender();
-		this.persistence.persistDeleteSelection(result);
+		const slices: StorageSlice[] = [];
+		if (result.deletedCapturesCount > 0) slices.push('captures');
+		if (result.linksChanged) slices.push('links');
+		this.persistence.applyDocumentChange({
+			deletedStrokeIds: result.removedStrokeIds,
+			deletedImageIds: result.removedImageIds,
+			slices
+		});
 	};
 	deleteCaptureGroup = (id: string) => {
 		this.ocr.abortCapture(id);
 		this.draftCapture.clearShrinkAnim(id);
-		this.selectedCaptureIds = this.selectedCaptureIds.filter((s) => s !== id);
+		this.ui.removeCaptureFromSelection(id);
 		const { linksChanged } = this.doc.deleteCaptureGroup(id);
 		this.selectionModes.pruneActiveModes();
 		this.scheduleRender();
-		this.persistence.persistCaptureDelete(linksChanged);
+		this.persistence.applyDocumentChange({
+			slices: linksChanged ? ['captures', 'links'] : ['captures']
+		});
 	};
 
 	private pasteCopiedCaptures() {
-		const pasted = this.doc.pasteCopiedCaptures(this.viewport.getStageSize(), this.camera);
+		const bounds = this.doc.getCopiedCaptureBounds();
+		if (!bounds) return;
+		const targetRect = computeViewportTiledRect(
+			{ width: bounds.width, height: bounds.height },
+			this.viewport.getStageSize(),
+			this.ui.camera,
+			this.doc.getPlacementObstacleRects()
+		);
+		const pasted = this.doc.pasteCopiedCaptures(targetRect);
 		if (!pasted) return;
-		this.selectedImageIds = pasted.images.map((i) => i.id);
-		this.selectedCaptureIds = pasted.captureGroups.map((g) => g.id);
-		this.selectedLinkId = null;
+		this.ui.setSelection({
+			selectedCaptureIds: pasted.captureGroups.map((g) => g.id),
+			selectedImageIds: pasted.images.map((i) => i.id),
+			selectedLinkId: null
+		});
 		this.scheduleRender();
-		this.persistence.persistPasteBundle(pasted);
+		const slices: StorageSlice[] = [];
+		if (pasted.captureGroups.length > 0) slices.push('captures');
+		if (pasted.links.length > 0) slices.push('links');
+		this.persistence.applyDocumentChange({
+			dirtyStrokeIds: pasted.strokes.map((s) => s.id),
+			dirtyImageIds: pasted.images.map((i) => i.id),
+			slices
+		});
 	}
 	private placeCanvasImage(
 		canvas: HTMLCanvasElement,
 		sourceBlob?: Blob,
 		anchorWorld?: { x: number; y: number }
 	) {
-		const image = this.doc.placeCanvasImage(
-			canvas,
-			this.viewport.getStageSize(),
-			this.camera,
-			sourceBlob,
+		const stageSize = this.viewport.getStageSize();
+		const rect = computeViewportTiledRect(
+			fitImageSizeToViewport(
+				{ width: canvas.width, height: canvas.height },
+				stageSize,
+				this.ui.camera
+			),
+			stageSize,
+			this.ui.camera,
+			this.doc.getPlacementObstacleRects(),
 			anchorWorld
 		);
-		this.selectedImageIds = [image.id];
-		this.selectedCaptureIds = [];
+		const image = this.doc.placeCanvasImage(canvas, rect, sourceBlob);
+		this.ui.selectSingleImage(image.id);
 		this.scheduleRender();
 		const generation = this.clearGeneration;
 		this.persistence.compressImageInBackground(canvas, sourceBlob, (blob) => {
 			if (this.disposed || this.clearGeneration !== generation) return;
-			if (this.doc.reconcileImagePersistedBlob(image.id, blob)) {
-				this.persistence.markImagesDirty([image.id]);
-				this.persistence.schedulePersist('images');
+			if (this.doc.setImageBlobIfReferenced(image.id, blob) === 'live') {
+				this.persistence.applyDocumentChange({ dirtyImageIds: [image.id] });
 			}
 		});
 	}
@@ -480,20 +582,34 @@ export class CanvasController {
 
 	private restoreHistory(dir: 'undo' | 'redo') {
 		const result = this.doc[dir]({
-			selectedCaptureIds: this.selectedCaptureIds,
-			selectedImageIds: this.selectedImageIds,
-			selectedLinkId: this.selectedLinkId
+			selectedCaptureIds: this.ui.selectedCaptureIds,
+			selectedImageIds: this.ui.selectedImageIds,
+			selectedLinkId: this.ui.selectedLinkId
 		});
 		if (!result) return;
-		this.selectedCaptureIds = result.prunedSelection.selectedCaptureIds;
-		this.selectedImageIds = result.prunedSelection.selectedImageIds;
-		this.selectedLinkId = result.prunedSelection.selectedLinkId;
+		this.ui.setSelection(result.prunedSelection);
 		this.selectionModes.pruneActiveModes();
 		this.scheduleRender();
-		this.persistence.applyRestoreDiffs(result.strokeDiff, result.imageDiff);
+		this.persistence.applyDocumentChange({
+			dirtyStrokeIds: result.strokeDiff.changedIds,
+			deletedStrokeIds: result.strokeDiff.removedIds,
+			dirtyImageIds: result.imageDiff.changedIds,
+			deletedImageIds: result.imageDiff.removedIds,
+			slices: ['strokes', 'images', 'captures', 'links']
+		});
 	}
 	undo = () => this.restoreHistory('undo');
 	redo = () => this.restoreHistory('redo');
+	private clearCopyTimers() {
+		if (this.copiedChainTimer !== null) {
+			clearTimeout(this.copiedChainTimer);
+			this.copiedChainTimer = null;
+		}
+		if (this.copiedCaptureTimer !== null) {
+			clearTimeout(this.copiedCaptureTimer);
+			this.copiedCaptureTimer = null;
+		}
+	}
 	clearCanvas = () => {
 		if (!this.hasContent) return;
 		this.doc.pushUndoSnapshot();
@@ -502,10 +618,15 @@ export class CanvasController {
 		this.input.resetTransientState();
 		this.draftCapture.resetTransientState();
 		this.cameraController.dispose();
+		this.clearCopyTimers();
 		this.selectionModes.clearHiddenCaptureIds();
-		this.selectionModes.clearUiSelectionState();
+		this.ui.resetTransientUiState();
 		this.scheduleRender();
-		this.persistence.persistClearDocument(removedStrokeIds, removedImageIds);
+		this.persistence.applyDocumentChange({
+			deletedStrokeIds: removedStrokeIds,
+			deletedImageIds: removedImageIds,
+			slices: ['strokes', 'images', 'captures', 'links']
+		});
 	};
 	clearAllData = async () => {
 		this.clearGeneration += 1;
@@ -514,9 +635,10 @@ export class CanvasController {
 		this.input.resetTransientState();
 		this.draftCapture.resetTransientState();
 		this.cameraController.dispose();
+		this.clearCopyTimers();
 		this.selectionModes.clearHiddenCaptureIds();
-		this.selectionModes.clearUiSelectionState();
-		this.camera = { x: 0, y: 0, zoom: 1 };
+		this.ui.resetTransientUiState();
+		this.ui.resetCamera();
 		this.scheduleRender();
 		await this.persistence.clearAllAndDeleteDatabase();
 	};
@@ -531,10 +653,15 @@ export class CanvasController {
 	closePopover = (id?: string) => this.selectionModes.closePopover(id);
 	copyForLlm = async (group: CaptureGroup) => {
 		if (!group.latex.trim()) return;
-		await navigator.clipboard.writeText(formatForLlm(group.latex));
+		await (this.host.writeClipboardText ?? browserWriteClipboardText)(formatForLlm(group.latex));
+		if (this.disposed) return;
 		announcePolite('Copied LaTeX for LLM to clipboard.');
-		group.copied = true;
-		setTimeout(() => (group.copied = false), 1500);
+		this.ui.setCopiedCaptureId(group.id);
+		if (this.copiedCaptureTimer !== null) clearTimeout(this.copiedCaptureTimer);
+		this.copiedCaptureTimer = setTimeout(() => {
+			this.copiedCaptureTimer = null;
+			this.ui.clearCopiedCaptureIdIf(group.id);
+		}, 1500);
 	};
 
 	consumeLastHandleDragMoved = () => this.input.consumeLastHandleDragMoved();
@@ -565,6 +692,7 @@ export class CanvasController {
 		this.cameraController.dispose();
 		this.ocr.abortAll();
 		this.persistence.cancelPendingSave();
+		this.clearCopyTimers();
 		if (this.announcementTimer !== null) {
 			clearTimeout(this.announcementTimer);
 			this.announcementTimer = null;

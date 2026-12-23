@@ -47,7 +47,7 @@
 
 <style>
 	:global(dialog.confirm-dialog) {
-		inline-size: min(23.75rem, calc(100vw - var(--space-4) * 2));
+		inline-size: min(23.75rem, calc(100vw - var(--md-sys-space-4) * 2));
 	}
 
 	.confirm-dialog-body {
@@ -68,7 +68,7 @@
 	.confirm-dialog-body p {
 		margin: 0;
 		font-size: var(--text-sm);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		line-height: var(--leading-normal);
 		text-wrap: pretty;
 	}
@@ -76,8 +76,8 @@
 	.confirm-dialog-actions {
 		display: flex;
 		justify-content: flex-end;
-		gap: var(--space-2);
-		margin-block-start: var(--space-1-5);
+		gap: var(--md-sys-space-2);
+		margin-block-start: var(--md-sys-space-1-5);
 	}
 
 	.confirm-cancel-btn,
@@ -85,7 +85,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 		block-size: 2.5rem;
 		padding-block: 0;
 		padding-inline: var(--md-sys-space-4);
@@ -101,30 +101,30 @@
 
 	.confirm-cancel-btn:focus-visible,
 	.confirm-danger-btn:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 2px;
-		box-shadow: 0 0 0 2px var(--color-bg-subtle);
+		box-shadow: 0 0 0 2px var(--md-sys-color-surface-container);
 	}
 
 	.confirm-cancel-btn {
-		border: 1px solid var(--color-border-control);
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
+		border: 1px solid var(--md-sys-color-outline);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.confirm-cancel-btn:hover {
-		background: var(--color-bg);
-		border-color: var(--color-border-control-strong);
+		background: var(--md-sys-color-surface);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.confirm-danger-btn {
 		border: 1px solid transparent;
-		background: var(--color-danger);
-		color: var(--color-accent-fg);
+		background: var(--md-sys-color-error);
+		color: var(--md-sys-color-on-primary);
 	}
 
 	.confirm-danger-btn:hover {
-		background: color-mix(in oklch, var(--color-danger) 88%, var(--color-fg));
+		background: color-mix(in oklch, var(--md-sys-color-error) 88%, var(--md-sys-color-on-surface));
 	}
 
 	.confirm-dialog-actions kbd {

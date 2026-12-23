@@ -14,10 +14,7 @@ function makeGroup(id: string, x: number, y: number): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
@@ -45,11 +42,13 @@ describe('CaptureTabBar culling and transform positioning', () => {
 
 		await render(CaptureTabBar, {
 			groups: [visible, offscreen],
-			selectedIds: new Set<string>(),
 			camera: { x: 0, y: 0, zoom: 1 },
-			viewportWidth: 800,
-			viewportHeight: 600,
-			...baseHandlers()
+			state: {
+				selectedIds: new Set<string>(),
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions: baseHandlers()
 		});
 
 		const anchors = document.querySelectorAll<HTMLElement>('.capture-tab-anchor');
@@ -66,11 +65,13 @@ describe('CaptureTabBar culling and transform positioning', () => {
 
 		await render(CaptureTabBar, {
 			groups: [g1, g2],
-			selectedIds: new Set<string>(),
 			camera: { x: 0, y: 0, zoom: 1 },
-			viewportWidth: 0,
-			viewportHeight: 0,
-			...baseHandlers()
+			state: {
+				selectedIds: new Set<string>(),
+				viewportWidth: 0,
+				viewportHeight: 0
+			},
+			actions: baseHandlers()
 		});
 
 		const tabs = document.querySelectorAll<HTMLElement>('.capture-tab');
@@ -84,19 +85,25 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		const onCancelLinkPicker = vi.fn();
 		const onCompleteLink = vi.fn().mockReturnValue(true);
 
-		const view = await render(CaptureTabBar, {
-			groups: [g1, g2],
-			selectedIds: new Set<string>(['g1']),
-			camera: { x: 0, y: 0, zoom: 1 },
-			movingCaptureId: 'g1',
-			linkingFromCaptureId: null,
-			eligibleLinkTargets: [],
-			viewportWidth: 800,
-			viewportHeight: 600,
+		const actions = {
+			...baseHandlers(),
 			onExitMoveMode,
 			onCancelLinkPicker,
-			onCompleteLink,
-			...baseHandlers()
+			onCompleteLink
+		};
+
+		const view = await render(CaptureTabBar, {
+			groups: [g1, g2],
+			camera: { x: 0, y: 0, zoom: 1 },
+			state: {
+				selectedIds: new Set<string>(['g1']),
+				movingCaptureId: 'g1',
+				linkingFromCaptureId: null,
+				eligibleLinkTargets: [],
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions
 		});
 
 		const doneBtn = document.querySelector<HTMLButtonElement>('.move-panel .inline-done-btn')!;
@@ -104,17 +111,16 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		doneBtn.click();
 		await view.rerender({
 			groups: [g1, g2],
-			selectedIds: new Set<string>(['g1']),
 			camera: { x: 0, y: 0, zoom: 1 },
-			movingCaptureId: null,
-			linkingFromCaptureId: null,
-			eligibleLinkTargets: [],
-			viewportWidth: 800,
-			viewportHeight: 600,
-			onExitMoveMode,
-			onCancelLinkPicker,
-			onCompleteLink,
-			...baseHandlers()
+			state: {
+				selectedIds: new Set<string>(['g1']),
+				movingCaptureId: null,
+				linkingFromCaptureId: null,
+				eligibleLinkTargets: [],
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions
 		});
 		expect(onExitMoveMode).toHaveBeenCalledTimes(1);
 		await expect
@@ -123,17 +129,16 @@ describe('CaptureTabBar culling and transform positioning', () => {
 
 		await view.rerender({
 			groups: [g1, g2],
-			selectedIds: new Set<string>(['g1']),
 			camera: { x: 0, y: 0, zoom: 1 },
-			movingCaptureId: null,
-			linkingFromCaptureId: 'g1',
-			eligibleLinkTargets: [g2],
-			viewportWidth: 800,
-			viewportHeight: 600,
-			onExitMoveMode,
-			onCancelLinkPicker,
-			onCompleteLink,
-			...baseHandlers()
+			state: {
+				selectedIds: new Set<string>(['g1']),
+				movingCaptureId: null,
+				linkingFromCaptureId: 'g1',
+				eligibleLinkTargets: [g2],
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions
 		});
 
 		const linkTargetBtn = document.querySelector<HTMLButtonElement>(
@@ -143,17 +148,16 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		linkTargetBtn.click();
 		await view.rerender({
 			groups: [g1, g2],
-			selectedIds: new Set<string>(['g1']),
 			camera: { x: 0, y: 0, zoom: 1 },
-			movingCaptureId: null,
-			linkingFromCaptureId: null,
-			eligibleLinkTargets: [],
-			viewportWidth: 800,
-			viewportHeight: 600,
-			onExitMoveMode,
-			onCancelLinkPicker,
-			onCompleteLink,
-			...baseHandlers()
+			state: {
+				selectedIds: new Set<string>(['g1']),
+				movingCaptureId: null,
+				linkingFromCaptureId: null,
+				eligibleLinkTargets: [],
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions
 		});
 		expect(onCompleteLink).toHaveBeenCalledWith('g2');
 		await expect

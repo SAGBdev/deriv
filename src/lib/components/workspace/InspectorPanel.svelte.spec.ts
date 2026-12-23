@@ -6,20 +6,19 @@ import {
 	resetSharedOcrSettingsStore
 } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/tokens.css';
-import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
+import type { InspectorController } from './contracts.ts';
 import InspectorPanel from './InspectorPanel.svelte';
 
-function createMockController(captureGroups: CaptureGroup[] = []): CanvasController {
+function createMockController(captureGroups: CaptureGroup[] = []): InspectorController {
 	return {
-		viewportWidth: 1280,
-		viewportHeight: 800,
 		captureGroups,
 		chains: [],
 		openChainId: null,
 		zoomedChainId: null,
-		camera: { x: 0, y: 0, zoom: 1 },
-		effectiveMode: 'write',
+		openCaptureSet: new Set(captureGroups.map((g) => g.id)),
+		zoomedCaptureId: null,
+		copiedCaptureId: null,
 		transitioningCaptureId: null,
 		selectedCaptureSet: new Set<string>(),
 		chainFormat: 'aligned',
@@ -33,14 +32,14 @@ function createMockController(captureGroups: CaptureGroup[] = []): CanvasControl
 		updateCaptureComment: vi.fn(),
 		rerunCaptureGroup: vi.fn(),
 		unlinkCapture: vi.fn(),
-		copyChainOutput: vi.fn(),
+		copyChainOutput: vi.fn().mockResolvedValue(undefined),
 		toggleChainZoom: vi.fn(),
 		setCaptureModelOverride: vi.fn(),
 		handlePopoverDblClick: vi.fn(),
-		copyForLlm: vi.fn(),
+		copyForLlm: vi.fn().mockResolvedValue(undefined),
 		toggleCaptureZoom: vi.fn(),
 		deleteCaptureGroup: vi.fn()
-	} as unknown as CanvasController;
+	};
 }
 
 function makeOpenCapture(id = 'cap-1'): CaptureGroup {
@@ -50,9 +49,6 @@ function makeOpenCapture(id = 'cap-1'): CaptureGroup {
 		latex: 'x^2',
 		isRecognizing: false,
 		ocrError: null,
-		open: true,
-		zoomed: false,
-		copied: false,
 		modelLabel: 'Mock',
 		comment: '',
 		ocrNote: null,
@@ -77,11 +73,7 @@ describe('InspectorPanel', () => {
 			controller,
 			ocrSettings,
 			settingsOpen: false,
-			sidebarThin: false,
 			width: 360,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize,
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()
@@ -111,11 +103,7 @@ describe('InspectorPanel', () => {
 			controller,
 			ocrSettings,
 			settingsOpen: false,
-			sidebarThin: false,
 			width: 560,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize,
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()
@@ -133,11 +121,7 @@ describe('InspectorPanel', () => {
 			controller,
 			ocrSettings,
 			settingsOpen: false,
-			sidebarThin: false,
 			width: 280,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize,
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()
@@ -161,11 +145,7 @@ describe('InspectorPanel', () => {
 			controller,
 			ocrSettings,
 			settingsOpen: true,
-			sidebarThin: false,
 			width: 360,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize,
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()
@@ -192,11 +172,7 @@ describe('InspectorPanel', () => {
 			controller,
 			ocrSettings,
 			settingsOpen: false,
-			sidebarThin: false,
 			width: 360,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize: vi.fn(),
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()
@@ -211,22 +187,25 @@ describe('InspectorPanel', () => {
 
 	it('hands focus to .inspector-reopen on close and to the active tab on reopen', async () => {
 		await page.viewport(1280, 800);
-		const capture = $state(makeOpenCapture());
-		const controller = createMockController([capture]);
-		(controller.closePopover as ReturnType<typeof vi.fn>).mockImplementation(() => {
-			capture.open = false;
-		});
+		const capture = makeOpenCapture();
+		let openCaptureSet = $state(new Set<string>([capture.id]));
+		const baseController = createMockController([capture]);
+		const controller: InspectorController = {
+			...baseController,
+			get openCaptureSet() {
+				return openCaptureSet;
+			},
+			closePopover: vi.fn(() => {
+				openCaptureSet = new Set();
+			})
+		};
 		const ocrSettings = getSharedOcrSettingsStore();
 
 		await render(InspectorPanel, {
 			controller,
 			ocrSettings,
 			settingsOpen: false,
-			sidebarThin: false,
 			width: 360,
-			activeProviderLabel: 'Mock OCR',
-			globalModelSummary: 'Mock OCR',
-			modelOptions: [],
 			onResize: vi.fn(),
 			onCloseSettings: vi.fn(),
 			onRequestClearAllData: vi.fn()
@@ -255,22 +234,30 @@ describe('InspectorPanel', () => {
 		document.body.appendChild(workspaceMain);
 
 		try {
-			const captures = $state([makeOpenCapture()]);
-			const controller = createMockController(captures);
-			(controller.closePopover as ReturnType<typeof vi.fn>).mockImplementation(() => {
-				captures.splice(0, captures.length);
-			});
+			const capture = makeOpenCapture();
+			let captureGroups = $state<CaptureGroup[]>([capture]);
+			let openCaptureSet = $state(new Set<string>([capture.id]));
+			const baseController = createMockController([capture]);
+			const controller: InspectorController = {
+				...baseController,
+				get captureGroups() {
+					return captureGroups;
+				},
+				get openCaptureSet() {
+					return openCaptureSet;
+				},
+				closePopover: vi.fn(() => {
+					captureGroups = [];
+					openCaptureSet = new Set();
+				})
+			};
 			const ocrSettings = getSharedOcrSettingsStore();
 
 			await render(InspectorPanel, {
 				controller,
 				ocrSettings,
 				settingsOpen: false,
-				sidebarThin: false,
 				width: 360,
-				activeProviderLabel: 'Mock OCR',
-				globalModelSummary: 'Mock OCR',
-				modelOptions: [],
 				onResize: vi.fn(),
 				onCloseSettings: vi.fn(),
 				onRequestClearAllData: vi.fn()

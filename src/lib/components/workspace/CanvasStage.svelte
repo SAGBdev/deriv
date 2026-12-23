@@ -3,19 +3,16 @@
 	import { isFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import {
-		fetchSampleMathBlob,
-		SAMPLE_MATH_IMAGES,
-		type SampleMathImage
-	} from '#lib/ocr/samples.ts';
+	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
+	import { SAMPLE_MATH_IMAGES } from '#lib/ocr/samples.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
-	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
+	import type { CanvasStageController } from './contracts.ts';
 	import CaptureTabBar from './CaptureTabBar.svelte';
 	import DraftCaptureControls from './DraftCaptureControls.svelte';
 	import ModeGuide from './ModeGuide.svelte';
 
 	interface Props {
-		controller: CanvasController;
+		controller: CanvasStageController;
 	}
 
 	let { controller }: Props = $props();
@@ -65,7 +62,7 @@
 		return items;
 	});
 
-	let loadingSampleId = $state<string | null>(null);
+	const sampleLoader = new SampleLoader();
 	let mainEl = $state<HTMLElement | null>(null);
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
 
@@ -107,19 +104,6 @@
 			controller.setDraftCaptureSettledHandler(null);
 		};
 	});
-
-	async function handleTrySample(sample: SampleMathImage) {
-		if (loadingSampleId) return;
-		loadingSampleId = sample.id;
-		try {
-			const blob = await fetchSampleMathBlob(sample);
-			await controller.importImageBlob(blob);
-		} catch {
-			// Ignore sample load errors
-		} finally {
-			loadingSampleId = null;
-		}
-	}
 </script>
 
 <main
@@ -215,8 +199,8 @@
 				<button
 					type="button"
 					class="sample-dock-btn"
-					disabled={loadingSampleId !== null}
-					onclick={() => void handleTrySample(sample)}
+					disabled={sampleLoader.loadingSampleId !== null}
+					onclick={() => void sampleLoader.load(sample, (blob) => controller.importImageBlob(blob))}
 					aria-label="{sample.caption} — insert {sample.label} sample"
 				>
 					<Icon name="image-plus" size={13} />
@@ -281,41 +265,48 @@
 
 	<CaptureTabBar
 		groups={captureGroups}
-		selectedIds={controller.selectedCaptureSet}
 		camera={controller.camera}
-		movingCaptureId={controller.movingCaptureId}
-		linkingFromCaptureId={controller.linkingFromCaptureId}
-		eligibleLinkTargets={controller.linkingFromCaptureId
-			? controller.getEligibleLinkTargets(controller.linkingFromCaptureId)
-			: []}
-		viewportWidth={controller.viewportWidth}
-		viewportHeight={controller.viewportHeight}
-		onSelect={controller.selectCapture}
-		onStartDrag={controller.startHandleDrag}
-		onMoveDrag={controller.moveHandleDrag}
-		onFinishDrag={controller.finishHandleDrag}
-		onStartLink={controller.startHandleLinkDrag}
-		onMoveLink={controller.moveHandleLinkDrag}
-		onFinishLink={controller.finishHandleLinkDrag}
-		onToggleMoveMode={(id: string) => {
-			if (!controller.consumeLastHandleDragMoved()) {
-				controller.toggleMoveMode(id);
-			}
+		state={{
+			selectedIds: controller.selectedCaptureSet,
+			openIds: controller.openCaptureSet,
+			zoomedCaptureId: controller.zoomedCaptureId,
+			copiedCaptureId: controller.copiedCaptureId,
+			movingCaptureId: controller.movingCaptureId,
+			linkingFromCaptureId: controller.linkingFromCaptureId,
+			eligibleLinkTargets: controller.linkingFromCaptureId
+				? controller.getEligibleLinkTargets(controller.linkingFromCaptureId)
+				: [],
+			viewportWidth: controller.viewportWidth,
+			viewportHeight: controller.viewportHeight
 		}}
-		onNudgeCapture={controller.nudgeCapture}
-		onExitMoveMode={() => controller.exitMoveMode()}
-		onToggleLinkPicker={(id: string) => {
-			if (!controller.consumeLastLinkDragMoved()) {
-				controller.toggleLinkPicker(id);
-			}
+		actions={{
+			onSelect: controller.selectCapture,
+			onStartDrag: controller.startHandleDrag,
+			onMoveDrag: controller.moveHandleDrag,
+			onFinishDrag: controller.finishHandleDrag,
+			onStartLink: controller.startHandleLinkDrag,
+			onMoveLink: controller.moveHandleLinkDrag,
+			onFinishLink: controller.finishHandleLinkDrag,
+			onToggleMoveMode: (id: string) => {
+				if (!controller.consumeLastHandleDragMoved()) {
+					controller.toggleMoveMode(id);
+				}
+			},
+			onNudgeCapture: controller.nudgeCapture,
+			onExitMoveMode: () => controller.exitMoveMode(),
+			onToggleLinkPicker: (id: string) => {
+				if (!controller.consumeLastLinkDragMoved()) {
+					controller.toggleLinkPicker(id);
+				}
+			},
+			onCompleteLink: controller.completeLinkSelection,
+			onCancelLinkPicker: () => controller.cancelLinkPicker(),
+			onRerun: controller.rerunCaptureGroup,
+			onCopy: (group: CaptureGroup) => void controller.copyForLlm(group),
+			onToggleZoom: controller.toggleCaptureZoom,
+			onDelete: controller.deleteCaptureGroup,
+			onToggleOpen: controller.toggleCapturePopover
 		}}
-		onCompleteLink={controller.completeLinkSelection}
-		onCancelLinkPicker={() => controller.cancelLinkPicker()}
-		onRerun={controller.rerunCaptureGroup}
-		onCopy={(group: CaptureGroup) => void controller.copyForLlm(group)}
-		onToggleZoom={controller.toggleCaptureZoom}
-		onDelete={controller.deleteCaptureGroup}
-		onToggleOpen={controller.toggleCapturePopover}
 	/>
 
 	{#each visibleChains as { chain, x, y } (chain.id)}
@@ -344,7 +335,7 @@
 		min-width: 0;
 		min-height: 0;
 		margin: 0 8px 8px;
-		border-radius: var(--radius-sheet-sm);
+		border-radius: var(--md-sys-shape-corner-large);
 		border: 1px solid var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface);
 		box-shadow: var(--md-sys-elevation-level2);
@@ -356,15 +347,15 @@
 	}
 
 	.canvas-stage:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: -2px;
 	}
 
 	.canvas-stage.drag-over {
-		border-color: var(--color-info);
+		border-color: var(--md-sys-color-secondary);
 		box-shadow:
-			var(--shadow-sheet),
-			inset 0 0 0 2px color-mix(in oklch, var(--color-info) 45%, transparent);
+			var(--md-sys-elevation-level3),
+			inset 0 0 0 2px color-mix(in oklch, var(--md-sys-color-secondary) 45%, transparent);
 	}
 
 	.canvas {
@@ -373,23 +364,23 @@
 		height: 100%;
 		touch-action: none;
 		cursor: crosshair;
-		background-color: var(--color-bg);
-		color: var(--color-fg);
-		caret-color: var(--color-canvas-dot);
-		accent-color: var(--color-info);
-		text-decoration-color: var(--color-selection-fill);
-		outline-color: var(--color-chain);
+		background-color: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface);
+		--canvas-dot-color: var(--color-canvas-dot);
+		--canvas-selection-stroke: var(--md-sys-color-secondary);
+		--canvas-selection-fill: var(--color-selection-fill);
+		--canvas-chain-color: var(--md-sys-color-tertiary);
 		outline-style: none;
 	}
 
 	.canvas:focus-visible {
-		box-shadow: inset 0 0 0 2px var(--color-focus);
+		box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
 	}
 
 	.pan-controls {
 		position: absolute;
-		inset-block-start: var(--space-2-5);
-		inset-inline-start: var(--space-2-5);
+		inset-block-start: var(--md-sys-space-2-5);
+		inset-inline-start: var(--md-sys-space-2-5);
 		z-index: 16;
 		display: grid;
 		grid-template-areas:
@@ -398,10 +389,10 @@
 			'. down .';
 		grid-template-columns: repeat(3, 1.625rem);
 		grid-template-rows: repeat(3, 1.625rem);
-		gap: var(--space-0-5);
-		padding: var(--md-sys-space-1-5, 0.375rem);
+		gap: var(--md-sys-space-0-5);
+		padding: var(--md-sys-space-1-5);
 		border-radius: var(--md-sys-shape-corner-medium);
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--md-sys-color-outline-variant);
 		background: color-mix(in oklch, var(--md-sys-color-surface-container-lowest) 94%, transparent);
 		box-shadow: var(--md-sys-elevation-level2);
 		backdrop-filter: blur(8px);
@@ -413,9 +404,9 @@
 		justify-content: center;
 		padding: 0;
 		border: 1px solid transparent;
-		border-radius: var(--radius-xs);
+		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 		transition:
 			background-color var(--motion) ease,
@@ -424,11 +415,11 @@
 
 	.pan-btn:hover {
 		background: var(--md-sys-state-hover);
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.pan-btn:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
 
@@ -450,7 +441,7 @@
 
 	.pan-reset {
 		grid-area: reset;
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	.canvas.pan-cursor {
@@ -485,14 +476,14 @@
 		padding-block: 4px;
 		padding-inline: 8px;
 		border-radius: var(--md-sys-shape-corner-full);
-		border: 1px solid color-mix(in oklch, var(--color-chain) 45%, transparent);
+		border: 1px solid color-mix(in oklch, var(--md-sys-color-tertiary) 45%, transparent);
 		background: var(--md-sys-color-tertiary-container);
 		color: var(--md-sys-color-on-tertiary-container);
 		font-family: var(--font-sans);
 		font-size: var(--text-xs);
 		font-weight: 600;
 		cursor: pointer;
-		box-shadow: var(--shadow-sm);
+		box-shadow: var(--md-sys-elevation-level1);
 		transition:
 			background-color var(--motion) ease,
 			color var(--motion) ease;
@@ -500,12 +491,12 @@
 
 	.chain-pill:hover,
 	.chain-pill.active {
-		background: var(--color-chain);
-		color: var(--color-accent-fg);
+		background: var(--md-sys-color-tertiary);
+		color: var(--md-sys-color-on-primary);
 	}
 
 	.chain-pill:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 2px;
 	}
 
@@ -534,36 +525,36 @@
 		align-items: center;
 		justify-content: center;
 		pointer-events: none;
-		background: color-mix(in oklch, var(--color-info) 6%, transparent);
+		background: color-mix(in oklch, var(--md-sys-color-secondary) 6%, transparent);
 	}
 
 	.drop-badge {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-2);
-		padding-block: var(--space-2);
-		padding-inline: var(--space-3-5);
-		border-radius: var(--radius-pill);
-		border: 1px solid color-mix(in oklch, var(--color-info) 45%, transparent);
-		background: var(--color-bg-subtle);
-		color: var(--color-info);
+		gap: var(--md-sys-space-2);
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-3-5);
+		border-radius: var(--md-sys-shape-corner-full);
+		border: 1px solid color-mix(in oklch, var(--md-sys-color-secondary) 45%, transparent);
+		background: var(--md-sys-color-surface-container);
+		color: var(--md-sys-color-secondary);
 		font-size: var(--text-sm);
 		font-weight: 600;
-		box-shadow: var(--shadow-popover);
+		box-shadow: var(--md-sys-elevation-level2);
 	}
 
 	.sample-dock {
 		position: absolute;
-		inset-block-start: var(--space-2-5);
-		inset-inline-end: var(--space-2-5);
+		inset-block-start: var(--md-sys-space-2-5);
+		inset-inline-end: var(--md-sys-space-2-5);
 		z-index: 16;
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1);
-		padding-block: var(--space-1);
+		gap: var(--md-sys-space-1);
+		padding-block: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-3);
 		border-radius: var(--md-sys-shape-corner-full);
-		border: 1px solid var(--color-border-subtle);
+		border: 1px solid var(--md-sys-color-outline-variant);
 		background: color-mix(in oklch, var(--md-sys-color-surface-container-lowest) 94%, transparent);
 		box-shadow: var(--md-sys-elevation-level2);
 		backdrop-filter: blur(8px);
@@ -571,22 +562,22 @@
 
 	.sample-dock-label {
 		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
-		padding-inline-end: var(--space-1);
+		color: var(--md-sys-color-on-surface-subtle);
+		padding-inline-end: var(--md-sys-space-1);
 	}
 
 	.sample-dock-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 		min-inline-size: 24px;
 		min-block-size: 2rem;
-		padding-block: var(--space-1);
+		padding-block: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-pill);
-		background: var(--color-bg);
-		color: var(--color-fg);
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		cursor: pointer;
@@ -596,8 +587,8 @@
 	}
 
 	.sample-dock-btn:hover:not(:disabled) {
-		background: var(--color-bg-muted);
-		border-color: var(--color-border-control-strong);
+		background: var(--md-sys-color-surface-container-high);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.sample-dock-btn:disabled {

@@ -165,7 +165,7 @@
 		border: 1px solid var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-extra-large);
 		background: var(--md-sys-color-surface-container-lowest);
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 		box-shadow: var(--md-sys-elevation-level3);
 	}
 
@@ -176,7 +176,7 @@
 	}
 
 	.modal-dialog::backdrop {
-		background: var(--color-backdrop);
+		background: var(--md-sys-color-scrim);
 		backdrop-filter: blur(4px);
 	}
 </style>

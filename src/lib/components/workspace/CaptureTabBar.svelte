@@ -4,66 +4,29 @@
 	import type { Camera } from '#lib/canvas/types.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import CaptureActionBar from './CaptureActionBar.svelte';
+	import type { CaptureTabBarActions, CaptureTabBarState } from './contracts.ts';
 
 	interface Props {
 		groups: CaptureGroup[];
-		selectedIds: ReadonlySet<string>;
 		camera: Camera;
-		movingCaptureId?: string | null;
-		linkingFromCaptureId?: string | null;
-		eligibleLinkTargets?: CaptureGroup[];
-		viewportWidth?: number;
-		viewportHeight?: number;
-		onSelect: (id: string) => void;
-		onStartDrag: (e: PointerEvent, group: CaptureGroup) => void;
-		onMoveDrag: (e: PointerEvent) => void;
-		onFinishDrag: (e: PointerEvent) => void;
-		onStartLink: (e: PointerEvent, group: CaptureGroup) => void;
-		onMoveLink: (e: PointerEvent) => void;
-		onFinishLink: (e: PointerEvent) => void;
-		onToggleMoveMode?: (id: string) => void;
-		onNudgeCapture?: (id: string, dx: number, dy: number) => void;
-		onExitMoveMode?: () => void;
-		onToggleLinkPicker?: (id: string) => void;
-		onCompleteLink?: (toId: string) => boolean;
-		onCancelLinkPicker?: () => void;
-		onRerun: (group: CaptureGroup) => void;
-		onCopy: (group: CaptureGroup) => void;
-		onToggleZoom: (id: string) => void;
-		onDelete: (id: string) => void;
-		onToggleOpen: (id: string) => void;
+		state: CaptureTabBarState;
+		actions: CaptureTabBarActions;
 	}
 
 	const OVERLAY_CULL_MARGIN = 120;
 
-	let {
-		groups,
-		selectedIds,
-		camera,
-		movingCaptureId = null,
-		linkingFromCaptureId = null,
-		eligibleLinkTargets = [],
-		viewportWidth = 0,
-		viewportHeight = 0,
-		onSelect,
-		onStartDrag,
-		onMoveDrag,
-		onFinishDrag,
-		onStartLink,
-		onMoveLink,
-		onFinishLink,
-		onToggleMoveMode,
-		onNudgeCapture,
-		onExitMoveMode,
-		onToggleLinkPicker,
-		onCompleteLink,
-		onCancelLinkPicker,
-		onRerun,
-		onCopy,
-		onToggleZoom,
-		onDelete,
-		onToggleOpen
-	}: Props = $props();
+	let { groups, camera, state: tabState, actions }: Props = $props();
+
+	const openIds = $derived(tabState.openIds ?? new Set<string>());
+	const zoomedCaptureId = $derived(tabState.zoomedCaptureId ?? null);
+	const copiedCaptureId = $derived(tabState.copiedCaptureId ?? null);
+	const movingCaptureId = $derived(tabState.movingCaptureId ?? null);
+	const linkingFromCaptureId = $derived(tabState.linkingFromCaptureId ?? null);
+	const eligibleLinkTargets = $derived(tabState.eligibleLinkTargets ?? []);
+	const viewportWidth = $derived(tabState.viewportWidth ?? 0);
+	const viewportHeight = $derived(tabState.viewportHeight ?? 0);
+
 	let tabsEl = $state<HTMLDivElement | null>(null);
 
 	function findCaptureTabButton(groupId: string, selector: string): HTMLElement | null {
@@ -76,7 +39,7 @@
 	}
 
 	function handleExitMoveMode(groupId: string) {
-		onExitMoveMode?.();
+		actions.onExitMoveMode?.();
 		void restoreFocusAfterTick([
 			() => findCaptureTabButton(groupId, '.tab-drag-handle'),
 			'canvas',
@@ -85,7 +48,7 @@
 	}
 
 	function handleCompleteLink(groupId: string, targetId: string) {
-		onCompleteLink?.(targetId);
+		actions.onCompleteLink?.(targetId);
 		void restoreFocusAfterTick([
 			() => findCaptureTabButton(groupId, '.tab-link-handle'),
 			'canvas',
@@ -94,7 +57,7 @@
 	}
 
 	function handleCancelLinkPicker(groupId: string) {
-		onCancelLinkPicker?.();
+		actions.onCancelLinkPicker?.();
 		void restoreFocusAfterTick([
 			() => findCaptureTabButton(groupId, '.tab-link-handle'),
 			'canvas',
@@ -141,7 +104,6 @@
 		}
 		prevLinkingId = current;
 	});
-
 	function formatTargetLabel(target: CaptureGroup): string {
 		const idx = groups.findIndex((g) => g.id === target.id);
 		const num = idx >= 0 ? idx + 1 : 1;
@@ -187,6 +149,9 @@
 		{#each visibleGroups as { group, x, y } (group.id)}
 			{@const isMoving = movingCaptureId === group.id}
 			{@const isLinking = linkingFromCaptureId === group.id}
+			{@const isOpen = openIds.has(group.id)}
+			{@const isZoomed = zoomedCaptureId === group.id}
+			{@const isCopied = copiedCaptureId === group.id}
 			<div
 				class="capture-tab-anchor"
 				data-capture-id={group.id}
@@ -194,15 +159,15 @@
 				style:transform="translate3d({x}px, {y - 10}px, 0) translate(-50%, -100%)"
 				onpointerdown={(e) => {
 					e.stopPropagation();
-					onSelect(group.id);
+					actions.onSelect(group.id);
 				}}
 			>
 				<div
 					class={[
 						'capture-tab',
 						{
-							open: group.open,
-							selected: selectedIds.has(group.id) || isMoving || isLinking,
+							open: isOpen,
+							selected: tabState.selectedIds.has(group.id) || isMoving || isLinking,
 							error: Boolean(group.ocrError)
 						}
 					]}
@@ -212,11 +177,11 @@
 					<button
 						type="button"
 						class={['tab-btn', 'tab-drag-handle', { active: isMoving }]}
-						onpointerdown={(e) => onStartDrag(e, group)}
-						onpointermove={onMoveDrag}
-						onpointerup={onFinishDrag}
-						onpointercancel={onFinishDrag}
-						onclick={() => onToggleMoveMode?.(group.id)}
+						onpointerdown={(e) => actions.onStartDrag(e, group)}
+						onpointermove={actions.onMoveDrag}
+						onpointerup={actions.onFinishDrag}
+						onpointercancel={actions.onFinishDrag}
+						onclick={() => actions.onToggleMoveMode?.(group.id)}
 						aria-pressed={isMoving}
 						aria-label="Move capture"
 						title="Drag or click to move with keys"
@@ -226,71 +191,33 @@
 					<button
 						type="button"
 						class={['tab-btn', 'tab-link-handle', { active: isLinking }]}
-						onpointerdown={(e) => onStartLink(e, group)}
-						onpointermove={onMoveLink}
-						onpointerup={onFinishLink}
-						onpointercancel={onFinishLink}
-						onclick={() => onToggleLinkPicker?.(group.id)}
+						onpointerdown={(e) => actions.onStartLink(e, group)}
+						onpointermove={actions.onMoveLink}
+						onpointerup={actions.onFinishLink}
+						onpointercancel={actions.onFinishLink}
+						onclick={() => actions.onToggleLinkPicker?.(group.id)}
 						aria-pressed={isLinking}
 						aria-label="Link to another capture"
 						title="Drag or click to link to another capture"
 					>
 						<Icon name="link-2" size={14} />
 					</button>
-					<button
-						type="button"
-						class="tab-btn"
-						onclick={() => onRerun(group)}
-						disabled={group.isRecognizing}
-						aria-label="Re-run OCR"
-						title="Re-run OCR"
-					>
-						<Icon name="refresh-cw" size={14} class={group.isRecognizing ? 'blob-spin' : ''} />
-					</button>
-					<button
-						type="button"
-						class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
-						onclick={() => onCopy(group)}
-						disabled={group.isRecognizing || !group.latex.trim()}
-						aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
-						title={group.copied ? 'Copied!' : 'Copy for LLM'}
-					>
-						<Icon name={group.copied ? 'check' : 'copy'} size={14} />
-					</button>
-					<button
-						type="button"
-						class="tab-btn"
-						onclick={() => onToggleZoom(group.id)}
-						aria-label={group.zoomed ? 'Exit zoomed view' : 'Zoom formula to modal'}
-						title={group.zoomed ? 'Exit zoomed view' : 'Zoom to modal'}
-					>
-						<Icon name="maximize-2" size={14} />
-					</button>
-					<button
-						type="button"
-						class="tab-btn delete-capture-btn"
-						onclick={() => onDelete(group.id)}
-						aria-label="Delete capture"
-						title="Delete capture"
-					>
-						<Icon name="trash" size={14} />
-					</button>
-					<button
-						type="button"
-						class={['tab-btn', 'toggle-capture-btn', { open: group.open }]}
-						onclick={() => onToggleOpen(group.id)}
-						aria-label={group.open ? 'Close captured formula' : 'Open captured formula'}
-						aria-expanded={group.open}
-						title={group.open ? 'Collapse' : 'Open captured formula'}
-					>
-						{#if group.open}
-							<Icon name="x" size={14} />
-						{:else if group.ocrError}
-							<Icon name="alert-circle" size={14} />
-						{:else}
-							<Icon name="sigma" size={14} />
-						{/if}
-					</button>
+					<CaptureActionBar
+						mode="tab"
+						isRecognizing={group.isRecognizing}
+						canCopy={Boolean(group.latex.trim())}
+						copied={isCopied}
+						{isOpen}
+						{isZoomed}
+						hasError={Boolean(group.ocrError)}
+						actions={{
+							onRerun: () => actions.onRerun(group),
+							onCopy: () => actions.onCopy(group),
+							onToggleZoom: () => actions.onToggleZoom(group.id),
+							onDelete: () => actions.onDelete(group.id),
+							onClose: () => actions.onToggleOpen(group.id)
+						}}
+					/>
 				</div>
 
 				{#if isMoving}
@@ -299,7 +226,7 @@
 							type="button"
 							class="inline-btn"
 							data-move-nudge
-							onclick={() => onNudgeCapture?.(group.id, 0, -24)}
+							onclick={() => actions.onNudgeCapture?.(group.id, 0, -24)}
 							aria-label="Move capture up"
 							title="Move up (ArrowUp)"
 						>
@@ -309,7 +236,7 @@
 							type="button"
 							class="inline-btn"
 							data-move-nudge
-							onclick={() => onNudgeCapture?.(group.id, 0, 24)}
+							onclick={() => actions.onNudgeCapture?.(group.id, 0, 24)}
 							aria-label="Move capture down"
 							title="Move down (ArrowDown)"
 						>
@@ -319,7 +246,7 @@
 							type="button"
 							class="inline-btn"
 							data-move-nudge
-							onclick={() => onNudgeCapture?.(group.id, -24, 0)}
+							onclick={() => actions.onNudgeCapture?.(group.id, -24, 0)}
 							aria-label="Move capture left"
 							title="Move left (ArrowLeft)"
 						>
@@ -329,7 +256,7 @@
 							type="button"
 							class="inline-btn"
 							data-move-nudge
-							onclick={() => onNudgeCapture?.(group.id, 24, 0)}
+							onclick={() => actions.onNudgeCapture?.(group.id, 24, 0)}
 							aria-label="Move capture right"
 							title="Move right (ArrowRight)"
 						>
@@ -401,7 +328,7 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 	}
 
 	.capture-tab {
@@ -427,17 +354,17 @@
 	}
 
 	.capture-tab.selected {
-		border-color: var(--color-info);
+		border-color: var(--md-sys-color-secondary);
 		box-shadow:
-			0 0 0 2px color-mix(in oklch, var(--color-info) 28%, transparent),
-			var(--shadow-sm);
+			0 0 0 2px color-mix(in oklch, var(--md-sys-color-secondary) 28%, transparent),
+			var(--md-sys-elevation-level1);
 	}
 
 	.capture-tab.error {
-		border-color: var(--color-danger);
+		border-color: var(--md-sys-color-error);
 	}
 
-	.tab-btn {
+	.capture-tab :global(.tab-btn) {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
@@ -447,40 +374,40 @@
 		border: none;
 		border-radius: 0;
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 	}
 
-	.tab-btn:first-child {
+	.capture-tab :global(.tab-btn:first-child) {
 		border-start-start-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 		border-end-start-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 	}
 
-	.tab-btn:last-child {
+	.capture-tab :global(.tab-btn:last-child) {
 		border-start-end-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 		border-end-end-radius: calc(var(--md-sys-shape-corner-medium) - 1px);
 	}
 
-	.tab-btn:focus-visible {
+	.capture-tab :global(.tab-btn:focus-visible) {
 		position: relative;
 		z-index: 1;
 	}
 
-	.tab-btn + .tab-btn {
-		border-left: 1px solid var(--color-border-subtle);
+	.capture-tab :global(.tab-btn + .tab-btn) {
+		border-inline-start: 1px solid var(--md-sys-color-outline-variant);
 	}
 
-	.tab-btn:hover:not(:disabled) {
+	.capture-tab :global(.tab-btn:hover:not(:disabled)) {
 		background: var(--md-sys-state-hover);
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.tab-btn.active {
-		background: var(--color-info-subtle);
-		color: var(--color-info);
+		background: var(--md-sys-color-secondary-container);
+		color: var(--md-sys-color-secondary);
 	}
 
-	.tab-btn:disabled {
+	.capture-tab :global(.tab-btn:disabled) {
 		opacity: 0.38;
 		cursor: not-allowed;
 	}
@@ -494,35 +421,21 @@
 		cursor: grabbing;
 	}
 
-	.toggle-capture-btn {
-		color: var(--color-accent);
-	}
-
-	.capture-tab.error .toggle-capture-btn {
-		color: var(--color-danger);
-	}
-
-	.copy-capture-btn.copied {
-		color: var(--color-success);
-		background: var(--color-success-subtle);
-	}
-
-	.delete-capture-btn:hover:not(:disabled) {
-		color: var(--color-danger);
-		background: var(--color-danger-subtle);
+	.capture-tab.error :global(.toggle-capture-btn) {
+		color: var(--md-sys-color-error);
 	}
 
 	.inline-panel {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 		padding: var(--md-sys-space-2);
 		background: var(--md-sys-color-surface-container-lowest);
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-medium);
 		box-shadow: var(--md-sys-elevation-level2);
 		font-size: var(--text-xs);
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.link-panel {
@@ -530,34 +443,34 @@
 		align-items: stretch;
 		min-inline-size: 11rem;
 		max-inline-size: 16rem;
-		padding: var(--space-1-5);
-		gap: var(--space-1-5);
+		padding: var(--md-sys-space-1-5);
+		gap: var(--md-sys-space-1-5);
 	}
 
 	.link-panel-title {
 		font-size: var(--text-xs);
 		font-weight: 600;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.link-target-list {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 		max-block-size: 9rem;
 		overflow-y: auto;
 	}
 
 	.link-target-btn {
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-xs);
-		background: var(--color-bg);
-		color: var(--color-fg);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface);
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
 		text-align: start;
-		padding-block: var(--space-1);
-		padding-inline: var(--space-2);
+		padding-block: var(--md-sys-space-1);
+		padding-inline: var(--md-sys-space-2);
 		cursor: pointer;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -565,14 +478,14 @@
 	}
 
 	.link-target-btn:hover {
-		background: var(--color-chain-subtle);
-		border-color: var(--color-chain);
-		color: var(--color-chain);
+		background: var(--md-sys-color-tertiary-container);
+		border-color: var(--md-sys-color-tertiary);
+		color: var(--md-sys-color-tertiary);
 	}
 
 	.link-empty {
 		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	.inline-btn {
@@ -582,38 +495,38 @@
 		inline-size: 1.625rem;
 		block-size: 1.625rem;
 		padding: 0;
-		border: 1px solid var(--color-border-subtle);
-		border-radius: var(--radius-xs);
-		background: var(--color-bg);
-		color: var(--color-fg-muted);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 	}
 
 	.inline-btn:hover {
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.inline-done-btn {
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-xs);
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-xs);
 		font-weight: 500;
-		padding-block: var(--space-0-5);
-		padding-inline: var(--space-2);
+		padding-block: var(--md-sys-space-0-5);
+		padding-inline: var(--md-sys-space-2);
 		cursor: pointer;
 	}
 
 	.inline-done-btn:hover {
-		background: var(--color-bg);
+		background: var(--md-sys-color-surface);
 	}
 
 	.inline-btn:focus-visible,
 	.inline-done-btn:focus-visible,
 	.link-target-btn:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
 

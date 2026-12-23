@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
-import {
-	CanvasSelectionModes,
-	type CanvasSelectionModesStatePort
-} from './canvas-selection-modes.ts';
+import { CanvasSelectionModes } from './canvas-selection-modes.ts';
+import { CanvasUiState } from './canvas-ui-state.svelte.ts';
 import type { CaptureGroup } from './types.ts';
 
 function makeGroup(id: string, x: number, y: number): CaptureGroup {
@@ -17,37 +15,13 @@ function makeGroup(id: string, x: number, y: number): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
 function createHarness() {
 	const doc = new CanvasDocumentState();
-	const state: CanvasSelectionModesStatePort = {
-		selectedCaptureIds: [],
-		get selectedCaptureSet() {
-			return new Set(this.selectedCaptureIds);
-		},
-		selectedImageIds: [],
-		hoveredImageId: null,
-		selectedLinkId: null,
-		hoveredLinkId: null,
-		get hasSelection() {
-			return (
-				this.selectedCaptureIds.length > 0 ||
-				this.selectedImageIds.length > 0 ||
-				this.selectedLinkId !== null
-			);
-		},
-		openChainId: null,
-		zoomedChainId: null,
-		movingCaptureId: null,
-		linkingFromCaptureId: null,
-		draftCaptureRect: null
-	};
+	const state = new CanvasUiState();
 	const scheduleRender = vi.fn();
 	const schedulePersist = vi.fn();
 	const announce = vi.fn();
@@ -97,8 +71,8 @@ describe('CanvasSelectionModes', () => {
 		expect(state.openChainId).not.toBeNull();
 
 		const existingLinkId = doc.links[0].id;
-		state.selectedLinkId = existingLinkId;
-		state.linkingFromCaptureId = 'g1';
+		state.selectLink(existingLinkId);
+		state.setLinkingFromCaptureId('g1');
 		spies.scheduleRender.mockClear();
 		spies.schedulePersist.mockClear();
 		spies.announce.mockClear();
@@ -115,11 +89,11 @@ describe('CanvasSelectionModes', () => {
 		const { doc, state, modes } = createHarness();
 		const g1 = makeGroup('g1', 0, 0);
 		const g2 = makeGroup('g2', 200, 0);
-		g1.open = true;
+		state.openCapture('g1');
 		doc.captureGroups = [g1, g2];
 
-		state.openChainId = 'chain-1';
-		state.zoomedChainId = 'chain-1';
+		state.openChain('chain-1');
+		state.toggleChainZoom('chain-1');
 
 		// 1. Exit zoomed chain
 		modes.handleEscapeOverlayOrSelection();
@@ -132,50 +106,106 @@ describe('CanvasSelectionModes', () => {
 
 		// 3. Hide open capture popovers and remember hiddenCaptureIds
 		modes.handleEscapeOverlayOrSelection();
-		expect(g1.open).toBe(false);
-		expect(g2.open).toBe(false);
+		expect(state.openCaptureSet.has('g1')).toBe(false);
+		expect(state.openCaptureSet.has('g2')).toBe(false);
 
 		// 4. Restore previously hidden capture popovers
 		modes.handleEscapeOverlayOrSelection();
-		expect(g1.open).toBe(true);
-		expect(g2.open).toBe(false);
+		expect(state.openCaptureSet.has('g1')).toBe(true);
+		expect(state.openCaptureSet.has('g2')).toBe(false);
 
 		// 5. Clear hidden IDs and close all, then Escape opens all when captureGroups exist
 		modes.clearHiddenCaptureIds();
-		g1.open = false;
+		state.closeCapturePopovers('g1');
 		modes.handleEscapeOverlayOrSelection();
-		expect(g1.open).toBe(true);
-		expect(g2.open).toBe(true);
+		expect(state.openCaptureSet.has('g1')).toBe(true);
+		expect(state.openCaptureSet.has('g2')).toBe(true);
 
 		// 6. With no capture groups, Escape clears selection
 		doc.captureGroups = [];
-		state.selectedImageIds = ['img-1'];
+		state.selectSingleImage('img-1');
 		modes.handleEscapeOverlayOrSelection();
 		expect(state.selectedImageIds).toEqual([]);
 	});
 
 	it('prunes stale active modes and clears UI selection state', () => {
 		const { doc, state, modes } = createHarness();
-		state.movingCaptureId = 'missing';
-		state.linkingFromCaptureId = 'missing';
-		state.selectedLinkId = 'missing-link';
-		state.openChainId = 'missing-chain';
-		state.zoomedChainId = 'missing-chain';
+		state.setMovingCaptureId('missing');
+		state.selectLink('missing-link');
+		state.toggleChainZoom('missing-chain');
 
 		modes.pruneActiveModes();
 		expect(state.movingCaptureId).toBeNull();
-		expect(state.linkingFromCaptureId).toBeNull();
 		expect(state.selectedLinkId).toBeNull();
 		expect(state.openChainId).toBeNull();
 		expect(state.zoomedChainId).toBeNull();
 
-		state.selectedCaptureIds = ['g1'];
-		state.selectedImageIds = ['img1'];
-		state.draftCaptureRect = { x: 0, y: 0, width: 50, height: 50 };
+		state.setLinkingFromCaptureId('missing');
+		modes.pruneActiveModes();
+		expect(state.linkingFromCaptureId).toBeNull();
+
+		state.selectCaptures(['g1']);
+		state.addImageToSelection('img1');
+		state.setDraftCaptureRect({ x: 0, y: 0, width: 50, height: 50 });
 		doc.captureGroups = [];
 		modes.clearUiSelectionState();
 		expect(state.selectedCaptureIds).toEqual([]);
 		expect(state.selectedImageIds).toEqual([]);
 		expect(state.draftCaptureRect).toBeNull();
+	});
+
+	it('clears hoveredCaptureId and all other transient UI fields via clearUiSelectionState()', () => {
+		const { state, modes } = createHarness();
+		state.setSelection({
+			selectedCaptureIds: ['g1'],
+			selectedImageIds: ['img1'],
+			selectedLinkId: 'link-1'
+		});
+		state.setHoverTargets({
+			captureId: 'g1',
+			imageId: 'img1',
+			linkId: 'link-1'
+		});
+		state.toggleChainZoom('chain-1');
+		state.setMovingCaptureId('g1');
+		state.setDraftCaptureRect({ x: 10, y: 20, width: 100, height: 80 });
+		state.setPanning(true);
+		state.setDragOver(true);
+
+		expect(state.hoveredCaptureId).toBe('g1');
+		expect(state.hasHoverTarget).toBe(true);
+
+		modes.clearUiSelectionState();
+
+		expect(state.selectedCaptureIds).toEqual([]);
+		expect(state.selectedImageIds).toEqual([]);
+		expect(state.selectedLinkId).toBeNull();
+		expect(state.hoveredCaptureId).toBeNull();
+		expect(state.hoveredImageId).toBeNull();
+		expect(state.hoveredLinkId).toBeNull();
+		expect(state.hasHoverTarget).toBe(false);
+		expect(state.openChainId).toBeNull();
+		expect(state.zoomedChainId).toBeNull();
+		expect(state.movingCaptureId).toBeNull();
+		expect(state.linkingFromCaptureId).toBeNull();
+		expect(state.draftCaptureRect).toBeNull();
+		expect(state.isPanning).toBe(false);
+		expect(state.isDragOver).toBe(false);
+	});
+
+	it('preserves multi-selected captures while clearing images and links in selectCapture', () => {
+		const { doc, state, modes } = createHarness();
+		doc.captureGroups = [makeGroup('g1', 0, 0), makeGroup('g2', 200, 0)];
+		state.setSelection({
+			selectedCaptureIds: ['g1', 'g2'],
+			selectedImageIds: ['img-1'],
+			selectedLinkId: 'link-1'
+		});
+
+		modes.selectCapture('g1');
+
+		expect(state.selectedCaptureIds).toEqual(['g1', 'g2']);
+		expect(state.selectedImageIds).toEqual([]);
+		expect(state.selectedLinkId).toBeNull();
 	});
 });

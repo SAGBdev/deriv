@@ -1,14 +1,10 @@
 <script lang="ts">
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
-
-	interface Props {
-		message: string | null;
-	}
-
-	let { message }: Props = $props();
+	import { toastStore } from '#lib/ui/toast.svelte.ts';
 
 	let lastMessage: string | null = null;
 	$effect(() => {
+		const message = toastStore.message;
 		if (message && message !== lastMessage) {
 			announcePolite(message);
 		}
@@ -16,14 +12,14 @@
 	});
 </script>
 
-{#if message}
-	<div class="toast">{message}</div>
+{#if toastStore.message}
+	<div class="toast">{toastStore.message}</div>
 {/if}
 
 <style>
 	.toast {
 		position: fixed;
-		inset-block-start: var(--space-3-5);
+		inset-block-start: var(--md-sys-space-3-5);
 		inset-inline-start: 50%;
 		transform: translateX(-50%);
 		z-index: 60;

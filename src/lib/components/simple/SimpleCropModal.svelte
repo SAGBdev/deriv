@@ -1,11 +1,21 @@
 <script lang="ts">
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import { restoreFocusAfterTick, type FocusCandidate } from '#lib/a11y/focus.ts';
+	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import { parseModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
-	import { MIN_CROP_FRACTION } from '#lib/simple/image.ts';
+	import {
+		buildCropScrimPath,
+		drawCropRect,
+		moveCropRect,
+		resizeCropCorner,
+		setCropEdgePercent,
+		type CornerMode,
+		type CropEdgeField
+	} from '#lib/simple/crop-geometry.ts';
+	import { clamp01, MIN_CROP_FRACTION } from '#lib/simple/image.ts';
 	import type { NormalizedRect, StagedImage } from '#lib/simple/types.ts';
 
 	interface Props {
@@ -20,7 +30,6 @@
 		onImageError?: () => void;
 	}
 
-	type CornerMode = 'nw' | 'ne' | 'sw' | 'se';
 	type DragMode = 'draw' | 'move' | CornerMode;
 
 	const KEYBOARD_STEP_SMALL = 0.01;
@@ -63,13 +72,6 @@
 		originRect: NormalizedRect;
 		surfaceRect: DOMRect;
 	} | null = null;
-
-	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
-	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
-
-	function clamp01(v: number): number {
-		return Math.min(1, Math.max(0, v));
-	}
 
 	function refreshSurfaceRect(): DOMRect | null {
 		if (!surfaceEl) {
@@ -136,59 +138,16 @@
 		const { mode, startX, startY, originRect } = dragState;
 
 		if (mode === 'draw') {
-			const left = Math.min(startX, pt.x);
-			const top = Math.min(startY, pt.y);
-			crop = {
-				x: left,
-				y: top,
-				width: Math.abs(pt.x - startX),
-				height: Math.abs(pt.y - startY)
-			};
+			crop = drawCropRect(startX, startY, pt.x, pt.y);
 			return;
 		}
 
 		if (mode === 'move') {
-			const dx = pt.x - startX;
-			const dy = pt.y - startY;
-			const nextX = Math.min(1 - originRect.width, Math.max(0, originRect.x + dx));
-			const nextY = Math.min(1 - originRect.height, Math.max(0, originRect.y + dy));
-			crop = {
-				x: nextX,
-				y: nextY,
-				width: originRect.width,
-				height: originRect.height
-			};
+			crop = moveCropRect(originRect, pt.x - startX, pt.y - startY);
 			return;
 		}
 
-		const rightEdge = originRect.x + originRect.width;
-		const bottomEdge = originRect.y + originRect.height;
-
-		let x1 = originRect.x;
-		let y1 = originRect.y;
-		let x2 = rightEdge;
-		let y2 = bottomEdge;
-
-		if (mode === 'nw' || mode === 'sw') {
-			x1 = Math.min(pt.x, x2 - MIN_CROP_FRACTION);
-		} else {
-			x2 = Math.max(pt.x, x1 + MIN_CROP_FRACTION);
-		}
-
-		if (mode === 'nw' || mode === 'ne') {
-			y1 = Math.min(pt.y, y2 - MIN_CROP_FRACTION);
-		} else {
-			y2 = Math.max(pt.y, y1 + MIN_CROP_FRACTION);
-		}
-
-		const clampedX1 = clamp01(x1);
-		const clampedY1 = clamp01(y1);
-		crop = {
-			x: clampedX1,
-			y: clampedY1,
-			width: Math.max(MIN_CROP_FRACTION, clamp01(x2) - clampedX1),
-			height: Math.max(MIN_CROP_FRACTION, clamp01(y2) - clampedY1)
-		};
+		crop = resizeCropCorner(originRect, mode, pt.x, pt.y);
 	}
 
 	function flushPendingDragMove() {
@@ -336,14 +295,7 @@
 		else return;
 
 		e.preventDefault();
-		const nextX = Math.min(1 - crop.width, Math.max(0, crop.x + dx));
-		const nextY = Math.min(1 - crop.height, Math.max(0, crop.y + dy));
-		crop = {
-			x: nextX,
-			y: nextY,
-			width: crop.width,
-			height: crop.height
-		};
+		crop = moveCropRect(crop, dx, dy);
 		announceCropBounds(crop);
 	}
 
@@ -362,53 +314,18 @@
 		e.preventDefault();
 		e.stopPropagation();
 
-		let x1 = crop.x;
-		let y1 = crop.y;
-		let x2 = crop.x + crop.width;
-		let y2 = crop.y + crop.height;
-
-		if (corner === 'nw' || corner === 'sw') {
-			x1 = clamp01(Math.min(x1 + dx, x2 - MIN_CROP_FRACTION));
-		} else {
-			x2 = clamp01(Math.max(x2 + dx, x1 + MIN_CROP_FRACTION));
-		}
-
-		if (corner === 'nw' || corner === 'ne') {
-			y1 = clamp01(Math.min(y1 + dy, y2 - MIN_CROP_FRACTION));
-		} else {
-			y2 = clamp01(Math.max(y2 + dy, y1 + MIN_CROP_FRACTION));
-		}
-
-		crop = {
-			x: x1,
-			y: y1,
-			width: Math.max(MIN_CROP_FRACTION, x2 - x1),
-			height: Math.max(MIN_CROP_FRACTION, y2 - y1)
-		};
+		const targetX = (corner === 'nw' || corner === 'sw' ? crop.x : crop.x + crop.width) + dx;
+		const targetY = (corner === 'nw' || corner === 'ne' ? crop.y : crop.y + crop.height) + dy;
+		crop = resizeCropCorner(crop, corner, targetX, targetY);
 		announceCropBounds(crop);
 	}
 
-	function handleEdgePercentInput(field: 'x' | 'y' | 'width' | 'height', e: Event) {
+	function handleEdgePercentInput(field: CropEdgeField, e: Event) {
 		if (!crop) return;
 		const input = e.currentTarget as HTMLInputElement;
-		const parsed = Number(input.value);
-		if (!Number.isFinite(parsed)) return;
-		const fraction = clamp01(parsed / 100);
-
-		let { x, y, width, height } = crop;
-		if (field === 'x') {
-			x = Math.min(1 - MIN_CROP_FRACTION, fraction);
-			width = Math.max(MIN_CROP_FRACTION, Math.min(width, 1 - x));
-		} else if (field === 'y') {
-			y = Math.min(1 - MIN_CROP_FRACTION, fraction);
-			height = Math.max(MIN_CROP_FRACTION, Math.min(height, 1 - y));
-		} else if (field === 'width') {
-			width = Math.max(MIN_CROP_FRACTION, Math.min(1 - x, fraction));
-		} else {
-			height = Math.max(MIN_CROP_FRACTION, Math.min(1 - y, fraction));
-		}
-
-		crop = { x, y, width, height };
+		const next = setCropEdgePercent(crop, field, Number(input.value));
+		if (next === crop) return;
+		crop = next;
 		announceCropBounds(crop);
 	}
 
@@ -436,14 +353,7 @@
 	const primaryLabel = $derived(
 		isSubmitting ? 'Preparing…' : hasSelection ? 'Recognize selection' : 'Recognize full image'
 	);
-	const scrimPath = $derived.by(() => {
-		if (!crop) return '';
-		const x1 = crop.x * 100;
-		const y1 = crop.y * 100;
-		const x2 = (crop.x + crop.width) * 100;
-		const y2 = (crop.y + crop.height) * 100;
-		return `M0 0 H100 V100 H0 Z M${x1} ${y1} H${x2} V${y2} H${x1} Z`;
-	});
+	const scrimPath = $derived(buildCropScrimPath(crop));
 	const cropLeftPct = $derived(crop ? Math.round(crop.x * 100) : 0);
 	const cropTopPct = $derived(crop ? Math.round(crop.y * 100) : 0);
 	const cropWidthPct = $derived(crop ? Math.round(crop.width * 100) : 0);
@@ -626,22 +536,13 @@
 				{/if}
 
 				<footer class="crop-footer">
-					<select
+					<OcrModelSelect
 						class="crop-model-select"
-						aria-label="Model for this image"
-						bind:value={selectedModelValue}
-					>
-						<optgroup label="In-Browser ONNX">
-							{#each onnxOptions as opt (opt.value)}
-								<option value={opt.value}>{opt.label}</option>
-							{/each}
-						</optgroup>
-						<optgroup label="Providers">
-							{#each providerOptions as opt (opt.value)}
-								<option value={opt.value}>{opt.label}</option>
-							{/each}
-						</optgroup>
-					</select>
+						ariaLabel="Model for this image"
+						value={selectedModelValue}
+						options={modelOptions}
+						onchange={(val: string) => (selectedModelValue = val)}
+					/>
 
 					<div class="crop-cta-group">
 						<button type="button" class="secondary-btn" onclick={onCancel} disabled={isSubmitting}>
@@ -671,15 +572,15 @@
 		margin-block-end: 0;
 		border-end-start-radius: 0;
 		border-end-end-radius: 0;
-		border-start-start-radius: var(--radius-sheet);
-		border-start-end-radius: var(--radius-sheet);
+		border-start-start-radius: var(--md-sys-shape-corner-large);
+		border-start-end-radius: var(--md-sys-shape-corner-large);
 	}
 
 	@media (min-width: 40rem) {
 		:global(dialog.crop-dialog) {
 			inline-size: min(92vw, 38rem);
 			margin: auto;
-			border-radius: var(--radius-lg);
+			border-radius: var(--md-sys-shape-corner-medium);
 		}
 	}
 
@@ -699,14 +600,14 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		flex-shrink: 0;
 	}
 
 	.crop-title-group {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.crop-header h2 {
@@ -719,11 +620,11 @@
 	.dim-badge {
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
-		padding-block: var(--space-0-5);
-		padding-inline: var(--space-1-5);
-		border-radius: var(--radius-xs);
-		background: var(--color-bg-muted);
+		color: var(--md-sys-color-on-surface-subtle);
+		padding-block: var(--md-sys-space-0-5);
+		padding-inline: var(--md-sys-space-1-5);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-surface-container-high);
 	}
 
 	.close-btn {
@@ -733,25 +634,25 @@
 		inline-size: 2rem;
 		block-size: 2rem;
 		border: 1px solid transparent;
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-small);
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 	}
 
 	.close-btn:hover {
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.crop-stage {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
-		padding: var(--space-2);
-		border-radius: var(--radius-md);
-		background: var(--color-bg);
-		border: 1px solid var(--color-border-subtle);
+		padding: var(--md-sys-space-2);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface);
+		border: 1px solid var(--md-sys-color-outline-variant);
 		overflow: hidden;
 		min-block-size: 10rem;
 		flex-shrink: 0;
@@ -764,7 +665,7 @@
 		min-inline-size: 0;
 		max-inline-size: 100%;
 		overflow: hidden;
-		border-radius: var(--radius-xs);
+		border-radius: var(--md-sys-shape-corner-extra-small);
 		touch-action: none;
 		user-select: none;
 		cursor: crosshair;
@@ -792,12 +693,12 @@
 	.crop-box {
 		position: absolute;
 		box-sizing: border-box;
-		border: 2px solid var(--color-info);
+		border: 2px solid var(--md-sys-color-secondary);
 		cursor: move;
 	}
 
 	.crop-box:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 2px;
 	}
 
@@ -818,10 +719,10 @@
 		content: '';
 		inline-size: 0.75rem;
 		block-size: 0.75rem;
-		border-radius: var(--radius-pill);
-		background: var(--color-bg-subtle);
-		border: 2px solid var(--color-info);
-		box-shadow: var(--shadow-popover);
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--md-sys-color-surface-container);
+		border: 2px solid var(--md-sys-color-secondary);
+		box-shadow: var(--md-sys-elevation-level2);
 	}
 
 	.crop-handle:focus-visible {
@@ -830,7 +731,7 @@
 	}
 
 	.crop-handle:focus-visible::after {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 2px;
 	}
 
@@ -867,7 +768,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		min-block-size: 1.75rem;
 		flex-shrink: 0;
 	}
@@ -875,34 +776,34 @@
 	.crop-toolbar-actions {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 	}
 
 	.crop-adjust-row {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		flex-shrink: 0;
 	}
 
 	.crop-field {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-0-5);
+		gap: var(--md-sys-space-0-5);
 		font-size: var(--text-xs);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.crop-field input {
 		box-sizing: border-box;
 		inline-size: 100%;
 		min-block-size: 2rem;
-		padding-inline: var(--space-2);
-		padding-block: var(--space-1);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-sm);
-		background: var(--color-bg);
-		color: var(--color-fg);
+		padding-inline: var(--md-sys-space-2);
+		padding-block: var(--md-sys-space-1);
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface);
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
 	}
@@ -910,54 +811,49 @@
 	.crop-hint {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 		font-size: var(--text-xs);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.reset-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1);
-		padding-block: var(--space-1);
-		padding-inline: var(--space-2);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-sm);
-		background: var(--color-bg);
-		color: var(--color-fg);
+		gap: var(--md-sys-space-1);
+		padding-block: var(--md-sys-space-1);
+		padding-inline: var(--md-sys-space-2);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		cursor: pointer;
 	}
 
 	.reset-btn:hover {
-		background: var(--color-bg-muted);
+		background: var(--md-sys-color-surface-container-high);
 	}
 
 	.crop-footer {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		flex-shrink: 0;
 	}
 
-	.crop-model-select {
+	.crop-footer :global(.crop-model-select) {
 		box-sizing: border-box;
 		inline-size: 100%;
 		min-block-size: 2.375rem;
-		padding-inline: var(--space-2-5);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-md);
-		background: var(--color-bg);
-		color: var(--color-fg);
-		font-size: var(--text-xs);
+		padding-inline: var(--md-sys-space-2-5);
 	}
 
 	.crop-cta-group {
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.primary-btn,
@@ -965,30 +861,30 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		min-block-size: 2.625rem;
-		padding-inline: var(--space-3-5);
+		padding-inline: var(--md-sys-space-3-5);
 		border-radius: var(--md-sys-shape-corner-full);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		cursor: pointer;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.secondary-btn {
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.secondary-btn:hover:not(:disabled) {
-		background: var(--color-bg);
+		background: var(--md-sys-color-surface);
 	}
 
 	.primary-btn {
 		flex: 1 1 auto;
-		background: var(--color-accent);
-		border-color: var(--color-accent);
-		color: var(--color-accent-fg);
+		background: var(--md-sys-color-primary);
+		border-color: var(--md-sys-color-primary);
+		color: var(--md-sys-color-on-primary);
 	}
 
 	.primary-btn:hover:not(:disabled) {
@@ -1014,7 +910,7 @@
 			justify-content: space-between;
 		}
 
-		.crop-model-select {
+		.crop-footer :global(.crop-model-select) {
 			max-inline-size: 13.5rem;
 		}
 
