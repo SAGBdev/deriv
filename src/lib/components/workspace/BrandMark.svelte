@@ -54,7 +54,7 @@
 
 	@media (min-width: 48rem) {
 		.brand-mark {
-			--brand-inset: calc(var(--sidebar-icon-inset) - var(--space-0-5));
+			--brand-inset: calc(var(--sidebar-icon-inset) - var(--md-sys-space-0-5));
 			inline-size: 5.625rem;
 			block-size: 2rem;
 			padding-inline-start: var(--brand-inset);

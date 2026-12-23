@@ -337,10 +337,10 @@
 		box-sizing: border-box;
 		width: 380px;
 		max-width: calc(100% - 32px);
-		background: var(--color-bg-subtle);
+		background: var(--md-sys-color-surface-container);
 		border: 1px solid var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-medium);
-		box-shadow: var(--shadow-popover);
+		box-shadow: var(--md-sys-elevation-level2);
 		padding: 0;
 		display: flex;
 		flex-direction: column;
@@ -374,10 +374,10 @@
 		left: 50%;
 		transform: translateX(-50%);
 		display: inline-flex;
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-sm);
-		background: var(--color-bg-subtle);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-small);
+		box-shadow: var(--md-sys-elevation-level1);
+		background: var(--md-sys-color-surface-container);
 	}
 
 	.tab-btn {
@@ -390,18 +390,18 @@
 		border: none;
 		border-radius: 0;
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 	}
 
 	.modal-actions .tab-btn:first-child {
-		border-start-start-radius: calc(var(--radius-md) - 1px);
-		border-end-start-radius: calc(var(--radius-md) - 1px);
+		border-start-start-radius: calc(var(--md-sys-shape-corner-small) - 1px);
+		border-end-start-radius: calc(var(--md-sys-shape-corner-small) - 1px);
 	}
 
 	.modal-actions .tab-btn:last-child {
-		border-start-end-radius: calc(var(--radius-md) - 1px);
-		border-end-end-radius: calc(var(--radius-md) - 1px);
+		border-start-end-radius: calc(var(--md-sys-shape-corner-small) - 1px);
+		border-end-end-radius: calc(var(--md-sys-shape-corner-small) - 1px);
 	}
 
 	.tab-btn:focus-visible {
@@ -410,12 +410,12 @@
 	}
 
 	.tab-btn + .tab-btn {
-		border-left: 1px solid var(--color-border-subtle);
+		border-left: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.tab-btn:hover:not(:disabled) {
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.tab-btn:disabled {
@@ -424,13 +424,13 @@
 	}
 
 	.copy-capture-btn.copied {
-		color: var(--color-success);
-		background: var(--color-success-subtle);
+		color: var(--md-sys-color-success);
+		background: var(--md-sys-color-success-container);
 	}
 
 	.delete-capture-btn:hover:not(:disabled) {
-		color: var(--color-danger);
-		background: var(--color-danger-subtle);
+		color: var(--md-sys-color-error);
+		background: var(--md-sys-color-error-container);
 	}
 
 	.popover-body {
@@ -463,22 +463,22 @@
 	progress {
 		width: 100%;
 		height: 6px;
-		accent-color: var(--color-accent);
+		accent-color: var(--md-sys-color-primary);
 	}
 
 	.status {
 		margin: 0;
 		font-size: var(--text-base);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.error {
 		margin: 0;
 		font-size: var(--text-sm);
-		color: var(--color-danger);
-		background: var(--color-danger-subtle);
+		color: var(--md-sys-color-error);
+		background: var(--md-sys-color-error-container);
 		padding: 8px 10px;
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-small);
 	}
 
 	.popover-body :global(.katex-box) {
@@ -497,14 +497,14 @@
 	.katex-fallback {
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		background: transparent;
 		padding: 0;
 	}
 
 	.placeholder {
 		font-size: var(--text-sm);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	.latex-input {
@@ -517,10 +517,10 @@
 		line-height: 1.5;
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--color-border-control);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 		resize: none;
 		transition:
 			border-color var(--motion) ease,
@@ -528,26 +528,26 @@
 	}
 
 	.latex-input:hover {
-		border-color: var(--color-border-control-strong);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.latex-input:focus {
-		border-color: var(--color-focus);
-		background: var(--color-bg-subtle);
+		border-color: var(--md-sys-color-primary);
+		background: var(--md-sys-color-surface-container);
 	}
 
 	.popover-model-bar {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1-5);
-		border-block-start: 1px solid var(--color-border-subtle);
-		padding-block-start: var(--space-2);
+		gap: var(--md-sys-space-1-5);
+		border-block-start: 1px solid var(--md-sys-color-outline-variant);
+		padding-block-start: var(--md-sys-space-2);
 	}
 
 	.model-picker-row {
 		display: flex;
 		align-items: center;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 		min-inline-size: 0;
 	}
 
@@ -558,16 +558,16 @@
 		line-height: 1.2;
 		padding-block: 3px;
 		padding-inline: 6px;
-		border-radius: var(--radius-xs);
-		background: var(--color-bg-muted);
-		color: var(--color-fg-subtle);
-		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface-subtle);
+		border: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.model-scope-badge.overridden {
-		background: var(--color-accent-subtle);
-		color: var(--color-accent);
-		border-color: color-mix(in oklch, var(--color-accent) 32%, transparent);
+		background: var(--md-sys-color-primary-container);
+		color: var(--md-sys-color-primary);
+		border-color: color-mix(in oklch, var(--md-sys-color-primary) 32%, transparent);
 	}
 
 	.model-select {
@@ -577,10 +577,10 @@
 		font-size: var(--text-xs);
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--color-border-control);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 		cursor: pointer;
 		text-overflow: ellipsis;
 		transition:
@@ -589,23 +589,23 @@
 	}
 
 	.model-select:hover {
-		border-color: var(--color-border-control-strong);
-		background: var(--color-bg-subtle);
+		border-color: var(--md-sys-color-outline-strong);
+		background: var(--md-sys-color-surface-container);
 	}
 
 	.model-select.overridden {
-		border-color: color-mix(in oklch, var(--color-accent) 45%, transparent);
-		background: var(--color-bg-subtle);
+		border-color: color-mix(in oklch, var(--md-sys-color-primary) 45%, transparent);
+		background: var(--md-sys-color-surface-container);
 	}
 
 	.model-select:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
 
 	.popover-note {
 		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -619,7 +619,7 @@
 		border-radius: var(--md-sys-shape-corner-medium);
 		border: 1px solid var(--md-sys-color-outline-variant);
 		box-shadow: none;
-		background: var(--color-bg);
+		background: var(--md-sys-color-surface);
 		overflow: hidden;
 	}
 
@@ -627,11 +627,11 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-2-5);
-		border-block-end: 1px solid var(--color-border-subtle);
-		background: var(--color-bg-subtle);
+		gap: var(--md-sys-space-2);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2-5);
+		border-block-end: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface-container);
 	}
 
 	.docked-title {
@@ -639,7 +639,7 @@
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.docked-actions {

@@ -24,7 +24,7 @@
 	}
 
 	.scrollable-math:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 2px;
 	}
 

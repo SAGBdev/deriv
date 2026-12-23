@@ -34,11 +34,11 @@
 <style>
 	.skip-link {
 		position: fixed;
-		inset-block-start: var(--space-3);
-		inset-inline-start: var(--space-3);
+		inset-block-start: var(--md-sys-space-3);
+		inset-inline-start: var(--md-sys-space-3);
 		z-index: 100;
-		padding-inline: var(--space-3);
-		padding-block: var(--space-2);
+		padding-inline: var(--md-sys-space-3);
+		padding-block: var(--md-sys-space-2);
 		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--md-sys-color-primary);
 		color: var(--md-sys-color-on-primary);

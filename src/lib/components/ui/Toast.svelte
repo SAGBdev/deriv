@@ -23,7 +23,7 @@
 <style>
 	.toast {
 		position: fixed;
-		inset-block-start: var(--space-3-5);
+		inset-block-start: var(--md-sys-space-3-5);
 		inset-inline-start: 50%;
 		transform: translateX(-50%);
 		z-index: 60;

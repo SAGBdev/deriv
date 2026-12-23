@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 interface OklchColor {
@@ -9,6 +9,7 @@ interface OklchColor {
 	alpha: number;
 }
 
+const SRC_DIR = resolve(import.meta.dirname, '..', '..');
 const TOKENS_CSS = readFileSync(resolve(import.meta.dirname, 'tokens.css'), 'utf-8');
 
 /** Extract `--name: value;` declarations from the `:root` block. */
@@ -21,6 +22,19 @@ function parseRootTokens(css: string): Map<string, string> {
 		tokens.set(match[1], match[2].replace(/\s+/g, ' ').trim());
 	}
 	return tokens;
+}
+
+function collectSourceFiles(dir: string): string[] {
+	const out: string[] = [];
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		const fullPath = join(dir, entry.name);
+		if (entry.isDirectory()) {
+			out.push(...collectSourceFiles(fullPath));
+		} else if (/\.(svelte|css|ts|js|html)$/.test(entry.name) && !entry.name.endsWith('.spec.ts')) {
+			out.push(fullPath);
+		}
+	}
+	return out;
 }
 
 function resolveVar(name: string, tokens: Map<string, string>, mode: 'light' | 'dark'): string {
@@ -112,53 +126,82 @@ function circularHueDistance(h1: number, h2: number): number {
 
 const tokens = parseRootTokens(TOKENS_CSS);
 const MODES = ['light', 'dark'] as const;
-const SEMANTIC_STATUSES = ['info', 'success', 'warning', 'danger', 'chain'] as const;
+const SEMANTIC_STATUSES = ['secondary', 'success', 'warning', 'error', 'tertiary'] as const;
+const SURFACES = [
+	'--md-sys-color-surface-dim',
+	'--md-sys-color-surface',
+	'--md-sys-color-surface-container-lowest',
+	'--md-sys-color-surface-container-low',
+	'--md-sys-color-surface-container',
+	'--md-sys-color-surface-container-high',
+	'--md-sys-color-surface-container-highest'
+] as const;
 
 describe('color theory invariants (paper light + mid-dark graphite dark)', () => {
 	it('keeps light canvas in warm matte paper luminance range (beats glare without pure-white harshness)', () => {
-		const bg = parseOklch(resolveVar('--color-bg', tokens, 'light'));
-		const subtle = parseOklch(resolveVar('--color-bg-subtle', tokens, 'light'));
-		const muted = parseOklch(resolveVar('--color-bg-muted', tokens, 'light'));
+		const surface = parseOklch(resolveVar('--md-sys-color-surface', tokens, 'light'));
+		const lowest = parseOklch(
+			resolveVar('--md-sys-color-surface-container-lowest', tokens, 'light')
+		);
+		const low = parseOklch(resolveVar('--md-sys-color-surface-container-low', tokens, 'light'));
+		const container = parseOklch(resolveVar('--md-sys-color-surface-container', tokens, 'light'));
+		const high = parseOklch(resolveVar('--md-sys-color-surface-container-high', tokens, 'light'));
+		const highest = parseOklch(
+			resolveVar('--md-sys-color-surface-container-highest', tokens, 'light')
+		);
 
-		expect(bg.l).toBeGreaterThanOrEqual(0.94);
-		expect(bg.l).toBeLessThanOrEqual(0.98);
-		expect(subtle.l).toBeLessThan(1);
-		expect(subtle.l).toBeGreaterThan(bg.l);
-		expect(bg.l).toBeGreaterThan(muted.l);
+		expect(surface.l).toBeGreaterThanOrEqual(0.94);
+		expect(surface.l).toBeLessThanOrEqual(0.98);
+		expect(lowest.l).toBeLessThan(1);
+		expect(lowest.l).toBeGreaterThan(low.l);
+		expect(low.l).toBeGreaterThan(surface.l);
+		expect(surface.l).toBeGreaterThan(container.l);
+		expect(container.l).toBeGreaterThan(high.l);
+		expect(high.l).toBeGreaterThan(highest.l);
 	});
 
 	it('keeps dark canvas in mid-dark graphite range (avoids mirror glare and halation)', () => {
-		const shell = parseOklch(resolveVar('--color-shell', tokens, 'dark'));
-		const bg = parseOklch(resolveVar('--color-bg', tokens, 'dark'));
-		const subtle = parseOklch(resolveVar('--color-bg-subtle', tokens, 'dark'));
-		const muted = parseOklch(resolveVar('--color-bg-muted', tokens, 'dark'));
-		const fg = parseOklch(resolveVar('--color-fg', tokens, 'dark'));
+		const lowest = parseOklch(
+			resolveVar('--md-sys-color-surface-container-lowest', tokens, 'dark')
+		);
+		const dim = parseOklch(resolveVar('--md-sys-color-surface-dim', tokens, 'dark'));
+		const low = parseOklch(resolveVar('--md-sys-color-surface-container-low', tokens, 'dark'));
+		const surface = parseOklch(resolveVar('--md-sys-color-surface', tokens, 'dark'));
+		const container = parseOklch(resolveVar('--md-sys-color-surface-container', tokens, 'dark'));
+		const high = parseOklch(resolveVar('--md-sys-color-surface-container-high', tokens, 'dark'));
+		const highest = parseOklch(
+			resolveVar('--md-sys-color-surface-container-highest', tokens, 'dark')
+		);
+		const onSurface = parseOklch(resolveVar('--md-sys-color-on-surface', tokens, 'dark'));
 
 		// Mid-dark graphite sweet spot: L 0.20–0.26
-		expect(bg.l).toBeGreaterThanOrEqual(0.2);
-		expect(bg.l).toBeLessThanOrEqual(0.26);
+		expect(surface.l).toBeGreaterThanOrEqual(0.2);
+		expect(surface.l).toBeLessThanOrEqual(0.26);
 
-		// Monotonic elevation hierarchy: shell < bg < bg-subtle < bg-muted
-		expect(shell.l).toBeLessThan(bg.l);
-		expect(bg.l).toBeLessThan(subtle.l);
-		expect(subtle.l).toBeLessThan(muted.l);
+		// Monotonic tonal elevation hierarchy
+		expect(lowest.l).toBeLessThan(dim.l);
+		expect(dim.l).toBeLessThan(low.l);
+		expect(low.l).toBeLessThan(surface.l);
+		expect(surface.l).toBeLessThan(container.l);
+		expect(container.l).toBeLessThan(high.l);
+		expect(high.l).toBeLessThan(highest.l);
 
 		// Anti-halation off-white foreground (not pure #fff)
-		expect(fg.l).toBeGreaterThanOrEqual(0.88);
-		expect(fg.l).toBeLessThanOrEqual(0.93);
+		expect(onSurface.l).toBeGreaterThanOrEqual(0.88);
+		expect(onSurface.l).toBeLessThanOrEqual(0.93);
 	});
 
 	it('keeps all neutral surfaces and text near-achromatic (C <= 0.01) to prevent simultaneous contrast distortion', () => {
 		const neutralTokens = [
-			'--color-shell',
-			'--color-bg',
-			'--color-bg-subtle',
-			'--color-bg-muted',
-			'--color-fg',
-			'--color-fg-muted',
-			'--color-fg-subtle',
-			'--color-accent',
-			'--color-accent-fg'
+			...SURFACES,
+			'--md-sys-color-on-surface',
+			'--md-sys-color-on-surface-variant',
+			'--md-sys-color-on-surface-subtle',
+			'--md-sys-color-primary',
+			'--md-sys-color-on-primary',
+			'--md-sys-color-primary-container',
+			'--md-sys-color-inverse-surface',
+			'--md-sys-color-inverse-on-surface'
 		];
 
 		for (const mode of MODES) {
@@ -169,118 +212,126 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		}
 	});
 
-	it('meets WCAG 2.1 AAA for primary text/accent and AA for muted/subtle text in both themes', () => {
+	it('meets WCAG 2.1 AAA for primary text/accent and AA for secondary/subtle text across all canonical surfaces', () => {
 		for (const mode of MODES) {
-			const bg = parseOklch(resolveVar('--color-bg', tokens, mode));
-			const subtle = parseOklch(resolveVar('--color-bg-subtle', tokens, mode));
-			const muted = parseOklch(resolveVar('--color-bg-muted', tokens, mode));
-			const fg = parseOklch(resolveVar('--color-fg', tokens, mode));
-			const fgMuted = parseOklch(resolveVar('--color-fg-muted', tokens, mode));
-			const fgSubtle = parseOklch(resolveVar('--color-fg-subtle', tokens, mode));
-			const accent = parseOklch(resolveVar('--color-accent', tokens, mode));
-			const accentFg = parseOklch(resolveVar('--color-accent-fg', tokens, mode));
-
-			// AAA (>= 7.0) for primary text and primary button contrast
-			expect(contrastRatio(fg, bg), `${mode} fg on bg`).toBeGreaterThanOrEqual(7);
-			expect(contrastRatio(fg, subtle), `${mode} fg on bg-subtle`).toBeGreaterThanOrEqual(7);
-			expect(contrastRatio(fg, muted), `${mode} fg on bg-muted`).toBeGreaterThanOrEqual(7);
-			expect(contrastRatio(accentFg, accent), `${mode} accent-fg on accent`).toBeGreaterThanOrEqual(
-				7
+			const onSurface = parseOklch(resolveVar('--md-sys-color-on-surface', tokens, mode));
+			const onSurfaceVariant = parseOklch(
+				resolveVar('--md-sys-color-on-surface-variant', tokens, mode)
+			);
+			const onSurfaceSubtle = parseOklch(
+				resolveVar('--md-sys-color-on-surface-subtle', tokens, mode)
+			);
+			const primary = parseOklch(resolveVar('--md-sys-color-primary', tokens, mode));
+			const onPrimary = parseOklch(resolveVar('--md-sys-color-on-primary', tokens, mode));
+			const inverseSurface = parseOklch(resolveVar('--md-sys-color-inverse-surface', tokens, mode));
+			const inverseOnSurface = parseOklch(
+				resolveVar('--md-sys-color-inverse-on-surface', tokens, mode)
 			);
 
-			// AA (>= 4.5) for secondary/subtle text
-			expect(contrastRatio(fgMuted, bg), `${mode} fg-muted on bg`).toBeGreaterThanOrEqual(4.5);
+			// AAA (>= 7.0) for primary button and inverse toast contrast
 			expect(
-				contrastRatio(fgMuted, subtle),
-				`${mode} fg-muted on bg-subtle`
-			).toBeGreaterThanOrEqual(4.5);
-			expect(contrastRatio(fgSubtle, bg), `${mode} fg-subtle on bg`).toBeGreaterThanOrEqual(4.5);
+				contrastRatio(onPrimary, primary),
+				`${mode} on-primary on primary`
+			).toBeGreaterThanOrEqual(7);
+			expect(
+				contrastRatio(inverseOnSurface, inverseSurface),
+				`${mode} inverse-on-surface on inverse-surface`
+			).toBeGreaterThanOrEqual(7);
+
+			for (const surfaceName of SURFACES) {
+				const surface = parseOklch(resolveVar(surfaceName, tokens, mode));
+				expect(
+					contrastRatio(onSurface, surface),
+					`${mode} on-surface on ${surfaceName}`
+				).toBeGreaterThanOrEqual(7);
+				expect(
+					contrastRatio(onSurfaceVariant, surface),
+					`${mode} on-surface-variant on ${surfaceName}`
+				).toBeGreaterThanOrEqual(4.5);
+				expect(
+					contrastRatio(onSurfaceSubtle, surface),
+					`${mode} on-surface-subtle on ${surfaceName}`
+				).toBeGreaterThanOrEqual(4.5);
+			}
 		}
 	});
 
-	it('meets WCAG 2.2 AA (3:1) for control border tokens and off-state toggle thumb across surfaces in both themes', () => {
+	it('meets WCAG 2.2 AA (3:1) for outline tokens and off-state toggle thumb across all canonical surfaces', () => {
 		for (const mode of MODES) {
-			const bg = parseOklch(resolveVar('--color-bg', tokens, mode));
-			const subtle = parseOklch(resolveVar('--color-bg-subtle', tokens, mode));
-			const muted = parseOklch(resolveVar('--color-bg-muted', tokens, mode));
-			const fgSubtle = parseOklch(resolveVar('--color-fg-subtle', tokens, mode));
-			const borderControl = parseOklch(resolveVar('--color-border-control', tokens, mode));
-			const borderControlStrong = parseOklch(
-				resolveVar('--color-border-control-strong', tokens, mode)
+			const high = parseOklch(resolveVar('--md-sys-color-surface-container-high', tokens, mode));
+			const onSurfaceSubtle = parseOklch(
+				resolveVar('--md-sys-color-on-surface-subtle', tokens, mode)
 			);
+			const outline = parseOklch(resolveVar('--md-sys-color-outline', tokens, mode));
+			const outlineStrong = parseOklch(resolveVar('--md-sys-color-outline-strong', tokens, mode));
 
-			expect(borderControl.c, `${mode} border-control chroma`).toBeLessThanOrEqual(0.01);
-			expect(borderControlStrong.c, `${mode} border-control-strong chroma`).toBeLessThanOrEqual(
-				0.01
-			);
+			expect(outline.c, `${mode} outline chroma`).toBeLessThanOrEqual(0.01);
+			expect(outlineStrong.c, `${mode} outline-strong chroma`).toBeLessThanOrEqual(0.01);
 
-			for (const [surfaceName, surface] of [
-				['bg', bg],
-				['bg-subtle', subtle],
-				['bg-muted', muted]
-			] as const) {
+			for (const surfaceName of SURFACES) {
+				const surface = parseOklch(resolveVar(surfaceName, tokens, mode));
 				expect(
-					contrastRatio(borderControl, surface),
-					`${mode} border-control on ${surfaceName}`
+					contrastRatio(outline, surface),
+					`${mode} outline on ${surfaceName}`
 				).toBeGreaterThanOrEqual(3);
 				expect(
-					contrastRatio(borderControlStrong, surface),
-					`${mode} border-control-strong on ${surfaceName}`
+					contrastRatio(outlineStrong, surface),
+					`${mode} outline-strong on ${surfaceName}`
 				).toBeGreaterThanOrEqual(3);
 			}
 
-			// Off-state toggle thumb (--color-fg-subtle) on --color-bg-muted track
+			// Off-state toggle thumb (--md-sys-color-on-surface-subtle) on --md-sys-color-surface-container-high track
 			expect(
-				contrastRatio(fgSubtle, muted),
-				`${mode} fg-subtle (toggle-thumb) on bg-muted`
+				contrastRatio(onSurfaceSubtle, high),
+				`${mode} on-surface-subtle (toggle-thumb) on surface-container-high`
 			).toBeGreaterThanOrEqual(3);
 		}
 	});
 
-	it('maps interactive control selectors to accessible border and toggle thumb tokens', () => {
+	it('maps interactive control selectors to accessible outline and toggle thumb tokens', () => {
 		const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 		const expectations: Record<
 			string,
 			ReadonlyArray<readonly [selector: string, token: string]>
 		> = {
 			'components/ocr/OcrSettingsPanel.svelte': [
-				['.model-radio-option', '--color-border-control'],
-				['.model-radio-option:hover:not(.active)', '--color-border-control-strong'],
-				['.segmented-group', '--color-border-control'],
-				['.segmented-group:hover', '--color-border-control-strong'],
-				['.flush-cache-btn', '--color-border-control'],
-				['.flush-cache-btn:hover:not(:disabled)', '--color-border-control-strong'],
-				['.toggle-switch', '--color-border-control'],
-				['.toggle-switch:hover:not(.on)', '--color-border-control-strong'],
-				['.toggle-thumb', '--color-fg-subtle']
+				['.model-radio-option', '--md-sys-color-outline'],
+				['.model-radio-option:hover:not(.active)', '--md-sys-color-outline-strong'],
+				['.segmented-group', '--md-sys-color-outline'],
+				['.segmented-group:hover', '--md-sys-color-outline-strong'],
+				['.flush-cache-btn', '--md-sys-color-outline'],
+				['.flush-cache-btn:hover:not(:disabled)', '--md-sys-color-outline-strong'],
+				['.toggle-switch', '--md-sys-color-outline'],
+				['.toggle-switch:hover:not(.on)', '--md-sys-color-outline-strong'],
+				['.toggle-thumb', '--md-sys-color-on-surface-subtle']
 			],
 			'components/ui/ConfirmDialog.svelte': [
-				['.confirm-cancel-btn', '--color-border-control'],
-				['.confirm-cancel-btn:hover', '--color-border-control-strong']
+				['.confirm-cancel-btn', '--md-sys-color-outline'],
+				['.confirm-cancel-btn:hover', '--md-sys-color-outline-strong']
 			],
 			'components/workspace/ToolRail.svelte': [
-				['.mode-group', '--color-border-control'],
-				['.size-group', '--color-border-control'],
-				['.model-trigger:not(.active)', '--color-border-control'],
-				['.model-trigger:not(.active):hover:not(:disabled)', '--color-border-control-strong']
+				['.mode-group', '--md-sys-color-outline'],
+				['.size-group', '--md-sys-color-outline'],
+				['.model-trigger:not(.active)', '--md-sys-color-outline'],
+				['.model-trigger:not(.active):hover:not(:disabled)', '--md-sys-color-outline-strong']
 			],
 			'components/workspace/CanvasStage.svelte': [
-				['.sample-dock-btn', '--color-border-control'],
-				['.sample-dock-btn:hover:not(:disabled)', '--color-border-control-strong']
+				['.sample-dock-btn', '--md-sys-color-outline'],
+				['.sample-dock-btn:hover:not(:disabled)', '--md-sys-color-outline-strong']
 			],
 			'components/simple/SimpleHeader.svelte': [
-				['.canvas-link', '--color-border-control'],
-				['.canvas-link:hover', '--color-border-control-strong'],
-				['.model-pill', '--color-border-control'],
-				['.model-pill:hover', '--color-border-control-strong']
+				['.canvas-link', '--md-sys-color-outline'],
+				['.canvas-link:hover', '--md-sys-color-outline-strong'],
+				['.model-pill', '--md-sys-color-outline'],
+				['.model-pill:hover', '--md-sys-color-outline-strong']
 			],
 			'components/simple/SimpleFeed.svelte': [
-				['.sample-card', '--color-border-control'],
-				['.sample-card:hover', '--color-border-control-strong']
+				['.sample-card', '--md-sys-color-outline'],
+				['.sample-card:hover', '--md-sys-color-outline-strong']
 			],
 			'components/simple/SimpleComposer.svelte': [
-				['.composer-btn', '--color-border-control'],
-				['.composer-btn:hover:not(:disabled)', '--color-border-control-strong']
+				['.composer-btn', '--md-sys-color-outline'],
+				['.composer-btn:hover:not(:disabled)', '--md-sys-color-outline-strong']
 			]
 		};
 
@@ -302,23 +353,25 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		}
 	});
 
-	it('meets WCAG 2.1 AA for all semantic status colors on canvas, elevated, and subtle-tint surfaces', () => {
+	it('meets WCAG 2.1 AA for all semantic status colors on canvas, elevated, and container-tint surfaces', () => {
 		for (const mode of MODES) {
-			const bg = parseOklch(resolveVar('--color-bg', tokens, mode));
-			const bgSubtle = parseOklch(resolveVar('--color-bg-subtle', tokens, mode));
+			const surface = parseOklch(resolveVar('--md-sys-color-surface', tokens, mode));
+			const container = parseOklch(resolveVar('--md-sys-color-surface-container', tokens, mode));
 
 			for (const status of SEMANTIC_STATUSES) {
-				const fg = parseOklch(resolveVar(`--color-${status}`, tokens, mode));
-				const tint = parseOklch(resolveVar(`--color-${status}-subtle`, tokens, mode));
+				const fg = parseOklch(resolveVar(`--md-sys-color-${status}`, tokens, mode));
+				const tint = parseOklch(resolveVar(`--md-sys-color-${status}-container`, tokens, mode));
 
-				expect(contrastRatio(fg, bg), `${mode} ${status} on bg`).toBeGreaterThanOrEqual(4.5);
+				expect(contrastRatio(fg, surface), `${mode} ${status} on surface`).toBeGreaterThanOrEqual(
+					4.5
+				);
 				expect(
-					contrastRatio(fg, bgSubtle),
-					`${mode} ${status} on bg-subtle`
+					contrastRatio(fg, container),
+					`${mode} ${status} on surface-container`
 				).toBeGreaterThanOrEqual(4.5);
 				expect(
 					contrastRatio(fg, tint),
-					`${mode} ${status} on ${status}-subtle`
+					`${mode} ${status} on ${status}-container`
 				).toBeGreaterThanOrEqual(4.5);
 			}
 		}
@@ -328,7 +381,7 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		for (const mode of MODES) {
 			const resolved = SEMANTIC_STATUSES.map((status) => ({
 				status,
-				color: parseOklch(resolveVar(`--color-${status}`, tokens, mode))
+				color: parseOklch(resolveVar(`--md-sys-color-${status}`, tokens, mode))
 			}));
 
 			// Pairwise hue separation >= 45° so each tool/status is unmistakably distinct
@@ -360,5 +413,36 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 				}
 			}
 		}
+	});
+});
+
+describe('design token hygiene', () => {
+	it('has no unreferenced :root custom properties and no undefined var() references', () => {
+		const files = collectSourceFiles(SRC_DIR);
+		const referenced = new Set<string>();
+		const localDefined = new Set<string>();
+
+		for (const file of files) {
+			const content = readFileSync(file, 'utf-8');
+			for (const match of content.matchAll(/var\(\s*(--[\w-]+)/g)) {
+				referenced.add(match[1]);
+			}
+			for (const match of content.matchAll(/getPropertyValue\(\s*['"](--[\w-]+)['"]\s*\)/g)) {
+				referenced.add(match[1]);
+			}
+			if (!file.endsWith('tokens.css')) {
+				for (const match of content.matchAll(/(?:style:|^\s*)(--[\w-]+)\s*[:=]/gm)) {
+					localDefined.add(match[1]);
+				}
+			}
+		}
+
+		const unused = [...tokens.keys()].filter((name) => !referenced.has(name));
+		const undefinedRefs = [...referenced].filter(
+			(name) => !tokens.has(name) && !localDefined.has(name)
+		);
+
+		expect(unused, 'unreferenced :root tokens in tokens.css').toEqual([]);
+		expect(undefinedRefs, 'undefined CSS custom property references').toEqual([]);
 	});
 });

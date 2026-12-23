@@ -65,7 +65,7 @@ function resolveCanvasTheme(
 				: '#5d3fb8';
 	const chainBadgeText = isDark ? '#17151f' : '#ffffff';
 	const invalidColor = isDark ? '#f28b82' : '#b83227';
-	const captureRadiusPx = parseFloat(styles.getPropertyValue('--radius-lg')) || 12;
+	const captureRadiusPx = parseFloat(styles.getPropertyValue('--md-sys-shape-corner-medium')) || 12;
 	const inkOverride = isDark ? fgColor : undefined;
 
 	const entry: CachedCanvasTheme = {

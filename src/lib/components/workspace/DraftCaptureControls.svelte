@@ -175,28 +175,28 @@
 		display: inline-flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 		padding: var(--md-sys-space-2);
 		background: var(--md-sys-color-surface-container-lowest);
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--md-sys-color-outline-variant);
 		border-radius: var(--md-sys-shape-corner-medium);
 		box-shadow: var(--md-sys-elevation-level2);
 		font-size: var(--text-xs);
-		color: var(--color-fg);
-		max-inline-size: calc(100vw - var(--space-4));
+		color: var(--md-sys-color-on-surface);
+		max-inline-size: calc(100vw - var(--md-sys-space-4));
 	}
 
 	.control-cluster {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 	}
 
 	.panel-divider {
 		inline-size: 1px;
 		block-size: 1.125rem;
-		background: var(--color-border-subtle);
-		margin-inline: var(--space-0-5);
+		background: var(--md-sys-color-outline-variant);
+		margin-inline: var(--md-sys-space-0-5);
 	}
 
 	.inline-btn {
@@ -206,11 +206,11 @@
 		min-inline-size: 1.625rem;
 		min-block-size: 1.625rem;
 		padding-block: 0;
-		padding-inline: var(--space-1);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-xs);
-		background: var(--color-bg);
-		color: var(--color-fg-muted);
+		padding-inline: var(--md-sys-space-1);
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface-variant);
 		font-size: var(--text-xs);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
@@ -219,23 +219,23 @@
 	}
 
 	.inline-btn:hover {
-		background: var(--color-bg-muted);
-		border-color: var(--color-border-control-strong);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface-container-high);
+		border-color: var(--md-sys-color-outline-strong);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.inline-primary-btn {
 		min-inline-size: 24px;
 		min-block-size: 1.625rem;
-		border: 1px solid var(--color-info);
-		border-radius: var(--radius-xs);
+		border: 1px solid var(--md-sys-color-secondary);
+		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: var(--md-sys-color-secondary);
 		color: var(--md-sys-color-on-secondary);
 		font-size: var(--text-xs);
 		font-weight: 600;
 		line-height: var(--leading-tight);
-		padding-block: var(--space-0-5);
-		padding-inline: var(--space-2);
+		padding-block: var(--md-sys-space-0-5);
+		padding-inline: var(--md-sys-space-2);
 		cursor: pointer;
 	}
 
@@ -246,27 +246,27 @@
 	.inline-done-btn {
 		min-inline-size: 24px;
 		min-block-size: 1.625rem;
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-xs);
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		line-height: var(--leading-tight);
-		padding-block: var(--space-0-5);
-		padding-inline: var(--space-2);
+		padding-block: var(--md-sys-space-0-5);
+		padding-inline: var(--md-sys-space-2);
 		cursor: pointer;
 	}
 
 	.inline-done-btn:hover {
-		background: var(--color-bg);
-		border-color: var(--color-border-control-strong);
+		background: var(--md-sys-color-surface);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.inline-btn:focus-visible,
 	.inline-primary-btn:focus-visible,
 	.inline-done-btn:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
 </style>

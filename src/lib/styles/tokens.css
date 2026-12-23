@@ -1,7 +1,7 @@
 /*
  * Deriv Design System Tokens
  *
- * Utilitarian two-mode palette locked to a single OKLCH neutral hue:
+ * Canonical Material 3–inspired semantic layer backed by a single OKLCH neutral hue:
  * - Light: Warm Matte Paper canvas (high luminance for daylight/projector legibility)
  * - Dark: Mid-Dark Neutral Graphite (L ~0.225 canvas to prevent mirror glare & halation)
  * Semantic status hues are perceptually balanced and reserved for functional meaning.
@@ -18,8 +18,6 @@
 	--paper-75: oklch(0.945 0.006 var(--neutral-hue));
 	--paper-100: oklch(0.922 0.007 var(--neutral-hue));
 	--paper-border-subtle: oklch(0.2 0.005 var(--neutral-hue) / 0.14);
-	--paper-border: oklch(0.2 0.005 var(--neutral-hue) / 0.24);
-	--paper-border-strong: oklch(0.2 0.005 var(--neutral-hue) / 0.3);
 	--paper-border-control: oklch(0.59 0.006 var(--neutral-hue));
 	--paper-border-control-strong: oklch(0.48 0.006 var(--neutral-hue));
 	--paper-600: oklch(0.49 0.006 var(--neutral-hue));
@@ -32,8 +30,6 @@
 	--graphite-850: oklch(0.26 0.003 var(--neutral-hue));
 	--graphite-800: oklch(0.3 0.004 var(--neutral-hue));
 	--graphite-border-subtle: oklch(0.925 0.003 var(--neutral-hue) / 0.14);
-	--graphite-border: oklch(0.925 0.003 var(--neutral-hue) / 0.22);
-	--graphite-border-strong: oklch(0.925 0.003 var(--neutral-hue) / 0.28);
 	--graphite-border-control: oklch(0.58 0.004 var(--neutral-hue));
 	--graphite-border-control-strong: oklch(0.68 0.004 var(--neutral-hue));
 	--graphite-400: oklch(0.695 0.004 var(--neutral-hue));
@@ -67,119 +63,18 @@
 	--violet-700: oklch(0.44 0.14 288);
 	--violet-950: oklch(0.28 0.05 288);
 
-	/* Surfaces */
-	--color-bg: light-dark(var(--paper-50), var(--graphite-900));
-	--color-bg-subtle: light-dark(var(--paper-0), var(--graphite-850));
-	--color-bg-muted: light-dark(var(--paper-100), var(--graphite-800));
-	--color-shell: light-dark(var(--paper-75), var(--graphite-950));
-	--color-backdrop: light-dark(
-		oklch(0.2 0.005 var(--neutral-hue) / 0.26),
-		oklch(0.14 0.003 var(--neutral-hue) / 0.62)
-	);
-
-	/* Foreground */
-	--color-fg: light-dark(var(--paper-900), var(--graphite-100));
-	--color-fg-muted: light-dark(var(--paper-700), var(--graphite-300));
-	--color-fg-subtle: light-dark(var(--paper-600), var(--graphite-400));
-
-	/* Borders */
-	--color-border-subtle: light-dark(var(--paper-border-subtle), var(--graphite-border-subtle));
-	--color-border: light-dark(var(--paper-border), var(--graphite-border));
-	--color-border-strong: light-dark(var(--paper-border-strong), var(--graphite-border-strong));
-	--color-border-control: light-dark(var(--paper-border-control), var(--graphite-border-control));
-	--color-border-control-strong: light-dark(
-		var(--paper-border-control-strong),
-		var(--graphite-border-control-strong)
-	);
-
-	/* Accent & focus (monochrome) */
-	--color-accent: light-dark(var(--paper-900), var(--graphite-50));
-	--color-accent-fg: light-dark(var(--paper-50), var(--graphite-900));
-	--color-accent-subtle: light-dark(var(--paper-100), var(--graphite-800));
-	--color-focus: light-dark(var(--paper-900), var(--graphite-50));
-
-	/* Status */
-	--color-info: light-dark(var(--cyan-700), var(--cyan-300));
-	--color-info-subtle: light-dark(var(--cyan-50), var(--cyan-950));
-	--color-success: light-dark(var(--green-700), var(--green-300));
-	--color-success-subtle: light-dark(var(--green-50), var(--green-950));
-	--color-warning: light-dark(var(--amber-700), var(--amber-300));
-	--color-warning-subtle: light-dark(var(--amber-50), var(--amber-950));
-	--color-danger: light-dark(var(--red-700), var(--red-300));
-	--color-danger-subtle: light-dark(var(--red-50), var(--red-950));
-	--color-chain: light-dark(var(--violet-700), var(--violet-300));
-	--color-chain-subtle: light-dark(var(--violet-50), var(--violet-950));
-
-	/* Canvas-specific derivations from the shared palette */
-	--color-canvas-dot: light-dark(
-		oklch(0.374 0.005 var(--neutral-hue) / 0.24),
-		oklch(0.807 0.005 var(--neutral-hue) / 0.2)
-	);
-	--color-selection-fill: color-mix(in oklab, var(--color-info) 12%, transparent);
-	--grain-opacity: 0.04;
-
-	/* Elevation */
-	--shadow-popover: 0 8px 28px
-		light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.1), rgb(0 0 0 / 0.45));
-	--shadow-sheet:
-		0 1px 3px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.05), rgb(0 0 0 / 0.35)),
-		0 10px 30px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.06), rgb(0 0 0 / 0.45));
-
-	/* Deriv surface radii (soft rounded corners, distinct from portfolio) */
-	--radius-xs: 4px;
-	--radius-sm: 7px;
-	--radius-md: 8px;
-	--radius-lg: 12px;
-	--radius-sheet-sm: 14px;
-	--radius-sheet: 16px;
-	--radius-pill: 999px;
-
-	/* Typography (Inter with optical sizing, generous scale for low-density UI) */
-	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-	--font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-	--text-xs: 0.75rem; /* 12px — kbd, inline code, subtle metadata */
-	--text-sm: 0.875rem; /* 14px — toolbar controls, hints, labels, inputs */
-	--text-base: 0.9375rem; /* 15px — body copy, primary actions, status */
-	--text-lg: 1rem; /* 16px — panel & popover headings */
-
-	--leading-tight: 1.25;
-	--leading-normal: 1.45;
-
-	/* Spacing scale */
-	--space-0-5: 0.125rem; /* 2px */
-	--space-1: 0.25rem; /* 4px */
-	--space-1-5: 0.375rem; /* 6px */
-	--space-2: 0.5rem; /* 8px */
-	--space-2-5: 0.625rem; /* 10px */
-	--space-3: 0.75rem; /* 12px */
-	--space-3-5: 0.875rem; /* 14px */
-	--space-4: 1rem; /* 16px */
-
-	/* Sidebar & docked inspector geometry */
-	--sidebar-width-wide: 14rem; /* 224px */
-	--sidebar-width-thin: 4.25rem; /* 68px */
-	--inspector-width-default: 22rem; /* 352px */
-	--inspector-width-min: 17.5rem; /* 280px */
-	--inspector-width-max: 35rem; /* 560px */
-	--scrollbar-size: 8px;
-	--sidebar-pad-inline: var(--md-sys-space-3); /* 12px */
-	--sidebar-pad-block: var(--md-sys-space-4); /* 16px */
-	--sidebar-icon-inset: 0.9375rem; /* 15px — shared vertical icon axis */
-	--sidebar-group-inset: calc(var(--md-sys-space-1) + 1px); /* 5px: 4px pad + 1px border */
-
-	/* Motion */
-	--motion: 150ms;
-
 	/* ==========================================================================
 	   Material 3–Inspired System Tokens (OKLCH, Light + Dark via light-dark())
 	   ========================================================================== */
 
 	/* --- 1. Tonal Surface Hierarchy --------------------------------------- */
-	/* Light: Warm Matte Paper (L 0.92–0.985) | Dark: Mid-Dark Graphite (L 0.185–0.32) */
+	/* Light: Warm Matte Paper (L 0.898–0.985) | Dark: Mid-Dark Graphite (L 0.165–0.31) */
 	--md-sys-color-surface: light-dark(var(--paper-50), var(--graphite-900));
 	--md-sys-color-surface-dim: light-dark(var(--paper-75), var(--graphite-950));
-	--md-sys-color-surface-bright: light-dark(var(--paper-0), var(--graphite-800));
+	--md-sys-color-scrim: light-dark(
+		oklch(0.2 0.005 var(--neutral-hue) / 0.26),
+		oklch(0.14 0.003 var(--neutral-hue) / 0.62)
+	);
 
 	--md-sys-color-surface-container-lowest: light-dark(
 		var(--paper-0),
@@ -193,7 +88,7 @@
 	--md-sys-color-surface-container-high: light-dark(var(--paper-100), var(--graphite-800));
 	--md-sys-color-surface-container-highest: light-dark(
 		oklch(0.898 0.007 var(--neutral-hue)),
-		oklch(0.335 0.004 var(--neutral-hue))
+		oklch(0.31 0.004 var(--neutral-hue))
 	);
 
 	--md-sys-color-on-surface: light-dark(var(--paper-900), var(--graphite-100));
@@ -205,7 +100,6 @@
 	--md-sys-color-primary: light-dark(var(--paper-900), var(--graphite-50));
 	--md-sys-color-on-primary: light-dark(var(--paper-50), var(--graphite-900));
 	--md-sys-color-primary-container: light-dark(var(--paper-100), var(--graphite-800));
-	--md-sys-color-on-primary-container: light-dark(var(--paper-900), var(--graphite-100));
 
 	/* Secondary (Capture / Info — Cyan) */
 	--md-sys-color-secondary: light-dark(var(--cyan-700), var(--cyan-300));
@@ -221,10 +115,7 @@
 
 	/* Semantic Status Containers */
 	--md-sys-color-error: light-dark(var(--red-700), var(--red-300));
-	--md-sys-color-on-error: light-dark(var(--paper-50), var(--graphite-950));
 	--md-sys-color-error-container: light-dark(var(--red-50), var(--red-950));
-	--md-sys-color-on-error-container: light-dark(var(--red-700), var(--red-300));
-
 	--md-sys-color-success: light-dark(var(--green-700), var(--green-300));
 	--md-sys-color-success-container: light-dark(var(--green-50), var(--green-950));
 	--md-sys-color-warning: light-dark(var(--amber-700), var(--amber-300));
@@ -245,22 +136,10 @@
 		var(--graphite-border-subtle)
 	);
 
-	/* --- 4. State Layers (Hover / Focus / Pressed) ------------------------ */
-	--md-sys-state-hover-opacity: 0.08;
-	--md-sys-state-focus-opacity: 0.12;
-	--md-sys-state-pressed-opacity: 0.14;
-
+	/* --- 4. State Layers -------------------------------------------------- */
 	--md-sys-state-hover: color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
-	--md-sys-state-focus: color-mix(in oklch, var(--md-sys-color-on-surface) 12%, transparent);
-	--md-sys-state-pressed: color-mix(in oklch, var(--md-sys-color-on-surface) 14%, transparent);
-	--md-sys-state-primary-hover: color-mix(
-		in oklch,
-		var(--md-sys-color-primary) 90%,
-		var(--md-sys-color-on-primary)
-	);
 
 	/* --- 5. Shape / Corner Radii Scale ------------------------------------ */
-	--md-sys-shape-corner-none: 0px;
 	--md-sys-shape-corner-extra-small: 6px;
 	--md-sys-shape-corner-small: 8px;
 	--md-sys-shape-corner-medium: 12px;
@@ -268,37 +147,19 @@
 	--md-sys-shape-corner-extra-large: 24px;
 	--md-sys-shape-corner-full: 9999px;
 
-	/* --- 6. Relaxed Spacing Rhythm ---------------------------------------- */
+	/* --- 6. Spacing Scale ------------------------------------------------- */
+	--md-sys-space-0-5: 0.125rem; /* 2px */
 	--md-sys-space-1: 0.25rem; /* 4px */
+	--md-sys-space-1-5: 0.375rem; /* 6px */
 	--md-sys-space-2: 0.5rem; /* 8px */
+	--md-sys-space-2-5: 0.625rem; /* 10px */
 	--md-sys-space-3: 0.75rem; /* 12px */
+	--md-sys-space-3-5: 0.875rem; /* 14px */
 	--md-sys-space-4: 1rem; /* 16px */
 	--md-sys-space-5: 1.25rem; /* 20px */
 	--md-sys-space-6: 1.5rem; /* 24px */
 
-	/* --- 7. Typography Scale (Inter) -------------------------------------- */
-	--md-sys-typescale-title-medium-size: 1rem; /* 16px */
-	--md-sys-typescale-title-medium-weight: 600;
-	--md-sys-typescale-title-medium-tracking: -0.015em;
-
-	--md-sys-typescale-title-small-size: 0.875rem; /* 14px */
-	--md-sys-typescale-title-small-weight: 600;
-	--md-sys-typescale-title-small-tracking: -0.008em;
-
-	--md-sys-typescale-body-medium-size: 0.875rem; /* 14px */
-	--md-sys-typescale-body-medium-line: 1.5;
-
-	--md-sys-typescale-body-small-size: 0.75rem; /* 12px */
-	--md-sys-typescale-body-small-line: 1.45;
-
-	--md-sys-typescale-label-large-size: 0.875rem; /* 14px */
-	--md-sys-typescale-label-large-weight: 500;
-
-	--md-sys-typescale-label-medium-size: 0.75rem; /* 12px */
-	--md-sys-typescale-label-medium-weight: 500;
-	--md-sys-typescale-label-medium-tracking: 0.02em;
-
-	/* --- 8. Elevation Shadows (Softer, Tonal-First) ----------------------- */
+	/* --- 7. Elevation Shadows (Softer, Tonal-First) ----------------------- */
 	--md-sys-elevation-level1: 0 1px 2px
 		light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.06), rgb(0 0 0 / 0.28));
 	--md-sys-elevation-level2:
@@ -307,6 +168,43 @@
 	--md-sys-elevation-level3:
 		0 2px 6px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.08), rgb(0 0 0 / 0.4)),
 		0 12px 32px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.1), rgb(0 0 0 / 0.48));
+
+	/* ==========================================================================
+	   Deriv-Specific Canvas, Typography, Layout & Motion Tokens
+	   ========================================================================== */
+
+	/* Canvas derivations */
+	--color-canvas-dot: light-dark(
+		oklch(0.374 0.005 var(--neutral-hue) / 0.24),
+		oklch(0.807 0.005 var(--neutral-hue) / 0.2)
+	);
+	--color-selection-fill: color-mix(in oklab, var(--md-sys-color-secondary) 12%, transparent);
+	--grain-opacity: 0.04;
+
+	/* Typography (Inter with optical sizing, generous scale for low-density UI) */
+	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+	--font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+	--text-xs: 0.75rem; /* 12px — kbd, inline code, subtle metadata */
+	--text-sm: 0.875rem; /* 14px — toolbar controls, hints, labels, inputs */
+	--text-base: 0.9375rem; /* 15px — body copy, primary actions, status */
+	--text-lg: 1rem; /* 16px — panel & popover headings */
+
+	--leading-tight: 1.25;
+	--leading-normal: 1.45;
+
+	/* Sidebar & docked inspector geometry */
+	--sidebar-width-wide: 14rem; /* 224px */
+	--sidebar-width-thin: 4.25rem; /* 68px */
+	--inspector-width-default: 22rem; /* 352px */
+	--scrollbar-size: 8px;
+	--sidebar-pad-inline: var(--md-sys-space-3); /* 12px */
+	--sidebar-pad-block: var(--md-sys-space-4); /* 16px */
+	--sidebar-icon-inset: 0.9375rem; /* 15px — shared vertical icon axis */
+	--sidebar-group-inset: calc(var(--md-sys-space-1) + 1px); /* 5px: 4px pad + 1px border */
+
+	/* Motion */
+	--motion: 150ms;
 }
 
 *,
@@ -319,8 +217,8 @@ html,
 body {
 	margin: 0;
 	padding: 0;
-	background-color: var(--color-shell);
-	color: var(--color-fg);
+	background-color: var(--md-sys-color-surface-dim);
+	color: var(--md-sys-color-on-surface);
 	font-family: var(--font-sans);
 	font-size: var(--text-base);
 	line-height: var(--leading-normal);
@@ -347,9 +245,9 @@ textarea {
 }
 
 :focus-visible {
-	outline: 2px solid var(--color-focus);
+	outline: 2px solid var(--md-sys-color-primary);
 	outline-offset: 2px;
-	box-shadow: 0 0 0 2px var(--color-bg);
+	box-shadow: 0 0 0 2px var(--md-sys-color-surface);
 }
 
 kbd {
@@ -358,14 +256,14 @@ kbd {
 	padding: 2px 6px;
 	border: 1px solid var(--md-sys-color-outline-variant);
 	border-radius: var(--md-sys-shape-corner-extra-small);
-	background: var(--md-sys-color-surface-container-high);
-	color: var(--color-fg);
+	background: var(--md-sys-color-surface-container-highest);
+	color: var(--md-sys-color-on-surface);
 }
 
 code {
 	font-family: var(--font-mono);
 	font-size: var(--text-xs);
-	background: var(--md-sys-color-surface-container-high);
+	background: var(--md-sys-color-surface-container-highest);
 	padding: 2px 6px;
 	border-radius: var(--md-sys-shape-corner-extra-small);
 }
@@ -379,7 +277,7 @@ code {
 /* Theme-matched thin scrollbars across panels, editors, and lists */
 * {
 	scrollbar-width: thin;
-	scrollbar-color: var(--color-border-strong) transparent;
+	scrollbar-color: var(--md-sys-color-outline) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -392,12 +290,12 @@ code {
 }
 
 *::-webkit-scrollbar-thumb {
-	background-color: var(--color-border);
-	border-radius: var(--radius-pill);
+	background-color: var(--md-sys-color-outline-variant);
+	border-radius: var(--md-sys-shape-corner-full);
 	border: 2px solid transparent;
 	background-clip: content-box;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-	background-color: var(--color-border-strong);
+	background-color: var(--md-sys-color-outline);
 }
