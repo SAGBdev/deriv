@@ -167,9 +167,16 @@ describe('Workspace keyboard accessibility', () => {
 		await dragCaptureBox(340, 200, 460, 280, 51);
 		await dragCaptureBox(600, 200, 720, 280, 52);
 
-		// Open first capture to verify InspectorPanel roving tabs + tabpanel wiring + ScrollableMath
-		const openBtns = page.getByRole('button', { name: 'Open captured formula' });
-		await openBtns.first().click();
+		// Wait for both Mock OCR runs to settle (onCaptureSettled auto-opens the captures in the inspector)
+		await expect
+			.poll(
+				() =>
+					Array.from(
+						document.querySelectorAll<HTMLButtonElement>('.capture-tab [aria-label="Re-run OCR"]')
+					).filter((btn) => !btn.disabled).length,
+				{ timeout: 5000 }
+			)
+			.toBe(2);
 
 		const inspectorTab = page.getByRole('tab', { name: 'Inspector' });
 		const outlineTab = page.getByRole('tab', { name: /Outline/i });
