@@ -279,7 +279,8 @@ export class OcrSettingsStore {
 
 	async flushCache(): Promise<void> {
 		this.dispose();
-		toastStore.show(formatFlushCacheToast(await this.cache.flushCache()));
+		const toast = formatFlushCacheToast(await this.cache.flushCache());
+		toastStore.show(toast.message, { tone: toast.tone });
 	}
 
 	async resetAll(): Promise<void> {
@@ -287,7 +288,7 @@ export class OcrSettingsStore {
 		await this.cache.flushCache();
 		this.applySettings(createDefaultOcrSettings());
 		this.repository.clear();
-		toastStore.show('Cleared all saved browser data');
+		toastStore.show('Cleared all saved browser data', { tone: 'status' });
 	}
 }
 

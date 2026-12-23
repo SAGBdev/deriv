@@ -51,7 +51,7 @@ export function loadLazyWhen<T>(
 		void loader.load().catch(() => {
 			if (cancelled) return;
 			onFail();
-			toastStore.show(errorMessage);
+			toastStore.show(errorMessage, { tone: 'error' });
 		});
 		return () => {
 			cancelled = true;

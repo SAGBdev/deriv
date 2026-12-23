@@ -90,7 +90,9 @@
 		void ocrSettingsPanel.load().catch(() => {
 			if (cancelled) return;
 			onCloseSettings();
-			toastStore.show('Could not load OCR settings. Check your connection and try again.');
+			toastStore.show('Could not load OCR settings. Check your connection and try again.', {
+				tone: 'error'
+			});
 		});
 		return () => {
 			cancelled = true;
@@ -103,7 +105,9 @@
 		void chainPopover.load().catch(() => {
 			if (cancelled) return;
 			controller.closeChainPopover();
-			toastStore.show('Could not load group inspector. Check your connection and try again.');
+			toastStore.show('Could not load group inspector. Check your connection and try again.', {
+				tone: 'error'
+			});
 		});
 		return () => {
 			cancelled = true;
@@ -124,7 +128,9 @@
 		void capturePopover.load().catch(() => {
 			if (cancelled) return;
 			controller.closePopover();
-			toastStore.show('Could not load capture inspector. Check your connection and try again.');
+			toastStore.show('Could not load capture inspector. Check your connection and try again.', {
+				tone: 'error'
+			});
 		});
 		return () => {
 			cancelled = true;

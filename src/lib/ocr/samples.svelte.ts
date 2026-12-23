@@ -15,7 +15,7 @@ export class SampleLoader {
 			await onLoaded(blob, sample);
 			return true;
 		} catch {
-			toastStore.show('Could not load sample image');
+			toastStore.show('Could not load sample image', { tone: 'error' });
 			return false;
 		} finally {
 			this.loadingSampleId = null;

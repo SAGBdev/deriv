@@ -6,6 +6,7 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
+import { resetToast, toastStore } from '#lib/ui/toast.svelte.ts';
 import { SimpleOcrController } from './controller.svelte.ts';
 
 function makeBlob(label = 'img'): Blob {
@@ -320,5 +321,60 @@ describe('SimpleOcrController', () => {
 		await expect(confirm2).resolves.toBeNull();
 		expect(controller2.turns).toHaveLength(0);
 		expect(recognizeWithModel).not.toHaveBeenCalled();
+	});
+
+	it('classifies image and clipboard errors as error toasts and copy feedback as status toasts', async () => {
+		resetToast();
+		let failClipboard = false;
+		const controller = new SimpleOcrController({
+			recognizeWithModel: () =>
+				Promise.resolve({ latex: 'x^2', rawText: 'x^2', providerId: 'mock', durationMs: 10 }),
+			getModelLabel: () => 'Mock OCR',
+			prepareImage: () => Promise.reject(new Error('Image decode failed')),
+			createObjectUrl: () => 'blob:toast-test',
+			revokeObjectUrl: () => {},
+			writeClipboard: () =>
+				failClipboard ? Promise.reject(new Error('denied')) : Promise.resolve(),
+			createId: () => 'turn-toast'
+		});
+
+		try {
+			controller.stageBlob(makeBlob('bad'));
+			controller.failStagedImage();
+			expect(toastStore.message).toBe('Could not read that image');
+			expect(toastStore.tone).toBe('error');
+
+			controller.stageBlob(makeBlob('bad-prep'));
+			await controller.confirmStaged(null, null);
+			expect(toastStore.message).toBe('Image decode failed');
+			expect(toastStore.tone).toBe('error');
+
+			controller.turns.push({
+				id: 'turn-toast',
+				imageUrl: 'blob:toast-test',
+				input: { blob: makeBlob('ok'), width: 100, height: 40 },
+				wasCropped: false,
+				modelOverride: null,
+				modelLabel: 'Mock OCR',
+				status: 'done',
+				progress: null,
+				latex: 'x^2',
+				durationMs: 10,
+				error: null,
+				copiedMode: null
+			});
+
+			await controller.copyTurn('turn-toast', 'raw');
+			expect(toastStore.message).toBe('Copied raw LaTeX');
+			expect(toastStore.tone).toBe('status');
+
+			failClipboard = true;
+			await controller.copyTurn('turn-toast', 'raw');
+			expect(toastStore.message).toBe('Clipboard access blocked');
+			expect(toastStore.tone).toBe('error');
+		} finally {
+			controller.dispose();
+			resetToast();
+		}
 	});
 });
