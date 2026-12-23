@@ -5,7 +5,16 @@
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import { parseModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
-	import { MIN_CROP_FRACTION } from '#lib/simple/image.ts';
+	import {
+		buildCropScrimPath,
+		drawCropRect,
+		moveCropRect,
+		resizeCropCorner,
+		setCropEdgePercent,
+		type CornerMode,
+		type CropEdgeField
+	} from '#lib/simple/crop-geometry.ts';
+	import { clamp01, MIN_CROP_FRACTION } from '#lib/simple/image.ts';
 	import type { NormalizedRect, StagedImage } from '#lib/simple/types.ts';
 
 	interface Props {
@@ -19,7 +28,6 @@
 		onImageError?: () => void;
 	}
 
-	type CornerMode = 'nw' | 'ne' | 'sw' | 'se';
 	type DragMode = 'draw' | 'move' | CornerMode;
 
 	const KEYBOARD_STEP_SMALL = 0.01;
@@ -64,10 +72,6 @@
 
 	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
 	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
-
-	function clamp01(v: number): number {
-		return Math.min(1, Math.max(0, v));
-	}
 
 	function refreshSurfaceRect(): DOMRect | null {
 		if (!surfaceEl) {
@@ -134,59 +138,16 @@
 		const { mode, startX, startY, originRect } = dragState;
 
 		if (mode === 'draw') {
-			const left = Math.min(startX, pt.x);
-			const top = Math.min(startY, pt.y);
-			crop = {
-				x: left,
-				y: top,
-				width: Math.abs(pt.x - startX),
-				height: Math.abs(pt.y - startY)
-			};
+			crop = drawCropRect(startX, startY, pt.x, pt.y);
 			return;
 		}
 
 		if (mode === 'move') {
-			const dx = pt.x - startX;
-			const dy = pt.y - startY;
-			const nextX = Math.min(1 - originRect.width, Math.max(0, originRect.x + dx));
-			const nextY = Math.min(1 - originRect.height, Math.max(0, originRect.y + dy));
-			crop = {
-				x: nextX,
-				y: nextY,
-				width: originRect.width,
-				height: originRect.height
-			};
+			crop = moveCropRect(originRect, pt.x - startX, pt.y - startY);
 			return;
 		}
 
-		const rightEdge = originRect.x + originRect.width;
-		const bottomEdge = originRect.y + originRect.height;
-
-		let x1 = originRect.x;
-		let y1 = originRect.y;
-		let x2 = rightEdge;
-		let y2 = bottomEdge;
-
-		if (mode === 'nw' || mode === 'sw') {
-			x1 = Math.min(pt.x, x2 - MIN_CROP_FRACTION);
-		} else {
-			x2 = Math.max(pt.x, x1 + MIN_CROP_FRACTION);
-		}
-
-		if (mode === 'nw' || mode === 'ne') {
-			y1 = Math.min(pt.y, y2 - MIN_CROP_FRACTION);
-		} else {
-			y2 = Math.max(pt.y, y1 + MIN_CROP_FRACTION);
-		}
-
-		const clampedX1 = clamp01(x1);
-		const clampedY1 = clamp01(y1);
-		crop = {
-			x: clampedX1,
-			y: clampedY1,
-			width: Math.max(MIN_CROP_FRACTION, clamp01(x2) - clampedX1),
-			height: Math.max(MIN_CROP_FRACTION, clamp01(y2) - clampedY1)
-		};
+		crop = resizeCropCorner(originRect, mode, pt.x, pt.y);
 	}
 
 	function flushPendingDragMove() {
@@ -338,14 +299,7 @@
 		else return;
 
 		e.preventDefault();
-		const nextX = Math.min(1 - crop.width, Math.max(0, crop.x + dx));
-		const nextY = Math.min(1 - crop.height, Math.max(0, crop.y + dy));
-		crop = {
-			x: nextX,
-			y: nextY,
-			width: crop.width,
-			height: crop.height
-		};
+		crop = moveCropRect(crop, dx, dy);
 		announceCropBounds(crop);
 	}
 
@@ -364,53 +318,18 @@
 		e.preventDefault();
 		e.stopPropagation();
 
-		let x1 = crop.x;
-		let y1 = crop.y;
-		let x2 = crop.x + crop.width;
-		let y2 = crop.y + crop.height;
-
-		if (corner === 'nw' || corner === 'sw') {
-			x1 = clamp01(Math.min(x1 + dx, x2 - MIN_CROP_FRACTION));
-		} else {
-			x2 = clamp01(Math.max(x2 + dx, x1 + MIN_CROP_FRACTION));
-		}
-
-		if (corner === 'nw' || corner === 'ne') {
-			y1 = clamp01(Math.min(y1 + dy, y2 - MIN_CROP_FRACTION));
-		} else {
-			y2 = clamp01(Math.max(y2 + dy, y1 + MIN_CROP_FRACTION));
-		}
-
-		crop = {
-			x: x1,
-			y: y1,
-			width: Math.max(MIN_CROP_FRACTION, x2 - x1),
-			height: Math.max(MIN_CROP_FRACTION, y2 - y1)
-		};
+		const targetX = (corner === 'nw' || corner === 'sw' ? crop.x : crop.x + crop.width) + dx;
+		const targetY = (corner === 'nw' || corner === 'ne' ? crop.y : crop.y + crop.height) + dy;
+		crop = resizeCropCorner(crop, corner, targetX, targetY);
 		announceCropBounds(crop);
 	}
 
-	function handleEdgePercentInput(field: 'x' | 'y' | 'width' | 'height', e: Event) {
+	function handleEdgePercentInput(field: CropEdgeField, e: Event) {
 		if (!crop) return;
 		const input = e.currentTarget as HTMLInputElement;
-		const parsed = Number(input.value);
-		if (!Number.isFinite(parsed)) return;
-		const fraction = clamp01(parsed / 100);
-
-		let { x, y, width, height } = crop;
-		if (field === 'x') {
-			x = Math.min(1 - MIN_CROP_FRACTION, fraction);
-			width = Math.max(MIN_CROP_FRACTION, Math.min(width, 1 - x));
-		} else if (field === 'y') {
-			y = Math.min(1 - MIN_CROP_FRACTION, fraction);
-			height = Math.max(MIN_CROP_FRACTION, Math.min(height, 1 - y));
-		} else if (field === 'width') {
-			width = Math.max(MIN_CROP_FRACTION, Math.min(1 - x, fraction));
-		} else {
-			height = Math.max(MIN_CROP_FRACTION, Math.min(1 - y, fraction));
-		}
-
-		crop = { x, y, width, height };
+		const next = setCropEdgePercent(crop, field, Number(input.value));
+		if (next === crop) return;
+		crop = next;
 		announceCropBounds(crop);
 	}
 
@@ -438,14 +357,7 @@
 	const primaryLabel = $derived(
 		isSubmitting ? 'Preparing…' : hasSelection ? 'Recognize selection' : 'Recognize full image'
 	);
-	const scrimPath = $derived.by(() => {
-		if (!crop) return '';
-		const x1 = crop.x * 100;
-		const y1 = crop.y * 100;
-		const x2 = (crop.x + crop.width) * 100;
-		const y2 = (crop.y + crop.height) * 100;
-		return `M0 0 H100 V100 H0 Z M${x1} ${y1} H${x2} V${y2} H${x1} Z`;
-	});
+	const scrimPath = $derived(buildCropScrimPath(crop));
 	const cropLeftPct = $derived(crop ? Math.round(crop.x * 100) : 0);
 	const cropTopPct = $derived(crop ? Math.round(crop.y * 100) : 0);
 	const cropWidthPct = $derived(crop ? Math.round(crop.width * 100) : 0);
