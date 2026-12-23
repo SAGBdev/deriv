@@ -310,4 +310,49 @@ describe('InspectorPanel', () => {
 		expect(document.querySelectorAll('.inspector-tabs [role="tab"]')).toHaveLength(1);
 		expect(document.querySelector('.footer-link')).toBeNull();
 	});
+
+	it('sets aria-current="true" on active chain and capture outline buttons and omits it on inactive items', async () => {
+		await page.viewport(1280, 800);
+		const c1 = createTestCaptureGroup('c1', 0, 0, { width: 120, height: 60, latex: 'a = 1' });
+		const c2 = createTestCaptureGroup('c2', 140, 0, { width: 120, height: 60, latex: 'b = 2' });
+		const c3 = createTestCaptureGroup('c3', 0, 100, { width: 120, height: 60, latex: 'c = 3' });
+		const c4 = createTestCaptureGroup('c4', 140, 100, { width: 120, height: 60, latex: 'd = 4' });
+		const chains = computeCaptureChains(
+			[c1, c2, c3, c4],
+			[
+				{ id: 'l1', fromId: c1.id, toId: c2.id, label: '' },
+				{ id: 'l2', fromId: c3.id, toId: c4.id, label: '' }
+			]
+		);
+		const baseController = createMockController([c1, c2, c3, c4]);
+		const controller: InspectorController = {
+			...baseController,
+			chains,
+			openChainId: chains[0].id,
+			openCaptureSet: new Set([c1.id]),
+			selectedCaptureSet: new Set([c2.id])
+		};
+
+		await render(InspectorPanel, {
+			controller,
+			ocrSettings: getSharedOcrSettingsStore(),
+			settingsOpen: false,
+			width: 360,
+			onResize: vi.fn(),
+			onCloseSettings: vi.fn(),
+			onRequestClearAllData: vi.fn()
+		});
+
+		await page.getByRole('tab', { name: /Outline/ }).click();
+
+		const activeGroupBtn = page.getByRole('button', { name: /Group 1/ });
+		const inactiveGroupBtn = page.getByRole('button', { name: /Group 2/ });
+		await expect.element(activeGroupBtn).toHaveAttribute('aria-current', 'true');
+		expect(inactiveGroupBtn.element().hasAttribute('aria-current')).toBe(false);
+
+		const activeCaptureBtn = page.getByRole('button', { name: 'b = 2' });
+		const inactiveCaptureBtn = page.getByRole('button', { name: 'a = 1' });
+		await expect.element(activeCaptureBtn).toHaveAttribute('aria-current', 'true');
+		expect(inactiveCaptureBtn.element().hasAttribute('aria-current')).toBe(false);
+	});
 });

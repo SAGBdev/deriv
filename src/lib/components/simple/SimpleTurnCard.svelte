@@ -92,6 +92,8 @@
 			clearAnnouncerThrottle(throttleKey);
 			if (wasRunning && turn.status === 'done') {
 				announcePolite('Recognition complete.');
+			} else if (wasRunning && turn.status === 'cancelled') {
+				announcePolite('Recognition cancelled.');
 			}
 		}
 		if (wasRunning && !running) {

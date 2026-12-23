@@ -1,3 +1,5 @@
+import { untrack } from 'svelte';
+
 export interface AnnounceOptions {
 	throttleKey?: string;
 	minIntervalMs?: number;
@@ -37,7 +39,7 @@ class LiveAnnouncerStore {
 			this.politeTimer = null;
 		}
 
-		if (this.politeMessage === message) {
+		if (untrack(() => this.politeMessage) === message) {
 			this.politeMessage = '';
 			this.politeTimer = setTimeout(() => {
 				if (this.politeSeq === seq) {
@@ -62,7 +64,7 @@ class LiveAnnouncerStore {
 			this.assertiveTimer = null;
 		}
 
-		if (this.assertiveMessage === message) {
+		if (untrack(() => this.assertiveMessage) === message) {
 			this.assertiveMessage = '';
 			this.assertiveTimer = setTimeout(() => {
 				if (this.assertiveSeq === seq) {

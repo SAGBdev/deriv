@@ -16,6 +16,7 @@
 	const canZoomIn = $derived(railState.canZoomIn ?? railState.zoomPercent < 800);
 	const canZoomOut = $derived(railState.canZoomOut ?? railState.zoomPercent > 10);
 	const activeModelCacheState = $derived(railState.activeModelCacheState ?? null);
+	const singleKeyShortcuts = $derived(railState.singleKeyShortcuts ?? true);
 
 	let hasOverflowEnd = $state(false);
 
@@ -62,7 +63,7 @@
 						class={['tool-btn', 'mode-select', { active: railState.effectiveMode === 'select' }]}
 						onclick={() => actions.onSetMode('select')}
 						aria-label="Select"
-						aria-keyshortcuts="S"
+						aria-keyshortcuts={singleKeyShortcuts ? 'S' : undefined}
 						aria-pressed={railState.effectiveMode === 'select'}
 						title={railState.sidebarThin ? undefined : 'Select mode (S) or hold Ctrl'}
 						{...tooltipProps}
@@ -80,7 +81,7 @@
 						class={['tool-btn', 'mode-write', { active: railState.effectiveMode === 'write' }]}
 						onclick={() => actions.onSetMode('write')}
 						aria-label="Write"
-						aria-keyshortcuts="W"
+						aria-keyshortcuts={singleKeyShortcuts ? 'W' : undefined}
 						aria-pressed={railState.effectiveMode === 'write'}
 						title={railState.sidebarThin ? undefined : 'Write mode (W)'}
 						{...tooltipProps}
@@ -98,7 +99,7 @@
 						class={['tool-btn', 'mode-erase', { active: railState.effectiveMode === 'erase' }]}
 						onclick={() => actions.onSetMode('erase')}
 						aria-label="Erase"
-						aria-keyshortcuts="E"
+						aria-keyshortcuts={singleKeyShortcuts ? 'E' : undefined}
 						aria-pressed={railState.effectiveMode === 'erase'}
 						title={railState.sidebarThin ? undefined : 'Erase strokes (E)'}
 						{...tooltipProps}
@@ -116,7 +117,7 @@
 						class={['tool-btn', 'mode-capture', { active: railState.effectiveMode === 'capture' }]}
 						onclick={() => actions.onSetMode('capture')}
 						aria-label="Capture"
-						aria-keyshortcuts="C"
+						aria-keyshortcuts={singleKeyShortcuts ? 'C' : undefined}
 						aria-pressed={railState.effectiveMode === 'capture'}
 						title={railState.sidebarThin ? undefined : 'Capture region for OCR (C)'}
 						{...tooltipProps}
@@ -134,7 +135,7 @@
 						class={['tool-btn', 'mode-link', { active: railState.effectiveMode === 'link' }]}
 						onclick={() => actions.onSetMode('link')}
 						aria-label="Link"
-						aria-keyshortcuts="L"
+						aria-keyshortcuts={singleKeyShortcuts ? 'L' : undefined}
 						aria-pressed={railState.effectiveMode === 'link'}
 						title={railState.sidebarThin ? undefined : 'Link captures into a multiline group (L)'}
 						{...tooltipProps}
@@ -278,7 +279,7 @@
 						onclick={actions.onRequestClear}
 						disabled={!railState.hasContent}
 						aria-label="Clear"
-						aria-keyshortcuts="X"
+						aria-keyshortcuts={singleKeyShortcuts ? 'X' : undefined}
 						title={railState.sidebarThin ? undefined : 'Clear canvas (X)'}
 						{...tooltipProps}
 					>
@@ -305,7 +306,7 @@
 						onclick={actions.onFitAll}
 						disabled={!railState.hasContent}
 						aria-label="Center on content"
-						aria-keyshortcuts="F"
+						aria-keyshortcuts={singleKeyShortcuts ? 'F' : undefined}
 						title={railState.sidebarThin ? undefined : 'Center on everything (F)'}
 						{...tooltipProps}
 					>
@@ -324,7 +325,7 @@
 							onclick={actions.onZoomOut}
 							disabled={!canZoomOut}
 							aria-label="Zoom out"
-							aria-keyshortcuts="-"
+							aria-keyshortcuts={singleKeyShortcuts ? '-' : undefined}
 							title={railState.sidebarThin ? undefined : 'Zoom out (-)'}
 							{...tooltipProps}
 						>
@@ -339,7 +340,7 @@
 							class="zoom-btn"
 							onclick={actions.onResetView}
 							aria-label="{railState.zoomPercent}% reset zoom"
-							aria-keyshortcuts="0"
+							aria-keyshortcuts={singleKeyShortcuts ? '0' : undefined}
 							title={railState.sidebarThin ? undefined : 'Reset view (0)'}
 							{...tooltipProps}
 						>
@@ -356,7 +357,7 @@
 							onclick={actions.onZoomIn}
 							disabled={!canZoomIn}
 							aria-label="Zoom in"
-							aria-keyshortcuts="+ ="
+							aria-keyshortcuts={singleKeyShortcuts ? '+ =' : undefined}
 							title={railState.sidebarThin ? undefined : 'Zoom in (+)'}
 							{...tooltipProps}
 						>
@@ -465,7 +466,7 @@
 						class="tool-btn sidebar-toggle"
 						onclick={actions.onToggleSidebar}
 						aria-label={railState.sidebarThin ? 'Expand sidebar' : 'Collapse sidebar'}
-						aria-keyshortcuts="["
+						aria-keyshortcuts={singleKeyShortcuts ? '[' : undefined}
 						aria-expanded={!railState.sidebarThin}
 						title={railState.sidebarThin ? undefined : 'Thin sidebar ([)'}
 						{...tooltipProps}

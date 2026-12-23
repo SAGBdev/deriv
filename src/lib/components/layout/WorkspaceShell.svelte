@@ -4,27 +4,17 @@
 	interface Props {
 		sidebarThin: boolean;
 		theme: 'light' | 'dark';
-		title?: string;
 		rail: Snippet;
 		stage: Snippet;
 		inspector?: Snippet;
 		overlays?: Snippet;
 	}
 
-	let {
-		sidebarThin,
-		theme,
-		title = 'Deriv math workspace',
-		rail,
-		stage,
-		inspector,
-		overlays
-	}: Props = $props();
+	let { sidebarThin, theme, rail, stage, inspector, overlays }: Props = $props();
 </script>
 
 <div class={['workspace', { 'sidebar-thin': sidebarThin }]} data-theme={theme}>
 	<a class="ui-skip-link" href="#workspace-main">Skip to main canvas</a>
-	<h1 class="sr-only">{title}</h1>
 	{@render rail()}
 	{@render stage()}
 	{@render inspector?.()}

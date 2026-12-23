@@ -39,6 +39,8 @@
 		onTrySample
 	}: Props = $props();
 
+	const sampleHeadingId = $props.id();
+
 	let feedEl = $state<HTMLElement | null>(null);
 	let previousCount = 0;
 
@@ -112,8 +114,8 @@
 					{/if}
 				{/if}
 			</ul>
-			<section class="sample-section" aria-label="Sample math images">
-				<span class="ui-label">Try a sample</span>
+			<section class="sample-section" aria-labelledby={sampleHeadingId}>
+				<h2 id={sampleHeadingId} class="ui-label sample-heading">Try a sample</h2>
 				<div class="sample-grid">
 					{#each SAMPLE_MATH_IMAGES as sample (sample.id)}
 						<button
@@ -126,7 +128,7 @@
 							<img
 								class="sample-thumb"
 								src={sample.src}
-								alt={sample.label}
+								alt=""
 								width="320"
 								height="110"
 								loading="lazy"
@@ -260,6 +262,10 @@
 		gap: var(--md-sys-space-2);
 		padding-block-start: var(--md-sys-space-2);
 		border-block-start: 1px solid var(--md-sys-color-outline-variant);
+	}
+
+	.sample-heading {
+		margin: 0;
 	}
 
 	.sample-grid {

@@ -88,8 +88,20 @@ describe('simple +page.svelte', () => {
 		await page.viewport(390, 844);
 		const { container } = await render(SimplePage);
 
-		await expect.element(page.getByRole('region', { name: 'Sample math images' })).toBeVisible();
+		const sampleHeading = page.getByRole('heading', { level: 2, name: 'Try a sample' });
+		await expect.element(sampleHeading).toBeVisible();
+		const sampleRegion = page.getByRole('region', { name: 'Try a sample' });
+		await expect.element(sampleRegion).toBeVisible();
+		expect(sampleRegion.element().getAttribute('aria-labelledby')).toBe(sampleHeading.element().id);
 		expect(container.querySelectorAll('div[aria-label]:not([role])').length).toBe(0);
+
+		const sampleThumbs = Array.from(
+			container.querySelectorAll<HTMLImageElement>('img.sample-thumb')
+		);
+		expect(sampleThumbs.length).toBeGreaterThan(0);
+		for (const thumb of sampleThumbs) {
+			expect(thumb.getAttribute('alt')).toBe('');
+		}
 
 		const sampleBtn = page.getByRole('button', { name: /Try sample: Gaussian integral/i });
 		await expect.element(sampleBtn).toBeVisible();

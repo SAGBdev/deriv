@@ -244,7 +244,8 @@
 				activeModelCacheState: ocrSettings.activeModelCacheState,
 				themePref: themeStore.themePref,
 				themeLabel: themeStore.themeLabel,
-				sidebarThin
+				sidebarThin,
+				singleKeyShortcuts
 			}}
 			actions={{
 				onSetMode: controller.setMode,
