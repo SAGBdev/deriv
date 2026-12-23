@@ -397,7 +397,7 @@
 	.thumb-btn {
 		display: block;
 		padding: var(--md-sys-space-1);
-		border: 1px solid var(--md-sys-color-outline-variant);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-medium);
 		background: var(--md-sys-color-surface-container);
 		cursor: zoom-in;
@@ -406,7 +406,7 @@
 	}
 
 	.thumb-btn:hover {
-		border-color: var(--md-sys-color-outline);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.thumb-img {
@@ -591,13 +591,9 @@
 		padding-inline: var(--md-sys-space-3);
 	}
 
-	.action-btn:hover:not(:disabled) {
-		border-color: var(--md-sys-color-outline);
-	}
-
 	.action-btn.copied {
 		background: var(--md-sys-color-success-container);
-		border-color: color-mix(in oklch, var(--md-sys-color-success) 45%, transparent);
+		border-color: var(--md-sys-color-success);
 		color: var(--md-sys-color-success);
 	}
 
@@ -607,7 +603,7 @@
 	}
 
 	.action-btn.danger:hover:not(:disabled) {
-		border-color: color-mix(in oklch, var(--md-sys-color-error) 35%, transparent);
+		border-color: var(--md-sys-color-error);
 	}
 
 	.action-btn.icon-only {

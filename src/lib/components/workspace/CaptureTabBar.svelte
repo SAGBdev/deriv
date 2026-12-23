@@ -346,19 +346,16 @@
 	.capture-tab {
 		display: inline-flex;
 		align-items: stretch;
-		opacity: 0.68;
+		border-color: var(--md-sys-color-outline);
+		opacity: 1;
 		transition:
 			opacity var(--motion) ease,
 			border-color var(--motion) ease,
 			box-shadow var(--motion) ease;
 	}
 
-	.capture-tab:hover,
-	.capture-tab:focus-within,
-	.capture-tab.selected,
-	.capture-tab.open,
-	.capture-tab.error {
-		opacity: 1;
+	.capture-tab:hover:not(.selected, .error) {
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.capture-tab.selected {
@@ -442,7 +439,7 @@
 	}
 
 	.link-target-btn {
-		border: 1px solid var(--md-sys-color-outline-variant);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: var(--md-sys-color-surface);
 		color: var(--md-sys-color-on-surface);
@@ -478,6 +475,7 @@
 
 	.inline-btn:hover {
 		background: var(--md-sys-color-surface-container-high);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.inline-done-btn {
