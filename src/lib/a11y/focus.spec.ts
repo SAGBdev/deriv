@@ -156,4 +156,19 @@ describe('a11y focus helper', () => {
 		expect(result).toBeNull();
 		expect(disconnected.focus).not.toHaveBeenCalled();
 	});
+
+	it('cancels superseded restoreFocusAfterTick calls so only the latest call focuses', async () => {
+		const firstTarget = createMockElement();
+		const secondTarget = createMockElement();
+
+		const firstPromise = restoreFocusAfterTick([firstTarget.el]);
+		const secondPromise = restoreFocusAfterTick([secondTarget.el]);
+
+		const [firstResult, secondResult] = await Promise.all([firstPromise, secondPromise]);
+
+		expect(firstResult).toBeNull();
+		expect(firstTarget.focus).not.toHaveBeenCalled();
+		expect(secondResult).toBe(secondTarget.el);
+		expect(secondTarget.focus).toHaveBeenCalledTimes(1);
+	});
 });

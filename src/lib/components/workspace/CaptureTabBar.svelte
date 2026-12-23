@@ -47,26 +47,51 @@
 		);
 	}
 
+	let handledMoveExitId: string | null = null;
+	let handledLinkExitId: string | null = null;
+
+	function exitCaptureMode(
+		mode: 'move' | 'link',
+		groupId: string,
+		callback: (() => unknown) | undefined
+	) {
+		const selector = mode === 'move' ? '.tab-drag-handle' : '.tab-link-handle';
+		if (mode === 'move') {
+			handledMoveExitId = groupId;
+		} else {
+			handledLinkExitId = groupId;
+		}
+		const result = callback?.();
+		if (mode === 'link' && result === false) {
+			handledLinkExitId = null;
+			return;
+		}
+		restoreCaptureButton(groupId, selector, false);
+	}
+
 	function handleExitMoveMode(groupId: string) {
-		actions.onExitMoveMode?.();
-		restoreCaptureButton(groupId, '.tab-drag-handle');
+		exitCaptureMode('move', groupId, actions.onExitMoveMode);
 	}
 
 	function handleCompleteLink(groupId: string, targetId: string) {
-		actions.onCompleteLink?.(targetId);
-		restoreCaptureButton(groupId, '.tab-link-handle');
+		exitCaptureMode('link', groupId, () => actions.onCompleteLink?.(targetId));
 	}
 
 	function handleCancelLinkPicker(groupId: string) {
-		actions.onCancelLinkPicker?.();
-		restoreCaptureButton(groupId, '.tab-link-handle');
+		exitCaptureMode('link', groupId, actions.onCancelLinkPicker);
 	}
 
 	let prevMovingId: string | null = null;
 	$effect(() => {
 		const current = movingCaptureId;
 		if (prevMovingId && current === null) {
-			restoreCaptureButton(prevMovingId, '.tab-drag-handle', true);
+			if (handledMoveExitId === prevMovingId) {
+				handledMoveExitId = null;
+			} else {
+				restoreCaptureButton(prevMovingId, '.tab-drag-handle', true);
+			}
+		} else if (current !== null && handledMoveExitId !== null) {
+			handledMoveExitId = null;
 		}
 		prevMovingId = current;
 	});
@@ -75,7 +100,13 @@
 	$effect(() => {
 		const current = linkingFromCaptureId;
 		if (prevLinkingId && current === null) {
-			restoreCaptureButton(prevLinkingId, '.tab-link-handle', true);
+			if (handledLinkExitId === prevLinkingId) {
+				handledLinkExitId = null;
+			} else {
+				restoreCaptureButton(prevLinkingId, '.tab-link-handle', true);
+			}
+		} else if (current !== null && handledLinkExitId !== null) {
+			handledLinkExitId = null;
 		}
 		prevLinkingId = current;
 	});

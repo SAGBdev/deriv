@@ -80,10 +80,14 @@ export function focusFirst(
 	return null;
 }
 
+let focusRestoreToken = 0;
+
 export async function restoreFocusAfterTick(
 	candidates: readonly FocusCandidate[],
 	options?: FocusOptions
 ): Promise<HTMLElement | null> {
+	const token = ++focusRestoreToken;
 	await tick();
+	if (token !== focusRestoreToken) return null;
 	return focusFirst(candidates, options);
 }

@@ -1,8 +1,11 @@
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { describe, expect, it, vi } from 'vitest';
+import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
 import CaptureTabBar from './CaptureTabBar.svelte';
+
+vi.mock('#lib/a11y/focus.ts', { spy: true });
 
 function makeGroup(id: string, x: number, y: number) {
 	return createTestCaptureGroup(id, x, y, { width: 120, height: 60 });
@@ -97,6 +100,8 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		});
 
 		const doneBtn = document.querySelector<HTMLButtonElement>('.move-panel .inline-done-btn')!;
+		const restoreSpy = vi.mocked(restoreFocusAfterTick);
+		restoreSpy.mockClear();
 		doneBtn.focus();
 		doneBtn.click();
 		await view.rerender({
@@ -113,6 +118,7 @@ describe('CaptureTabBar culling and transform positioning', () => {
 			actions
 		});
 		expect(onExitMoveMode).toHaveBeenCalledTimes(1);
+		expect(restoreSpy).toHaveBeenCalledTimes(1);
 		await expect
 			.poll(() => document.activeElement)
 			.toBe(document.querySelector('[data-capture-id="g1"] .tab-drag-handle'));
@@ -134,6 +140,7 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		const linkTargetBtn = document.querySelector<HTMLButtonElement>(
 			'.link-panel .link-target-btn'
 		)!;
+		restoreSpy.mockClear();
 		linkTargetBtn.focus();
 		linkTargetBtn.click();
 		await view.rerender({
@@ -150,9 +157,48 @@ describe('CaptureTabBar culling and transform positioning', () => {
 			actions
 		});
 		expect(onCompleteLink).toHaveBeenCalledWith('g2');
+		expect(restoreSpy).toHaveBeenCalledTimes(1);
 		await expect
 			.poll(() => document.activeElement)
 			.toBe(document.querySelector('[data-capture-id="g1"] .tab-link-handle'));
+	});
+
+	it('preserves externally focused element on external mode-exit prop transitions', async () => {
+		const g1 = makeGroup('g1', 200, 200);
+		const externalBtn = document.createElement('button');
+		externalBtn.textContent = 'External control';
+		document.body.appendChild(externalBtn);
+
+		try {
+			const view = await render(CaptureTabBar, {
+				groups: [g1],
+				camera: { x: 0, y: 0, zoom: 1 },
+				state: {
+					selectedIds: new Set<string>(['g1']),
+					movingCaptureId: 'g1',
+					viewportWidth: 800,
+					viewportHeight: 600
+				},
+				actions: baseHandlers()
+			});
+
+			externalBtn.focus();
+			await view.rerender({
+				groups: [g1],
+				camera: { x: 0, y: 0, zoom: 1 },
+				state: {
+					selectedIds: new Set<string>(['g1']),
+					movingCaptureId: null,
+					viewportWidth: 800,
+					viewportHeight: 600
+				},
+				actions: baseHandlers()
+			});
+
+			await expect.poll(() => document.activeElement).toBe(externalBtn);
+		} finally {
+			externalBtn.remove();
+		}
 	});
 	it('preserves 1-based capture indices when earlier captures are culled and matches Done label in name', async () => {
 		const offscreenFirst = makeGroup('off-1', 3000, 3000);

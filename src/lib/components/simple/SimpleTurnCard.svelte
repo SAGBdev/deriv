@@ -133,7 +133,9 @@
 	}
 
 	function handleDelete() {
-		onDelete(turn.id);
+		// Schedule fallback focus before notifying parent so SimpleFeed's neighbor
+		// handoff supersedes this token via restoreFocusAfterTick's latest-wins guard,
+		// while standalone usage still restores focus to a surviving control or #simple-main.
 		void restoreFocusAfterTick([
 			activeFocusableElement,
 			'.turn-exchange .action-btn.primary',
@@ -141,6 +143,7 @@
 			'.turn-exchange .thumb-btn',
 			'#simple-main'
 		]);
+		onDelete(turn.id);
 	}
 
 	function handleRerun() {
