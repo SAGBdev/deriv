@@ -1,8 +1,9 @@
+import type { Stroke } from '#lib/canvas/types.ts';
 import type {
 	PersistedCanvasImage,
 	PersistedCaptureGroup,
 	PersistedCaptureLink
-} from './storage.ts';
+} from './storage-schema.ts';
 import type { CanvasImage, CaptureGroup } from './types.ts';
 
 export function hydratePersistedCapture(item: PersistedCaptureGroup): CaptureGroup {
@@ -70,4 +71,32 @@ export function serializeImages(images: readonly CanvasImage[]): PersistedCanvas
 		});
 	}
 	return persisted;
+}
+
+export function serializeStrokeRecord(s: Stroke): Stroke {
+	return {
+		id: s.id,
+		color: s.color,
+		baseWidth: s.baseWidth,
+		bounds: {
+			x: s.bounds.x,
+			y: s.bounds.y,
+			width: s.bounds.width,
+			height: s.bounds.height
+		},
+		points: s.points.map((p) => ({ x: p.x, y: p.y, pressure: p.pressure }))
+	};
+}
+
+export function serializeImageRecord(img: PersistedCanvasImage): PersistedCanvasImage {
+	return {
+		id: img.id,
+		rect: {
+			x: img.rect.x,
+			y: img.rect.y,
+			width: img.rect.width,
+			height: img.rect.height
+		},
+		blob: img.blob
+	};
 }
