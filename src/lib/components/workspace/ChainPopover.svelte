@@ -3,56 +3,35 @@
 </script>
 
 <script lang="ts">
+	import { flushSync } from 'svelte';
 	import { announcePolite, clearAnnouncerThrottle } from '#lib/a11y/announcer.svelte.ts';
-	import { worldToScreen } from '#lib/canvas/camera.ts';
-	import type { Camera } from '#lib/canvas/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
-	import { composeChainLatex, type CaptureChain } from '#lib/workspace/graph.ts';
-	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/workspace/popover-layout.ts';
+	import { composeChainLatex } from '#lib/workspace/chain-format.ts';
+	import type { CaptureChain } from '#lib/workspace/graph.ts';
 	import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
+	import type { ChainPopoverActions, PopoverPresentation } from './contracts.ts';
 
 	interface Props {
 		chain: CaptureChain;
 		groups: CaptureGroup[];
-		camera: Camera;
-		stageWidth: number;
-		stageHeight: number;
+		presentation: PopoverPresentation;
 		format: ChainFormat;
-		zoomed: boolean;
-		docked?: boolean;
 		groupIndex?: number;
-		copied: boolean;
-		onSetFormat: (format: ChainFormat) => void;
-		onLatexChange: (id: string, latex: string) => void;
-		onCommentChange: (id: string, comment: string) => void;
-		onRerunCapture: (group: CaptureGroup) => void;
-		onUnlinkCapture: (id: string) => void;
-		onCopy: () => void;
-		onToggleZoom: () => void;
-		onClose: () => void;
+		copied?: boolean;
+		actions: ChainPopoverActions;
 	}
 
 	let {
 		chain,
 		groups,
-		camera,
-		stageWidth,
-		stageHeight,
+		presentation,
 		format,
-		zoomed,
-		docked = false,
 		groupIndex,
-		copied,
-		onSetFormat,
-		onLatexChange,
-		onCommentChange,
-		onRerunCapture,
-		onUnlinkCapture,
-		onCopy,
-		onToggleZoom,
-		onClose
+		copied = false,
+		actions
 	}: Props = $props();
 
 	function attachChainScroll(el: HTMLElement) {
@@ -76,8 +55,8 @@
 	});
 
 	const isRecognizingAny = $derived(orderedGroups.some((g) => g.isRecognizing));
-	const isDockedView = $derived(docked && !zoomed);
-	const undockedLabel = $derived(
+	const isModal = $derived(presentation === 'modal');
+	const modalLabel = $derived(
 		groupIndex !== undefined ? `Joined capture group ${groupIndex}` : 'Joined capture group'
 	);
 
@@ -107,35 +86,10 @@
 		orderedGroups.some((g) => Boolean(g.latex.trim() || g.comment.trim()))
 	);
 
-	let katexLoaded = $state(isKatexLoaded());
-
-	const hasAnyLatex = $derived(
-		format === 'markdown' ? orderedGroups.some((g) => Boolean(g.latex.trim())) : hasCopyableOutput
-	);
-
-	$effect(() => {
-		if (!hasAnyLatex) return;
-		if (isKatexLoaded()) {
-			katexLoaded = true;
-			return;
-		}
-		let cancelled = false;
-		void loadKatex()
-			.then(() => {
-				if (!cancelled) katexLoaded = true;
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	});
-
 	let previewLatex = $state('');
-	let katexHtml = $state<string | null>('');
 
-	let lastRenderedLatex: string | null = null;
 	let lastRenderContextKey: string | null = null;
-	let renderedWithKatex = false;
+	let hasRenderedPreview = false;
 	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 	function clearPreviewDebounce() {
@@ -145,42 +99,26 @@
 		}
 	}
 
-	function renderCombinedPreview(
+	function updateCombinedPreview(
 		nodes: readonly { latex: string; comment: string }[],
 		currentFormat: 'aligned' | 'gather'
 	) {
 		const nextLatex = composeChainLatex(nodes, currentFormat);
 		previewLatex = nextLatex;
-		if (!nextLatex) {
-			katexHtml = '';
-			lastRenderedLatex = '';
-			return;
-		}
-		if (nextLatex === lastRenderedLatex && renderedWithKatex) {
-			return;
-		}
-		const html = renderKatexSync(nextLatex);
-		if (html !== null) {
-			katexHtml = html;
-			lastRenderedLatex = nextLatex;
-			renderedWithKatex = true;
-		} else {
-			katexHtml = null;
-			lastRenderedLatex = null;
-			renderedWithKatex = false;
-		}
+		hasRenderedPreview = Boolean(nextLatex);
 	}
 
 	function flushPreviewRender() {
 		if (debounceTimer === null || format === 'markdown') return;
 		clearPreviewDebounce();
-		if (!hasCopyableOutput) {
-			previewLatex = '';
-			katexHtml = '';
-			lastRenderedLatex = '';
-			return;
-		}
-		renderCombinedPreview(chainNodes, format);
+		flushSync(() => {
+			if (!hasCopyableOutput) {
+				previewLatex = '';
+				hasRenderedPreview = false;
+				return;
+			}
+			updateCombinedPreview(chainNodes, format);
+		});
 	}
 
 	$effect(() => {
@@ -188,96 +126,36 @@
 
 		if (format === 'markdown') {
 			previewLatex = '';
-			katexHtml = '';
-			lastRenderedLatex = null;
 			lastRenderContextKey = null;
-			renderedWithKatex = false;
+			hasRenderedPreview = false;
 			return;
 		}
 
 		const currentFormat = format;
 		const nodes = chainNodes;
-		const loaded = katexLoaded;
 		const contextKey = `${chain.id}:${currentFormat}`;
 		const contextChanged = contextKey !== lastRenderContextKey;
 		lastRenderContextKey = contextKey;
 
 		if (!hasCopyableOutput) {
 			previewLatex = '';
-			katexHtml = '';
-			lastRenderedLatex = '';
+			hasRenderedPreview = false;
 			return;
 		}
 
-		if (!loaded) {
-			previewLatex = composeChainLatex(nodes, currentFormat);
-			katexHtml = null;
-			lastRenderedLatex = null;
-			renderedWithKatex = false;
-			return;
-		}
-
-		if (contextChanged || !renderedWithKatex) {
-			renderCombinedPreview(nodes, currentFormat);
+		if (contextChanged || !hasRenderedPreview) {
+			updateCombinedPreview(nodes, currentFormat);
 			return;
 		}
 
 		debounceTimer = setTimeout(() => {
 			debounceTimer = null;
-			renderCombinedPreview(nodes, currentFormat);
+			updateCombinedPreview(nodes, currentFormat);
 		}, PREVIEW_DEBOUNCE_MS);
 
 		return () => {
 			clearPreviewDebounce();
 		};
-	});
-
-	let prevStepKatex: Record<string, { latex: string; html: string } | undefined> = {};
-	const stepKatexById = $derived.by<Record<string, string | null>>(() => {
-		void katexLoaded;
-		if (format !== 'markdown') return {};
-		const nextCache: Record<string, { latex: string; html: string } | undefined> = {};
-		const result: Record<string, string | null> = {};
-		for (const step of orderedGroups) {
-			if (!step.latex.trim()) {
-				result[step.id] = '';
-				continue;
-			}
-			const cached = prevStepKatex[step.id];
-			if (cached && cached.latex === step.latex) {
-				nextCache[step.id] = cached;
-				result[step.id] = cached.html;
-			} else {
-				const html = renderKatexSync(step.latex);
-				if (html !== null) {
-					nextCache[step.id] = { latex: step.latex, html };
-				}
-				result[step.id] = html;
-			}
-		}
-		prevStepKatex = nextCache;
-		return result;
-	});
-
-	const anchorPos = $derived.by(() => {
-		const terminal = orderedGroups[orderedGroups.length - 1];
-		const targetRect = terminal ? terminal.rect : chain.bounds;
-		const screenRight = worldToScreen(targetRect.x + targetRect.width, targetRect.y, camera);
-		const panelW = Math.min(460, Math.max(300, stageWidth - 32));
-		const panelH = Math.min(440, Math.max(260, stageHeight - 32));
-		const margin = 16;
-
-		let left = screenRight.x + 16;
-		if (left + panelW > stageWidth - margin) {
-			const screenLeft = worldToScreen(targetRect.x, targetRect.y, camera);
-			left = screenLeft.x - panelW - 16;
-		}
-		left = Math.max(margin, Math.min(left, stageWidth - panelW - margin));
-
-		let top = screenRight.y;
-		top = Math.max(margin, Math.min(top, stageHeight - panelH - margin));
-
-		return { left, top };
 	});
 
 	const FORMAT_OPTIONS: { value: ChainFormat; label: string; title: string }[] = [
@@ -313,7 +191,7 @@
 						class={['format-btn', { active: format === opt.value }]}
 						aria-pressed={format === opt.value}
 						title={opt.title}
-						onclick={() => onSetFormat(opt.value)}
+						onclick={() => actions.onSetFormat(opt.value)}
 					>
 						{opt.label}
 					</button>
@@ -325,7 +203,7 @@
 			<button
 				type="button"
 				class={['icon-btn', 'copy-btn', { copied }]}
-				onclick={onCopy}
+				onclick={actions.onCopy}
 				disabled={!hasCopyableOutput}
 				aria-label={copied ? 'Copied group output' : 'Copy joined output'}
 				title={copied ? 'Copied!' : 'Copy joined output'}
@@ -335,16 +213,16 @@
 			<button
 				type="button"
 				class="icon-btn"
-				onclick={onToggleZoom}
-				aria-label={zoomed ? 'Exit expanded view' : 'Expand group view'}
-				title={zoomed ? 'Exit expanded view' : 'Expand group view'}
+				onclick={actions.onToggleZoom}
+				aria-label={isModal ? 'Exit expanded view' : 'Expand group view'}
+				title={isModal ? 'Exit expanded view' : 'Expand group view'}
 			>
-				<Icon name={zoomed ? 'minimize-2' : 'maximize-2'} size={14} />
+				<Icon name={isModal ? 'minimize-2' : 'maximize-2'} size={14} />
 			</button>
 			<button
 				type="button"
 				class="icon-btn"
-				onclick={onClose}
+				onclick={actions.onClose}
 				aria-label="Close group"
 				title="Close"
 			>
@@ -369,15 +247,11 @@
 										<p class="md-comment">{step.comment}</p>
 									{/if}
 									{#if step.latex.trim()}
-										{@const stepHtml = stepKatexById[step.id] ?? null}
-										<ScrollableMath class="md-math" label={`Step ${idx + 1} formula`}>
-											{#if stepHtml}
-												<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-												{@html stepHtml}
-											{:else}
-												<code class="katex-fallback">{step.latex}</code>
-											{/if}
-										</ScrollableMath>
+										<MathPreview
+											latex={step.latex}
+											label={`Step ${idx + 1} formula`}
+											class="md-math"
+										/>
 									{:else if !step.comment.trim()}
 										<span class="empty-step">Step {idx + 1} empty</span>
 									{/if}
@@ -388,14 +262,9 @@
 				{:else}
 					<p class="empty-preview">No LaTeX recognized yet.</p>
 				{/if}
-			{:else if katexHtml}
-				<div class="katex-output">
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html katexHtml}
-				</div>
 			{:else if previewLatex}
 				<div class="katex-output">
-					<code class="katex-fallback">{previewLatex}</code>
+					<MathPreview latex={previewLatex} scrollable={false} />
 				</div>
 			{:else}
 				<p class="empty-preview">No LaTeX recognized yet.</p>
@@ -411,7 +280,7 @@
 							type="text"
 							class="step-latex"
 							value={step.latex}
-							oninput={(e) => onLatexChange(step.id, e.currentTarget.value)}
+							oninput={(e) => actions.onLatexChange(step.id, e.currentTarget.value)}
 							onblur={flushPreviewRender}
 							placeholder="LaTeX expression…"
 							aria-label={`Step ${idx + 1} LaTeX`}
@@ -421,7 +290,7 @@
 							type="text"
 							class="step-comment"
 							value={step.comment}
-							oninput={(e) => onCommentChange(step.id, e.currentTarget.value)}
+							oninput={(e) => actions.onCommentChange(step.id, e.currentTarget.value)}
 							onblur={flushPreviewRender}
 							placeholder="Add comment (optional)…"
 							aria-label={`Step ${idx + 1} comment`}
@@ -431,7 +300,7 @@
 						<button
 							type="button"
 							class="step-btn"
-							onclick={() => onRerunCapture(step)}
+							onclick={() => actions.onRerunCapture(step)}
 							disabled={step.isRecognizing}
 							aria-label={`Re-run OCR for step ${idx + 1}`}
 							title="Re-run OCR"
@@ -441,7 +310,7 @@
 						<button
 							type="button"
 							class="step-btn unlink-btn"
-							onclick={() => onUnlinkCapture(step.id)}
+							onclick={() => actions.onUnlinkCapture(step.id)}
 							aria-label={`Unlink step ${idx + 1}`}
 							title="Unlink from group"
 						>
@@ -454,11 +323,11 @@
 	</div>
 {/snippet}
 
-{#if zoomed}
+{#if isModal}
 	<ModalDialog
 		open={true}
-		onClose={onToggleZoom}
-		ariaLabel={undockedLabel}
+		onClose={actions.onToggleZoom}
+		ariaLabel={modalLabel}
 		class="chain-popover zoomed"
 		onpointerdown={(e: PointerEvent) => e.stopPropagation()}
 	>
@@ -466,32 +335,18 @@
 	</ModalDialog>
 {:else}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<svelte:element
-		this={isDockedView ? 'div' : 'aside'}
-		class={['chain-popover', { docked: isDockedView }]}
-		style:left={docked ? undefined : `${anchorPos.left}px`}
-		style:top={docked ? undefined : `${anchorPos.top}px`}
-		aria-label={isDockedView ? undefined : undockedLabel}
-		onpointerdown={(e: PointerEvent) => e.stopPropagation()}
-	>
+	<div class="chain-popover docked" onpointerdown={(e: PointerEvent) => e.stopPropagation()}>
 		{@render chainContent()}
-	</svelte:element>
+	</div>
 {/if}
 
 <style>
 	.chain-popover {
-		position: absolute;
-		z-index: 32;
-		width: min(460px, calc(100vw - 32px));
-		max-height: min(520px, calc(100dvh - 40px));
 		display: flex;
 		flex-direction: column;
-		border-radius: var(--radius-sheet-sm);
-		border: 1.5px solid color-mix(in oklch, var(--color-chain) 48%, transparent);
-		background: var(--color-bg-subtle);
-		box-shadow: var(--shadow-popover);
+		border: 1.5px solid color-mix(in oklch, var(--md-sys-color-tertiary) 48%, transparent);
 		overflow: hidden;
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	:global(dialog.chain-popover.zoomed) {
@@ -499,30 +354,30 @@
 		max-height: min(84dvh, 720px);
 		display: flex;
 		flex-direction: column;
-		border-radius: var(--radius-sheet);
-		border: 1.5px solid color-mix(in oklch, var(--color-chain) 48%, transparent);
-		background: var(--color-bg-subtle);
-		box-shadow: var(--shadow-popover);
+		border-radius: var(--md-sys-shape-corner-large);
+		border: 1.5px solid color-mix(in oklch, var(--md-sys-color-tertiary) 48%, transparent);
+		background: var(--md-sys-color-surface-container);
+		box-shadow: var(--md-sys-elevation-level2);
 		overflow: hidden;
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.chain-header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
-		padding-block: var(--md-sys-space-2-5, 0.625rem);
+		gap: var(--md-sys-space-2);
+		padding-block: var(--md-sys-space-2-5);
 		padding-inline: var(--md-sys-space-4);
 		background: var(--md-sys-color-tertiary-container);
-		border-block-end: 1px solid color-mix(in oklch, var(--color-chain) 24%, transparent);
+		border-block-end: 1px solid color-mix(in oklch, var(--md-sys-color-tertiary) 24%, transparent);
 		flex-wrap: wrap;
 	}
 
 	.chain-title-row {
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		flex-wrap: wrap;
 	}
 
@@ -532,7 +387,7 @@
 		gap: 5px;
 		font-size: var(--text-xs);
 		font-weight: 600;
-		color: var(--color-chain);
+		color: var(--md-sys-color-tertiary);
 		letter-spacing: 0.01em;
 	}
 
@@ -541,8 +396,8 @@
 		align-items: center;
 		gap: 2px;
 		padding: 2px;
-		border-radius: var(--radius-sm);
-		background: color-mix(in oklch, var(--color-chain) 10%, transparent);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: color-mix(in oklch, var(--md-sys-color-tertiary) 10%, transparent);
 	}
 
 	.format-btn {
@@ -553,13 +408,13 @@
 		min-inline-size: 24px;
 		border: 0;
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		font-family: var(--font-sans);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		padding-block: 3px;
 		padding-inline: 8px;
-		border-radius: calc(var(--radius-sm) - 2px);
+		border-radius: calc(var(--md-sys-shape-corner-small) - 2px);
 		cursor: pointer;
 		transition:
 			background-color var(--motion) ease,
@@ -567,12 +422,12 @@
 	}
 
 	.format-btn:hover:not(.active) {
-		color: var(--color-chain);
+		color: var(--md-sys-color-tertiary);
 	}
 
 	.format-btn.active {
-		background: var(--color-chain);
-		color: var(--color-accent-fg);
+		background: var(--md-sys-color-tertiary);
+		color: var(--md-sys-color-on-primary);
 	}
 
 	.format-btn:focus-visible,
@@ -580,7 +435,7 @@
 	.step-btn:focus-visible,
 	.step-latex:focus-visible,
 	.step-comment:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
 
@@ -597,9 +452,9 @@
 		width: 28px;
 		height: 28px;
 		border: 0;
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-small);
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 		transition:
 			background-color var(--motion) ease,
@@ -607,8 +462,8 @@
 	}
 
 	.icon-btn:hover:not(:disabled) {
-		background: color-mix(in oklch, var(--color-chain) 14%, transparent);
-		color: var(--color-chain);
+		background: color-mix(in oklch, var(--md-sys-color-tertiary) 14%, transparent);
+		color: var(--md-sys-color-tertiary);
 	}
 
 	.icon-btn:disabled {
@@ -617,7 +472,7 @@
 	}
 
 	.icon-btn.copy-btn.copied {
-		color: var(--color-success);
+		color: var(--md-sys-color-success);
 	}
 
 	.chain-body {
@@ -628,15 +483,15 @@
 	}
 
 	.chain-body :global(.chain-preview) {
-		padding: var(--space-3);
-		border-block-end: 1px solid var(--color-border-subtle);
-		background: var(--color-bg);
+		padding: var(--md-sys-space-3);
+		border-block-end: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface);
 	}
 
 	.preview-status {
-		margin: 0 0 var(--space-2);
+		margin: 0 0 var(--md-sys-space-2);
 		font-size: var(--text-xs);
-		color: var(--color-chain);
+		color: var(--md-sys-color-tertiary);
 	}
 
 	.katex-output {
@@ -644,18 +499,10 @@
 		text-align: center;
 	}
 
-	.katex-fallback {
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		color: var(--color-fg-muted);
-		background: transparent;
-		padding: 0;
-	}
-
 	.markdown-preview {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.md-step {
@@ -667,7 +514,7 @@
 	.md-comment {
 		margin: 0;
 		font-size: var(--text-sm);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		line-height: 1.45;
 		text-wrap: pretty;
 	}
@@ -680,7 +527,7 @@
 	.empty-step {
 		margin: 0;
 		font-size: var(--text-sm);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 		text-align: center;
 	}
 
@@ -695,7 +542,7 @@
 		display: grid;
 		grid-template-columns: auto 1fr auto;
 		align-items: start;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.step-num {
@@ -705,9 +552,9 @@
 		width: 22px;
 		height: 22px;
 		margin-block-start: 4px;
-		border-radius: var(--radius-xs);
-		background: var(--color-chain-subtle);
-		color: var(--color-chain);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-tertiary-container);
+		color: var(--md-sys-color-tertiary);
 		font-size: var(--text-xs);
 		font-weight: 600;
 	}
@@ -722,18 +569,18 @@
 	.step-latex,
 	.step-comment {
 		width: 100%;
-		border: 1px solid var(--color-border-control);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--color-bg);
-		color: var(--color-fg);
-		padding-block: var(--space-1-5);
-		padding-inline: var(--md-sys-space-2-5, 0.625rem);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2-5);
 		transition: border-color var(--motion) ease;
 	}
 
 	.step-latex:hover,
 	.step-comment:hover {
-		border-color: var(--color-border-control-strong);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.step-latex {
@@ -744,7 +591,7 @@
 	.step-comment {
 		font-family: var(--font-sans);
 		font-size: var(--text-xs);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.step-controls {
@@ -761,20 +608,20 @@
 		width: 26px;
 		height: 26px;
 		border: 0;
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-small);
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 	}
 
 	.step-btn:hover:not(:disabled) {
-		background: var(--color-accent-subtle);
-		color: var(--color-fg);
+		background: var(--md-sys-color-primary-container);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.step-btn.unlink-btn:hover:not(:disabled) {
-		background: var(--color-danger-subtle);
-		color: var(--color-danger);
+		background: var(--md-sys-color-error-container);
+		color: var(--md-sys-color-error);
 	}
 
 	.step-btn:disabled {
@@ -804,7 +651,7 @@
 		width: 100%;
 		max-height: none;
 		box-shadow: none;
-		border-radius: var(--radius-md);
-		background: var(--color-bg);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface);
 	}
 </style>

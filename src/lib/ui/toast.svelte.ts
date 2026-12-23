@@ -30,10 +30,20 @@ export class ToastStore {
 		this.message = null;
 	}
 
+	reset(): void {
+		this.clear();
+	}
+
 	dispose(): void {
 		if (this.timer !== null) {
 			clearTimeout(this.timer);
 			this.timer = null;
 		}
 	}
+}
+
+export const toastStore = new ToastStore();
+
+export function resetToast(): void {
+	toastStore.reset();
 }

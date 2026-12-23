@@ -13,10 +13,7 @@ function makeGroup(id: string, x: number, y: number, width = 100, height = 60): 
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 

@@ -25,7 +25,7 @@ export interface CanvasOcrRunnerDependencies {
 	getStrokes: () => readonly Stroke[];
 	getImages: () => readonly CanvasImage[];
 	hasCaptureGroup: (id: string) => boolean;
-	onCaptureSettled: () => void;
+	onCaptureSettled: (captureId: string) => void;
 	onPersistCaptures: () => void;
 	exportRegion?: ExportRegionFn;
 }
@@ -80,8 +80,7 @@ export class CanvasOcrRunner {
 				group.isRecognizing = false;
 				group.ocrProgress = null;
 				if (this.deps.hasCaptureGroup(group.id)) {
-					group.open = true;
-					this.deps.onCaptureSettled();
+					this.deps.onCaptureSettled(group.id);
 				}
 			}
 		}

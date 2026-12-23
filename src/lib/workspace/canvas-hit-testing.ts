@@ -1,5 +1,9 @@
 import type { Camera } from '#lib/canvas/types.ts';
-import { computeLinkCurve, distanceToLinkCurve, isPointWithinCurveBounds } from './graph.ts';
+import {
+	computeLinkCurve,
+	distanceToLinkCurve,
+	isPointWithinCurveBounds
+} from './link-geometry.ts';
 import type { CanvasImage, CaptureGroup, CaptureLink } from './types.ts';
 
 export function findCaptureGroupAt(
