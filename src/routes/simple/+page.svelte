@@ -1,14 +1,25 @@
+<script module lang="ts">
+	import { createLazyComponent } from '#lib/ui/lazy-component.svelte.ts';
+
+	const ocrSettingsPanel = createLazyComponent(
+		() => import('#lib/components/ocr/OcrSettingsPanel.svelte')
+	);
+	const simpleCropModal = createLazyComponent(
+		() => import('#lib/components/simple/SimpleCropModal.svelte')
+	);
+	const cameraCaptureModal = createLazyComponent(
+		() => import('#lib/components/workspace/CameraCaptureModal.svelte')
+	);
+</script>
+
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import OcrSettingsPanel from '#lib/components/ocr/OcrSettingsPanel.svelte';
 	import SimpleComposer from '#lib/components/simple/SimpleComposer.svelte';
-	import SimpleCropModal from '#lib/components/simple/SimpleCropModal.svelte';
 	import SimpleFeed from '#lib/components/simple/SimpleFeed.svelte';
 	import SimpleHeader from '#lib/components/simple/SimpleHeader.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import Toast from '#lib/components/ui/Toast.svelte';
-	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
 	import { fetchSampleMathBlob, type SampleMathImage } from '#lib/ocr/samples.ts';
 	import { getSharedOcrSettingsStore, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelSelection } from '#lib/ocr/types.ts';
@@ -21,6 +32,7 @@
 		saveThemePreference,
 		type ThemePreference
 	} from '#lib/theme.ts';
+	import { ToastStore } from '#lib/ui/toast.svelte.ts';
 
 	const ocrSettings = getSharedOcrSettingsStore();
 
@@ -44,8 +56,50 @@
 		themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'
 	);
 
+	const loadErrorToast = new ToastStore();
 	const activeModelValue = $derived(serializeModelSelection(ocrSettings.activeModelSelection));
-	const activeToast = $derived(controller.toastMessage ?? ocrSettings.cacheToast);
+	const activeToast = $derived(
+		loadErrorToast.message ?? controller.toastMessage ?? ocrSettings.cacheToast
+	);
+
+	$effect(() => {
+		if (!settingsOpen || ocrSettingsPanel.Component) return;
+		let cancelled = false;
+		void ocrSettingsPanel.load().catch(() => {
+			if (cancelled) return;
+			settingsOpen = false;
+			loadErrorToast.show('Could not load OCR settings. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	$effect(() => {
+		if (controller.staged === null || simpleCropModal.Component) return;
+		let cancelled = false;
+		void simpleCropModal.load().catch(() => {
+			if (cancelled) return;
+			controller.cancelStaged();
+			loadErrorToast.show('Could not load image preview. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	$effect(() => {
+		if (!cameraOpen || cameraCaptureModal.Component) return;
+		let cancelled = false;
+		void cameraCaptureModal.load().catch(() => {
+			if (cancelled) return;
+			cameraOpen = false;
+			loadErrorToast.show('Could not load camera capture. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	$effect(() => {
 		if (typeof document !== 'undefined') {
@@ -65,6 +119,7 @@
 
 	onDestroy(() => {
 		controller.dispose();
+		loadErrorToast.dispose();
 	});
 
 	function cycleTheme() {
@@ -186,6 +241,7 @@
 		onDelete={handleDeleteTurn}
 		onOpenSettings={() => (settingsOpen = true)}
 		onTrySample={(sample: SampleMathImage) => void handleTrySample(sample)}
+		onLoadError={(message: string) => loadErrorToast.show(message)}
 	/>
 
 	<SimpleComposer
@@ -205,31 +261,44 @@
 
 	<Toast message={activeToast} />
 
-	<SimpleCropModal
-		staged={controller.staged}
-		{activeModelValue}
-		modelOptions={ocrSettings.modelOptions}
-		isSubmitting={controller.isSubmitting}
-		onCancel={controller.cancelStaged}
-		onConfirm={(crop: NormalizedRect | null, modelOverride: OcrModelSelection | null) =>
-			void controller.confirmStaged(crop, modelOverride)}
-		onImageLoad={controller.setStagedDimensions}
-		onImageError={controller.failStagedImage}
-	/>
+	{#if controller.staged !== null && simpleCropModal.Component}
+		{@const SimpleCropModal = simpleCropModal.Component}
+		<SimpleCropModal
+			staged={controller.staged}
+			{activeModelValue}
+			modelOptions={ocrSettings.modelOptions}
+			isSubmitting={controller.isSubmitting}
+			onCancel={controller.cancelStaged}
+			onConfirm={(crop: NormalizedRect | null, modelOverride: OcrModelSelection | null) =>
+				void controller.confirmStaged(crop, modelOverride)}
+			onImageLoad={controller.setStagedDimensions}
+			onImageError={controller.failStagedImage}
+		/>
+	{/if}
 
-	<CameraCaptureModal
-		open={cameraOpen}
-		onClose={() => (cameraOpen = false)}
-		onCapture={(blob: Blob) => controller.stageBlob(blob, 'camera.png')}
-	/>
+	{#if cameraOpen && cameraCaptureModal.Component}
+		{@const CameraCaptureModal = cameraCaptureModal.Component}
+		<CameraCaptureModal
+			open={cameraOpen}
+			onClose={() => (cameraOpen = false)}
+			onCapture={(blob: Blob) => controller.stageBlob(blob, 'camera.png')}
+		/>
+	{/if}
 
 	<ModalDialog
-		open={settingsOpen}
+		open={settingsOpen && ocrSettingsPanel.Component !== null}
 		onClose={() => (settingsOpen = false)}
 		ariaLabel="OCR Settings"
 		class="simple-settings-dialog"
 	>
-		<OcrSettingsPanel settings={ocrSettings} docked={true} onClose={() => (settingsOpen = false)} />
+		{#if settingsOpen && ocrSettingsPanel.Component}
+			{@const OcrSettingsPanel = ocrSettingsPanel.Component}
+			<OcrSettingsPanel
+				settings={ocrSettings}
+				docked={true}
+				onClose={() => (settingsOpen = false)}
+			/>
+		{/if}
 	</ModalDialog>
 
 	<ModalDialog

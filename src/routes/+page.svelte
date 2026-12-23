@@ -1,14 +1,27 @@
+<script module lang="ts">
+	import { createLazyComponent } from '#lib/ui/lazy-component.svelte.ts';
+
+	const confirmDialog = createLazyComponent(
+		() => import('#lib/components/ui/ConfirmDialog.svelte')
+	);
+	const capturePopover = createLazyComponent(
+		() => import('#lib/components/workspace/CapturePopover.svelte')
+	);
+	const chainPopover = createLazyComponent(
+		() => import('#lib/components/workspace/ChainPopover.svelte')
+	);
+	const cameraCaptureModal = createLazyComponent(
+		() => import('#lib/components/workspace/CameraCaptureModal.svelte')
+	);
+</script>
+
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import WorkspaceShell from '#lib/components/layout/WorkspaceShell.svelte';
-	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import Toast from '#lib/components/ui/Toast.svelte';
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
-	import CapturePopover from '#lib/components/workspace/CapturePopover.svelte';
-	import ChainPopover from '#lib/components/workspace/ChainPopover.svelte';
 	import InspectorPanel from '#lib/components/workspace/InspectorPanel.svelte';
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
-	import CameraCaptureModal from '#lib/components/workspace/CameraCaptureModal.svelte';
 	import { getSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelSelection } from '#lib/ocr/types.ts';
 	import {
@@ -19,6 +32,7 @@
 		saveThemePreference,
 		type ThemePreference
 	} from '#lib/theme.ts';
+	import { ToastStore } from '#lib/ui/toast.svelte.ts';
 	import { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 
 	const SIDEBAR_STORAGE_KEY = 'deriv:sidebar-thin:v1';
@@ -59,6 +73,7 @@
 	}
 
 	const ocrSettings = getSharedOcrSettingsStore();
+	const loadErrorToast = new ToastStore();
 
 	let sidebarThin = $state<boolean>(loadSidebarThin());
 	let inspectorWidth = $state<number>(loadInspectorWidth());
@@ -146,6 +161,7 @@
 
 	onDestroy(() => {
 		controller.dispose();
+		loadErrorToast.dispose();
 	});
 
 	function cycleTheme() {
@@ -195,6 +211,64 @@
 			: -1
 	);
 	const zoomedChain = $derived(zoomedChainIndex >= 0 ? controller.chains[zoomedChainIndex] : null);
+	const hasZoomedCapture = $derived(captureGroups.some((g) => g.open && g.zoomed));
+	const anyConfirmOpen = $derived(clearConfirmOpen || clearAllConfirmOpen);
+	const activeToast = $derived(loadErrorToast.message ?? ocrSettings.cacheToast);
+
+	$effect(() => {
+		if (!anyConfirmOpen || confirmDialog.Component) return;
+		let cancelled = false;
+		void confirmDialog.load().catch(() => {
+			if (cancelled) return;
+			clearConfirmOpen = false;
+			clearAllConfirmOpen = false;
+			loadErrorToast.show(
+				'Could not load confirmation dialog. Check your connection and try again.'
+			);
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	$effect(() => {
+		if (!cameraOpen || cameraCaptureModal.Component) return;
+		let cancelled = false;
+		void cameraCaptureModal.load().catch(() => {
+			if (cancelled) return;
+			cameraOpen = false;
+			loadErrorToast.show('Could not load camera capture. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	$effect(() => {
+		if (!hasZoomedCapture || capturePopover.Component) return;
+		let cancelled = false;
+		void capturePopover.load().catch(() => {
+			if (cancelled) return;
+			controller.closePopover();
+			loadErrorToast.show('Could not load capture dialog. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	$effect(() => {
+		if (!zoomedChain || chainPopover.Component) return;
+		let cancelled = false;
+		void chainPopover.load().catch(() => {
+			if (cancelled) return;
+			controller.closeChainPopover();
+			loadErrorToast.show('Could not load group dialog. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 </script>
 
 <svelte:window
@@ -258,46 +332,51 @@
 			{sidebarThin}
 			{singleKeyShortcuts}
 			width={inspectorWidth}
-			activeProviderLabel={ocrSettings.activeProvider.label}
+			activeProviderLabel={ocrSettings.activeProviderLabel}
 			globalModelSummary={ocrSettings.activeModelSummary}
 			modelOptions={ocrSettings.modelOptions}
 			onResize={setInspectorWidth}
 			onToggleSingleKeyShortcuts={toggleSingleKeyShortcuts}
 			onCloseSettings={() => (settingsOpen = false)}
 			onRequestClearAllData={() => (clearAllConfirmOpen = true)}
+			onLoadError={(message: string) => loadErrorToast.show(message)}
 		/>
 	{/snippet}
 
 	{#snippet overlays()}
-		<Toast message={ocrSettings.cacheToast} />
+		<Toast message={activeToast} />
 
-		{#each captureGroups as group, idx (group.id)}
-			{#if group.open && group.zoomed}
-				<CapturePopover
-					{group}
-					captureIndex={idx + 1}
-					camera={controller.camera}
-					{stageWidth}
-					{stageHeight}
-					effectiveMode={controller.effectiveMode}
-					activeProviderLabel={ocrSettings.activeProvider.label}
-					globalModelSummary={ocrSettings.activeModelSummary}
-					modelOptions={ocrSettings.modelOptions}
-					isTransitioning={controller.transitioningCaptureId === group.id}
-					onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
-					onChangeModel={(override: OcrModelSelection | null) =>
-						controller.setCaptureModelOverride(group, override)}
-					onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
-					onRerun={() => controller.rerunCaptureGroup(group)}
-					onCopy={() => void controller.copyForLlm(group)}
-					onToggleZoom={() => controller.toggleCaptureZoom(group.id)}
-					onDelete={() => controller.deleteCaptureGroup(group.id)}
-					onClose={() => controller.closePopover(group.id)}
-				/>
-			{/if}
-		{/each}
+		{#if capturePopover.Component}
+			{@const CapturePopover = capturePopover.Component}
+			{#each captureGroups as group, idx (group.id)}
+				{#if group.open && group.zoomed}
+					<CapturePopover
+						{group}
+						captureIndex={idx + 1}
+						camera={controller.camera}
+						{stageWidth}
+						{stageHeight}
+						effectiveMode={controller.effectiveMode}
+						activeProviderLabel={ocrSettings.activeProviderLabel}
+						globalModelSummary={ocrSettings.activeModelSummary}
+						modelOptions={ocrSettings.modelOptions}
+						isTransitioning={controller.transitioningCaptureId === group.id}
+						onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
+						onChangeModel={(override: OcrModelSelection | null) =>
+							controller.setCaptureModelOverride(group, override)}
+						onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
+						onRerun={() => controller.rerunCaptureGroup(group)}
+						onCopy={() => void controller.copyForLlm(group)}
+						onToggleZoom={() => controller.toggleCaptureZoom(group.id)}
+						onDelete={() => controller.deleteCaptureGroup(group.id)}
+						onClose={() => controller.closePopover(group.id)}
+					/>
+				{/if}
+			{/each}
+		{/if}
 
-		{#if zoomedChain}
+		{#if zoomedChain && chainPopover.Component}
+			{@const ChainPopover = chainPopover.Component}
 			<ChainPopover
 				chain={zoomedChain}
 				groupIndex={zoomedChainIndex + 1}
@@ -319,29 +398,38 @@
 			/>
 		{/if}
 
-		<ConfirmDialog
-			open={clearConfirmOpen}
-			title="Clear canvas?"
-			description="This removes all drawn strokes and capture groups from the current scratchpad."
-			confirmLabel="Clear canvas"
-			onConfirm={confirmClearCanvas}
-			onCancel={() => (clearConfirmOpen = false)}
-		/>
+		{#if clearConfirmOpen && confirmDialog.Component}
+			{@const ConfirmDialog = confirmDialog.Component}
+			<ConfirmDialog
+				open={clearConfirmOpen}
+				title="Clear canvas?"
+				description="This removes all drawn strokes and capture groups from the current scratchpad."
+				confirmLabel="Clear canvas"
+				onConfirm={confirmClearCanvas}
+				onCancel={() => (clearConfirmOpen = false)}
+			/>
+		{/if}
 
-		<ConfirmDialog
-			open={clearAllConfirmOpen}
-			title="Clear all browser data?"
-			description="This deletes your saved canvas, captures, screenshots, cached OCR models, API keys, and preferences from this browser."
-			confirmLabel="Clear all data"
-			onConfirm={() => void confirmClearAllData()}
-			onCancel={() => (clearAllConfirmOpen = false)}
-		/>
+		{#if clearAllConfirmOpen && confirmDialog.Component}
+			{@const ConfirmDialog = confirmDialog.Component}
+			<ConfirmDialog
+				open={clearAllConfirmOpen}
+				title="Clear all browser data?"
+				description="This deletes your saved canvas, captures, screenshots, cached OCR models, API keys, and preferences from this browser."
+				confirmLabel="Clear all data"
+				onConfirm={() => void confirmClearAllData()}
+				onCancel={() => (clearAllConfirmOpen = false)}
+			/>
+		{/if}
 
-		<CameraCaptureModal
-			open={cameraOpen}
-			onClose={() => (cameraOpen = false)}
-			onCapture={controller.importImageBlob}
-			onCaptureCanvas={controller.importImageCanvas}
-		/>
+		{#if cameraOpen && cameraCaptureModal.Component}
+			{@const CameraCaptureModal = cameraCaptureModal.Component}
+			<CameraCaptureModal
+				open={cameraOpen}
+				onClose={() => (cameraOpen = false)}
+				onCapture={controller.importImageBlob}
+				onCaptureCanvas={controller.importImageCanvas}
+			/>
+		{/if}
 	{/snippet}
 </WorkspaceShell>

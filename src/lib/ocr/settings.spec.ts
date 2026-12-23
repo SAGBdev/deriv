@@ -256,6 +256,9 @@ describe('OcrSettingsStore per-capture options', () => {
 
 		// Run ONNX OCR on the already-cached preset -> should NOT scan CacheStorage again
 		const promise1 = store.recognize(dummyInput, null);
+		await vi.waitFor(() => {
+			expect(worker.posted).toHaveLength(1);
+		});
 		const req1 = worker.posted[0];
 		expect(req1.type).toBe('recognize');
 		worker.emitMessage({ type: 'result', id: req1.id, rawText: 'x^2', device: 'wasm' });
@@ -270,6 +273,9 @@ describe('OcrSettingsStore per-capture options', () => {
 		const promise2 = store.recognize(dummyInput, {
 			providerId: 'onnx-worker',
 			onnxPresetId: secondPreset.id
+		});
+		await vi.waitFor(() => {
+			expect(worker.posted).toHaveLength(2);
 		});
 		const req2 = worker.posted[1];
 		worker.emitMessage({ type: 'result', id: req2.id, rawText: 'y^2', device: 'wasm' });
@@ -292,7 +298,9 @@ describe('OcrSettingsStore per-capture options', () => {
 
 		// Start an ONNX recognition job
 		const inFlight = store.recognize(dummyInput, null);
-		expect(workers).toHaveLength(1);
+		await vi.waitFor(() => {
+			expect(workers).toHaveLength(1);
+		});
 		expect(workers[0].terminated).toBe(false);
 
 		// Switching away from onnx-worker terminates the worker and rejects pending ONNX jobs
@@ -303,7 +311,9 @@ describe('OcrSettingsStore per-capture options', () => {
 		// Switching back to onnx-worker lazily spawns a fresh worker on next recognize()
 		store.setProviderId('onnx-worker');
 		const inFlight2 = store.recognize(dummyInput, null);
-		expect(workers).toHaveLength(2);
+		await vi.waitFor(() => {
+			expect(workers).toHaveLength(2);
+		});
 		expect(workers[1].terminated).toBe(false);
 
 		// Calling store.dispose() cancels in-flight recognition and terminates the worker
@@ -312,7 +322,7 @@ describe('OcrSettingsStore per-capture options', () => {
 		await expect(inFlight2).rejects.toThrow();
 	});
 
-	it('shares a single store instance via getSharedOcrSettingsStore and resets on resetSharedOcrSettingsStore', () => {
+	it('shares a single store instance via getSharedOcrSettingsStore and resets on resetSharedOcrSettingsStore', async () => {
 		resetSharedOcrSettingsStore();
 		const workers: FakeWorker[] = [];
 		const a = getSharedOcrSettingsStore({
@@ -326,7 +336,9 @@ describe('OcrSettingsStore per-capture options', () => {
 		expect(a).toBe(b);
 
 		const pending = a.recognize(dummyInput, null);
-		expect(workers).toHaveLength(1);
+		await vi.waitFor(() => {
+			expect(workers).toHaveLength(1);
+		});
 
 		resetSharedOcrSettingsStore();
 		expect(workers[0].terminated).toBe(true);
@@ -365,5 +377,143 @@ describe('OcrSettingsStore per-capture options', () => {
 				writable: true
 			});
 		}
+	});
+});
+
+describe('OcrSettingsStore lazy provider loading', () => {
+	it('loads only the requested provider on recognize(), caches it, and keeps activeProviderLabel synchronous', async () => {
+		const mockRecognize = vi.fn().mockResolvedValue({
+			latex: 'x + 1',
+			rawText: 'x + 1',
+			providerId: 'mock' as const,
+			durationMs: 1
+		});
+		const onnxLoader = vi.fn();
+		const ollamaLoader = vi.fn();
+		const byokLoader = vi.fn();
+		const mockLoader = vi.fn().mockResolvedValue({
+			id: 'mock' as const,
+			label: 'Mock OCR',
+			recognize: mockRecognize
+		});
+
+		const store = new OcrSettingsStore({
+			allowMockProvider: true,
+			providerLoaders: {
+				'onnx-worker': onnxLoader,
+				ollama: ollamaLoader,
+				byok: byokLoader,
+				mock: mockLoader
+			}
+		});
+
+		expect(store.activeProviderLabel).toBe('In-Browser ONNX');
+		expect(onnxLoader).not.toHaveBeenCalled();
+		expect(ollamaLoader).not.toHaveBeenCalled();
+		expect(byokLoader).not.toHaveBeenCalled();
+		expect(mockLoader).not.toHaveBeenCalled();
+
+		store.setProviderId('mock');
+		expect(store.activeProviderLabel).toBe('Mock OCR');
+		expect(onnxLoader).not.toHaveBeenCalled();
+		expect(mockLoader).not.toHaveBeenCalled();
+
+		const first = await store.recognize(dummyInput, null);
+		const second = await store.recognize(dummyInput, null);
+
+		expect(first.latex).toBe('x + 1');
+		expect(second.latex).toBe('x + 1');
+		expect(mockLoader).toHaveBeenCalledTimes(1);
+		expect(mockRecognize).toHaveBeenCalledTimes(2);
+		expect(onnxLoader).not.toHaveBeenCalled();
+		expect(ollamaLoader).not.toHaveBeenCalled();
+		expect(byokLoader).not.toHaveBeenCalled();
+	});
+
+	it('aborts immediately if cancelled while a provider chunk is still loading', async () => {
+		let resolveProvider!: (provider: import('./types').OcrProvider) => void;
+		const recognizeSpy = vi.fn<import('./types').OcrProvider['recognize']>();
+		const ollamaLoader = vi.fn(
+			() =>
+				new Promise<import('./types').OcrProvider>((resolve) => {
+					resolveProvider = resolve;
+				})
+		);
+
+		const store = new OcrSettingsStore({
+			providerLoaders: {
+				ollama: ollamaLoader
+			}
+		});
+
+		const ac = new AbortController();
+		const pending = store.recognize(dummyInput, { providerId: 'ollama' }, { signal: ac.signal });
+		expect(ollamaLoader).toHaveBeenCalledTimes(1);
+
+		ac.abort();
+		await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+
+		// Even after the dynamic import eventually resolves, recognize() must not be invoked
+		resolveProvider({
+			id: 'ollama',
+			label: 'Ollama (Local)',
+			recognize: recognizeSpy
+		});
+		await Promise.resolve();
+		expect(recognizeSpy).not.toHaveBeenCalled();
+	});
+
+	it('disposes only already-loaded providers without triggering dynamic imports', async () => {
+		const ollamaDispose = vi.fn();
+		const onnxLoader = vi.fn();
+		const byokLoader = vi.fn();
+		const mockLoader = vi.fn();
+		const ollamaLoader = vi.fn().mockResolvedValue({
+			id: 'ollama' as const,
+			label: 'Ollama (Local)',
+			recognize: vi.fn().mockResolvedValue({
+				latex: 'a^2',
+				rawText: 'a^2',
+				providerId: 'ollama' as const,
+				durationMs: 2
+			}),
+			dispose: ollamaDispose
+		});
+
+		const store = new OcrSettingsStore({
+			allowMockProvider: true,
+			providerLoaders: {
+				'onnx-worker': onnxLoader,
+				ollama: ollamaLoader,
+				byok: byokLoader,
+				mock: mockLoader
+			}
+		});
+
+		// Switching providers before any recognize() does not load anything
+		store.setProviderId('ollama');
+		expect(onnxLoader).not.toHaveBeenCalled();
+		expect(ollamaLoader).not.toHaveBeenCalled();
+
+		// Load only ollama via recognize()
+		await store.recognize(dummyInput, null);
+		expect(ollamaLoader).toHaveBeenCalledTimes(1);
+
+		// Switching away disposes ollama without loading byok
+		store.setProviderId('byok');
+		expect(ollamaDispose).toHaveBeenCalledTimes(1);
+		expect(byokLoader).not.toHaveBeenCalled();
+
+		// flushCache(), resetAll(), and dispose() only touch loaded providers
+		await store.flushCache();
+		expect(ollamaDispose).toHaveBeenCalledTimes(2);
+		await store.resetAll();
+		expect(ollamaDispose).toHaveBeenCalledTimes(3);
+		store.dispose();
+		expect(ollamaDispose).toHaveBeenCalledTimes(4);
+
+		expect(onnxLoader).not.toHaveBeenCalled();
+		expect(byokLoader).not.toHaveBeenCalled();
+		expect(mockLoader).not.toHaveBeenCalled();
 	});
 });

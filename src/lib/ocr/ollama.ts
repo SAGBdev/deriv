@@ -1,22 +1,16 @@
 import { isRecord, parseJsonResponse } from './http';
 import { resolveOcrImageBase64 } from './image-encoding';
 import { MATH_OCR_PROMPT } from './latex';
+import { getOllamaOriginExample, OCR_PROVIDER_LABELS } from './metadata';
 import { runOcrProvider } from './provider-runner';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
-export const DEFAULT_OLLAMA_URL = 'http://localhost:11434';
-export const DEFAULT_OLLAMA_MODEL = 'qwen2.5vl';
-export const OLLAMA_ORIGIN_FALLBACK = 'https://your-deriv-origin';
-
-export function getOllamaOriginExample(
-	locationLike: Pick<Location, 'origin'> | null | undefined = globalThis.location
-): string {
-	const origin = locationLike?.origin;
-	if (typeof origin === 'string' && /^https?:\/\//i.test(origin)) {
-		return origin;
-	}
-	return OLLAMA_ORIGIN_FALLBACK;
-}
+export {
+	DEFAULT_OLLAMA_MODEL,
+	DEFAULT_OLLAMA_URL,
+	getOllamaOriginExample,
+	OLLAMA_ORIGIN_FALLBACK
+} from './metadata';
 
 export interface OllamaOcrConfig {
 	baseUrl: string;
@@ -37,7 +31,7 @@ export function createOllamaOcrProvider(
 ): OcrProvider {
 	return {
 		id: 'ollama',
-		label: 'Ollama (Local)',
+		label: OCR_PROVIDER_LABELS.ollama,
 		recognize(
 			input: OcrInput,
 			signalOrOptions?: AbortSignal | OcrRecognizeOptions

@@ -172,6 +172,7 @@ describe('InspectorPanel', () => {
 		});
 
 		const providerSelect = page.getByRole('combobox', { name: 'Default OCR provider' });
+		await expect.element(providerSelect).toBeVisible();
 		expect(document.activeElement).toBe(providerSelect.element());
 
 		const widenBtn = page.getByRole('button', { name: 'Widen inspector' });

@@ -1,10 +1,15 @@
+<script module lang="ts">
+	import { createLazyComponent } from '#lib/ui/lazy-component.svelte.ts';
+
+	const simpleTurnCard = createLazyComponent(() => import('./SimpleTurnCard.svelte'));
+</script>
+
 <script lang="ts">
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { SAMPLE_MATH_IMAGES, type SampleMathImage } from '#lib/ocr/samples.ts';
 	import type { ActiveOnnxCacheStatus } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
-	import SimpleTurnCard from './SimpleTurnCard.svelte';
 
 	interface Props {
 		turns: readonly SimpleTurn[];
@@ -19,6 +24,7 @@
 		onDelete: (turnId: string) => void;
 		onOpenSettings: () => void;
 		onTrySample: (sample: SampleMathImage) => void;
+		onLoadError?: (message: string) => void;
 	}
 
 	let {
@@ -33,11 +39,24 @@
 		onRerun,
 		onDelete,
 		onOpenSettings,
-		onTrySample
+		onTrySample,
+		onLoadError
 	}: Props = $props();
 
 	let feedEl = $state<HTMLElement | null>(null);
 	let previousCount = 0;
+
+	$effect(() => {
+		if (turns.length === 0 || simpleTurnCard.Component) return;
+		let cancelled = false;
+		void simpleTurnCard.load().catch(() => {
+			if (cancelled) return;
+			onLoadError?.('Could not load result card. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	$effect(() => {
 		const count = turns.length;
@@ -117,21 +136,24 @@
 	{:else}
 		<h1 class="sr-only">Quick math OCR</h1>
 		<div class="feed-list">
-			{#each turns as turn, idx (turn.id)}
-				<SimpleTurnCard
-					{turn}
-					index={idx + 1}
-					{activeModelValue}
-					{modelOptions}
-					{onInspectImage}
-					{onCancel}
-					{onUpdateLatex}
-					{onCopy}
-					{onRerun}
-					{onDelete}
-					{onOpenSettings}
-				/>
-			{/each}
+			{#if simpleTurnCard.Component}
+				{@const SimpleTurnCard = simpleTurnCard.Component}
+				{#each turns as turn, idx (turn.id)}
+					<SimpleTurnCard
+						{turn}
+						index={idx + 1}
+						{activeModelValue}
+						{modelOptions}
+						{onInspectImage}
+						{onCancel}
+						{onUpdateLatex}
+						{onCopy}
+						{onRerun}
+						{onDelete}
+						{onOpenSettings}
+					/>
+				{/each}
+			{/if}
 		</div>
 	{/if}
 </main>

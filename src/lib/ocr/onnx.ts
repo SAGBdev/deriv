@@ -1,3 +1,9 @@
+import {
+	DEFAULT_ONNX_MODEL_ID,
+	OCR_PROVIDER_LABELS,
+	ONNX_MODEL_PRESETS,
+	type OnnxModelPreset
+} from './metadata';
 import { runOcrProvider } from './provider-runner';
 import type {
 	OnnxDtype,
@@ -7,63 +13,7 @@ import type {
 } from './onnx.worker';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
-export interface OnnxModelPreset {
-	id: string;
-	modelId: string;
-	name: string;
-	tagline: string;
-	label: string;
-	runner: OnnxRunnerMode;
-	dtype: OnnxDtype;
-	subfolder?: string;
-	sizeHint: string;
-}
-
-export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
-	{
-		id: 'pix2text-mfr-1.5',
-		modelId: 'strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage',
-		name: 'Pix2Text MFR 1.5',
-		tagline: 'Handwritten',
-		label: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
-		runner: 'pipeline',
-		dtype: 'fp32',
-		subfolder: '',
-		sizeHint: '~73 MB'
-	},
-	{
-		id: 'formulanet',
-		modelId: 'alephpi/FormulaNet',
-		name: 'FormulaNet',
-		tagline: 'Fast',
-		label: 'FormulaNet (~80 MB · Fast)',
-		runner: 'formulanet',
-		dtype: 'fp32',
-		sizeHint: '~80 MB'
-	},
-	{
-		id: 'texify',
-		modelId: 'Xenova/texify',
-		name: 'Texify q8',
-		tagline: 'Multi-line',
-		label: 'Texify q8 (~240 MB · Multi-line)',
-		runner: 'pipeline',
-		dtype: 'q8',
-		sizeHint: '~240 MB'
-	},
-	{
-		id: 'nougat-latex',
-		modelId: 'onnx-community/nougat-latex-base-ONNX',
-		name: 'Nougat-LaTeX q8',
-		tagline: 'Apache-2.0',
-		label: 'Nougat-LaTeX q8 (~250 MB · Apache-2.0)',
-		runner: 'pipeline',
-		dtype: 'q8',
-		sizeHint: '~250 MB'
-	}
-] as const;
-
-export const DEFAULT_ONNX_MODEL_ID = ONNX_MODEL_PRESETS[0].modelId;
+export { DEFAULT_ONNX_MODEL_ID, ONNX_MODEL_PRESETS, type OnnxModelPreset } from './metadata';
 
 export interface WorkerLike {
 	postMessage(message: OnnxWorkerRequest): void;
@@ -97,7 +47,7 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 		dtype: options.dtype ?? ONNX_MODEL_PRESETS[0].dtype,
 		subfolder: options.subfolder ?? ONNX_MODEL_PRESETS[0].subfolder
 	};
-	const label = options.label ?? 'In-Browser ONNX';
+	const label = options.label ?? OCR_PROVIDER_LABELS['onnx-worker'];
 	const createWorker =
 		options.workerFactory ??
 		(() => new Worker(new URL('./onnx.worker.ts', import.meta.url), { type: 'module' }));

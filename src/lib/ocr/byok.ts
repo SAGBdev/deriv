@@ -1,10 +1,11 @@
 import { isRecord, parseJsonResponse } from './http';
 import { resolveOcrImageBase64, resolveOcrImageDataUrl } from './image-encoding';
 import { MATH_OCR_PROMPT } from './latex';
+import { OCR_PROVIDER_LABELS, type ByokVendor } from './metadata';
 import { runOcrProvider } from './provider-runner';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
-export type ByokVendor = 'gemini' | 'openai';
+export { DEFAULT_BYOK_MODELS, type ByokVendor } from './metadata';
 
 export interface ByokOcrConfig {
 	vendor: ByokVendor;
@@ -12,11 +13,6 @@ export interface ByokOcrConfig {
 	model: string;
 	baseUrl?: string;
 }
-
-export const DEFAULT_BYOK_MODELS: Record<ByokVendor, string> = {
-	gemini: 'gemini-2.5-flash',
-	openai: 'gpt-4o-mini'
-};
 
 interface GeminiResponsePayload {
 	candidates: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
@@ -148,7 +144,7 @@ export function createByokOcrProvider(
 ): OcrProvider {
 	return {
 		id: 'byok',
-		label: 'BYOK (Gemini / OpenAI)',
+		label: OCR_PROVIDER_LABELS.byok,
 		recognize(
 			input: OcrInput,
 			signalOrOptions?: AbortSignal | OcrRecognizeOptions

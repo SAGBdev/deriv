@@ -1,9 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { ByokVendor } from '#lib/ocr/byok.ts';
 	import { formatByteSize } from '#lib/ocr/cache.ts';
-	import { getOllamaOriginExample } from '#lib/ocr/ollama.ts';
-	import { ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
+	import {
+		getOllamaOriginExample,
+		OCR_PROVIDER_LABELS,
+		ONNX_MODEL_PRESETS,
+		type ByokVendor
+	} from '#lib/ocr/metadata.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrProviderId } from '#lib/ocr/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -114,11 +117,11 @@
 					onProviderChange?.();
 				}}
 			>
-				<option value="onnx-worker">{settings.providers['onnx-worker'].label}</option>
-				<option value="ollama">{settings.providers.ollama.label}</option>
-				<option value="byok">{settings.providers.byok.label}</option>
+				<option value="onnx-worker">{OCR_PROVIDER_LABELS['onnx-worker']}</option>
+				<option value="ollama">{OCR_PROVIDER_LABELS.ollama}</option>
+				<option value="byok">{OCR_PROVIDER_LABELS.byok}</option>
 				{#if settings.allowMockProvider}
-					<option value="mock">{settings.providers.mock.label}</option>
+					<option value="mock">{OCR_PROVIDER_LABELS.mock}</option>
 				{/if}
 			</select>
 		</label>

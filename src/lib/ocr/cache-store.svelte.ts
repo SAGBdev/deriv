@@ -4,7 +4,7 @@ import {
 	type ClearCacheResult,
 	type ModelCacheEntry
 } from '#lib/ocr/cache.ts';
-import { ONNX_MODEL_PRESETS, type OnnxModelPreset } from '#lib/ocr/onnx.ts';
+import { ONNX_MODEL_PRESETS, type OnnxModelPreset } from '#lib/ocr/metadata.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
 
 export interface ActiveOnnxCacheStatus {

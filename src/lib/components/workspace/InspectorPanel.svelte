@@ -1,13 +1,20 @@
+<script module lang="ts">
+	import { createLazyComponent } from '#lib/ui/lazy-component.svelte.ts';
+
+	const ocrSettingsPanel = createLazyComponent(
+		() => import('#lib/components/ocr/OcrSettingsPanel.svelte')
+	);
+	const capturePopover = createLazyComponent(() => import('./CapturePopover.svelte'));
+	const chainPopover = createLazyComponent(() => import('./ChainPopover.svelte'));
+</script>
+
 <script lang="ts">
-	import OcrSettingsPanel from '#lib/components/ocr/OcrSettingsPanel.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
-	import CapturePopover from './CapturePopover.svelte';
-	import ChainPopover from './ChainPopover.svelte';
 
 	interface Props {
 		controller: CanvasController;
@@ -23,6 +30,7 @@
 		onToggleSingleKeyShortcuts?: () => void;
 		onCloseSettings: () => void;
 		onRequestClearAllData: () => void;
+		onLoadError?: (message: string) => void;
 	}
 
 	const MIN_WIDTH = 280;
@@ -42,7 +50,8 @@
 		onResize,
 		onToggleSingleKeyShortcuts,
 		onCloseSettings,
-		onRequestClearAllData
+		onRequestClearAllData,
+		onLoadError
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -77,6 +86,53 @@
 
 	const canWiden = $derived(width < MAX_WIDTH);
 	const canNarrow = $derived(width > MIN_WIDTH);
+
+	$effect(() => {
+		if (!settingsOpen || ocrSettingsPanel.Component) return;
+		let cancelled = false;
+		void ocrSettingsPanel.load().catch(() => {
+			if (cancelled) return;
+			onCloseSettings();
+			onLoadError?.('Could not load OCR settings. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	$effect(() => {
+		if (settingsOpen || outlineExpanded || !openChain || chainPopover.Component) return;
+		let cancelled = false;
+		void chainPopover.load().catch(() => {
+			if (cancelled) return;
+			controller.closeChainPopover();
+			onLoadError?.('Could not load group inspector. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	$effect(() => {
+		if (
+			settingsOpen ||
+			outlineExpanded ||
+			openChain ||
+			openCaptures.length === 0 ||
+			capturePopover.Component
+		) {
+			return;
+		}
+		let cancelled = false;
+		void capturePopover.load().catch(() => {
+			if (cancelled) return;
+			controller.closePopover();
+			onLoadError?.('Could not load capture inspector. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	function clampWidth(value: number): number {
 		return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(value)));
@@ -200,17 +256,20 @@
 
 		<div class="inspector-surface">
 			{#if settingsOpen}
-				<OcrSettingsPanel
-					settings={ocrSettings}
-					{sidebarThin}
-					{singleKeyShortcuts}
-					docked={true}
-					headerActions={resizeButtons}
-					{onToggleSingleKeyShortcuts}
-					onClose={onCloseSettings}
-					onProviderChange={() => controller.closePopover()}
-					{onRequestClearAllData}
-				/>
+				{#if ocrSettingsPanel.Component}
+					{@const OcrSettingsPanel = ocrSettingsPanel.Component}
+					<OcrSettingsPanel
+						settings={ocrSettings}
+						{sidebarThin}
+						{singleKeyShortcuts}
+						docked={true}
+						headerActions={resizeButtons}
+						{onToggleSingleKeyShortcuts}
+						onClose={onCloseSettings}
+						onProviderChange={() => controller.closePopover()}
+						{onRequestClearAllData}
+					/>
+				{/if}
 			{:else}
 				<header class="inspector-header">
 					<div class="inspector-tabs" role="tablist" aria-label="Inspector views">
@@ -342,51 +401,58 @@
 							</section>
 						{/if}
 					{:else if openChain}
-						<ChainPopover
-							chain={openChain}
-							groups={captureGroups}
-							camera={controller.camera}
-							{stageWidth}
-							{stageHeight}
-							format={controller.chainFormat}
-							zoomed={false}
-							docked={true}
-							copied={controller.copiedChainId === openChain.id}
-							onSetFormat={controller.setChainFormat}
-							onLatexChange={controller.updateCaptureLatex}
-							onCommentChange={controller.updateCaptureComment}
-							onRerunCapture={controller.rerunCaptureGroup}
-							onUnlinkCapture={controller.unlinkCapture}
-							onCopy={() => void controller.copyChainOutput(openChain)}
-							onToggleZoom={() => controller.toggleChainZoom(openChain.id)}
-							onClose={controller.closeChainPopover}
-						/>
+						{#if chainPopover.Component}
+							{@const ChainPopover = chainPopover.Component}
+							<ChainPopover
+								chain={openChain}
+								groups={captureGroups}
+								camera={controller.camera}
+								{stageWidth}
+								{stageHeight}
+								format={controller.chainFormat}
+								zoomed={false}
+								docked={true}
+								copied={controller.copiedChainId === openChain.id}
+								onSetFormat={controller.setChainFormat}
+								onLatexChange={controller.updateCaptureLatex}
+								onCommentChange={controller.updateCaptureComment}
+								onRerunCapture={controller.rerunCaptureGroup}
+								onUnlinkCapture={controller.unlinkCapture}
+								onCopy={() => void controller.copyChainOutput(openChain)}
+								onToggleZoom={() => controller.toggleChainZoom(openChain.id)}
+								onClose={controller.closeChainPopover}
+							/>
+						{/if}
 					{:else if openCaptures.length > 0}
-						<div class="capture-stack">
-							{#each openCaptures as group (group.id)}
-								<CapturePopover
-									{group}
-									camera={controller.camera}
-									{stageWidth}
-									{stageHeight}
-									effectiveMode={controller.effectiveMode}
-									{activeProviderLabel}
-									{globalModelSummary}
-									{modelOptions}
-									isTransitioning={controller.transitioningCaptureId === group.id}
-									docked={true}
-									onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
-									onChangeModel={(override: OcrModelSelection | null) =>
-										controller.setCaptureModelOverride(group, override)}
-									onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
-									onRerun={() => controller.rerunCaptureGroup(group)}
-									onCopy={() => void controller.copyForLlm(group)}
-									onToggleZoom={() => controller.toggleCaptureZoom(group.id)}
-									onDelete={() => controller.deleteCaptureGroup(group.id)}
-									onClose={() => controller.closePopover(group.id)}
-								/>
-							{/each}
-						</div>
+						{#if capturePopover.Component}
+							{@const CapturePopover = capturePopover.Component}
+							<div class="capture-stack">
+								{#each openCaptures as group (group.id)}
+									<CapturePopover
+										{group}
+										camera={controller.camera}
+										{stageWidth}
+										{stageHeight}
+										effectiveMode={controller.effectiveMode}
+										{activeProviderLabel}
+										{globalModelSummary}
+										{modelOptions}
+										isTransitioning={controller.transitioningCaptureId === group.id}
+										docked={true}
+										onLatexChange={(latex: string) =>
+											controller.updateCaptureLatex(group.id, latex)}
+										onChangeModel={(override: OcrModelSelection | null) =>
+											controller.setCaptureModelOverride(group, override)}
+										onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
+										onRerun={() => controller.rerunCaptureGroup(group)}
+										onCopy={() => void controller.copyForLlm(group)}
+										onToggleZoom={() => controller.toggleCaptureZoom(group.id)}
+										onDelete={() => controller.deleteCaptureGroup(group.id)}
+										onClose={() => controller.closePopover(group.id)}
+									/>
+								{/each}
+							</div>
+						{/if}
 					{/if}
 				</div>
 
