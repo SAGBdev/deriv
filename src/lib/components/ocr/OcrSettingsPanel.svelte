@@ -14,26 +14,24 @@
 
 	interface Props {
 		settings: OcrSettingsStore;
-		sidebarThin?: boolean;
 		docked?: boolean;
-		singleKeyShortcuts?: boolean;
-		onToggleSingleKeyShortcuts?: () => void;
+		scopeHint?: string;
 		onClose: () => void;
 		onProviderChange?: () => void;
-		onRequestClearAllData?: () => void;
 		headerActions?: Snippet;
+		extraSections?: Snippet;
+		footer?: Snippet;
 	}
 
 	let {
 		settings,
-		sidebarThin = false,
 		docked = false,
-		singleKeyShortcuts = true,
-		onToggleSingleKeyShortcuts,
+		scopeHint,
 		onClose,
 		onProviderChange,
-		onRequestClearAllData,
-		headerActions
+		headerActions,
+		extraSections,
+		footer
 	}: Props = $props();
 
 	const BYOK_VENDORS: { id: ByokVendor; label: string }[] = [
@@ -87,7 +85,6 @@
 	this={docked ? 'div' : 'aside'}
 	id="ocr-settings-panel"
 	class={['settings-panel', { docked }]}
-	data-sidebar-thin={sidebarThin || undefined}
 	aria-labelledby={docked ? undefined : 'ocr-settings-title'}
 	tabindex="-1"
 	{@attach attachPanel}
@@ -103,9 +100,9 @@
 			</div>
 		</div>
 
-		<p class="scope-hint">
-			Global default for new captures. You can override individual captures from the inspector.
-		</p>
+		{#if scopeHint}
+			<p class="scope-hint">{scopeHint}</p>
+		{/if}
 
 		<label class="field">
 			<span>Default OCR Provider</span>
@@ -260,49 +257,12 @@
 			<p class="note">Mock OCR returns a sample integral for UI testing without any model.</p>
 		{/if}
 
-		{#if onToggleSingleKeyShortcuts}
-			<section class="shortcuts-section" aria-labelledby="keyboard-shortcuts-heading">
-				<div class="shortcut-row">
-					<div class="shortcut-copy">
-						<span id="keyboard-shortcuts-heading" class="shortcut-label">
-							Single-key shortcuts
-						</span>
-						<p class="shortcut-desc">
-							Allow unmodified keys (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>C</kbd>, <kbd>S</kbd>,
-							<kbd>X</kbd>) on the canvas. <kbd>Ctrl+Z</kbd> and <kbd>Del</kbd> stay enabled.
-						</p>
-					</div>
-					<button
-						type="button"
-						role="switch"
-						aria-checked={singleKeyShortcuts}
-						aria-labelledby="keyboard-shortcuts-heading"
-						class={['toggle-switch', { on: singleKeyShortcuts }]}
-						onclick={onToggleSingleKeyShortcuts}
-					>
-						<span class="toggle-thumb" aria-hidden="true"></span>
-					</button>
-				</div>
-			</section>
-		{/if}
+		{@render extraSections?.()}
 	</div>
 
-	{#if onRequestClearAllData}
+	{#if footer}
 		<footer class="settings-footer">
-			<div class="cache-row">
-				<p class="note">
-					All canvas data, screenshots (10 MB cap), and settings stay in this browser.
-				</p>
-				<button
-					type="button"
-					class="flush-cache-btn"
-					onclick={onRequestClearAllData}
-					aria-label="Clear all data"
-				>
-					<Icon name="trash-2" size={14} />
-					<span>Clear all data</span>
-				</button>
-			</div>
+			{@render footer()}
 		</footer>
 	{/if}
 </svelte:element>
@@ -316,10 +276,10 @@
 		z-index: 25;
 		inline-size: 21.25rem;
 		max-inline-size: calc(100vw - 1.5rem);
-		background: var(--color-bg-subtle);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-lg);
-		box-shadow: var(--shadow-popover);
+		background: var(--md-sys-color-surface-container);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-medium);
+		box-shadow: var(--md-sys-elevation-level2);
 		display: flex;
 		flex-direction: column;
 		user-select: text;
@@ -355,13 +315,13 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.popover-header-actions {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-0-5);
+		gap: var(--md-sys-space-0-5);
 	}
 
 	.popover-title {
@@ -376,7 +336,7 @@
 		margin: 0;
 		font-size: var(--text-xs);
 		line-height: 1.45;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		text-wrap: pretty;
 	}
 
@@ -384,25 +344,25 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		padding: var(--space-1);
+		padding: var(--md-sys-space-1);
 		border: 1px solid transparent;
 		background: transparent;
-		color: var(--color-fg);
-		border-radius: var(--radius-sm);
+		color: var(--md-sys-color-on-surface);
+		border-radius: var(--md-sys-shape-corner-small);
 		cursor: pointer;
 	}
 
 	.close-btn:hover {
-		background: var(--color-accent-subtle);
+		background: var(--md-sys-color-primary-container);
 	}
 
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 		font-size: var(--text-sm);
 		font-weight: 500;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.field input,
@@ -410,39 +370,39 @@
 		inline-size: 100%;
 		box-sizing: border-box;
 		font-size: var(--text-sm);
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-2-5);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--radius-sm);
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2-5);
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface-container);
+		color: var(--md-sys-color-on-surface);
 		transition: border-color var(--motion) ease;
 	}
 
 	.field input:hover,
 	.field select:hover {
-		border-color: var(--color-border-control-strong);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.model-radio-list {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 	}
 
 	.model-radio-option {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		inline-size: 100%;
 		box-sizing: border-box;
 		padding-block: var(--md-sys-space-3);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--color-border-control);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-medium);
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface-container);
+		color: var(--md-sys-color-on-surface);
 		text-align: start;
 		cursor: pointer;
 		transition:
@@ -451,25 +411,25 @@
 	}
 
 	.model-radio-option:hover:not(.active) {
-		background: var(--color-bg);
-		border-color: var(--color-border-control-strong);
+		background: var(--md-sys-color-surface);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.model-radio-option.active {
-		border-color: var(--color-accent);
-		background: var(--color-bg);
-		box-shadow: inset 0 0 0 1px var(--color-accent);
+		border-color: var(--md-sys-color-primary);
+		background: var(--md-sys-color-surface);
+		box-shadow: inset 0 0 0 1px var(--md-sys-color-primary);
 	}
 
 	.model-radio-option:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
 
 	.model-option-main {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-0-5);
+		gap: var(--md-sys-space-0-5);
 		min-inline-size: 0;
 	}
 
@@ -477,23 +437,23 @@
 		font-size: var(--text-sm);
 		font-weight: 500;
 		line-height: var(--leading-tight);
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.model-option-tagline {
 		font-size: var(--text-xs);
 		font-weight: 400;
 		line-height: var(--leading-tight);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.cache-badge {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1);
-		padding-block: var(--space-0-5);
-		padding-inline: var(--space-2);
-		border-radius: var(--radius-pill);
+		gap: var(--md-sys-space-1);
+		padding-block: var(--md-sys-space-0-5);
+		padding-inline: var(--md-sys-space-2);
+		border-radius: var(--md-sys-shape-corner-full);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		line-height: var(--leading-tight);
@@ -502,41 +462,41 @@
 	}
 
 	.cache-badge.cached {
-		color: var(--color-success);
-		background: var(--color-success-subtle);
-		border: 1px solid color-mix(in oklch, var(--color-success) 28%, transparent);
+		color: var(--md-sys-color-success);
+		background: var(--md-sys-color-success-container);
+		border: 1px solid color-mix(in oklch, var(--md-sys-color-success) 28%, transparent);
 	}
 
 	.cache-badge.uncached {
-		color: var(--color-fg-muted);
-		background: var(--color-bg-muted);
-		border: 1px solid var(--color-border-subtle);
+		color: var(--md-sys-color-on-surface-variant);
+		background: var(--md-sys-color-surface-container-high);
+		border: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.segmented-group {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--space-0-5);
-		padding: var(--space-0-5);
+		gap: var(--md-sys-space-0-5);
+		padding: var(--md-sys-space-0-5);
 		border-radius: var(--md-sys-shape-corner-medium);
-		border: 1px solid var(--color-border-control);
-		background: var(--color-bg-muted);
+		border: 1px solid var(--md-sys-color-outline);
+		background: var(--md-sys-color-surface-container-high);
 		transition: border-color var(--motion) ease;
 	}
 
 	.segmented-group:hover {
-		border-color: var(--color-border-control-strong);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.segmented-btn {
 		border: 0;
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-small);
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		font-size: var(--text-xs);
 		font-weight: 500;
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-2);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2);
 		cursor: pointer;
 		transition:
 			background-color var(--motion) ease,
@@ -544,16 +504,16 @@
 	}
 
 	.segmented-btn:hover:not(.active) {
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.segmented-btn.active {
-		background: var(--color-accent);
-		color: var(--color-accent-fg);
+		background: var(--md-sys-color-primary);
+		color: var(--md-sys-color-on-primary);
 	}
 
 	.segmented-btn:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
 
@@ -561,15 +521,15 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.settings-footer {
 		flex-shrink: 0;
-		padding-block: var(--space-2-5);
-		padding-inline: var(--space-3-5);
-		border-block-start: 1px solid var(--color-border-subtle);
-		background: var(--color-bg);
+		padding-block: var(--md-sys-space-2-5);
+		padding-inline: var(--md-sys-space-3-5);
+		border-block-start: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface);
 	}
 
 	.cache-row .note {
@@ -580,29 +540,29 @@
 		margin: 0;
 		font-size: var(--text-xs);
 		line-height: 1.4;
-		color: var(--color-fg-muted);
-		background: var(--color-bg-muted);
-		padding-block: var(--space-2);
-		padding-inline: var(--space-2-5);
-		border-radius: var(--radius-sm);
+		color: var(--md-sys-color-on-surface-variant);
+		background: var(--md-sys-color-surface-container-high);
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-2-5);
+		border-radius: var(--md-sys-shape-corner-small);
 	}
 
 	.note.note-cached {
-		color: var(--color-success);
-		background: var(--color-success-subtle);
+		color: var(--md-sys-color-success);
+		background: var(--md-sys-color-success-container);
 	}
 
 	.flush-cache-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1-5);
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-2-5);
+		gap: var(--md-sys-space-1-5);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2-5);
 		font-size: var(--text-xs);
 		font-weight: 500;
-		color: var(--color-fg-muted);
-		background: var(--color-bg-muted);
-		border: 1px solid var(--color-border-control);
+		color: var(--md-sys-color-on-surface-variant);
+		background: var(--md-sys-color-surface-container-high);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-full);
 		white-space: nowrap;
 		flex-shrink: 0;
@@ -610,9 +570,9 @@
 	}
 
 	.flush-cache-btn:hover:not(:disabled) {
-		color: var(--color-danger);
-		background: var(--color-danger-subtle);
-		border-color: var(--color-border-control-strong);
+		color: var(--md-sys-color-error);
+		background: var(--md-sys-color-error-container);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.flush-cache-btn:disabled {
@@ -620,88 +580,12 @@
 		cursor: not-allowed;
 	}
 
-	.shortcuts-section {
-		border-block-start: 1px solid var(--color-border-subtle);
-		padding-block-start: var(--space-3);
-	}
-
-	.shortcut-row {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--space-3);
-	}
-
-	.shortcut-copy {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-		min-inline-size: 0;
-	}
-
-	.shortcut-label {
-		font-size: var(--text-sm);
-		font-weight: 500;
-		color: var(--color-fg);
-	}
-
-	.shortcut-desc {
-		margin: 0;
-		font-size: var(--text-xs);
-		line-height: 1.45;
-		color: var(--color-fg-muted);
-		text-wrap: pretty;
-	}
-
-	.toggle-switch {
-		position: relative;
-		flex-shrink: 0;
-		inline-size: max(2.25rem, 36px);
-		block-size: max(1.5rem, 24px);
-		padding: 2px;
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--color-bg-muted);
-		cursor: pointer;
-		display: inline-flex;
-		align-items: center;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease;
-	}
-
-	.toggle-switch:hover:not(.on) {
-		border-color: var(--color-border-control-strong);
-	}
-
-	.toggle-switch.on {
-		background: var(--color-accent);
-		border-color: var(--color-accent);
-	}
-
-	.toggle-switch:focus-visible {
-		outline: 2px solid var(--color-focus);
-		outline-offset: 2px;
-	}
-
-	.toggle-thumb {
-		inline-size: 0.9375rem;
-		block-size: 0.9375rem;
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--color-fg-subtle);
-		transform: translateX(0);
-		transition: transform var(--motion) ease;
-	}
-
-	.toggle-switch.on .toggle-thumb {
-		background: var(--color-accent-fg);
-		transform: translateX(0.875rem);
-	}
-
 	@media (min-width: 48rem) {
 		.settings-panel:not(.docked) {
 			inset-block-start: 50%;
-			inset-inline-start: calc(var(--sidebar-width, var(--sidebar-width-wide)) + var(--space-4));
+			inset-inline-start: calc(
+				var(--sidebar-width, var(--sidebar-width-wide)) + var(--md-sys-space-4)
+			);
 			transform: translateY(-50%);
 		}
 	}

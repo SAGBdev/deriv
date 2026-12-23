@@ -5,6 +5,8 @@ import { resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/tokens.css';
+import { themeStore } from '#lib/theme.svelte.ts';
+import { resetToast } from '#lib/ui/toast.svelte.ts';
 import SimplePage from './+page.svelte';
 
 async function pasteTestImage(width = 320, height = 180, name = 'formula.png') {
@@ -33,6 +35,8 @@ describe('simple +page.svelte', () => {
 	beforeEach(() => {
 		localStorage.clear();
 		resetAnnouncer();
+		resetToast();
+		themeStore.reset();
 		resetSharedOcrSettingsStore();
 	});
 
@@ -108,7 +112,7 @@ describe('simple +page.svelte', () => {
 		const themeBtn = page.getByRole('button', { name: 'Theme: System' });
 		await themeBtn.click();
 		await expect.element(page.getByRole('button', { name: 'Theme: Dark' })).toBeVisible();
-		expect(document.documentElement.dataset.theme).toBe('dark');
+		expect(themeStore.resolvedTheme).toBe('dark');
 
 		const settingsBtn = page.getByRole('button', { name: /^OCR settings:/ });
 		await settingsBtn.click();
@@ -133,6 +137,33 @@ describe('simple +page.svelte', () => {
 		await sampleBtn.click();
 
 		await expect.element(page.getByRole('button', { name: 'Recognize full image' })).toBeVisible();
+	});
+
+	it('triggers only one fetch when clicking sample buttons rapidly', async () => {
+		await page.viewport(390, 844);
+		let resolveFetch!: (response: Response) => void;
+		const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+			() =>
+				new Promise<Response>((resolve) => {
+					resolveFetch = resolve;
+				})
+		);
+
+		try {
+			await render(SimplePage);
+			const sampleBtn = page.getByRole('button', { name: /Try sample: Gaussian integral/i });
+			const el = sampleBtn.element() as HTMLButtonElement;
+			el.click();
+			el.click();
+
+			expect(fetchSpy).toHaveBeenCalledTimes(1);
+			await expect.element(sampleBtn).toBeDisabled();
+
+			resolveFetch(new Response(null, { status: 500 }));
+			await expect.element(sampleBtn).toBeEnabled();
+		} finally {
+			fetchSpy.mockRestore();
+		}
 	});
 
 	it('reflows header and sample cards within 320px width in empty and populated states without horizontal scroll', async () => {

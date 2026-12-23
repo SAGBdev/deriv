@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Rect } from '#lib/canvas/types.ts';
 import { DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';
 import { CanvasKeyboardRouter } from './canvas-keyboard-router.ts';
+import { CanvasUiState } from './canvas-ui-state.svelte.ts';
 import type { WorkspaceMode } from './types.ts';
 
 function makeKeyEvent(
@@ -33,22 +33,7 @@ function createHarness() {
 	let nativeDialogOpen = false;
 	let settingsOpen = false;
 
-	const state = {
-		mode: 'write' as WorkspaceMode,
-		get effectiveMode(): WorkspaceMode {
-			return this.ctrlPressed ? 'select' : this.mode;
-		},
-		spacePressed: false,
-		ctrlPressed: false,
-		selectedCaptureIds: [] as string[],
-		selectedImageSet: new Set<string>(),
-		get hasSelection() {
-			return this.selectedCaptureIds.length > 0 || this.selectedImageSet.size > 0;
-		},
-		movingCaptureId: null as string | null,
-		linkingFromCaptureId: null as string | null,
-		draftCaptureRect: null as Rect | null
-	};
+	const state = new CanvasUiState();
 
 	const copySelection = vi.fn();
 	const panBy = vi.fn();
@@ -61,6 +46,9 @@ function createHarness() {
 	const resizeDraftCapture = vi.fn();
 	const commitDraftCapture = vi.fn();
 	const cancelDraftCapture = vi.fn();
+	const setMode = vi.fn((mode: WorkspaceMode) => {
+		state.setMode(mode);
+	});
 	const nudgeCapture = vi.fn();
 	const exitMoveMode = vi.fn();
 	const cancelLinkPicker = vi.fn();
@@ -89,24 +77,35 @@ function createHarness() {
 			hasOpenNativeDialog: () => nativeDialogOpen,
 			hasTextSelection: () => false
 		},
-		panBy,
-		zoomIn,
-		zoomOut,
-		resetView,
-		fitAllContent,
-		captureSelectedOrStartDraft,
-		nudgeDraftCapture,
-		resizeDraftCapture,
-		commitDraftCapture,
-		cancelDraftCapture,
-		nudgeCapture,
-		exitMoveMode,
-		cancelLinkPicker,
-		cancelActiveGesture,
-		handleEscapeOverlayOrSelection,
-		undo,
-		redo,
-		deleteSelectedCaptureGroups
+		camera: {
+			panBy,
+			zoomIn,
+			zoomOut,
+			resetView,
+			fitAllContent
+		},
+		draftCapture: {
+			captureSelectedOrStartDraft,
+			nudgeDraftCapture,
+			resizeDraftCapture,
+			commitDraftCapture,
+			cancelDraftCapture
+		},
+		selection: {
+			setMode,
+			nudgeCapture,
+			exitMoveMode,
+			cancelLinkPicker,
+			handleEscapeOverlayOrSelection
+		},
+		document: {
+			undo,
+			redo,
+			deleteSelectedCaptureGroups
+		},
+		input: {
+			cancelActiveGesture
+		}
 	});
 
 	return {
@@ -133,6 +132,7 @@ function createHarness() {
 			resizeDraftCapture,
 			commitDraftCapture,
 			cancelDraftCapture,
+			setMode,
 			nudgeCapture,
 			exitMoveMode,
 			cancelLinkPicker,
@@ -150,29 +150,33 @@ function createHarness() {
 
 describe('CanvasKeyboardRouter', () => {
 	it('dispatches workspace shortcuts and blocks them when modal or native dialogs are open', () => {
-		const { state, router, setModalOpen, setNativeDialogOpen } = createHarness();
+		const { state, router, setModalOpen, setNativeDialogOpen, spies } = createHarness();
 
 		router.handleKeyDown(makeKeyEvent('e', { code: 'KeyE' }));
+		expect(spies.setMode).toHaveBeenCalledWith('erase');
 		expect(state.mode).toBe('erase');
 
 		setNativeDialogOpen(true);
 		router.handleKeyDown(makeKeyEvent('w', { code: 'KeyW' }));
+		expect(spies.setMode).toHaveBeenCalledTimes(1);
 		expect(state.mode).toBe('erase');
 
 		setNativeDialogOpen(false);
 		setModalOpen(true);
 		router.handleKeyDown(makeKeyEvent('w', { code: 'KeyW' }));
+		expect(spies.setMode).toHaveBeenCalledTimes(1);
 		expect(state.mode).toBe('erase');
 
 		setModalOpen(false);
 		router.handleKeyDown(makeKeyEvent('w', { code: 'KeyW' }));
+		expect(spies.setMode).toHaveBeenCalledWith('write');
 		expect(state.mode).toBe('write');
 	});
 
 	it('routes unified directional arrows, Enter, and Escape for draft capture and move modes', () => {
 		const { state, router, spies } = createHarness();
 
-		state.draftCaptureRect = { x: 0, y: 0, width: 100, height: 80 };
+		state.setDraftCaptureRect({ x: 0, y: 0, width: 100, height: 80 });
 		router.handleKeyDown(makeKeyEvent('ArrowRight'));
 		expect(spies.nudgeDraftCapture).toHaveBeenCalledWith(DRAFT_CAPTURE_STEP_PX, 0);
 
@@ -185,8 +189,8 @@ describe('CanvasKeyboardRouter', () => {
 		router.handleKeyDown(makeKeyEvent('Escape'));
 		expect(spies.cancelDraftCapture).toHaveBeenCalledTimes(1);
 
-		state.draftCaptureRect = null;
-		state.movingCaptureId = 'g1';
+		state.setDraftCaptureRect(null);
+		state.setMovingCaptureId('g1');
 		router.handleKeyDown(makeKeyEvent('ArrowLeft'));
 		expect(spies.nudgeCapture).toHaveBeenCalledWith('g1', -12, 0);
 
@@ -201,7 +205,7 @@ describe('CanvasKeyboardRouter', () => {
 		const { state, router, setSettingsOpen, spies } = createHarness();
 
 		// 1. Link picker first
-		state.linkingFromCaptureId = 'g1';
+		state.setLinkingFromCaptureId('g1');
 		setSettingsOpen(true);
 		spies.cancelActiveGesture.mockReturnValue(true);
 
@@ -210,7 +214,7 @@ describe('CanvasKeyboardRouter', () => {
 		expect(spies.closeSettings).not.toHaveBeenCalled();
 
 		// 2. Settings second
-		state.linkingFromCaptureId = null;
+		state.setLinkingFromCaptureId(null);
 		router.handleKeyDown(makeKeyEvent('Escape'));
 		expect(spies.closeSettings).toHaveBeenCalledTimes(1);
 		expect(spies.cancelActiveGesture).not.toHaveBeenCalled();
@@ -227,7 +231,8 @@ describe('CanvasKeyboardRouter', () => {
 	});
 
 	it('resets modifier and active mode flags on keyup and window blur', () => {
-		const { state, router } = createHarness();
+		const { state, router, spies } = createHarness();
+		const clearModifierKeysSpy = vi.spyOn(state, 'clearModifierKeys');
 
 		router.handleKeyDown(makeKeyEvent(' ', { code: 'Space', ctrlKey: true }));
 		expect(state.ctrlPressed).toBe(true);
@@ -237,14 +242,13 @@ describe('CanvasKeyboardRouter', () => {
 		expect(state.ctrlPressed).toBe(false);
 		expect(state.spacePressed).toBe(false);
 
-		state.ctrlPressed = true;
-		state.spacePressed = true;
-		state.movingCaptureId = 'g1';
-		state.linkingFromCaptureId = 'g2';
+		state.setCtrlPressed(true);
+		state.setSpacePressed(true);
 		router.handleWindowBlur();
+		expect(clearModifierKeysSpy).toHaveBeenCalledTimes(1);
 		expect(state.ctrlPressed).toBe(false);
 		expect(state.spacePressed).toBe(false);
-		expect(state.movingCaptureId).toBeNull();
-		expect(state.linkingFromCaptureId).toBeNull();
+		expect(spies.exitMoveMode).toHaveBeenCalledWith(false);
+		expect(spies.cancelLinkPicker).toHaveBeenCalledWith(false);
 	});
 });

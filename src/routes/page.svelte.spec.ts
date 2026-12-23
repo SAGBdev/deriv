@@ -4,8 +4,11 @@ import { render } from 'vitest-browser-svelte';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { clearCanvasState } from '#lib/workspace/storage.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
+import Toast from '#lib/components/ui/Toast.svelte';
 import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/tokens.css';
+import { themeStore } from '#lib/theme.svelte.ts';
+import { resetToast } from '#lib/ui/toast.svelte.ts';
 import Page from './+page.svelte';
 
 describe('+page.svelte', () => {
@@ -13,6 +16,8 @@ describe('+page.svelte', () => {
 		localStorage.clear();
 		await clearCanvasState();
 		resetAnnouncer();
+		resetToast();
+		themeStore.reset();
 		resetSharedOcrSettingsStore();
 	});
 	it('renders the Deriv toolbar, bottom brand mark, theme switcher, and settings', async () => {
@@ -105,13 +110,13 @@ describe('+page.svelte', () => {
 		await expandBtn.click();
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(false);
 
-		// Cycle theme: System -> Dark -> Light and verify documentElement sync
+		// Cycle theme: System -> Dark -> Light and verify shared themeStore sync
 		await page.getByRole('button', { name: 'Theme: System' }).click();
 		await expect.element(page.getByRole('button', { name: 'Theme: Dark' })).toBeInTheDocument();
-		expect(document.documentElement.dataset.theme).toBe('dark');
+		expect(themeStore.resolvedTheme).toBe('dark');
 		await page.getByRole('button', { name: 'Theme: Dark' }).click();
 		await expect.element(page.getByRole('button', { name: 'Theme: Light' })).toBeInTheDocument();
-		expect(document.documentElement.dataset.theme).toBe('light');
+		expect(themeStore.resolvedTheme).toBe('light');
 
 		const settingsTrigger = page.getByRole('button', { name: /^OCR settings:/ });
 		expect(settingsTrigger.element().getAttribute('aria-expanded')).toBe('false');
@@ -609,6 +614,7 @@ describe('+page.svelte', () => {
 	it('clears all saved browser data (IndexedDB, settings, theme, sidebar) on confirmation', async () => {
 		await page.viewport(1280, 800);
 		await render(LiveAnnouncer);
+		await render(Toast);
 		const first = await render(Page);
 
 		// Populate settings, theme, sidebar width, and a persisted screenshot capture

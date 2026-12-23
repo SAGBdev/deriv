@@ -19,10 +19,7 @@ function makeGroup(id: string): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: true,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: true
 	};
 }
 
@@ -83,8 +80,7 @@ describe('CanvasOcrRunner', () => {
 		expect(group.ocrError).toBeNull();
 		expect(group.ocrProgress).toBeNull();
 		expect(group.isRecognizing).toBe(false);
-		expect(group.open).toBe(true);
-		expect(onCaptureSettled).toHaveBeenCalledTimes(1);
+		expect(onCaptureSettled).toHaveBeenCalledWith('g1');
 	});
 
 	it('cancels in-flight recognition on abortCapture without overwriting group state', async () => {
@@ -121,7 +117,6 @@ describe('CanvasOcrRunner', () => {
 		await runPromise;
 
 		expect(group.latex).toBe('');
-		expect(group.open).toBe(false);
 		expect(onCaptureSettled).not.toHaveBeenCalled();
 	});
 
@@ -144,8 +139,7 @@ describe('CanvasOcrRunner', () => {
 
 		expect(group.ocrError).toBe('Network offline');
 		expect(group.isRecognizing).toBe(false);
-		expect(group.open).toBe(true);
-		expect(onCaptureSettled).toHaveBeenCalledTimes(1);
+		expect(onCaptureSettled).toHaveBeenCalledWith('g1');
 	});
 
 	it('updates modelOverride, persists captures, and reruns OCR on setCaptureModelOverride', async () => {

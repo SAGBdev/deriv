@@ -541,5 +541,51 @@ describe('storage', () => {
 			expect(loaded?.strokes[0].id).toBe('s-quota');
 			expect(loaded?.images).toEqual([]);
 		});
+
+		it('reads persisted imageSizes when imageDelta omits sizesById', async () => {
+			const mock = installMockIndexedDb();
+			const fourMb = 4 * 1024 * 1024;
+			const fiveMb = 5 * 1024 * 1024;
+
+			await saveCanvasSlices({
+				camera: { x: 0, y: 0, zoom: 1 },
+				images: [makeImage('img-old', fourMb), makeImage('img-mid', fourMb)]
+			});
+
+			mock.readKeyLog.length = 0;
+			await saveCanvasSlices({
+				imageDelta: {
+					put: [makeImage('img-new', fiveMb)],
+					deleteIds: [],
+					order: ['img-old', 'img-mid', 'img-new']
+				}
+			});
+
+			expect(mock.readKeyLog.some((r) => r.key === 'imageSizes')).toBe(true);
+			expect(mock.imagesStore.has('img-old')).toBe(false);
+			expect(mock.imagesStore.has('img-mid')).toBe(true);
+			expect(mock.imagesStore.has('img-new')).toBe(true);
+		});
+
+		it('resets migration tracking in deleteCanvasDatabase so recreated databases migrate again', async () => {
+			const mock = installMockIndexedDb();
+
+			await saveCanvasSlices({ camera: { x: 0, y: 0, zoom: 1 } });
+			await deleteCanvasDatabase();
+
+			mock.data.set('default', {
+				strokes: [makeStroke('after-delete', 3)],
+				camera: { x: 3, y: 4, zoom: 1 },
+				captures: [],
+				links: [],
+				images: [],
+				updatedAt: 1700000002000
+			});
+
+			const restored = await loadCanvasState();
+			expect(restored?.strokes.map((s) => s.id)).toEqual(['after-delete']);
+			expect(mock.data.has('default')).toBe(false);
+			expect(mock.strokesStore.has('after-delete')).toBe(true);
+		});
 	});
 });

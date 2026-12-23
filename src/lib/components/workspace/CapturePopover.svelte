@@ -4,102 +4,49 @@
 		announcePolite,
 		clearAnnouncerThrottle
 	} from '#lib/a11y/announcer.svelte.ts';
-	import type { Camera } from '#lib/canvas/types.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
-	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
-	import {
-		computePopoverLayout,
-		isKatexLoaded,
-		loadKatex,
-		renderKatexSync
-	} from '#lib/workspace/popover-layout.ts';
-	import type { CaptureGroup, WorkspaceMode } from '#lib/workspace/types.ts';
-	import Icon from '#lib/components/ui/Icon.svelte';
+	import type { CaptureGroup } from '#lib/workspace/types.ts';
+	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
+	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
-	import ScrollableMath from '#lib/components/ui/ScrollableMath.svelte';
+	import CaptureActionBar from './CaptureActionBar.svelte';
+	import type {
+		CapturePopoverActions,
+		CapturePopoverOcrContext,
+		PopoverPresentation
+	} from './contracts.ts';
 
 	interface Props {
 		group: CaptureGroup;
-		camera: Camera;
-		stageWidth: number;
-		stageHeight: number;
-		effectiveMode: WorkspaceMode;
-		activeProviderLabel: string;
-		globalModelSummary: string;
-		modelOptions: readonly OcrModelOption[];
-		isTransitioning: boolean;
-		docked?: boolean;
+		presentation: PopoverPresentation;
+		ocr: CapturePopoverOcrContext;
+		isTransitioning?: boolean;
+		copied?: boolean;
 		captureIndex?: number;
-		onLatexChange: (latex: string) => void;
-		onChangeModel: (override: OcrModelSelection | null) => void;
-		onDblClick: (e: MouseEvent) => void;
-		onRerun: () => void;
-		onCopy: () => void;
-		onToggleZoom: () => void;
-		onDelete: () => void;
-		onClose: () => void;
+		actions: CapturePopoverActions;
 	}
 
 	let {
 		group,
-		camera,
-		stageWidth,
-		stageHeight,
-		effectiveMode,
-		activeProviderLabel,
-		globalModelSummary,
-		modelOptions,
-		isTransitioning,
-		docked = false,
+		presentation,
+		ocr,
+		isTransitioning = false,
+		copied = false,
 		captureIndex,
-		onLatexChange,
-		onChangeModel,
-		onDblClick,
-		onRerun,
-		onCopy,
-		onToggleZoom,
-		onDelete,
-		onClose
+		actions
 	}: Props = $props();
 
 	const statusId = $props.id();
-	let katexLoaded = $state(isKatexLoaded());
 
-	$effect(() => {
-		if (!group.latex.trim()) return;
-		if (isKatexLoaded()) {
-			katexLoaded = true;
-			return;
-		}
-		let cancelled = false;
-		void loadKatex()
-			.then(() => {
-				if (!cancelled) katexLoaded = true;
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	const layout = $derived(
-		docked || group.zoomed
-			? null
-			: computePopoverLayout(group.rect, camera, stageWidth, stageHeight)
-	);
-	const katexHtml = $derived.by(() => {
-		void katexLoaded;
-		return renderKatexSync(group.latex);
-	});
+	const isModal = $derived(presentation === 'modal');
 	const selectedModelValue = $derived(serializeModelSelection(group.modelOverride));
 	const isOverridden = $derived(group.modelOverride !== null);
-	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
-	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
-	const isDockedView = $derived(docked && !group.zoomed);
-	const undockedLabel = $derived(
+	const modalLabel = $derived(
 		captureIndex !== undefined ? `Captured LaTeX result ${captureIndex}` : 'Captured LaTeX result'
 	);
-	const progressMessage = $derived(group.ocrProgress?.message ?? `Running ${activeProviderLabel}…`);
+	const progressMessage = $derived(
+		group.ocrProgress?.message ?? `Running ${ocr.activeProviderLabel}…`
+	);
 
 	let wasRecognizing = false;
 	let lastAnnouncedError: string | null = null;
@@ -128,96 +75,27 @@
 </script>
 
 {#snippet popoverContent()}
-	{#if group.zoomed}
+	{#if isModal}
 		<div class="modal-actions" role="group" aria-label="Capture actions">
-			<button
-				type="button"
-				class="tab-btn"
-				onclick={onRerun}
-				disabled={group.isRecognizing}
-				aria-label="Re-run OCR"
-				title="Re-run OCR"
-			>
-				<Icon name="refresh-cw" size={14} class={group.isRecognizing ? 'blob-spin' : ''} />
-			</button>
-			<button
-				type="button"
-				class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
-				onclick={onCopy}
-				disabled={group.isRecognizing || !group.latex.trim()}
-				aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
-				title={group.copied ? 'Copied!' : 'Copy for LLM'}
-			>
-				<Icon name={group.copied ? 'check' : 'copy'} size={14} />
-			</button>
-			<button
-				type="button"
-				class="tab-btn"
-				onclick={onToggleZoom}
-				aria-label="Exit zoomed view"
-				title="Exit zoomed view"
-			>
-				<Icon name="minimize-2" size={14} />
-			</button>
-			<button
-				type="button"
-				class="tab-btn delete-capture-btn"
-				onclick={onDelete}
-				aria-label="Delete capture"
-				title="Delete capture"
-			>
-				<Icon name="trash" size={14} />
-			</button>
-			<button type="button" class="tab-btn" onclick={onClose} aria-label="Close" title="Close">
-				<Icon name="x" size={14} />
-			</button>
+			<CaptureActionBar
+				mode="modal"
+				isRecognizing={group.isRecognizing}
+				canCopy={Boolean(group.latex.trim())}
+				{copied}
+				{actions}
+			/>
 		</div>
-	{/if}
-	{#if docked && !group.zoomed}
+	{:else}
 		<div class="docked-header">
 			<span class="docked-title">Capture</span>
 			<div class="docked-actions" role="group" aria-label="Capture actions">
-				<button
-					type="button"
-					class="tab-btn"
-					onclick={onRerun}
-					disabled={group.isRecognizing}
-					aria-label="Re-run OCR"
-					title="Re-run OCR"
-				>
-					<Icon name="refresh-cw" size={14} class={group.isRecognizing ? 'blob-spin' : ''} />
-				</button>
-				<button
-					type="button"
-					class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
-					onclick={onCopy}
-					disabled={group.isRecognizing || !group.latex.trim()}
-					aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
-					title={group.copied ? 'Copied!' : 'Copy for LLM'}
-				>
-					<Icon name={group.copied ? 'check' : 'copy'} size={14} />
-				</button>
-				<button
-					type="button"
-					class="tab-btn"
-					onclick={onToggleZoom}
-					aria-label="Expand capture view"
-					title="Expand capture view"
-				>
-					<Icon name="maximize-2" size={14} />
-				</button>
-				<button
-					type="button"
-					class="tab-btn delete-capture-btn"
-					onclick={onDelete}
-					aria-label="Delete capture"
-					title="Delete capture"
-				>
-					<Icon name="trash" size={14} />
-				</button>
-				<button type="button" class="tab-btn" onclick={onClose} aria-label="Close" title="Close">
-					<Icon name="x" size={14} />
-				</button>
+				<CaptureActionBar
+					mode="docked"
+					isRecognizing={group.isRecognizing}
+					canCopy={Boolean(group.latex.trim())}
+					{copied}
+					{actions}
+				/>
 			</div>
 		</div>
 	{/if}
@@ -235,23 +113,18 @@
 		{:else if group.ocrError}
 			<p class="error" role="alert" aria-live="off">{group.ocrError}</p>
 		{:else}
-			<ScrollableMath class="katex-box" label="Rendered math formula">
-				{#if katexHtml}
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-					{@html katexHtml}
-				{:else if group.latex.trim()}
-					<code class="katex-fallback">{group.latex}</code>
-				{:else}
+			<MathPreview latex={group.latex} label="Rendered math formula" class="katex-box">
+				{#snippet empty()}
 					<span class="placeholder">Type LaTeX below to preview…</span>
-				{/if}
-			</ScrollableMath>
+				{/snippet}
+			</MathPreview>
 
 			<textarea
 				class="latex-input"
 				aria-label="LaTeX source"
 				placeholder="Edit LaTeX…"
 				value={group.latex}
-				oninput={(e) => onLatexChange(e.currentTarget.value)}
+				oninput={(e) => actions.onLatexChange(e.currentTarget.value)}
 				rows="2"
 				spellcheck="false"></textarea>
 		{/if}
@@ -266,25 +139,15 @@
 				>
 					{isOverridden ? 'This capture' : 'Global'}
 				</span>
-				<select
+				<OcrModelSelect
 					class={['model-select', { overridden: isOverridden }]}
-					aria-label="OCR model for this capture"
+					ariaLabel="OCR model for this capture"
 					value={selectedModelValue}
-					ondblclick={(e) => e.stopPropagation()}
-					onchange={(e) => onChangeModel(parseModelSelection(e.currentTarget.value))}
-				>
-					<option value="">Default ({globalModelSummary})</option>
-					<optgroup label="In-Browser ONNX">
-						{#each onnxOptions as opt (opt.value)}
-							<option value={opt.value}>{opt.label}</option>
-						{/each}
-					</optgroup>
-					<optgroup label="Other Providers">
-						{#each providerOptions as opt (opt.value)}
-							<option value={opt.value}>{opt.label}</option>
-						{/each}
-					</optgroup>
-				</select>
+					options={ocr.modelOptions}
+					defaultLabel="Default ({ocr.globalModelSummary})"
+					ondblclick={(e: MouseEvent) => e.stopPropagation()}
+					onchange={(val: string) => actions.onChangeModel(parseModelSelection(val))}
+				/>
 			</div>
 			{#if group.ocrNote}
 				<span class="popover-note" title={group.ocrNote}>
@@ -295,65 +158,34 @@
 	</div>
 {/snippet}
 
-{#if group.zoomed}
+{#if isModal}
 	<ModalDialog
 		open={true}
-		onClose={onToggleZoom}
-		ariaLabel={undockedLabel}
+		onClose={actions.onToggleZoom}
+		ariaLabel={modalLabel}
 		class="popover zoomed"
 		viewTransitionName={isTransitioning ? 'capture-popover-zoom' : undefined}
-		ondblclick={onDblClick}
+		ondblclick={actions.onDblClick}
 	>
 		{@render popoverContent()}
 	</ModalDialog>
 {:else}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<svelte:element
-		this={isDockedView ? 'div' : 'aside'}
-		class={[
-			'popover',
-			{
-				docked: isDockedView,
-				inline: !docked && Boolean(layout?.inline),
-				'select-passthrough': !docked && effectiveMode === 'select'
-			}
-		]}
+	<div
+		class="popover docked"
 		style:view-transition-name={isTransitioning ? 'capture-popover-zoom' : undefined}
-		style:left={layout ? `${layout.left}px` : undefined}
-		style:top={layout ? `${layout.top}px` : undefined}
-		style:width={layout && layout.width !== null ? `${layout.width}px` : undefined}
-		style:height={layout && layout.height !== null ? `${layout.height}px` : undefined}
-		aria-label={isDockedView ? undefined : undockedLabel}
-		ondblclick={onDblClick}
+		ondblclick={actions.onDblClick}
 	>
 		{@render popoverContent()}
-	</svelte:element>
+	</div>
 {/if}
 
 <style>
 	.popover {
-		position: absolute;
-		z-index: 26;
 		box-sizing: border-box;
-		width: 380px;
-		max-width: calc(100% - 32px);
-		background: var(--color-bg-subtle);
-		border: 1px solid var(--md-sys-color-outline-variant);
-		border-radius: var(--md-sys-shape-corner-medium);
-		box-shadow: var(--shadow-popover);
-		padding: 0;
 		display: flex;
 		flex-direction: column;
 		user-select: text;
-	}
-
-	.popover.inline {
-		box-sizing: border-box;
-		max-width: none;
-	}
-
-	.popover.select-passthrough {
-		pointer-events: none;
 	}
 
 	:global(dialog.popover.zoomed) {
@@ -374,63 +206,24 @@
 		left: 50%;
 		transform: translateX(-50%);
 		display: inline-flex;
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-md);
-		box-shadow: var(--shadow-sm);
-		background: var(--color-bg-subtle);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		border-radius: var(--md-sys-shape-corner-small);
+		box-shadow: var(--md-sys-elevation-level1);
+		background: var(--md-sys-color-surface-container);
 	}
 
-	.tab-btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 32px;
-		height: 28px;
-		padding: 0;
-		border: none;
-		border-radius: 0;
-		background: transparent;
-		color: var(--color-fg-muted);
-		cursor: pointer;
+	.modal-actions :global(.tab-btn:first-child) {
+		border-start-start-radius: calc(var(--md-sys-shape-corner-small) - 1px);
+		border-end-start-radius: calc(var(--md-sys-shape-corner-small) - 1px);
 	}
 
-	.modal-actions .tab-btn:first-child {
-		border-start-start-radius: calc(var(--radius-md) - 1px);
-		border-end-start-radius: calc(var(--radius-md) - 1px);
+	.modal-actions :global(.tab-btn:last-child) {
+		border-start-end-radius: calc(var(--md-sys-shape-corner-small) - 1px);
+		border-end-end-radius: calc(var(--md-sys-shape-corner-small) - 1px);
 	}
 
-	.modal-actions .tab-btn:last-child {
-		border-start-end-radius: calc(var(--radius-md) - 1px);
-		border-end-end-radius: calc(var(--radius-md) - 1px);
-	}
-
-	.tab-btn:focus-visible {
-		position: relative;
-		z-index: 1;
-	}
-
-	.tab-btn + .tab-btn {
-		border-left: 1px solid var(--color-border-subtle);
-	}
-
-	.tab-btn:hover:not(:disabled) {
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
-	}
-
-	.tab-btn:disabled {
-		opacity: 0.38;
-		cursor: not-allowed;
-	}
-
-	.copy-capture-btn.copied {
-		color: var(--color-success);
-		background: var(--color-success-subtle);
-	}
-
-	.delete-capture-btn:hover:not(:disabled) {
-		color: var(--color-danger);
-		background: var(--color-danger-subtle);
+	.modal-actions :global(.tab-btn + .tab-btn) {
+		border-inline-start: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.popover-body {
@@ -443,7 +236,6 @@
 		min-height: 0;
 	}
 
-	.popover.inline .popover-body,
 	:global(dialog.popover.zoomed) .popover-body {
 		padding: 14px 14px 50px;
 	}
@@ -463,22 +255,22 @@
 	progress {
 		width: 100%;
 		height: 6px;
-		accent-color: var(--color-accent);
+		accent-color: var(--md-sys-color-primary);
 	}
 
 	.status {
 		margin: 0;
 		font-size: var(--text-base);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.error {
 		margin: 0;
 		font-size: var(--text-sm);
-		color: var(--color-danger);
-		background: var(--color-danger-subtle);
+		color: var(--md-sys-color-error);
+		background: var(--md-sys-color-error-container);
 		padding: 8px 10px;
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-small);
 	}
 
 	.popover-body :global(.katex-box) {
@@ -494,17 +286,9 @@
 		margin-inline: auto;
 	}
 
-	.katex-fallback {
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		color: var(--color-fg-muted);
-		background: transparent;
-		padding: 0;
-	}
-
 	.placeholder {
 		font-size: var(--text-sm);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	.latex-input {
@@ -517,10 +301,10 @@
 		line-height: 1.5;
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--color-border-control);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 		resize: none;
 		transition:
 			border-color var(--motion) ease,
@@ -528,26 +312,26 @@
 	}
 
 	.latex-input:hover {
-		border-color: var(--color-border-control-strong);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.latex-input:focus {
-		border-color: var(--color-focus);
-		background: var(--color-bg-subtle);
+		border-color: var(--md-sys-color-primary);
+		background: var(--md-sys-color-surface-container);
 	}
 
 	.popover-model-bar {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1-5);
-		border-block-start: 1px solid var(--color-border-subtle);
-		padding-block-start: var(--space-2);
+		gap: var(--md-sys-space-1-5);
+		border-block-start: 1px solid var(--md-sys-color-outline-variant);
+		padding-block-start: var(--md-sys-space-2);
 	}
 
 	.model-picker-row {
 		display: flex;
 		align-items: center;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 		min-inline-size: 0;
 	}
 
@@ -558,54 +342,38 @@
 		line-height: 1.2;
 		padding-block: 3px;
 		padding-inline: 6px;
-		border-radius: var(--radius-xs);
-		background: var(--color-bg-muted);
-		color: var(--color-fg-subtle);
-		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface-subtle);
+		border: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.model-scope-badge.overridden {
-		background: var(--color-accent-subtle);
-		color: var(--color-accent);
-		border-color: color-mix(in oklch, var(--color-accent) 32%, transparent);
+		background: var(--md-sys-color-primary-container);
+		color: var(--md-sys-color-primary);
+		border-color: color-mix(in oklch, var(--md-sys-color-primary) 32%, transparent);
 	}
 
-	.model-select {
+	.model-picker-row :global(.model-select) {
 		flex: 1;
 		min-inline-size: 0;
-		font-family: var(--font-sans);
-		font-size: var(--text-xs);
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-3);
-		border: 1px solid var(--color-border-control);
-		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--md-sys-color-surface-container-high);
-		color: var(--color-fg);
-		cursor: pointer;
-		text-overflow: ellipsis;
-		transition:
-			border-color var(--motion) ease,
-			background-color var(--motion) ease;
 	}
 
-	.model-select:hover {
-		border-color: var(--color-border-control-strong);
-		background: var(--color-bg-subtle);
+	.model-picker-row :global(.model-select:hover) {
+		background: var(--md-sys-color-surface-container);
 	}
 
-	.model-select.overridden {
-		border-color: color-mix(in oklch, var(--color-accent) 45%, transparent);
-		background: var(--color-bg-subtle);
-	}
-
-	.model-select:focus-visible {
-		outline: 2px solid var(--color-focus);
-		outline-offset: 1px;
+	.model-picker-row :global(.model-select.overridden) {
+		border-color: color-mix(in oklch, var(--md-sys-color-primary) 45%, transparent);
+		background: var(--md-sys-color-surface-container);
 	}
 
 	.popover-note {
 		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -619,7 +387,7 @@
 		border-radius: var(--md-sys-shape-corner-medium);
 		border: 1px solid var(--md-sys-color-outline-variant);
 		box-shadow: none;
-		background: var(--color-bg);
+		background: var(--md-sys-color-surface);
 		overflow: hidden;
 	}
 
@@ -627,11 +395,11 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-2-5);
-		border-block-end: 1px solid var(--color-border-subtle);
-		background: var(--color-bg-subtle);
+		gap: var(--md-sys-space-2);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2-5);
+		border-block-end: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface-container);
 	}
 
 	.docked-title {
@@ -639,7 +407,7 @@
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.docked-actions {

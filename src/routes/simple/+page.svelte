@@ -8,7 +8,7 @@
 		() => import('#lib/components/simple/SimpleCropModal.svelte')
 	);
 	const cameraCaptureModal = createLazyComponent(
-		() => import('#lib/components/workspace/CameraCaptureModal.svelte')
+		() => import('#lib/components/shared/CameraCaptureModal.svelte')
 	);
 </script>
 
@@ -19,22 +19,17 @@
 	import SimpleHeader from '#lib/components/simple/SimpleHeader.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
-	import Toast from '#lib/components/ui/Toast.svelte';
-	import { fetchSampleMathBlob, type SampleMathImage } from '#lib/ocr/samples.ts';
+	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
+	import type { SampleMathImage } from '#lib/ocr/samples.ts';
 	import { getSharedOcrSettingsStore, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrModelSelection } from '#lib/ocr/types.ts';
 	import { SimpleOcrController } from '#lib/simple/controller.svelte.ts';
 	import type { NormalizedRect, SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
-	import {
-		loadThemePreference,
-		nextThemePreference,
-		resolveTheme,
-		saveThemePreference,
-		type ThemePreference
-	} from '#lib/theme.ts';
-	import { ToastStore } from '#lib/ui/toast.svelte.ts';
+	import { themeStore } from '#lib/theme.svelte.ts';
+	import { toastStore } from '#lib/ui/toast.svelte.ts';
 
 	const ocrSettings = getSharedOcrSettingsStore();
+	const sampleLoader = new SampleLoader();
 
 	const controller = new SimpleOcrController({
 		recognizeWithModel: (input, override, options) =>
@@ -42,25 +37,12 @@
 		getModelLabel: (override) => ocrSettings.getSelectionLabel(override)
 	});
 
-	let themePref = $state<ThemePreference>(loadThemePreference());
-	let systemPrefersDark = $state(
-		typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
-	);
 	let settingsOpen = $state(false);
 	let cameraOpen = $state(false);
 	let inspectedTurn = $state<SimpleTurn | null>(null);
 	let dragDepth = $state(0);
 
-	const resolvedTheme = $derived(resolveTheme(themePref, systemPrefersDark));
-	const themeLabel = $derived(
-		themePref === 'system' ? 'System' : themePref === 'light' ? 'Light' : 'Dark'
-	);
-
-	const loadErrorToast = new ToastStore();
 	const activeModelValue = $derived(serializeModelSelection(ocrSettings.activeModelSelection));
-	const activeToast = $derived(
-		loadErrorToast.message ?? controller.toastMessage ?? ocrSettings.cacheToast
-	);
 
 	$effect(() => {
 		if (!settingsOpen || ocrSettingsPanel.Component) return;
@@ -68,7 +50,7 @@
 		void ocrSettingsPanel.load().catch(() => {
 			if (cancelled) return;
 			settingsOpen = false;
-			loadErrorToast.show('Could not load OCR settings. Check your connection and try again.');
+			toastStore.show('Could not load OCR settings. Check your connection and try again.');
 		});
 		return () => {
 			cancelled = true;
@@ -81,7 +63,7 @@
 		void simpleCropModal.load().catch(() => {
 			if (cancelled) return;
 			controller.cancelStaged();
-			loadErrorToast.show('Could not load image preview. Check your connection and try again.');
+			toastStore.show('Could not load image preview. Check your connection and try again.');
 		});
 		return () => {
 			cancelled = true;
@@ -94,38 +76,16 @@
 		void cameraCaptureModal.load().catch(() => {
 			if (cancelled) return;
 			cameraOpen = false;
-			loadErrorToast.show('Could not load camera capture. Check your connection and try again.');
+			toastStore.show('Could not load camera capture. Check your connection and try again.');
 		});
 		return () => {
 			cancelled = true;
 		};
 	});
 
-	$effect(() => {
-		if (typeof document !== 'undefined') {
-			document.documentElement.dataset.theme = resolvedTheme;
-		}
-	});
-
-	$effect(() => {
-		if (typeof window === 'undefined') return;
-		const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-		const onThemeChange = (e: MediaQueryListEvent) => {
-			systemPrefersDark = e.matches;
-		};
-		mediaQuery.addEventListener('change', onThemeChange);
-		return () => mediaQuery.removeEventListener('change', onThemeChange);
-	});
-
 	onDestroy(() => {
 		controller.dispose();
-		loadErrorToast.dispose();
 	});
-
-	function cycleTheme() {
-		themePref = nextThemePreference(themePref);
-		saveThemePreference(themePref);
-	}
 
 	function handlePaste(event: ClipboardEvent) {
 		const items = event.clipboardData?.items;
@@ -187,13 +147,8 @@
 		controller.clear();
 	}
 
-	async function handleTrySample(sample: SampleMathImage) {
-		try {
-			const blob = await fetchSampleMathBlob(sample);
-			await controller.stageBlob(blob, sample.fileName);
-		} catch {
-			// Ignore fetch failure; user can still pick or paste an image
-		}
+	function handleTrySample(sample: SampleMathImage) {
+		void sampleLoader.load(sample, (blob, s) => controller.stageBlob(blob, s.fileName));
 	}
 </script>
 
@@ -213,18 +168,18 @@
 	/>
 </svelte:head>
 
-<div class="simple-shell" data-theme={resolvedTheme}>
+<div class="simple-shell" data-theme={themeStore.resolvedTheme}>
 	<a class="skip-link" href="#simple-main">Skip to feed</a>
 
 	<SimpleHeader
 		activeModelSummary={ocrSettings.activeModelSummary}
 		activeModelCacheState={ocrSettings.activeModelCacheState}
 		{settingsOpen}
-		{themePref}
-		{themeLabel}
+		themePref={themeStore.themePref}
+		themeLabel={themeStore.themeLabel}
 		hasTurns={controller.turns.length > 0}
 		onOpenSettings={() => (settingsOpen = !settingsOpen)}
-		onCycleTheme={cycleTheme}
+		onCycleTheme={() => themeStore.cycle()}
 		onClear={handleClear}
 	/>
 
@@ -233,6 +188,7 @@
 		{activeModelValue}
 		modelOptions={ocrSettings.modelOptions}
 		activeModelCacheStatus={ocrSettings.activeOnnxCacheStatus}
+		loadingSampleId={sampleLoader.loadingSampleId}
 		onInspectImage={(turn: SimpleTurn) => (inspectedTurn = turn)}
 		onCancel={controller.cancelTurn}
 		onUpdateLatex={controller.updateLatex}
@@ -240,8 +196,8 @@
 		onRerun={controller.rerunTurn}
 		onDelete={handleDeleteTurn}
 		onOpenSettings={() => (settingsOpen = true)}
-		onTrySample={(sample: SampleMathImage) => void handleTrySample(sample)}
-		onLoadError={(message: string) => loadErrorToast.show(message)}
+		onTrySample={handleTrySample}
+		onLoadError={(message: string) => toastStore.show(message)}
 	/>
 
 	<SimpleComposer
@@ -258,8 +214,6 @@
 			</div>
 		</div>
 	{/if}
-
-	<Toast message={activeToast} />
 
 	{#if controller.staged !== null && simpleCropModal.Component}
 		{@const SimpleCropModal = simpleCropModal.Component}
@@ -344,21 +298,21 @@
 		block-size: 100dvh;
 		display: flex;
 		flex-direction: column;
-		background: var(--color-bg);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface);
 		overflow: hidden;
 	}
 
 	.skip-link {
 		position: fixed;
-		inset-block-start: var(--space-3);
-		inset-inline-start: var(--space-3);
+		inset-block-start: var(--md-sys-space-3);
+		inset-inline-start: var(--md-sys-space-3);
 		z-index: 100;
-		padding-inline: var(--space-3);
-		padding-block: var(--space-2);
-		border-radius: var(--radius-sm);
-		background: var(--color-accent);
-		color: var(--color-accent-fg);
+		padding-inline: var(--md-sys-space-3);
+		padding-block: var(--md-sys-space-2);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-primary);
+		color: var(--md-sys-color-on-primary);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		text-decoration: none;
@@ -375,7 +329,7 @@
 		z-index: 50;
 		display: grid;
 		place-items: center;
-		background: var(--color-backdrop);
+		background: var(--md-sys-color-scrim);
 		backdrop-filter: blur(4px);
 		pointer-events: none;
 	}
@@ -384,15 +338,15 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: var(--space-2);
-		padding: var(--space-4);
-		border-radius: var(--radius-sheet);
-		border: 2px dashed var(--color-info);
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
+		gap: var(--md-sys-space-2);
+		padding: var(--md-sys-space-4);
+		border-radius: var(--md-sys-shape-corner-large);
+		border: 2px dashed var(--md-sys-color-secondary);
+		background: var(--md-sys-color-surface-container);
+		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-base);
 		font-weight: 500;
-		box-shadow: var(--shadow-popover);
+		box-shadow: var(--md-sys-elevation-level2);
 	}
 
 	:global(dialog.simple-settings-dialog) {
@@ -402,14 +356,14 @@
 		margin-block-end: 0;
 		border-end-start-radius: 0;
 		border-end-end-radius: 0;
-		border-start-start-radius: var(--radius-sheet);
-		border-start-end-radius: var(--radius-sheet);
+		border-start-start-radius: var(--md-sys-shape-corner-large);
+		border-start-end-radius: var(--md-sys-shape-corner-large);
 	}
 
 	@media (min-width: 40rem) {
 		:global(dialog.simple-settings-dialog) {
 			margin: auto;
-			border-radius: var(--radius-lg);
+			border-radius: var(--md-sys-shape-corner-medium);
 		}
 	}
 
@@ -423,21 +377,21 @@
 		flex-direction: column;
 		flex: 1 1 auto;
 		min-block-size: 0;
-		gap: var(--space-2);
-		padding: var(--space-3);
+		gap: var(--md-sys-space-2);
+		padding: var(--md-sys-space-3);
 	}
 
 	.lightbox-header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.lightbox-meta {
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.lightbox-close {
@@ -447,15 +401,15 @@
 		inline-size: 2rem;
 		block-size: 2rem;
 		border: 1px solid transparent;
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-small);
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 	}
 
 	.lightbox-close:hover {
-		background: var(--color-bg-muted);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface-container-high);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.lightbox-stage {
@@ -463,8 +417,8 @@
 		place-items: center;
 		overflow: auto;
 		max-block-size: 76dvh;
-		border-radius: var(--radius-md);
-		background: var(--color-bg);
+		border-radius: var(--md-sys-shape-corner-small);
+		background: var(--md-sys-color-surface);
 	}
 
 	.lightbox-img {

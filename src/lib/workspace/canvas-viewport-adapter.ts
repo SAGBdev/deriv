@@ -1,6 +1,7 @@
-import { flushSync } from 'svelte';
-import { fitCameraToRects } from '#lib/canvas/camera.ts';
+import { fitCameraToRects, screenToWorld } from '#lib/canvas/camera.ts';
+import { placeTiledRect } from '#lib/canvas/geometry.ts';
 import type { Camera, Rect } from '#lib/canvas/types.ts';
+import { MIN_CAPTURE_SIZE } from './types.ts';
 
 export interface ViewportRect {
 	left: number;
@@ -206,50 +207,6 @@ export class CanvasViewportAdapter<TCanvas extends ViewportCanvasLike = HTMLCanv
 	}
 }
 
-export function browserPrefersReducedMotion(): boolean {
-	return (
-		typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-	);
-}
-
-export function browserRunViewTransition(
-	apply: () => void,
-	onBeforeStart: () => void,
-	onFinished: () => void
-): void {
-	if (
-		!browserPrefersReducedMotion() &&
-		typeof document !== 'undefined' &&
-		typeof document.startViewTransition === 'function'
-	) {
-		flushSync(onBeforeStart);
-		const transition = document.startViewTransition(() => {
-			flushSync(apply);
-		});
-		void transition.finished.finally(onFinished);
-	} else {
-		apply();
-	}
-}
-
-export function browserOpenImageFilePicker(onFileSelected: (file: File) => void): void {
-	if (typeof document === 'undefined') return;
-	const input = document.createElement('input');
-	input.type = 'file';
-	input.accept = 'image/*';
-	input.onchange = () => {
-		const file = input.files?.[0];
-		if (file && file.type.startsWith('image/')) {
-			onFileSelected(file);
-		}
-	};
-	input.click();
-}
-
-export function browserHasOpenNativeDialog(): boolean {
-	return typeof document !== 'undefined' && document.querySelector('dialog[open]') !== null;
-}
-
 export function getViewportCenter(viewport: {
 	getStageSize?: () => { width: number; height: number };
 	getCanvasRect: () => ViewportRect;
@@ -261,6 +218,42 @@ export function getViewportCenter(viewport: {
 	return { x: width / 2, y: height / 2, width, height };
 }
 
-export function browserHasTextSelection(): boolean {
-	return typeof window !== 'undefined' && Boolean(window.getSelection()?.toString());
+export function fitImageSizeToViewport(
+	imageSize: { width: number; height: number },
+	stageSize: { width: number; height: number },
+	camera: Camera
+): { width: number; height: number } {
+	const scale = Math.min(
+		1,
+		(stageSize.width * 0.65) / camera.zoom / imageSize.width,
+		(stageSize.height * 0.55) / camera.zoom / imageSize.height
+	);
+	return {
+		width: Math.max(MIN_CAPTURE_SIZE, imageSize.width * scale),
+		height: Math.max(MIN_CAPTURE_SIZE, imageSize.height * scale)
+	};
+}
+
+export function computeViewportTiledRect(
+	itemSize: { width: number; height: number },
+	stageSize: { width: number; height: number },
+	camera: Camera,
+	existingRects: readonly Rect[],
+	anchorWorld?: { x: number; y: number }
+): Rect {
+	const anchor = anchorWorld ?? screenToWorld(stageSize.width / 2, stageSize.height / 2, camera);
+	const origin = screenToWorld(0, 0, camera);
+	return placeTiledRect(
+		anchor,
+		itemSize.width,
+		itemSize.height,
+		existingRects,
+		{
+			x: origin.x,
+			y: origin.y,
+			width: stageSize.width / camera.zoom,
+			height: stageSize.height / camera.zoom
+		},
+		24 / camera.zoom
+	);
 }

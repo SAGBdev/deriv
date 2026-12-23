@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/camera.ts';
+import { computeBounds } from '#lib/canvas/geometry.ts';
 import type { Stroke } from '#lib/canvas/types.ts';
 import { computeCaptureChains } from './graph.ts';
 import { CanvasDocumentState, diffImages, diffStrokes } from './canvas-document-state.svelte.ts';
@@ -32,19 +32,15 @@ function makeGroup(id: string, x: number, y: number): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
-function makeImage(id: string, x: number, y: number, blob?: Blob): CanvasImage {
+function makeImage(id: string, x: number, y: number): CanvasImage {
 	return {
 		id,
 		rect: { x, y, width: 80, height: 40 },
-		canvas: {} as HTMLCanvasElement,
-		persistedBlob: blob
+		canvas: {} as HTMLCanvasElement
 	};
 }
 
@@ -151,18 +147,16 @@ describe('CanvasDocumentState', () => {
 			removedIds: ['s2']
 		});
 
-		const blobA = new Blob(['a']);
-		const blobB = new Blob(['b']);
-		const img1 = makeImage('img1', 0, 0, blobA);
-		const img2 = makeImage('img2', 10, 10, blobA);
-		const img1Updated = makeImage('img1', 0, 0, blobB);
+		const img1 = makeImage('img1', 0, 0);
+		const img2 = makeImage('img2', 10, 10);
+		const img1Updated = makeImage('img1', 5, 0);
 		expect(diffImages([img1, img2], [img1Updated])).toEqual({
 			changedIds: ['img1'],
 			removedIds: ['img2']
 		});
 	});
 
-	it('reconciles persistedBlob across live images and undo/redo history stacks', () => {
+	it('stores image blobs in a registry across undo/redo, clones on paste, and evicts unreferenced IDs', () => {
 		const doc = new CanvasDocumentState();
 		const img = makeImage('i1', 0, 0);
 		doc.addImage(img);
@@ -170,11 +164,59 @@ describe('CanvasDocumentState', () => {
 		doc.images[0].rect = { x: 50, y: 50, width: 80, height: 40 };
 
 		const blob = new Blob(['compressed']);
-		expect(doc.reconcileImagePersistedBlob('i1', blob)).toBe(true);
-		expect(doc.images[0].persistedBlob).toBe(blob);
+		expect(doc.setImageBlobIfReferenced('i1', blob)).toBe('live');
+		expect(doc.getImageBlob('i1')).toBe(blob);
 
+		// Undo preserves blob lookup without mutating snapshots
 		doc.undo({ selectedCaptureIds: [], selectedImageIds: [], selectedLinkId: null });
-		expect(doc.images[0].persistedBlob).toBe(blob);
+		expect(doc.getImageBlob('i1')).toBe(blob);
+
+		// Redo still sees the same blob
+		doc.redo({ selectedCaptureIds: [], selectedImageIds: [], selectedLinkId: null });
+		expect(doc.getImageBlob('i1')).toBe(blob);
+
+		// Copy, delete live image, and paste: pasted image gets its own cloned registry entry
+		expect(
+			doc.copySelection({
+				selectedImageSet: new Set(['i1']),
+				selectedCaptureIds: []
+			})
+		).toBe(true);
+		doc.deleteSelection({
+			selectedCaptureIds: [],
+			selectedImageSet: new Set(['i1']),
+			selectedLinkId: null
+		});
+		expect(doc.images).toHaveLength(0);
+		// Still referenced by undo snapshot and clipboard bundle
+		expect(doc.getImageBlob('i1')).toBe(blob);
+
+		const pasted = doc.pasteCopiedCaptures({ x: 100, y: 100, width: 80, height: 40 });
+		expect(pasted).not.toBeNull();
+		expect(pasted!.images).toHaveLength(1);
+		expect(pasted!.images[0].id).not.toBe('i1');
+		expect(doc.getImageBlob(pasted!.images[0].id)).toBe(blob);
+
+		// Non-referenced IDs are rejected and not stored
+		expect(doc.setImageBlobIfReferenced('missing-id', new Blob(['x']))).toBe('none');
+		expect(doc.getImageBlob('missing-id')).toBeUndefined();
+
+		// Full clear evicts all entries
+		doc.clearDocument(true);
+		expect(doc.getImageBlob('i1')).toBeUndefined();
+		expect(doc.getImageBlob(pasted!.images[0].id)).toBeUndefined();
+	});
+
+	it('evicts blob entries when image is only dropped after clearing document history', () => {
+		const doc = new CanvasDocumentState();
+		const img = makeImage('temp-img', 0, 0);
+		doc.addImage(img);
+		doc.setImageBlob('temp-img', new Blob(['temp']));
+		expect(doc.getImageBlob('temp-img')).toBeInstanceOf(Blob);
+
+		// Soft clear without history still evicts because no snapshot/clipboard references temp-img
+		doc.clearDocument(false);
+		expect(doc.getImageBlob('temp-img')).toBeUndefined();
 	});
 
 	it('nudges captures and translates contained strokes with undo support', () => {
