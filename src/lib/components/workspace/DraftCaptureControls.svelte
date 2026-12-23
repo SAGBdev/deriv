@@ -108,7 +108,7 @@
 				aria-label="Narrower capture box"
 				title="Narrower (Shift+ArrowLeft)"
 			>
-				W−
+				Narrower
 			</button>
 			<button
 				type="button"
@@ -118,7 +118,7 @@
 				aria-label="Wider capture box"
 				title="Wider (Shift+ArrowRight)"
 			>
-				W+
+				Wider
 			</button>
 			<button
 				type="button"
@@ -128,7 +128,7 @@
 				aria-label="Shorter capture box"
 				title="Shorter (Shift+ArrowUp)"
 			>
-				H−
+				Shorter
 			</button>
 			<button
 				type="button"
@@ -138,7 +138,7 @@
 				aria-label="Taller capture box"
 				title="Taller (Shift+ArrowDown)"
 			>
-				H+
+				Taller
 			</button>
 		</div>
 
@@ -188,6 +188,7 @@
 
 	.control-cluster {
 		display: inline-flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--md-sys-space-1);
 	}
@@ -215,6 +216,14 @@
 	.inline-btn:hover {
 		background: var(--md-sys-color-surface-container-high);
 		border-color: var(--md-sys-color-outline-strong);
+	}
+
+	.resize-btn {
+		inline-size: auto;
+		block-size: auto;
+		padding-block: var(--md-sys-space-0-5);
+		padding-inline: var(--md-sys-space-1-5);
+		white-space: nowrap;
 	}
 
 	.inline-primary-btn,

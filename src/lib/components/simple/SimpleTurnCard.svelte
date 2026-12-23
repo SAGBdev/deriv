@@ -284,7 +284,9 @@
 
 				{#if editing}
 					<div class="latex-editor">
-						<label class="sr-only" for={editorId}>LaTeX source for recognition {index}</label>
+						<label class="latex-editor-label" for={editorId}>
+							LaTeX source for recognition {index}
+						</label>
 						<textarea
 							id={editorId}
 							class="ui-input latex-textarea"
@@ -572,6 +574,14 @@
 	.latex-editor {
 		display: flex;
 		flex-direction: column;
+		gap: var(--md-sys-space-1);
+	}
+
+	.latex-editor-label {
+		font-size: var(--text-xs);
+		font-weight: 500;
+		line-height: var(--leading-tight);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.latex-textarea {

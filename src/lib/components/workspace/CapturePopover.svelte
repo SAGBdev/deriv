@@ -36,11 +36,30 @@
 		actions
 	}: Props = $props();
 
-	const statusId = $props.id();
+	const uid = $props.id();
+	const statusId = `${uid}-status`;
+	const latexId = `${uid}-latex`;
 
 	const isModal = $derived(presentation === 'modal');
 	const selectedModelValue = $derived(serializeModelSelection(group.modelOverride));
 	const isOverridden = $derived(group.modelOverride !== null);
+	const captureTitle = $derived(captureIndex !== undefined ? `Capture ${captureIndex}` : 'Capture');
+	const actionsLabel = $derived(
+		captureIndex !== undefined ? `Capture ${captureIndex} actions` : 'Capture actions'
+	);
+	const formulaLabel = $derived(
+		captureIndex !== undefined
+			? `Rendered math formula for capture ${captureIndex}`
+			: 'Rendered math formula'
+	);
+	const latexLabel = $derived(
+		captureIndex !== undefined ? `LaTeX source for capture ${captureIndex}` : 'LaTeX source'
+	);
+	const modelAriaLabel = $derived(
+		captureIndex !== undefined
+			? `OCR model for capture ${captureIndex}`
+			: 'OCR model for this capture'
+	);
 	const modalLabel = $derived(
 		captureIndex !== undefined ? `Captured LaTeX result ${captureIndex}` : 'Captured LaTeX result'
 	);
@@ -76,24 +95,26 @@
 
 {#snippet popoverContent()}
 	{#if isModal}
-		<div class="ui-btn-group modal-actions" role="group" aria-label="Capture actions">
+		<div class="ui-btn-group modal-actions" role="group" aria-label={actionsLabel}>
 			<CaptureActionBar
 				mode="modal"
 				isRecognizing={group.isRecognizing}
 				canCopy={Boolean(group.latex.trim())}
 				{copied}
+				{captureIndex}
 				{actions}
 			/>
 		</div>
 	{:else}
 		<div class="ui-panel-header docked-header">
-			<span class="ui-label docked-title">Capture</span>
-			<div class="docked-actions" role="group" aria-label="Capture actions">
+			<span class="ui-label docked-title">{captureTitle}</span>
+			<div class="docked-actions" role="group" aria-label={actionsLabel}>
 				<CaptureActionBar
 					mode="docked"
 					isRecognizing={group.isRecognizing}
 					canCopy={Boolean(group.latex.trim())}
 					{copied}
+					{captureIndex}
 					{actions}
 				/>
 			</div>
@@ -113,20 +134,23 @@
 		{:else if group.ocrError}
 			<p class="error" role="alert" aria-live="off">{group.ocrError}</p>
 		{:else}
-			<MathPreview latex={group.latex} label="Rendered math formula" class="katex-box">
+			<MathPreview latex={group.latex} label={formulaLabel} class="katex-box">
 				{#snippet empty()}
 					<span class="placeholder">Type LaTeX below to preview…</span>
 				{/snippet}
 			</MathPreview>
 
-			<textarea
-				class="ui-input latex-input"
-				aria-label="LaTeX source"
-				placeholder="Edit LaTeX…"
-				value={group.latex}
-				oninput={(e) => actions.onLatexChange(e.currentTarget.value)}
-				rows="2"
-				spellcheck="false"></textarea>
+			<div class="latex-field">
+				<label class="latex-label" for={latexId}>{latexLabel}</label>
+				<textarea
+					id={latexId}
+					class="ui-input latex-input"
+					placeholder="Edit LaTeX…"
+					value={group.latex}
+					oninput={(e) => actions.onLatexChange(e.currentTarget.value)}
+					rows="2"
+					spellcheck="false"></textarea>
+			</div>
 		{/if}
 
 		<div class="popover-model-bar">
@@ -141,7 +165,7 @@
 				</span>
 				<OcrModelSelect
 					class={['model-select', { overridden: isOverridden }]}
-					ariaLabel="OCR model for this capture"
+					ariaLabel={modelAriaLabel}
 					value={selectedModelValue}
 					options={ocr.modelOptions}
 					defaultLabel="Default ({ocr.globalModelSummary})"
@@ -270,6 +294,19 @@
 	.placeholder {
 		font-size: var(--text-sm);
 		color: var(--md-sys-color-on-surface-subtle);
+	}
+
+	.latex-field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--md-sys-space-1);
+	}
+
+	.latex-label {
+		font-size: var(--text-xs);
+		font-weight: 500;
+		line-height: var(--leading-tight);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.latex-input {

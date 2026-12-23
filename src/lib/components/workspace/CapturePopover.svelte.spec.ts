@@ -167,7 +167,7 @@ describe('CapturePopover model selector', () => {
 		expect((dialogEl as HTMLDialogElement).open).toBe(true);
 		expect(dialogEl.contains(document.activeElement)).toBe(true);
 
-		await page.getByRole('button', { name: 'Exit zoomed view' }).click();
+		await page.getByRole('button', { name: 'Exit zoomed view for capture 2' }).click();
 		expect(onToggleZoom).toHaveBeenCalledTimes(1);
 
 		await rendered.rerender({
@@ -203,5 +203,43 @@ describe('CapturePopover model selector', () => {
 		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
 		expect(renderKatexSpy).toHaveBeenCalledWith('\\frac{a}{b}');
 		expect(view.container.querySelector('.katex-box .katex')).not.toBeNull();
+	});
+
+	it('associates a persistent visible label with the LaTeX textarea and indexes docked controls when captureIndex is provided', async () => {
+		const { container } = await render(CapturePopover, {
+			group: makeGroup({ latex: 'a^2 + b^2 = c^2' }),
+			captureIndex: 2,
+			presentation: 'docked',
+			ocr: makeOcr(),
+			actions: makeActions()
+		});
+
+		await expect.element(page.getByText('Capture 2', { exact: true })).toBeVisible();
+		await expect.element(page.getByRole('group', { name: 'Capture 2 actions' })).toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Re-run OCR for capture 2' }))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Copy capture 2 for LLM' }))
+			.toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Expand capture 2 view' })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Delete capture 2' })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Close capture 2' })).toBeVisible();
+		await expect
+			.element(page.getByRole('combobox', { name: 'OCR model for capture 2' }))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('region', { name: 'Rendered math formula for capture 2' }))
+			.toBeVisible();
+
+		const textarea = page.getByRole('textbox', { name: 'LaTeX source for capture 2' });
+		await expect.element(textarea).toBeVisible();
+		await expect.element(textarea).toHaveValue('a^2 + b^2 = c^2');
+		const label = container.querySelector<HTMLLabelElement>('label.latex-label');
+		expect(label).not.toBeNull();
+		expect(label?.htmlFor).toBe(textarea.element().id);
+		await expect
+			.element(page.getByText('LaTeX source for capture 2', { exact: true }))
+			.toBeVisible();
 	});
 });

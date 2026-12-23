@@ -184,9 +184,13 @@ describe('Workspace keyboard accessibility', () => {
 		await dragCaptureBox(340, 200, 460, 280, 51);
 		await dragCaptureBox(600, 200, 720, 280, 52);
 
-		// Open first capture to verify InspectorPanel roving tabs + tabpanel wiring + ScrollableMath
-		const openBtns = page.getByRole('button', { name: 'Open captured formula' });
-		await openBtns.first().click();
+		// Wait for Mock OCR to settle and auto-open both captures in InspectorPanel
+		await expect
+			.element(page.getByRole('button', { name: 'Close capture 1 formula' }))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Close capture 2 formula' }))
+			.toBeVisible();
 
 		const inspectorTab = page.getByRole('tab', { name: 'Inspector' });
 		const outlineTab = page.getByRole('tab', { name: /Outline/i });
@@ -200,7 +204,9 @@ describe('Workspace keyboard accessibility', () => {
 
 		// ScrollableMath in CapturePopover
 		await expect
-			.element(page.getByRole('region', { name: 'Rendered math formula' }).first())
+			.element(
+				page.getByRole('region', { name: /^Rendered math formula for capture \d+$/ }).first()
+			)
 			.toHaveAttribute('tabindex', '0');
 
 		// ArrowRight switches Inspector -> Outline tab and updates aria-labelledby
@@ -213,23 +219,27 @@ describe('Workspace keyboard accessibility', () => {
 		expect(document.activeElement).toBe(outlineTab.element());
 
 		// Inline Move mode via click + directional button + undo
-		const moveBtns = page.getByRole('button', { name: 'Move capture' });
+		const moveBtns = page.getByRole('button', { name: 'Move capture 1' });
 		const firstTabAnchor = moveBtns.first().element().closest('.capture-tab-anchor') as HTMLElement;
 		const leftBefore = firstTabAnchor.getBoundingClientRect().left;
 		await moveBtns.first().click();
-		await expect.element(page.getByRole('group', { name: 'Move capture controls' })).toBeVisible();
-		await page.getByRole('button', { name: 'Move capture right' }).click();
+		await expect
+			.element(page.getByRole('group', { name: 'Move capture 1 controls' }))
+			.toBeVisible();
+		await page.getByRole('button', { name: 'Move capture 1 right' }).click();
 		expect(firstTabAnchor.getBoundingClientRect().left).toBeGreaterThan(leftBefore);
-		await page.getByRole('button', { name: 'Finish moving capture' }).click();
+		await page.getByRole('button', { name: 'Done moving capture 1' }).click();
 
 		// Undo reverts the nudge
 		await page.getByRole('button', { name: 'Undo' }).click();
 		expect(Math.round(firstTabAnchor.getBoundingClientRect().left)).toBe(Math.round(leftBefore));
 
 		// Inline Link picker links the two captures without dragging
-		const linkBtns = page.getByRole('button', { name: 'Link to another capture' });
+		const linkBtns = page.getByRole('button', { name: 'Link capture 1 to another capture' });
 		await linkBtns.first().click();
-		const linkPicker = page.getByRole('group', { name: 'Select target capture to link' });
+		const linkPicker = page.getByRole('group', {
+			name: 'Select target capture to link from capture 1'
+		});
 		await expect.element(linkPicker).toBeVisible();
 		await linkPicker.getByRole('button', { name: /Capture 2/i }).click();
 		await expect

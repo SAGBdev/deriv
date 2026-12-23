@@ -1,3 +1,4 @@
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
@@ -152,5 +153,41 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		await expect
 			.poll(() => document.activeElement)
 			.toBe(document.querySelector('[data-capture-id="g1"] .tab-link-handle'));
+	});
+
+	it('preserves 1-based capture indices when earlier captures are culled and matches Done label in name', async () => {
+		const offscreenFirst = makeGroup('off-1', 3000, 3000);
+		const visibleSecond = makeGroup('vis-2', 200, 200);
+
+		await render(CaptureTabBar, {
+			groups: [offscreenFirst, visibleSecond],
+			camera: { x: 0, y: 0, zoom: 1 },
+			state: {
+				selectedIds: new Set<string>(['vis-2']),
+				movingCaptureId: 'vis-2',
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions: baseHandlers()
+		});
+
+		await expect.element(page.getByRole('group', { name: 'Capture 2 actions' })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Move capture 2' })).toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Link capture 2 to another capture' }))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Open capture 2 formula' }))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('group', { name: 'Move capture 2 controls' }))
+			.toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Move capture 2 up' })).toBeVisible();
+
+		const doneBtn = page.getByRole('button', { name: 'Done moving capture 2' });
+		await expect.element(doneBtn).toBeVisible();
+		const doneEl = doneBtn.element();
+		expect(doneEl.textContent?.trim()).toBe('Done');
+		expect(doneEl.getAttribute('aria-label')?.startsWith('Done')).toBe(true);
 	});
 });

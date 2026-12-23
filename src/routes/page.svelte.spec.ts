@@ -256,7 +256,7 @@ describe('+page.svelte', () => {
 		expect(firstTab.classList.contains('selected')).toBe(true);
 
 		// Wait for OCR to populate latex before copying
-		const textarea = page.getByRole('textbox', { name: 'LaTeX source' });
+		const textarea = page.getByRole('textbox', { name: 'LaTeX source for capture 1' });
 		await expect.element(textarea).toBeVisible();
 		await expect.poll(() => (textarea.element() as HTMLTextAreaElement).value).toContain('\\int');
 
@@ -303,7 +303,7 @@ describe('+page.svelte', () => {
 		await page.getByRole('button', { name: 'Write' }).click();
 
 		// Dragging the Move handle in Write mode repositions the capture group
-		const moveHandle = tabs[0].querySelector('[aria-label="Move capture"]')!;
+		const moveHandle = tabs[0].querySelector('[aria-label="Move capture 1"]')!;
 		const beforeRect = tabs[0].getBoundingClientRect();
 		moveHandle.dispatchEvent(
 			new PointerEvent('pointerdown', {
@@ -551,7 +551,7 @@ describe('+page.svelte', () => {
 		const centerY = stageRect.top + stageRect.height / 2;
 		await dragCapture(centerX - 70, centerY - 40, centerX + 70, centerY + 40, 62);
 
-		const textarea = page.getByRole('textbox', { name: 'LaTeX source' });
+		const textarea = page.getByRole('textbox', { name: 'LaTeX source for capture 1' });
 		await expect.element(textarea).toBeVisible();
 		await expect.poll(() => (textarea.element() as HTMLTextAreaElement).value).toContain('\\int');
 
@@ -565,8 +565,8 @@ describe('+page.svelte', () => {
 
 		// Restored capture tab appears closed by default; open it and verify edited LaTeX survived
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
-		await page.getByRole('button', { name: 'Open captured formula' }).click();
-		const restoredTextarea = page.getByRole('textbox', { name: 'LaTeX source' });
+		await page.getByRole('button', { name: 'Open capture 1 formula' }).click();
+		const restoredTextarea = page.getByRole('textbox', { name: 'LaTeX source for capture 1' });
 		await expect.element(restoredTextarea).toHaveValue('E = mc^2');
 	});
 
