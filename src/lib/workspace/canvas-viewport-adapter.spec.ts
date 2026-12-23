@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	CanvasViewportAdapter,
+	computeViewportTiledRect,
+	fitImageSizeToViewport,
 	type ViewportCanvasLike,
 	type ViewportRect
 } from './canvas-viewport-adapter.ts';
@@ -140,5 +142,33 @@ describe('CanvasViewportAdapter', () => {
 		expect(pendingFrames).toHaveLength(0);
 
 		detach();
+	});
+
+	it('computes fitted image sizes and tiled placement rects in world space', () => {
+		const fitted = fitImageSizeToViewport(
+			{ width: 2000, height: 1000 },
+			{ width: 1000, height: 800 },
+			{ x: 0, y: 0, zoom: 1 }
+		);
+		expect(fitted.width).toBeCloseTo(650, 5);
+		expect(fitted.height).toBeCloseTo(325, 5);
+
+		const minFitted = fitImageSizeToViewport(
+			{ width: 2, height: 2 },
+			{ width: 1000, height: 800 },
+			{ x: 0, y: 0, zoom: 1 }
+		);
+		expect(minFitted).toEqual({ width: 8, height: 8 });
+
+		const rect = computeViewportTiledRect(
+			{ width: 100, height: 50 },
+			{ width: 800, height: 600 },
+			{ x: 0, y: 0, zoom: 1 },
+			[{ x: 350, y: 275, width: 100, height: 50 }]
+		);
+		expect(rect.x).toBe(350);
+		expect(rect.y).toBe(349);
+		expect(rect.width).toBe(100);
+		expect(rect.height).toBe(50);
 	});
 });

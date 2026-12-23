@@ -1,3 +1,10 @@
+import {
+	hasTopLevelAmpersand,
+	insertAlignmentMarker,
+	readEnvName,
+	splitTopLevelRows
+} from '#lib/latex/alignment.ts';
+
 const UNICODE_LATEX_MAP: Record<string, string> = {
 	'−': '-',
 	'–': '-',
@@ -104,178 +111,6 @@ export const MATH_OCR_PROMPT =
 
 const ALIGN_ENV_REGEX = /\\(begin|end)\{(?:align\*?|eqnarray\*?)\}/g;
 
-const RELATION_REGEX =
-	/(?<!\\)(?:\\(?:approx|equiv|simeq|cong|neq|ne|leq|le|geq|ge|implies|Rightarrow|iff|Leftrightarrow|propto)(?![A-Za-z])|=)/;
-
-interface RowPart {
-	content: string;
-	separator: string;
-}
-
-function readEnvName(text: string, start: number): { name: string; end: number } | null {
-	if (text[start] !== '{') return null;
-	const close = text.indexOf('}', start + 1);
-	if (close === -1) return null;
-	return { name: text.slice(start + 1, close).trim(), end: close + 1 };
-}
-
-function splitTopLevelRows(text: string): RowPart[] {
-	const parts: RowPart[] = [];
-	let rowStart = 0;
-	let envDepth = 0;
-	let braceDepth = 0;
-	let i = 0;
-
-	while (i < text.length) {
-		const ch = text[i];
-
-		if (ch === '\\') {
-			const next = text[i + 1];
-
-			if (next === '\\' && envDepth === 0 && braceDepth === 0) {
-				let sepEnd = i + 2;
-				// Preserve optional vertical spacing argument like \\[4pt]
-				let wsEnd = sepEnd;
-				while (wsEnd < text.length && /[ \t]/.test(text[wsEnd])) wsEnd++;
-				if (text[wsEnd] === '[') {
-					const closeBracket = text.indexOf(']', wsEnd + 1);
-					if (closeBracket !== -1) {
-						sepEnd = closeBracket + 1;
-					}
-				}
-				parts.push({
-					content: text.slice(rowStart, i),
-					separator: text.slice(i, sepEnd).replace(/\s+/g, '')
-				});
-				rowStart = sepEnd;
-				i = sepEnd;
-				continue;
-			}
-
-			if (text.startsWith('\\begin{', i)) {
-				const env = readEnvName(text, i + 6);
-				if (env) {
-					envDepth++;
-					i = env.end;
-					continue;
-				}
-			} else if (text.startsWith('\\end{', i)) {
-				const env = readEnvName(text, i + 4);
-				if (env) {
-					envDepth = Math.max(0, envDepth - 1);
-					i = env.end;
-					continue;
-				}
-			}
-
-			// Skip escaped single character (e.g. \{, \}, \&, \\)
-			i += next !== undefined ? 2 : 1;
-			continue;
-		}
-
-		if (ch === '{') braceDepth++;
-		else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
-
-		i++;
-	}
-
-	parts.push({
-		content: text.slice(rowStart),
-		separator: ''
-	});
-
-	return parts;
-}
-
-function hasTopLevelAmpersand(row: string): boolean {
-	let envDepth = 0;
-	let braceDepth = 0;
-	let i = 0;
-
-	while (i < row.length) {
-		const ch = row[i];
-		if (ch === '\\') {
-			if (row.startsWith('\\begin{', i)) {
-				const env = readEnvName(row, i + 6);
-				if (env) {
-					envDepth++;
-					i = env.end;
-					continue;
-				}
-			} else if (row.startsWith('\\end{', i)) {
-				const env = readEnvName(row, i + 4);
-				if (env) {
-					envDepth = Math.max(0, envDepth - 1);
-					i = env.end;
-					continue;
-				}
-			}
-			i += i + 1 < row.length ? 2 : 1;
-			continue;
-		}
-
-		if (ch === '{') braceDepth++;
-		else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
-		else if (ch === '&' && envDepth === 0 && braceDepth === 0) return true;
-
-		i++;
-	}
-
-	return false;
-}
-
-function insertTopLevelAlignmentAnchor(row: string): string {
-	let envDepth = 0;
-	let braceDepth = 0;
-	let i = 0;
-
-	while (i < row.length) {
-		const ch = row[i];
-		if (ch === '\\') {
-			if (row.startsWith('\\begin{', i)) {
-				const env = readEnvName(row, i + 6);
-				if (env) {
-					envDepth++;
-					i = env.end;
-					continue;
-				}
-			} else if (row.startsWith('\\end{', i)) {
-				const env = readEnvName(row, i + 4);
-				if (env) {
-					envDepth = Math.max(0, envDepth - 1);
-					i = env.end;
-					continue;
-				}
-			}
-
-			if (envDepth === 0 && braceDepth === 0) {
-				const slice = row.slice(i);
-				const match = slice.match(RELATION_REGEX);
-				if (match && match.index === 0) {
-					const before = row.slice(0, i).trimEnd();
-					const after = row.slice(i);
-					return before ? `${before} &${after}` : `&${after}`;
-				}
-			}
-
-			i += i + 1 < row.length ? 2 : 1;
-			continue;
-		}
-
-		if (ch === '{') braceDepth++;
-		else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
-		else if (ch === '=' && envDepth === 0 && braceDepth === 0) {
-			const before = row.slice(0, i).trimEnd();
-			const after = row.slice(i);
-			return before ? `${before} &${after}` : `&${after}`;
-		}
-
-		i++;
-	}
-
-	return row;
-}
-
 function formatAlignedBody(body: string): string {
 	const rawParts = splitTopLevelRows(body);
 	const rows = rawParts
@@ -291,7 +126,7 @@ function formatAlignedBody(body: string): string {
 
 	const formattedLines = rows.map((row, idx) => {
 		const isLast = idx === rows.length - 1;
-		const content = needsAnchor ? insertTopLevelAlignmentAnchor(row.content) : row.content;
+		const content = needsAnchor ? insertAlignmentMarker(row.content) : row.content;
 		const sep = isLast ? '' : ` ${row.separator}`;
 		return `  ${content}${sep}`;
 	});

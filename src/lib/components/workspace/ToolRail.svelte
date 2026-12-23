@@ -1,77 +1,21 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { ActiveModelCacheState } from '#lib/ocr/settings.svelte.ts';
-	import type { ThemePreference } from '#lib/theme.ts';
-	import { PEN_SIZES, type WorkspaceMode } from '#lib/workspace/types.ts';
+	import { PEN_SIZES } from '#lib/workspace/types.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import Tooltip from '#lib/components/ui/Tooltip.svelte';
-	import BrandMark from './BrandMark.svelte';
+	import BrandMark from '#lib/components/shared/BrandMark.svelte';
+	import type { ToolRailActions, ToolRailState } from './contracts.ts';
 
 	interface Props {
-		effectiveMode: WorkspaceMode;
-		penWidth: number;
-		zoomPercent: number;
-		canZoomIn?: boolean;
-		canZoomOut?: boolean;
-		undoCount: number;
-		redoCount: number;
-		hasContent: boolean;
-		hasSelection: boolean;
-		settingsOpen: boolean;
-		activeModelSummary: string;
-		activeModelCacheState?: ActiveModelCacheState;
-		themePref: ThemePreference;
-		themeLabel: string;
-		sidebarThin: boolean;
-		onSetMode: (mode: WorkspaceMode) => void;
-		onSetPenWidth: (width: number) => void;
-		onDeleteSelected: () => void;
-		onImportScreenshot: () => void;
-		onCaptureCamera: () => void;
-		onUndo: () => void;
-		onRedo: () => void;
-		onRequestClear: () => void;
-		onFitAll: () => void;
-		onZoomIn: () => void;
-		onZoomOut: () => void;
-		onResetView: () => void;
-		onToggleSettings: () => void;
-		onCycleTheme: () => void;
-		onToggleSidebar: () => void;
+		state: ToolRailState;
+		actions: ToolRailActions;
 	}
 
-	let {
-		effectiveMode,
-		penWidth,
-		zoomPercent,
-		canZoomIn = zoomPercent < 800,
-		canZoomOut = zoomPercent > 10,
-		undoCount,
-		redoCount,
-		hasContent,
-		hasSelection,
-		settingsOpen,
-		activeModelSummary,
-		activeModelCacheState = null,
-		themePref,
-		themeLabel,
-		sidebarThin,
-		onSetMode,
-		onSetPenWidth,
-		onDeleteSelected,
-		onImportScreenshot,
-		onCaptureCamera,
-		onUndo,
-		onRedo,
-		onRequestClear,
-		onFitAll,
-		onZoomIn,
-		onZoomOut,
-		onResetView,
-		onToggleSettings,
-		onCycleTheme,
-		onToggleSidebar
-	}: Props = $props();
+	let { state: railState, actions }: Props = $props();
+
+	const canZoomIn = $derived(railState.canZoomIn ?? railState.zoomPercent < 800);
+	const canZoomOut = $derived(railState.canZoomOut ?? railState.zoomPercent > 10);
+	const activeModelCacheState = $derived(railState.activeModelCacheState ?? null);
 
 	let hasOverflowEnd = $state(false);
 
@@ -84,8 +28,8 @@
 	);
 	const modelAriaLabel = $derived(
 		activeModelCacheState === 'cached'
-			? `OCR settings: ${activeModelSummary} (cached in browser)`
-			: `OCR settings: ${activeModelSummary}`
+			? `OCR settings: ${railState.activeModelSummary} (cached in browser)`
+			: `OCR settings: ${railState.activeModelSummary}`
 	);
 
 	function attachScrollObserver(el: HTMLElement) {
@@ -103,7 +47,7 @@
 	}
 </script>
 
-<aside class={['tool-rail', { thin: sidebarThin }]} aria-label="Deriv toolbar">
+<aside class={['tool-rail', { thin: railState.sidebarThin }]} aria-label="Deriv toolbar">
 	<div
 		class={['rail-main', { 'has-overflow-end': hasOverflowEnd }]}
 		role="toolbar"
@@ -111,92 +55,92 @@
 		{@attach attachScrollObserver}
 	>
 		<div class="rail-group mode-group" role="group" aria-label="Canvas mode">
-			<Tooltip text="Select (S)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip text="Select (S)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
-						class={['tool-btn', 'mode-select', { active: effectiveMode === 'select' }]}
-						onclick={() => onSetMode('select')}
+						class={['tool-btn', 'mode-select', { active: railState.effectiveMode === 'select' }]}
+						onclick={() => actions.onSetMode('select')}
 						aria-label="Select"
 						aria-keyshortcuts="S"
-						aria-pressed={effectiveMode === 'select'}
-						title={sidebarThin ? undefined : 'Select mode (S) or hold Ctrl'}
+						aria-pressed={railState.effectiveMode === 'select'}
+						title={railState.sidebarThin ? undefined : 'Select mode (S) or hold Ctrl'}
 						{...tooltipProps}
 					>
 						<Icon name="select" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Select</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Select</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="S"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Write (W)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip text="Write (W)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
-						class={['tool-btn', 'mode-write', { active: effectiveMode === 'write' }]}
-						onclick={() => onSetMode('write')}
+						class={['tool-btn', 'mode-write', { active: railState.effectiveMode === 'write' }]}
+						onclick={() => actions.onSetMode('write')}
 						aria-label="Write"
 						aria-keyshortcuts="W"
-						aria-pressed={effectiveMode === 'write'}
-						title={sidebarThin ? undefined : 'Write mode (W)'}
+						aria-pressed={railState.effectiveMode === 'write'}
+						title={railState.sidebarThin ? undefined : 'Write mode (W)'}
 						{...tooltipProps}
 					>
 						<Icon name="write" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Write</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Write</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="W"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Erase (E)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip text="Erase (E)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
-						class={['tool-btn', 'mode-erase', { active: effectiveMode === 'erase' }]}
-						onclick={() => onSetMode('erase')}
+						class={['tool-btn', 'mode-erase', { active: railState.effectiveMode === 'erase' }]}
+						onclick={() => actions.onSetMode('erase')}
 						aria-label="Erase"
 						aria-keyshortcuts="E"
-						aria-pressed={effectiveMode === 'erase'}
-						title={sidebarThin ? undefined : 'Erase strokes (E)'}
+						aria-pressed={railState.effectiveMode === 'erase'}
+						title={railState.sidebarThin ? undefined : 'Erase strokes (E)'}
 						{...tooltipProps}
 					>
 						<Icon name="erase" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Erase</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Erase</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="E"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Capture (C)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip text="Capture (C)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
-						class={['tool-btn', 'mode-capture', { active: effectiveMode === 'capture' }]}
-						onclick={() => onSetMode('capture')}
+						class={['tool-btn', 'mode-capture', { active: railState.effectiveMode === 'capture' }]}
+						onclick={() => actions.onSetMode('capture')}
 						aria-label="Capture"
 						aria-keyshortcuts="C"
-						aria-pressed={effectiveMode === 'capture'}
-						title={sidebarThin ? undefined : 'Capture region for OCR (C)'}
+						aria-pressed={railState.effectiveMode === 'capture'}
+						title={railState.sidebarThin ? undefined : 'Capture region for OCR (C)'}
 						{...tooltipProps}
 					>
 						<Icon name="capture" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Capture</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Capture</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="C"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Link captures (L)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip text="Link captures (L)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
-						class={['tool-btn', 'mode-link', { active: effectiveMode === 'link' }]}
-						onclick={() => onSetMode('link')}
+						class={['tool-btn', 'mode-link', { active: railState.effectiveMode === 'link' }]}
+						onclick={() => actions.onSetMode('link')}
 						aria-label="Link"
 						aria-keyshortcuts="L"
-						aria-pressed={effectiveMode === 'link'}
-						title={sidebarThin ? undefined : 'Link captures into a multiline group (L)'}
+						aria-pressed={railState.effectiveMode === 'link'}
+						title={railState.sidebarThin ? undefined : 'Link captures into a multiline group (L)'}
 						{...tooltipProps}
 					>
 						<Icon name="link-2" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Link</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Link</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="L"></kbd>
 					</button>
 				{/snippet}
@@ -205,14 +149,18 @@
 
 		<div class="rail-group size-group" role="group" aria-label="Pen size">
 			{#each PEN_SIZES as size (size.label)}
-				<Tooltip text="Pen size {size.label}" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				<Tooltip
+					text="Pen size {size.label}"
+					enabled={railState.sidebarThin}
+					tooltipClass="rail-tooltip"
+				>
 					{#snippet trigger(tooltipProps)}
 						<button
 							type="button"
-							class={['size-btn', { active: penWidth === size.width }]}
-							onclick={() => onSetPenWidth(size.width)}
-							aria-pressed={penWidth === size.width}
-							title={sidebarThin ? undefined : `Pen size ${size.label}`}
+							class={['size-btn', { active: railState.penWidth === size.width }]}
+							onclick={() => actions.onSetPenWidth(size.width)}
+							aria-pressed={railState.penWidth === size.width}
+							title={railState.sidebarThin ? undefined : `Pen size ${size.label}`}
 							{...tooltipProps}
 						>
 							{size.label}
@@ -225,33 +173,37 @@
 		<div class="rail-divider" aria-hidden="true"></div>
 
 		<div class="rail-group" role="group" aria-label="Insert content">
-			<Tooltip text="Import screenshot" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip text="Import screenshot" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
 						class="tool-btn"
-						onclick={onImportScreenshot}
+						onclick={actions.onImportScreenshot}
 						aria-label="Import screenshot"
-						title={sidebarThin ? undefined : 'Import screenshot (or Ctrl+V to paste)'}
+						title={railState.sidebarThin ? undefined : 'Import screenshot (or Ctrl+V to paste)'}
 						{...tooltipProps}
 					>
 						<Icon name="image-plus" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Import</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Import</span>
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Take photo with camera" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip
+				text="Take photo with camera"
+				enabled={railState.sidebarThin}
+				tooltipClass="rail-tooltip"
+			>
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
 						class="tool-btn"
-						onclick={onCaptureCamera}
+						onclick={actions.onCaptureCamera}
 						aria-label="Take photo with camera"
-						title={sidebarThin ? undefined : 'Take photo with camera'}
+						title={railState.sidebarThin ? undefined : 'Take photo with camera'}
 						{...tooltipProps}
 					>
 						<Icon name="camera" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Camera</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Camera</span>
 					</button>
 				{/snippet}
 			</Tooltip>
@@ -260,74 +212,78 @@
 		<div class="rail-divider" aria-hidden="true"></div>
 
 		<div class="rail-group" role="group" aria-label="Canvas actions">
-			<Tooltip text="Undo (Ctrl+Z)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip text="Undo (Ctrl+Z)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
 						class="tool-btn"
-						onclick={onUndo}
-						disabled={undoCount === 0}
+						onclick={actions.onUndo}
+						disabled={railState.undoCount === 0}
 						aria-label="Undo"
 						aria-keyshortcuts="Control+Z"
-						title={sidebarThin ? undefined : 'Undo (Ctrl+Z)'}
+						title={railState.sidebarThin ? undefined : 'Undo (Ctrl+Z)'}
 						{...tooltipProps}
 					>
 						<Icon name="undo" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Undo</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Undo</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="Ctrl+Z"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Redo (Ctrl+Y)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip text="Redo (Ctrl+Y)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
 						class="tool-btn"
-						onclick={onRedo}
-						disabled={redoCount === 0}
+						onclick={actions.onRedo}
+						disabled={railState.redoCount === 0}
 						aria-label="Redo"
 						aria-keyshortcuts="Control+Y Control+Shift+Z"
-						title={sidebarThin ? undefined : 'Redo (Ctrl+Y or Ctrl+Shift+Z)'}
+						title={railState.sidebarThin ? undefined : 'Redo (Ctrl+Y or Ctrl+Shift+Z)'}
 						{...tooltipProps}
 					>
 						<Icon name="redo" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Redo</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Redo</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="Ctrl+Y"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Delete selected (Del)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip
+				text="Delete selected (Del)"
+				enabled={railState.sidebarThin}
+				tooltipClass="rail-tooltip"
+			>
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
 						class="tool-btn action-danger"
-						onclick={onDeleteSelected}
-						disabled={!hasSelection}
+						onclick={actions.onDeleteSelected}
+						disabled={!railState.hasSelection}
 						aria-label="Delete selected"
 						aria-keyshortcuts="Delete"
-						title={sidebarThin ? undefined : 'Delete selected capture and strokes (Del)'}
+						title={railState.sidebarThin ? undefined : 'Delete selected capture and strokes (Del)'}
 						{...tooltipProps}
 					>
 						<Icon name="trash" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Delete</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Delete</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="Del"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Clear canvas (X)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip text="Clear canvas (X)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
 						class="tool-btn action-danger"
-						onclick={onRequestClear}
-						disabled={!hasContent}
+						onclick={actions.onRequestClear}
+						disabled={!railState.hasContent}
 						aria-label="Clear"
 						aria-keyshortcuts="X"
-						title={sidebarThin ? undefined : 'Clear canvas (X)'}
+						title={railState.sidebarThin ? undefined : 'Clear canvas (X)'}
 						{...tooltipProps}
 					>
 						<Icon name="x-circle" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Clear</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Clear</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="X"></kbd>
 					</button>
 				{/snippet}
@@ -337,67 +293,71 @@
 		<div class="rail-divider" aria-hidden="true"></div>
 
 		<div class="rail-group" role="group" aria-label="Canvas view">
-			<Tooltip text="Center on content (F)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip
+				text="Center on content (F)"
+				enabled={railState.sidebarThin}
+				tooltipClass="rail-tooltip"
+			>
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
 						class="tool-btn"
-						onclick={onFitAll}
-						disabled={!hasContent}
+						onclick={actions.onFitAll}
+						disabled={!railState.hasContent}
 						aria-label="Center on content"
 						aria-keyshortcuts="F"
-						title={sidebarThin ? undefined : 'Center on everything (F)'}
+						title={railState.sidebarThin ? undefined : 'Center on everything (F)'}
 						{...tooltipProps}
 					>
 						<Icon name="crosshair" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Center</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Center</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="F"></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
 			<div class="zoom-controls" role="group" aria-label="Zoom controls">
-				<Tooltip text="Zoom out (-)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				<Tooltip text="Zoom out (-)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 					{#snippet trigger(tooltipProps)}
 						<button
 							type="button"
 							class="zoom-step-btn"
-							onclick={onZoomOut}
+							onclick={actions.onZoomOut}
 							disabled={!canZoomOut}
 							aria-label="Zoom out"
 							aria-keyshortcuts="-"
-							title={sidebarThin ? undefined : 'Zoom out (-)'}
+							title={railState.sidebarThin ? undefined : 'Zoom out (-)'}
 							{...tooltipProps}
 						>
 							<Icon name="zoom-out" size={14} />
 						</button>
 					{/snippet}
 				</Tooltip>
-				<Tooltip text="Reset view (0)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				<Tooltip text="Reset view (0)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 					{#snippet trigger(tooltipProps)}
 						<button
 							type="button"
 							class="zoom-btn"
-							onclick={onResetView}
-							aria-label="{zoomPercent}% reset zoom"
+							onclick={actions.onResetView}
+							aria-label="{railState.zoomPercent}% reset zoom"
 							aria-keyshortcuts="0"
-							title={sidebarThin ? undefined : 'Reset view (0)'}
+							title={railState.sidebarThin ? undefined : 'Reset view (0)'}
 							{...tooltipProps}
 						>
-							<span class="zoom-value">{zoomPercent}%</span>
+							<span class="zoom-value">{railState.zoomPercent}%</span>
 							<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="0"></kbd>
 						</button>
 					{/snippet}
 				</Tooltip>
-				<Tooltip text="Zoom in (+)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+				<Tooltip text="Zoom in (+)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 					{#snippet trigger(tooltipProps)}
 						<button
 							type="button"
 							class="zoom-step-btn"
-							onclick={onZoomIn}
+							onclick={actions.onZoomIn}
 							disabled={!canZoomIn}
 							aria-label="Zoom in"
 							aria-keyshortcuts="+ ="
-							title={sidebarThin ? undefined : 'Zoom in (+)'}
+							title={railState.sidebarThin ? undefined : 'Zoom in (+)'}
 							{...tooltipProps}
 						>
 							<Icon name="zoom-in" size={14} />
@@ -411,33 +371,36 @@
 
 		<div class="rail-group provider-group" role="group" aria-label="OCR model">
 			<Tooltip
-				text="Global default OCR: {activeModelSummary}{modelCacheSuffix}"
-				enabled={sidebarThin}
+				text="Global default OCR: {railState.activeModelSummary}{modelCacheSuffix}"
+				enabled={railState.sidebarThin}
 				tooltipClass="rail-tooltip"
 			>
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
-						class={['tool-btn', 'model-trigger', { active: settingsOpen }]}
-						onclick={onToggleSettings}
+						class={['tool-btn', 'model-trigger', { active: railState.settingsOpen }]}
+						onclick={actions.onToggleSettings}
 						aria-label={modelAriaLabel}
-						aria-expanded={settingsOpen}
+						aria-expanded={railState.settingsOpen}
 						aria-controls="ocr-settings-panel"
-						title={sidebarThin
+						title={railState.sidebarThin
 							? undefined
-							: `Global default OCR: ${activeModelSummary}${modelCacheSuffix}`}
+							: `Global default OCR: ${railState.activeModelSummary}${modelCacheSuffix}`}
 						{...tooltipProps}
 					>
 						<span class="model-trigger-icon">
 							<Icon name="sliders" />
-							{#if activeModelCacheState === 'cached' && sidebarThin}
+							{#if activeModelCacheState === 'cached' && railState.sidebarThin}
 								<span class="cache-dot corner" aria-hidden="true"></span>
 							{/if}
 						</span>
-						<span class="btn-label model-trigger-label" aria-hidden={sidebarThin || undefined}>
-							{activeModelSummary}
+						<span
+							class="btn-label model-trigger-label"
+							aria-hidden={railState.sidebarThin || undefined}
+						>
+							{railState.activeModelSummary}
 						</span>
-						{#if activeModelCacheState === 'cached' && !sidebarThin}
+						{#if activeModelCacheState === 'cached' && !railState.sidebarThin}
 							<span class="cache-dot" aria-hidden="true"></span>
 						{/if}
 					</button>
@@ -448,64 +411,74 @@
 
 	<div class="rail-footer">
 		<div class="rail-group" role="group" aria-label="Workspace preferences">
-			<Tooltip text="Simplified mode" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip text="Simplified mode" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
 				{#snippet trigger(tooltipProps)}
 					<a
 						class="tool-btn nav-link"
 						href={resolve('/simple')}
 						aria-label="Simple mode"
-						title={sidebarThin ? undefined : 'Switch to Simplified Mode'}
+						title={railState.sidebarThin ? undefined : 'Switch to Simplified Mode'}
 						{...tooltipProps}
 					>
 						<Icon name="message-square" />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Simple</span>
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Simple</span>
 					</a>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Theme: {themeLabel}" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip
+				text="Theme: {railState.themeLabel}"
+				enabled={railState.sidebarThin}
+				tooltipClass="rail-tooltip"
+			>
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
 						class="tool-btn theme-btn"
-						onclick={onCycleTheme}
-						aria-label="Theme: {themeLabel}"
-						title={sidebarThin ? undefined : `Theme: ${themeLabel} (click to switch)`}
+						onclick={actions.onCycleTheme}
+						aria-label="Theme: {railState.themeLabel}"
+						title={railState.sidebarThin
+							? undefined
+							: `Theme: ${railState.themeLabel} (click to switch)`}
 						{...tooltipProps}
 					>
-						{#if themePref === 'light'}
+						{#if railState.themePref === 'light'}
 							<Icon name="sun" />
-						{:else if themePref === 'dark'}
+						{:else if railState.themePref === 'dark'}
 							<Icon name="moon" />
 						{:else}
 							<Icon name="sun-moon" />
 						{/if}
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>
-							Theme: {themeLabel}
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>
+							Theme: {railState.themeLabel}
 						</span>
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Expand sidebar ([)" enabled={sidebarThin} tooltipClass="rail-tooltip">
+			<Tooltip
+				text="Expand sidebar ([)"
+				enabled={railState.sidebarThin}
+				tooltipClass="rail-tooltip"
+			>
 				{#snippet trigger(tooltipProps)}
 					<button
 						type="button"
 						class="tool-btn sidebar-toggle"
-						onclick={onToggleSidebar}
-						aria-label={sidebarThin ? 'Expand sidebar' : 'Collapse sidebar'}
+						onclick={actions.onToggleSidebar}
+						aria-label={railState.sidebarThin ? 'Expand sidebar' : 'Collapse sidebar'}
 						aria-keyshortcuts="["
-						aria-expanded={!sidebarThin}
-						title={sidebarThin ? undefined : 'Thin sidebar ([)'}
+						aria-expanded={!railState.sidebarThin}
+						title={railState.sidebarThin ? undefined : 'Thin sidebar ([)'}
 						{...tooltipProps}
 					>
-						<Icon name={sidebarThin ? 'panel-left-open' : 'panel-left-close'} />
-						<span class="btn-label" aria-hidden={sidebarThin || undefined}>Collapse</span>
+						<Icon name={railState.sidebarThin ? 'panel-left-open' : 'panel-left-close'} />
+						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Collapse</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="["></kbd>
 					</button>
 				{/snippet}
 			</Tooltip>
 		</div>
 
-		<BrandMark thin={sidebarThin} />
+		<BrandMark thin={railState.sidebarThin} />
 	</div>
 </aside>
 
@@ -519,9 +492,9 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
-		padding-block: var(--space-1);
-		padding-inline: var(--space-3);
+		gap: var(--md-sys-space-2);
+		padding-block: var(--md-sys-space-1);
+		padding-inline: var(--md-sys-space-3);
 		background: transparent;
 		flex-shrink: 0;
 	}
@@ -530,10 +503,10 @@
 		display: flex;
 		flex-wrap: nowrap;
 		align-items: center;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 		min-inline-size: 0;
-		padding-block: var(--space-1);
-		padding-inline: var(--space-1);
+		padding-block: var(--md-sys-space-1);
+		padding-inline: var(--md-sys-space-1);
 		overflow-x: auto;
 		scrollbar-width: none;
 	}
@@ -549,14 +522,14 @@
 	.rail-group {
 		display: flex;
 		align-items: center;
-		gap: var(--space-0-5);
+		gap: var(--md-sys-space-0-5);
 		flex-shrink: 0;
 	}
 
 	.mode-group,
 	.size-group {
 		background: var(--md-sys-color-surface-container-low);
-		border: 1px solid var(--color-border-control);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-medium);
 		padding: var(--md-sys-space-1);
 	}
@@ -572,7 +545,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		flex-shrink: 0;
 	}
 
@@ -580,15 +553,15 @@
 	a.tool-btn {
 		border: 1px solid transparent;
 		background: transparent;
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		line-height: var(--leading-tight);
 		letter-spacing: -0.006em;
 		font-variant-numeric: tabular-nums;
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-2-5);
-		border-radius: var(--radius-sm);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2-5);
+		border-radius: var(--md-sys-shape-corner-small);
 		cursor: pointer;
 		white-space: nowrap;
 		text-decoration: none;
@@ -605,7 +578,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-2-5);
+		gap: var(--md-sys-space-2-5);
 		overflow: hidden;
 	}
 
@@ -643,18 +616,18 @@
 	}
 
 	button.mode-erase:hover:not(:disabled):not(.active) {
-		background: var(--color-warning-subtle);
-		color: var(--color-warning);
+		background: var(--md-sys-color-warning-container);
+		color: var(--md-sys-color-warning);
 	}
 
 	button.mode-capture:hover:not(:disabled):not(.active) {
-		background: var(--color-info-subtle);
-		color: var(--color-info);
+		background: var(--md-sys-color-secondary-container);
+		color: var(--md-sys-color-secondary);
 	}
 
 	button.mode-link:hover:not(:disabled):not(.active) {
-		background: var(--color-chain-subtle);
-		color: var(--color-chain);
+		background: var(--md-sys-color-tertiary-container);
+		color: var(--md-sys-color-tertiary);
 	}
 
 	button.mode-link.active {
@@ -663,8 +636,8 @@
 	}
 
 	button.action-danger:hover:not(:disabled) {
-		background: var(--color-danger-subtle);
-		color: var(--color-danger);
+		background: var(--md-sys-color-error-container);
+		color: var(--md-sys-color-error);
 	}
 
 	button:disabled {
@@ -673,8 +646,8 @@
 	}
 
 	button.active {
-		background: var(--color-accent);
-		color: var(--color-accent-fg);
+		background: var(--md-sys-color-primary);
+		color: var(--md-sys-color-on-primary);
 	}
 
 	button.active:hover:not(:disabled) {
@@ -683,24 +656,24 @@
 
 	button.mode-erase.active {
 		background: var(--md-sys-color-warning-container);
-		border-color: color-mix(in oklch, var(--color-warning) 45%, transparent);
+		border-color: color-mix(in oklch, var(--md-sys-color-warning) 45%, transparent);
 		color: var(--md-sys-color-warning);
 	}
 
 	button.mode-erase.active:hover:not(:disabled) {
 		opacity: 1;
-		border-color: color-mix(in oklch, var(--color-warning) 70%, transparent);
+		border-color: color-mix(in oklch, var(--md-sys-color-warning) 70%, transparent);
 	}
 
 	button.mode-capture.active {
 		background: var(--md-sys-color-secondary-container);
-		border-color: color-mix(in oklch, var(--color-info) 45%, transparent);
+		border-color: color-mix(in oklch, var(--md-sys-color-secondary) 45%, transparent);
 		color: var(--md-sys-color-on-secondary-container);
 	}
 
 	button.mode-capture.active:hover:not(:disabled) {
 		opacity: 1;
-		border-color: color-mix(in oklch, var(--color-info) 70%, transparent);
+		border-color: color-mix(in oklch, var(--md-sys-color-secondary) 70%, transparent);
 	}
 
 	button.size-btn {
@@ -709,8 +682,8 @@
 		justify-content: center;
 		min-inline-size: 28px;
 		min-block-size: 28px;
-		padding-block: var(--space-1);
-		padding-inline: var(--space-2);
+		padding-block: var(--md-sys-space-1);
+		padding-inline: var(--md-sys-space-2);
 		font-size: var(--text-xs);
 		font-weight: 600;
 	}
@@ -718,7 +691,7 @@
 	.zoom-controls {
 		display: flex;
 		align-items: center;
-		gap: var(--space-0-5);
+		gap: var(--md-sys-space-0-5);
 	}
 
 	.zoom-step-btn {
@@ -728,7 +701,7 @@
 		min-inline-size: 28px;
 		min-block-size: 28px;
 		padding: 0;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 	}
 
 	.model-trigger-icon {
@@ -742,8 +715,8 @@
 	.cache-dot {
 		inline-size: 0.4375rem;
 		block-size: 0.4375rem;
-		border-radius: var(--radius-pill);
-		background: var(--color-success);
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--md-sys-color-success);
 		flex-shrink: 0;
 	}
 
@@ -751,11 +724,11 @@
 		position: absolute;
 		inset-block-start: -0.1875rem;
 		inset-inline-end: -0.1875rem;
-		box-shadow: 0 0 0 1.5px var(--color-shell);
+		box-shadow: 0 0 0 1.5px var(--md-sys-color-surface-dim);
 	}
 
 	.model-trigger.active .cache-dot {
-		background: var(--color-accent-fg);
+		background: var(--md-sys-color-on-primary);
 	}
 
 	.model-trigger-label {
@@ -766,20 +739,20 @@
 
 	.theme-btn,
 	.nav-link {
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	.nav-link:hover {
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	button.sidebar-toggle {
 		display: none;
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	button.sidebar-toggle:hover:not(:disabled) {
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.tool-rail :global(.rail-tooltip) {
@@ -804,7 +777,7 @@
 			flex-direction: column;
 			flex-wrap: nowrap;
 			align-items: stretch;
-			gap: var(--space-1-5);
+			gap: var(--md-sys-space-1-5);
 			padding: 0;
 			overflow-x: visible;
 		}
@@ -816,13 +789,13 @@
 		.rail-group {
 			flex-direction: column;
 			align-items: stretch;
-			gap: var(--space-0-5);
+			gap: var(--md-sys-space-0-5);
 		}
 
 		/* Keep identical height & left icon inset in both wide and thin modes */
 		.tool-btn {
 			min-block-size: 2rem;
-			padding-block: var(--space-1);
+			padding-block: var(--md-sys-space-1);
 			padding-inline: var(--sidebar-icon-inset);
 			border-radius: var(--md-sys-shape-corner-small);
 			justify-content: flex-start;
@@ -840,7 +813,7 @@
 
 		.size-group {
 			flex-direction: row;
-			gap: var(--space-0-5);
+			gap: var(--md-sys-space-0-5);
 		}
 
 		.size-group .size-btn {
@@ -855,7 +828,7 @@
 			display: flex;
 			flex-direction: row;
 			align-items: center;
-			gap: var(--space-0-5);
+			gap: var(--md-sys-space-0-5);
 		}
 
 		.zoom-step-btn {
@@ -871,32 +844,32 @@
 			align-items: center;
 			justify-content: space-between;
 			min-block-size: 1.75rem;
-			padding-block: var(--space-1);
-			padding-inline: var(--space-2);
+			padding-block: var(--md-sys-space-1);
+			padding-inline: var(--md-sys-space-2);
 			font-size: var(--text-xs);
-			color: var(--color-fg-muted);
+			color: var(--md-sys-color-on-surface-variant);
 		}
 
 		.model-trigger:not(.active) {
 			background: var(--md-sys-color-surface-container-lowest);
-			border-color: var(--color-border-control);
+			border-color: var(--md-sys-color-outline);
 			border-radius: var(--md-sys-shape-corner-medium);
 		}
 
 		.model-trigger:not(.active):hover:not(:disabled) {
-			border-color: var(--color-border-control-strong);
+			border-color: var(--md-sys-color-outline-strong);
 		}
 
 		.rail-divider {
 			inline-size: 100%;
 			block-size: 1px;
-			margin-block: var(--space-0-5);
+			margin-block: var(--md-sys-space-0-5);
 		}
 
 		.rail-footer {
 			flex-direction: column;
 			align-items: stretch;
-			gap: var(--space-2);
+			gap: var(--md-sys-space-2);
 		}
 
 		button.sidebar-toggle {
@@ -912,7 +885,7 @@
 
 		.tool-rail.thin .size-group {
 			flex-direction: column;
-			gap: var(--space-0-5);
+			gap: var(--md-sys-space-0-5);
 		}
 
 		.tool-rail.thin .size-group .size-btn {
@@ -925,7 +898,7 @@
 			display: grid;
 			grid-template-columns: repeat(2, 1.5rem);
 			justify-content: center;
-			gap: var(--space-0-5);
+			gap: var(--md-sys-space-0-5);
 		}
 
 		.tool-rail.thin .zoom-step-btn {

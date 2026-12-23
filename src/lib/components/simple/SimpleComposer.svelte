@@ -90,11 +90,11 @@
 		z-index: 20;
 		flex-shrink: 0;
 		padding-block-start: var(--md-sys-space-3);
-		padding-block-end: max(var(--space-2-5), env(safe-area-inset-bottom));
+		padding-block-end: max(var(--md-sys-space-2-5), env(safe-area-inset-bottom));
 		padding-inline: var(--md-sys-space-4);
-		background: color-mix(in oklch, var(--color-shell) 94%, transparent);
+		background: color-mix(in oklch, var(--md-sys-color-surface-dim) 94%, transparent);
 		backdrop-filter: blur(10px);
-		border-block-start: 1px solid var(--color-border-subtle);
+		border-block-start: 1px solid var(--md-sys-color-outline-variant);
 	}
 
 	.composer-inner {
@@ -102,14 +102,14 @@
 		margin-inline: auto;
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 	}
 
 	.composer-actions {
 		display: flex;
 		flex: 1 1 auto;
 		align-items: center;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		min-inline-size: 0;
 	}
 
@@ -117,14 +117,14 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		flex: 1 1 0;
 		min-block-size: 2.875rem;
-		padding-inline: var(--space-3-5);
-		border: 1px solid var(--color-border-control);
+		padding-inline: var(--md-sys-space-3-5);
+		border: 1px solid var(--md-sys-color-outline);
 		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
+		background: var(--md-sys-color-surface-container);
+		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		white-space: nowrap;
@@ -137,8 +137,8 @@
 	}
 
 	.composer-btn:hover:not(:disabled) {
-		background: var(--color-bg);
-		border-color: var(--color-border-control-strong);
+		background: var(--md-sys-color-surface);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	.composer-btn:active:not(:disabled) {
@@ -146,14 +146,14 @@
 	}
 
 	.composer-btn.primary {
-		background: var(--color-accent);
-		border-color: var(--color-accent);
-		color: var(--color-accent-fg);
+		background: var(--md-sys-color-primary);
+		border-color: var(--md-sys-color-primary);
+		color: var(--md-sys-color-on-primary);
 	}
 
 	.composer-btn.primary:hover:not(:disabled) {
 		opacity: 0.9;
-		background: var(--color-accent);
+		background: var(--md-sys-color-primary);
 	}
 
 	.composer-btn:disabled {

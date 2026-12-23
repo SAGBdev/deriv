@@ -34,6 +34,7 @@ export interface CanvasControllerHost {
 	hasOpenNativeDialog?: () => boolean;
 	prefersReducedMotion?: () => boolean;
 	hasTextSelection?: () => boolean;
+	writeClipboardText?: (text: string) => Promise<void>;
 }
 
 export const MIN_CAPTURE_SIZE = 8;
@@ -52,7 +53,6 @@ export interface CanvasImage {
 	id: string;
 	rect: Rect;
 	canvas?: CanvasImageSurface;
-	persistedBlob?: Blob;
 }
 
 export interface CaptureLink {
@@ -75,9 +75,6 @@ export interface CaptureGroup {
 	ocrError: string | null;
 	ocrProgress: OcrProgress | null;
 	isRecognizing: boolean;
-	open: boolean;
-	zoomed: boolean;
-	copied: boolean;
 }
 
 export interface LinkDragState {
@@ -85,14 +82,6 @@ export interface LinkDragState {
 	currentWorld: { x: number; y: number };
 	targetId: string | null;
 	invalidTargetId: string | null;
-}
-
-export interface PopoverLayout {
-	inline: boolean;
-	left: number;
-	top: number;
-	width: number | null;
-	height: number | null;
 }
 
 export interface HistorySnapshot {
@@ -149,7 +138,6 @@ export interface CopiedImageItem {
 	sourceId?: string;
 	rect: Rect;
 	canvas?: CanvasImageSurface;
-	persistedBlob?: Blob;
 }
 
 export interface CopiedCaptureBundle {

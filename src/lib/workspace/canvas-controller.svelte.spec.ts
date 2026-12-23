@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeBounds } from '#lib/canvas/camera.ts';
+import { computeBounds } from '#lib/canvas/geometry.ts';
 import type { Stroke } from '#lib/canvas/types.ts';
 import { computeCaptureChains } from './graph.ts';
 import { CanvasController } from './canvas-controller.svelte.ts';
@@ -36,16 +36,13 @@ function makeGroup(id: string, x: number, y: number): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
-function makeController() {
+function makeController(overrides?: { writeClipboardText?: (text: string) => Promise<void> }) {
 	return new CanvasController({
-		recognizeWithModel: vi.fn(),
+		recognizeWithModel: vi.fn().mockResolvedValue({ latex: 'x', note: null }),
 		getModelLabel: () => 'Mock',
 		getActiveModelSummary: () => 'Mock',
 		getResolvedTheme: () => 'light',
@@ -53,7 +50,8 @@ function makeController() {
 		closeSettings: vi.fn(),
 		isModalOpen: () => false,
 		requestClear: vi.fn(),
-		toggleSidebar: vi.fn()
+		toggleSidebar: vi.fn(),
+		...overrides
 	});
 }
 
@@ -293,7 +291,7 @@ describe('CanvasController bounding rect caching and idle pointer short-circuit'
 });
 
 describe('CanvasController non-blocking image import', () => {
-	it('places an imported canvas immediately before async storage compression finishes and reconciles persistedBlob', async () => {
+	it('places an imported canvas immediately before async storage compression finishes and stores blob in registry', async () => {
 		const controller = makeController();
 		const src = document.createElement('canvas');
 		src.width = 120;
@@ -309,9 +307,9 @@ describe('CanvasController non-blocking image import', () => {
 		expect(controller.selectedImageIds).toEqual([controller.images[0].id]);
 		expect(controller.undoCount).toBe(1);
 
-		// Background compression reconciles persistedBlob onto the live image
+		// Background compression stores the compressed blob in the registry without mutating the image
 		await vi.waitFor(() => {
-			expect(controller.images[0].persistedBlob).toBeInstanceOf(Blob);
+			expect(controller.getImageBlob(controller.images[0].id)).toBeInstanceOf(Blob);
 		});
 
 		controller.dispose();
@@ -387,6 +385,8 @@ describe('CanvasController non-blocking workspace restore', () => {
 			expect(controller.images).toHaveLength(2);
 			expect(controller.images[0].canvas).toBeUndefined();
 			expect(controller.images[1].canvas).toBeUndefined();
+			expect(controller.getImageBlob('img-visible')).toBe(imgBlob);
+			expect(controller.getImageBlob('img-offscreen')).toBe(offscreenBlob);
 
 			// Drawing immediately while image decode is pending keeps all restored content + new stroke
 			controller.handlePointerDown(
@@ -419,6 +419,202 @@ describe('CanvasController non-blocking workspace restore', () => {
 			canvas.remove();
 			bitmapSpy.mockRestore();
 			loadSpy.mockRestore();
+		}
+	});
+});
+
+describe('CanvasController state-drift regressions', () => {
+	function attachTestCanvas(controller: CanvasController) {
+		const canvas = document.createElement('canvas');
+		canvas.style.width = '800px';
+		canvas.style.height = '600px';
+		document.body.appendChild(canvas);
+		vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
+		const detach = controller.attachCanvas(canvas);
+		return () => {
+			detach();
+			canvas.remove();
+		};
+	}
+
+	it('resets hoveredCaptureId (hasHoverTarget) on clearCanvas and clearAllData', async () => {
+		const controller = makeController();
+		const cleanup = attachTestCanvas(controller);
+		try {
+			controller.captureGroups = [makeGroup('g1', 100, 100)];
+			controller.setMode('select');
+			controller.handlePointerMove(
+				new PointerEvent('pointermove', { clientX: 120, clientY: 120, pointerId: 1 })
+			);
+			expect(controller.hasHoverTarget).toBe(true);
+
+			controller.clearCanvas();
+			expect(controller.hasHoverTarget).toBe(false);
+
+			controller.captureGroups = [makeGroup('g2', 100, 100)];
+			controller.handlePointerMove(
+				new PointerEvent('pointermove', { clientX: 120, clientY: 120, pointerId: 1 })
+			);
+			expect(controller.hasHoverTarget).toBe(true);
+
+			await controller.clearAllData();
+			expect(controller.hasHoverTarget).toBe(false);
+		} finally {
+			controller.dispose();
+			cleanup();
+		}
+	});
+
+	it('clears both openChainId and zoomedChainId when focusCapture is called', () => {
+		const controller = makeController();
+		const cleanup = attachTestCanvas(controller);
+		try {
+			const g1 = makeGroup('g1', 100, 100);
+			const g2 = makeGroup('g2', 300, 100);
+			controller.captureGroups = [g1, g2];
+			controller.createLink('g1', 'g2');
+			const chainId = controller.chains[0].id;
+
+			controller.toggleChainZoom(chainId);
+			expect(controller.openChainId).toBe(chainId);
+			expect(controller.zoomedChainId).toBe(chainId);
+
+			controller.focusCapture('g1');
+			expect(controller.openChainId).toBeNull();
+			expect(controller.zoomedChainId).toBeNull();
+			expect(controller.selectedCaptureSet.has('g1')).toBe(true);
+		} finally {
+			controller.dispose();
+			cleanup();
+		}
+	});
+
+	it('clears selectedLinkId when placing an image or committing a capture group', () => {
+		const controller = makeController();
+		const cleanup = attachTestCanvas(controller);
+		try {
+			const g1 = makeGroup('g1', 100, 100);
+			const g2 = makeGroup('g2', 300, 100);
+			controller.captureGroups = [g1, g2];
+			controller.createLink('g1', 'g2');
+			expect(controller.links).toHaveLength(1);
+
+			// Select the link by clicking its midpoint in select mode
+			controller.setMode('select');
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', { button: 0, pointerId: 1, clientX: 260, clientY: 130 })
+			);
+			controller.finishPointer(
+				new PointerEvent('pointerup', { button: 0, pointerId: 1, clientX: 260, clientY: 130 })
+			);
+			expect(controller.hasSelection).toBe(true);
+
+			// Placing an image replaces selection and clears selectedLinkId
+			const imgCanvas = document.createElement('canvas');
+			imgCanvas.width = 40;
+			imgCanvas.height = 40;
+			controller.importImageCanvas(imgCanvas);
+			expect(controller.selectedImageIds).toHaveLength(1);
+			controller.deleteSelectedCaptureGroups();
+			expect(controller.images).toHaveLength(0);
+			expect(controller.links).toHaveLength(1);
+
+			// Re-select the link and create a capture group over a stroke
+			controller.handlePointerDown(
+				new PointerEvent('pointerdown', { button: 0, pointerId: 2, clientX: 260, clientY: 130 })
+			);
+			controller.finishPointer(
+				new PointerEvent('pointerup', { button: 0, pointerId: 2, clientX: 260, clientY: 130 })
+			);
+			const { doc } = controller as unknown as { doc: CanvasDocumentState };
+			doc.addStroke(makeStroke('s1', 500, 300));
+			const created = controller.createCaptureFromRect({
+				x: 490,
+				y: 290,
+				width: 100,
+				height: 60
+			});
+			expect(created).not.toBeNull();
+			controller.deleteSelectedCaptureGroups();
+			expect(controller.captureGroups.some((g) => g.id === created!.id)).toBe(false);
+			expect(controller.links).toHaveLength(1);
+		} finally {
+			controller.dispose();
+			cleanup();
+		}
+	});
+
+	it('cancels draft capture on mode shortcut and exits move/link modes on window blur', () => {
+		const controller = makeController();
+		const cleanup = attachTestCanvas(controller);
+		try {
+			const g1 = makeGroup('g1', 100, 100);
+			controller.captureGroups = [g1];
+
+			controller.captureSelectedOrStartDraft();
+			expect(controller.draftCaptureRect).not.toBeNull();
+			expect(controller.effectiveMode).toBe('capture');
+
+			controller.handleKeyDown(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW' }));
+			expect(controller.draftCaptureRect).toBeNull();
+			expect(controller.effectiveMode).toBe('write');
+
+			controller.toggleMoveMode('g1');
+			expect(controller.movingCaptureId).toBe('g1');
+			controller.handleWindowBlur();
+			expect(controller.movingCaptureId).toBeNull();
+
+			controller.toggleLinkPicker('g1');
+			expect(controller.linkingFromCaptureId).toBe('g1');
+			controller.handleWindowBlur();
+			expect(controller.linkingFromCaptureId).toBeNull();
+		} finally {
+			controller.dispose();
+			cleanup();
+		}
+	});
+
+	it('cancels pending announce and clipboard feedback timers on dispose', async () => {
+		vi.useFakeTimers();
+		const writeClipboardText = vi.fn().mockResolvedValue(undefined);
+		const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+		const controller = makeController({ writeClipboardText });
+		try {
+			const g1 = makeGroup('g1', 100, 100);
+			const g2 = makeGroup('g2', 300, 100);
+			controller.captureGroups = [g1, g2];
+			controller.createLink('g1', 'g2');
+			const chain = controller.chains[0];
+
+			// Positive check: feedback clears automatically after 1500ms when not disposed
+			await controller.copyForLlm(controller.captureGroups[0]);
+			await controller.copyChainOutput(chain);
+			expect(controller.copiedCaptureId).toBe('g1');
+			expect(controller.copiedChainId).toBe(chain.id);
+			vi.advanceTimersByTime(1500);
+			expect(controller.copiedCaptureId).toBeNull();
+			expect(controller.copiedChainId).toBeNull();
+
+			// Disposal check: announce + both clipboard timers are cancelled in dispose()
+			controller.announce('Working');
+			await controller.copyForLlm(controller.captureGroups[0]);
+			await controller.copyChainOutput(chain);
+			expect(writeClipboardText).toHaveBeenCalledTimes(4);
+			expect(controller.copiedCaptureId).toBe('g1');
+			expect(controller.copiedChainId).toBe(chain.id);
+
+			clearTimeoutSpy.mockClear();
+			controller.dispose();
+			// copiedChainTimer + copiedCaptureTimer + announcementTimer (persistence timer already fired above)
+			expect(clearTimeoutSpy).toHaveBeenCalledTimes(3);
+
+			// Advancing timers after dispose leaves state untouched
+			vi.advanceTimersByTime(5000);
+			expect(controller.copiedCaptureId).toBe('g1');
+			expect(controller.copiedChainId).toBe(chain.id);
+		} finally {
+			clearTimeoutSpy.mockRestore();
+			vi.useRealTimers();
 		}
 	});
 });

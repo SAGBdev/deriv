@@ -111,19 +111,19 @@
 	.mode-guide {
 		display: none;
 		position: absolute;
-		inset-block-end: var(--space-2-5);
+		inset-block-end: var(--md-sys-space-2-5);
 		inset-inline-start: 50%;
 		transform: translateX(-50%);
 		z-index: 15;
-		max-inline-size: calc(100% - var(--space-4));
+		max-inline-size: calc(100% - var(--md-sys-space-4));
 		align-items: center;
 		gap: var(--md-sys-space-3);
-		padding-block: var(--space-1-5);
+		padding-block: var(--md-sys-space-1-5);
 		padding-inline: var(--md-sys-space-3);
 		border-radius: var(--md-sys-shape-corner-full);
-		border: 1px solid var(--color-border-subtle);
-		background: color-mix(in oklch, var(--color-bg-subtle) 92%, transparent);
-		color: var(--color-fg-muted);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		background: color-mix(in oklch, var(--md-sys-color-surface-container) 92%, transparent);
+		color: var(--md-sys-color-on-surface-variant);
 		font-size: var(--text-xs);
 		line-height: var(--leading-tight);
 		box-shadow: var(--md-sys-elevation-level2);
@@ -136,20 +136,20 @@
 	}
 
 	.mode-guide.collapsed {
-		gap: var(--space-1-5);
-		padding-inline: var(--space-2);
+		gap: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2);
 	}
 
 	.mode-guide[data-mode='capture'] {
 		background: var(--md-sys-color-secondary-container);
 		color: var(--md-sys-color-on-secondary-container);
-		border-color: color-mix(in oklch, var(--color-info) 35%, transparent);
+		border-color: color-mix(in oklch, var(--md-sys-color-secondary) 35%, transparent);
 	}
 
 	.mode-guide[data-mode='link'] {
 		background: var(--md-sys-color-tertiary-container);
 		color: var(--md-sys-color-on-tertiary-container);
-		border-color: color-mix(in oklch, var(--color-chain) 38%, transparent);
+		border-color: color-mix(in oklch, var(--md-sys-color-tertiary) 38%, transparent);
 	}
 
 	.guide-title {
@@ -157,22 +157,22 @@
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 		flex-shrink: 0;
 	}
 
 	.mode-guide[data-mode='capture'] .guide-title {
-		color: var(--color-info);
+		color: var(--md-sys-color-secondary);
 	}
 
 	.mode-guide[data-mode='link'] .guide-title {
-		color: var(--color-chain);
+		color: var(--md-sys-color-tertiary);
 	}
 
 	.guide-items {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-2-5);
+		gap: var(--md-sys-space-2-5);
 		min-inline-size: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -184,15 +184,15 @@
 		justify-content: center;
 		min-block-size: 24px;
 		min-inline-size: 24px;
-		border: 1px solid var(--color-info);
+		border: 1px solid var(--md-sys-color-secondary);
 		background: var(--md-sys-color-secondary);
 		color: var(--md-sys-color-on-secondary);
 		font-size: var(--text-xs);
 		font-weight: 600;
 		line-height: var(--leading-tight);
-		padding-block: var(--space-0-5);
-		padding-inline: var(--space-2);
-		border-radius: var(--radius-pill);
+		padding-block: var(--md-sys-space-0-5);
+		padding-inline: var(--md-sys-space-2);
+		border-radius: var(--md-sys-shape-corner-full);
 		cursor: pointer;
 		flex-shrink: 0;
 		transition:
@@ -205,7 +205,7 @@
 	}
 
 	.guide-action:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
 
@@ -217,13 +217,13 @@
 		min-inline-size: 24px;
 		border: 1px solid transparent;
 		background: transparent;
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		line-height: var(--leading-tight);
-		padding-block: var(--space-0-5);
-		padding-inline: var(--space-1-5);
-		border-radius: var(--radius-xs);
+		padding-block: var(--md-sys-space-0-5);
+		padding-inline: var(--md-sys-space-1-5);
+		border-radius: var(--md-sys-shape-corner-extra-small);
 		cursor: pointer;
 		flex-shrink: 0;
 		transition:
@@ -232,12 +232,12 @@
 	}
 
 	.guide-toggle:hover {
-		background: var(--color-accent-subtle);
-		color: var(--color-fg);
+		background: var(--md-sys-color-primary-container);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.guide-toggle:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
 

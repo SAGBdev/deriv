@@ -1,4 +1,4 @@
-import { rectsIntersect } from '#lib/canvas/camera.ts';
+import { rectsIntersect } from '#lib/canvas/geometry.ts';
 import type { Rect, Stroke } from '#lib/canvas/types.ts';
 import type { CanvasImage, CaptureGroup, CaptureLink, CopiedCaptureBundle } from './types.ts';
 
@@ -93,8 +93,7 @@ export function buildCopiedCaptureBundle(params: {
 		images: selectedImages.map((img) => ({
 			sourceId: img.id,
 			rect: { ...img.rect },
-			canvas: img.canvas,
-			persistedBlob: img.persistedBlob
+			canvas: img.canvas
 		})),
 		strokes: capturedStrokes,
 		links: params.links
@@ -141,8 +140,7 @@ export function materializePastedBundle(
 			width: item.rect.width,
 			height: item.rect.height
 		},
-		canvas: item.canvas,
-		persistedBlob: item.persistedBlob
+		canvas: item.canvas
 	}));
 
 	const remappedIds = new Map<string, string>();
@@ -164,10 +162,7 @@ export function materializePastedBundle(
 			ocrNote: item.ocrNote,
 			ocrError: null,
 			ocrProgress: null,
-			isRecognizing: false,
-			open: false,
-			zoomed: false,
-			copied: false
+			isRecognizing: false
 		};
 	});
 

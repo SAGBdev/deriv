@@ -6,7 +6,7 @@ import { isTypingTarget } from './keyboard.ts';
 
 export interface CanvasMediaIngestionStatePort {
 	readonly camera: Camera;
-	isDragOver: boolean;
+	setDragOver: (dragOver: boolean) => void;
 }
 
 export type CanvasMediaIngestionDocPort = Pick<CanvasDocumentState, 'hasCopiedCaptures'>;
@@ -74,7 +74,7 @@ export class CanvasMediaIngestion {
 		if (!hasImage) return;
 		e.preventDefault();
 		e.dataTransfer.dropEffect = 'copy';
-		this.ctx.state.isDragOver = true;
+		this.ctx.state.setDragOver(true);
 	};
 
 	handleDragLeave = (e: DragEvent): void => {
@@ -88,11 +88,11 @@ export class CanvasMediaIngestion {
 		) {
 			return;
 		}
-		this.ctx.state.isDragOver = false;
+		this.ctx.state.setDragOver(false);
 	};
 
 	handleDrop = (e: DragEvent): void => {
-		this.ctx.state.isDragOver = false;
+		this.ctx.state.setDragOver(false);
 		const file = extractImageFile(e.dataTransfer);
 		if (!file) return;
 		e.preventDefault();

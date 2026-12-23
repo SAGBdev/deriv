@@ -1,10 +1,11 @@
-import { rectsIntersect, screenToWorld } from '#lib/canvas/camera.ts';
+import { screenToWorld } from '#lib/canvas/camera.ts';
 import {
 	closeImageSurfaceIfBitmap,
 	decodeImageBlob,
 	isImageSurfaceReady,
 	type DecodedImageSurface
 } from '#lib/canvas/export.ts';
+import { rectsIntersect } from '#lib/canvas/geometry.ts';
 import type { Camera, Rect } from '#lib/canvas/types.ts';
 import type { CanvasImage } from './types.ts';
 
@@ -12,6 +13,7 @@ export const DEFAULT_PREFETCH_MARGIN_PX = 200;
 export const DEFAULT_MAX_CONCURRENCY = 2;
 
 export interface ViewportImageDecoderDependencies {
+	getImageBlob: (imageId: string) => Blob | undefined;
 	onDecoded: (imageId: string, blob: Blob, surface: DecodedImageSurface) => boolean;
 	decodeBlob?: (blob: Blob) => Promise<DecodedImageSurface>;
 	maxConcurrency?: number;
@@ -32,6 +34,7 @@ function rectCenterDistanceSq(rect: Rect, cx: number, cy: number): number {
 }
 
 export class ViewportImageDecoder {
+	private readonly getImageBlob: (imageId: string) => Blob | undefined;
 	private readonly onDecoded: (
 		imageId: string,
 		blob: Blob,
@@ -48,6 +51,7 @@ export class ViewportImageDecoder {
 	private failedBlobs = new WeakSet<Blob>();
 
 	constructor(deps: ViewportImageDecoderDependencies) {
+		this.getImageBlob = deps.getImageBlob;
 		this.onDecoded = deps.onDecoded;
 		this.decodeBlob = deps.decodeBlob ?? decodeImageBlob;
 		this.maxConcurrency = Math.max(1, deps.maxConcurrency ?? DEFAULT_MAX_CONCURRENCY);
@@ -89,7 +93,7 @@ export class ViewportImageDecoder {
 		for (const img of images) {
 			if (img.rect.width <= 0 || img.rect.height <= 0) continue;
 			if (isImageSurfaceReady(img.canvas)) continue;
-			const blob = img.persistedBlob;
+			const blob = this.getImageBlob(img.id);
 			if (!blob || this.failedBlobs.has(blob)) continue;
 			if (this.inFlightIds.has(img.id)) continue;
 			if (!rectsIntersect(img.rect, prefetchRect)) continue;

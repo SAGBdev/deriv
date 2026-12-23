@@ -175,7 +175,7 @@
 		font-weight: 500;
 		line-height: var(--leading-tight);
 		white-space: nowrap;
-		box-shadow: var(--shadow-popover);
+		box-shadow: var(--md-sys-elevation-level2);
 		pointer-events: auto;
 	}
 

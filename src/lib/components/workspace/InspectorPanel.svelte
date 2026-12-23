@@ -3,22 +3,21 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
-	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
-	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import CapturePopover from './CapturePopover.svelte';
 	import ChainPopover from './ChainPopover.svelte';
+	import {
+		createCapturePopoverActions,
+		createChainPopoverActions,
+		type InspectorController
+	} from './contracts.ts';
 
 	interface Props {
-		controller: CanvasController;
+		controller: InspectorController;
 		ocrSettings: OcrSettingsStore;
 		settingsOpen: boolean;
-		sidebarThin: boolean;
 		singleKeyShortcuts?: boolean;
 		width: number;
-		activeProviderLabel: string;
-		globalModelSummary: string;
-		modelOptions: readonly OcrModelOption[];
 		onResize: (nextWidth: number) => void;
 		onToggleSingleKeyShortcuts?: () => void;
 		onCloseSettings: () => void;
@@ -33,12 +32,8 @@
 		controller,
 		ocrSettings,
 		settingsOpen,
-		sidebarThin,
 		singleKeyShortcuts = true,
 		width,
-		activeProviderLabel,
-		globalModelSummary,
-		modelOptions,
 		onResize,
 		onToggleSingleKeyShortcuts,
 		onCloseSettings,
@@ -55,16 +50,19 @@
 	let dragStartX = 0;
 	let dragStartWidth = 0;
 
-	const stageWidth = $derived(
-		controller.viewportWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
-	);
-	const stageHeight = $derived(
-		controller.viewportHeight || (typeof window !== 'undefined' ? window.innerHeight : 0)
-	);
+	const ocrContext = $derived({
+		activeProviderLabel: ocrSettings.activeProvider.label,
+		globalModelSummary: ocrSettings.activeModelSummary,
+		modelOptions: ocrSettings.modelOptions
+	});
 
 	const captureGroups = $derived(controller.captureGroups);
 	const chains = $derived(controller.chains);
-	const openCaptures = $derived(captureGroups.filter((g) => g.open && !g.zoomed));
+	const openCaptures = $derived(
+		captureGroups.filter(
+			(g) => controller.openCaptureSet.has(g.id) && controller.zoomedCaptureId !== g.id
+		)
+	);
 	const openChain = $derived(
 		controller.openChainId && controller.zoomedChainId !== controller.openChainId
 			? (chains.find((c) => c.id === controller.openChainId) ?? null)
@@ -202,15 +200,56 @@
 			{#if settingsOpen}
 				<OcrSettingsPanel
 					settings={ocrSettings}
-					{sidebarThin}
-					{singleKeyShortcuts}
 					docked={true}
+					scopeHint="Global default for new captures. You can override individual captures from the inspector."
 					headerActions={resizeButtons}
-					{onToggleSingleKeyShortcuts}
 					onClose={onCloseSettings}
 					onProviderChange={() => controller.closePopover()}
-					{onRequestClearAllData}
-				/>
+				>
+					{#snippet extraSections()}
+						{#if onToggleSingleKeyShortcuts}
+							<section class="shortcuts-section" aria-labelledby="keyboard-shortcuts-heading">
+								<div class="shortcut-row">
+									<div class="shortcut-copy">
+										<span id="keyboard-shortcuts-heading" class="shortcut-label">
+											Single-key shortcuts
+										</span>
+										<p class="shortcut-desc">
+											Allow unmodified keys (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>C</kbd>, <kbd>S</kbd>,
+											<kbd>X</kbd>) on the canvas. <kbd>Ctrl+Z</kbd> and <kbd>Del</kbd> stay enabled.
+										</p>
+									</div>
+									<button
+										type="button"
+										role="switch"
+										aria-checked={singleKeyShortcuts}
+										aria-labelledby="keyboard-shortcuts-heading"
+										class={['toggle-switch', { on: singleKeyShortcuts }]}
+										onclick={onToggleSingleKeyShortcuts}
+									>
+										<span class="toggle-thumb" aria-hidden="true"></span>
+									</button>
+								</div>
+							</section>
+						{/if}
+					{/snippet}
+					{#snippet footer()}
+						<div class="settings-clear-row">
+							<p class="settings-note">
+								All canvas data, screenshots (10 MB cap), and settings stay in this browser.
+							</p>
+							<button
+								type="button"
+								class="clear-all-btn"
+								onclick={onRequestClearAllData}
+								aria-label="Clear all data"
+							>
+								<Icon name="trash-2" size={14} />
+								<span>Clear all data</span>
+							</button>
+						</div>
+					{/snippet}
+				</OcrSettingsPanel>
 			{:else}
 				<header class="inspector-header">
 					<div class="inspector-tabs" role="tablist" aria-label="Inspector views">
@@ -345,45 +384,21 @@
 						<ChainPopover
 							chain={openChain}
 							groups={captureGroups}
-							camera={controller.camera}
-							{stageWidth}
-							{stageHeight}
+							presentation="docked"
 							format={controller.chainFormat}
-							zoomed={false}
-							docked={true}
 							copied={controller.copiedChainId === openChain.id}
-							onSetFormat={controller.setChainFormat}
-							onLatexChange={controller.updateCaptureLatex}
-							onCommentChange={controller.updateCaptureComment}
-							onRerunCapture={controller.rerunCaptureGroup}
-							onUnlinkCapture={controller.unlinkCapture}
-							onCopy={() => void controller.copyChainOutput(openChain)}
-							onToggleZoom={() => controller.toggleChainZoom(openChain.id)}
-							onClose={controller.closeChainPopover}
+							actions={createChainPopoverActions(controller, openChain)}
 						/>
 					{:else if openCaptures.length > 0}
 						<div class="capture-stack">
 							{#each openCaptures as group (group.id)}
 								<CapturePopover
 									{group}
-									camera={controller.camera}
-									{stageWidth}
-									{stageHeight}
-									effectiveMode={controller.effectiveMode}
-									{activeProviderLabel}
-									{globalModelSummary}
-									{modelOptions}
+									presentation="docked"
+									ocr={ocrContext}
 									isTransitioning={controller.transitioningCaptureId === group.id}
-									docked={true}
-									onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
-									onChangeModel={(override: OcrModelSelection | null) =>
-										controller.setCaptureModelOverride(group, override)}
-									onDblClick={(e: MouseEvent) => controller.handlePopoverDblClick(e, group)}
-									onRerun={() => controller.rerunCaptureGroup(group)}
-									onCopy={() => void controller.copyForLlm(group)}
-									onToggleZoom={() => controller.toggleCaptureZoom(group.id)}
-									onDelete={() => controller.deleteCaptureGroup(group.id)}
-									onClose={() => controller.closePopover(group.id)}
+									copied={controller.copiedCaptureId === group.id}
+									actions={createCapturePopoverActions(controller, group)}
 								/>
 							{/each}
 						</div>
@@ -425,16 +440,16 @@
 <style>
 	.inspector-shell {
 		position: fixed;
-		inset-inline: var(--space-2);
-		inset-block-end: var(--space-2);
+		inset-inline: var(--md-sys-space-2);
+		inset-block-end: var(--md-sys-space-2);
 		z-index: 28;
 		max-block-size: min(56dvh, 460px);
 		display: flex;
 		flex-direction: column;
-		border-radius: var(--radius-sheet-sm);
-		border: 1px solid var(--color-border);
-		background: var(--color-bg-subtle);
-		box-shadow: var(--shadow-popover);
+		border-radius: var(--md-sys-shape-corner-large);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface-container);
+		box-shadow: var(--md-sys-elevation-level2);
 		overflow: hidden;
 		user-select: text;
 	}
@@ -455,7 +470,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-3);
 		border-block-end: 1px solid var(--md-sys-color-outline-variant);
@@ -466,8 +481,8 @@
 	.inspector-tabs {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-0-5);
-		padding: var(--space-0-5);
+		gap: var(--md-sys-space-0-5);
+		padding: var(--md-sys-space-0-5);
 		border-radius: var(--md-sys-shape-corner-small);
 		background: var(--md-sys-color-surface-container-high);
 	}
@@ -478,15 +493,15 @@
 		justify-content: center;
 		min-block-size: 24px;
 		min-inline-size: 24px;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 		border: 0;
-		border-radius: calc(var(--radius-sm) - 2px);
+		border-radius: calc(var(--md-sys-shape-corner-small) - 2px);
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		font-size: var(--text-xs);
 		font-weight: 500;
-		padding-block: var(--space-1);
-		padding-inline: var(--space-2);
+		padding-block: var(--md-sys-space-1);
+		padding-inline: var(--md-sys-space-2);
 		cursor: pointer;
 		transition:
 			background-color var(--motion) ease,
@@ -494,13 +509,13 @@
 	}
 
 	.inspector-tab:hover:not(.active) {
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.inspector-tab.active {
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
-		box-shadow: 0 1px 2px color-mix(in oklch, var(--color-fg) 8%, transparent);
+		background: var(--md-sys-color-surface-container);
+		color: var(--md-sys-color-on-surface);
+		box-shadow: 0 1px 2px color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
 	}
 
 	.inspector-tab:focus-visible,
@@ -509,20 +524,20 @@
 	.outline-item:focus-visible,
 	.footer-link:focus-visible,
 	.inspector-reopen:focus-visible {
-		outline: 2px solid var(--color-focus);
+		outline: 2px solid var(--md-sys-color-primary);
 		outline-offset: 1px;
 	}
 
 	.tab-count {
 		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 		font-variant-numeric: tabular-nums;
 	}
 
 	.inspector-header-actions {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-0-5);
+		gap: var(--md-sys-space-0-5);
 	}
 
 	.inspector-resize-btn {
@@ -532,15 +547,15 @@
 		inline-size: 26px;
 		block-size: 26px;
 		border: 0;
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-small);
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 	}
 
 	.inspector-resize-btn:hover:not([aria-disabled='true']) {
-		background: var(--color-accent-subtle);
-		color: var(--color-fg);
+		background: var(--md-sys-color-primary-container);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.inspector-resize-btn[aria-disabled='true'] {
@@ -555,15 +570,15 @@
 		inline-size: 26px;
 		block-size: 26px;
 		border: 0;
-		border-radius: var(--radius-sm);
+		border-radius: var(--md-sys-shape-corner-small);
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		cursor: pointer;
 	}
 
 	.inspector-close:hover {
-		background: var(--color-accent-subtle);
-		color: var(--color-fg);
+		background: var(--md-sys-color-primary-container);
+		color: var(--md-sys-color-on-surface);
 	}
 
 	.inspector-body {
@@ -579,13 +594,13 @@
 	.capture-stack {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-2-5);
+		gap: var(--md-sys-space-2-5);
 	}
 
 	.outline-section {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1-5);
+		gap: var(--md-sys-space-1-5);
 	}
 
 	.outline-heading {
@@ -594,7 +609,7 @@
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 	}
 
 	.outline-list {
@@ -603,20 +618,20 @@
 		list-style: none;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-1);
+		gap: var(--md-sys-space-1);
 	}
 
 	.outline-item {
 		inline-size: 100%;
 		display: flex;
 		align-items: center;
-		gap: var(--space-2);
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-2);
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--color-border-subtle);
-		background: var(--color-bg);
-		color: var(--color-fg);
+		gap: var(--md-sys-space-2);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2);
+		border-radius: var(--md-sys-shape-corner-small);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface);
+		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-xs);
 		text-align: start;
 		cursor: pointer;
@@ -626,20 +641,20 @@
 	}
 
 	.outline-item:hover {
-		background: var(--color-accent-subtle);
-		border-color: var(--color-border);
+		background: var(--md-sys-color-primary-container);
+		border-color: var(--md-sys-color-outline-variant);
 	}
 
 	.outline-item.active {
-		border-color: var(--color-info);
-		background: var(--color-info-subtle);
-		color: var(--color-info);
+		border-color: var(--md-sys-color-secondary);
+		background: var(--md-sys-color-secondary-container);
+		color: var(--md-sys-color-secondary);
 	}
 
 	.outline-item.chain-item.active {
-		border-color: var(--color-chain);
-		background: var(--color-chain-subtle);
-		color: var(--color-chain);
+		border-color: var(--md-sys-color-tertiary);
+		background: var(--md-sys-color-tertiary-container);
+		color: var(--md-sys-color-tertiary);
 	}
 
 	.outline-label {
@@ -663,9 +678,9 @@
 	.empty-outline {
 		margin: 0;
 		font-size: var(--text-xs);
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		text-align: center;
-		padding: var(--space-4) var(--space-2);
+		padding: var(--md-sys-space-4) var(--md-sys-space-2);
 	}
 
 	.inspector-footer {
@@ -673,13 +688,13 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-2);
+		gap: var(--md-sys-space-2);
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-3);
 		border-block-start: 1px solid var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface-container-low);
 		font-size: var(--text-xs);
-		color: var(--color-fg-subtle);
+		color: var(--md-sys-color-on-surface-subtle);
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -690,39 +705,39 @@
 		min-block-size: 24px;
 		min-inline-size: 24px;
 		border: 0;
-		border-radius: var(--radius-xs);
+		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: transparent;
-		color: var(--color-fg-muted);
+		color: var(--md-sys-color-on-surface-variant);
 		font-size: var(--text-xs);
 		font-weight: 500;
 		padding-block: 0;
-		padding-inline: var(--space-1);
+		padding-inline: var(--md-sys-space-1);
 		cursor: pointer;
 	}
 
 	.footer-link:hover {
-		color: var(--color-fg);
+		color: var(--md-sys-color-on-surface);
 		text-decoration: underline;
 	}
 
 	.inspector-reopen {
 		position: fixed;
-		inset-block-end: var(--space-3-5);
-		inset-inline-end: var(--space-3-5);
+		inset-block-end: var(--md-sys-space-3-5);
+		inset-inline-end: var(--md-sys-space-3-5);
 		z-index: 22;
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-1-5);
-		padding-block: var(--space-1-5);
-		padding-inline: var(--space-2-5);
-		border-radius: var(--radius-pill);
-		border: 1px solid var(--color-border);
-		background: var(--color-bg-subtle);
-		color: var(--color-fg);
+		gap: var(--md-sys-space-1-5);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2-5);
+		border-radius: var(--md-sys-shape-corner-full);
+		border: 1px solid var(--md-sys-color-outline-variant);
+		background: var(--md-sys-color-surface-container);
+		color: var(--md-sys-color-on-surface);
 		font-size: var(--text-xs);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
-		box-shadow: var(--shadow-popover);
+		box-shadow: var(--md-sys-elevation-level2);
 		cursor: pointer;
 		transition:
 			background-color var(--motion) ease,
@@ -730,8 +745,128 @@
 	}
 
 	.inspector-reopen:hover {
-		background: var(--color-accent-subtle);
-		border-color: var(--color-border-strong);
+		background: var(--md-sys-color-primary-container);
+		border-color: var(--md-sys-color-outline);
+	}
+
+	.shortcuts-section {
+		border-block-start: 1px solid var(--md-sys-color-outline-variant);
+		padding-block-start: var(--md-sys-space-3);
+	}
+
+	.shortcut-row {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: var(--md-sys-space-3);
+	}
+
+	.shortcut-copy {
+		display: flex;
+		flex-direction: column;
+		gap: var(--md-sys-space-1);
+		min-inline-size: 0;
+	}
+
+	.shortcut-label {
+		font-size: var(--text-sm);
+		font-weight: 500;
+		color: var(--md-sys-color-on-surface);
+	}
+
+	.shortcut-desc {
+		margin: 0;
+		font-size: var(--text-xs);
+		line-height: 1.45;
+		color: var(--md-sys-color-on-surface-variant);
+		text-wrap: pretty;
+	}
+
+	.toggle-switch {
+		position: relative;
+		flex-shrink: 0;
+		inline-size: max(2.25rem, 36px);
+		block-size: max(1.5rem, 24px);
+		padding: 2px;
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--md-sys-color-surface-container-high);
+		cursor: pointer;
+		display: inline-flex;
+		align-items: center;
+		transition:
+			background-color var(--motion) ease,
+			border-color var(--motion) ease;
+	}
+
+	.toggle-switch:hover:not(.on) {
+		border-color: var(--md-sys-color-outline-strong);
+	}
+
+	.toggle-switch.on {
+		background: var(--md-sys-color-primary);
+		border-color: var(--md-sys-color-primary);
+	}
+
+	.toggle-switch:focus-visible {
+		outline: 2px solid var(--md-sys-color-primary);
+		outline-offset: 2px;
+	}
+
+	.toggle-thumb {
+		inline-size: 0.9375rem;
+		block-size: 0.9375rem;
+		border-radius: var(--md-sys-shape-corner-full);
+		background: var(--md-sys-color-on-surface-subtle);
+		transform: translateX(0);
+		transition: transform var(--motion) ease;
+	}
+
+	.toggle-switch.on .toggle-thumb {
+		background: var(--md-sys-color-on-primary);
+		transform: translateX(0.875rem);
+	}
+
+	.settings-clear-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--md-sys-space-2);
+	}
+
+	.settings-note {
+		flex: 1;
+		margin: 0;
+		font-size: var(--text-xs);
+		line-height: 1.4;
+		color: var(--md-sys-color-on-surface-variant);
+		background: var(--md-sys-color-surface-container-high);
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-2-5);
+		border-radius: var(--md-sys-shape-corner-small);
+	}
+
+	.clear-all-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--md-sys-space-1-5);
+		padding-block: var(--md-sys-space-1-5);
+		padding-inline: var(--md-sys-space-2-5);
+		font-size: var(--text-xs);
+		font-weight: 500;
+		color: var(--md-sys-color-on-surface-variant);
+		background: var(--md-sys-color-surface-container-high);
+		border: 1px solid var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-full);
+		white-space: nowrap;
+		flex-shrink: 0;
+		cursor: pointer;
+	}
+
+	.clear-all-btn:hover {
+		color: var(--md-sys-color-error);
+		background: var(--md-sys-color-error-container);
+		border-color: var(--md-sys-color-outline-strong);
 	}
 
 	@media (min-width: 48rem) {
@@ -764,7 +899,7 @@
 			inline-size: 24px;
 			cursor: col-resize;
 			z-index: 20;
-			border-radius: var(--radius-pill);
+			border-radius: var(--md-sys-shape-corner-full);
 			background: transparent;
 			transition: background-color var(--motion) ease;
 		}
@@ -776,24 +911,24 @@
 			inset-inline-start: 50%;
 			transform: translateX(-50%);
 			inline-size: 3px;
-			border-radius: var(--radius-pill);
+			border-radius: var(--md-sys-shape-corner-full);
 			background: transparent;
 			transition: background-color var(--motion) ease;
 		}
 
 		.resize-handle:hover::before {
-			background: var(--color-border-control);
+			background: var(--md-sys-color-outline);
 		}
 
 		.resize-handle:focus-visible::before,
 		.inspector-shell.resizing .resize-handle::before {
-			background: var(--color-focus);
+			background: var(--md-sys-color-primary);
 		}
 
 		.resize-handle:focus-visible {
-			outline: 2px solid var(--color-focus);
+			outline: 2px solid var(--md-sys-color-primary);
 			outline-offset: -2px;
-			box-shadow: 0 0 0 2px var(--color-bg);
+			box-shadow: 0 0 0 2px var(--md-sys-color-surface);
 		}
 
 		.inspector-resize-btn {
@@ -801,9 +936,9 @@
 		}
 
 		.inspector-reopen {
-			inset-block-start: var(--space-4);
+			inset-block-start: var(--md-sys-space-4);
 			inset-block-end: auto;
-			inset-inline-end: var(--space-4);
+			inset-inline-end: var(--md-sys-space-4);
 		}
 	}
 </style>

@@ -20,6 +20,7 @@ export interface PersistenceSourceState {
 	camera: Camera;
 	strokes: readonly Stroke[];
 	images: readonly CanvasImage[];
+	getImageBlob: (id: string) => Blob | undefined;
 	captureGroups: readonly CaptureGroup[];
 	links: readonly CaptureLink[];
 }
@@ -28,8 +29,17 @@ export interface HydratedCanvasState {
 	camera: Camera;
 	strokes: Stroke[];
 	images: CanvasImage[];
+	imageBlobs: Map<string, Blob>;
 	captureGroups: CaptureGroup[];
 	links: CaptureLink[];
+}
+
+export interface DocumentChange {
+	dirtyStrokeIds?: readonly string[];
+	deletedStrokeIds?: readonly string[];
+	dirtyImageIds?: readonly string[];
+	deletedImageIds?: readonly string[];
+	slices?: readonly StorageSlice[];
 }
 
 export interface CanvasPersistenceDependencies {
@@ -177,22 +187,23 @@ export class CanvasPersistenceManager {
 					break;
 				case 'images':
 					if (this.fullImageSync) {
-						payload.images = serializeImages(state.images);
+						payload.images = serializeImages(state.images, state.getImageBlob);
 					} else {
 						const dirtyImages: CanvasImage[] = [];
 						const order: string[] = [];
 						const sizesById: Record<string, number> = {};
 						for (const img of state.images) {
-							if (img.persistedBlob && img.persistedBlob.size > 0) {
+							const blob = state.getImageBlob(img.id);
+							if (blob && blob.size > 0) {
 								order.push(img.id);
-								sizesById[img.id] = img.persistedBlob.size;
+								sizesById[img.id] = blob.size;
 								if (this.dirtyImageIds[img.id]) {
 									dirtyImages.push(img);
 								}
 							}
 						}
 						payload.imageDelta = {
-							put: serializeImages(dirtyImages),
+							put: serializeImages(dirtyImages, state.getImageBlob),
 							deleteIds: Object.keys(this.deletedImageIds),
 							order,
 							sizesById
@@ -215,97 +226,48 @@ export class CanvasPersistenceManager {
 			saved.strokes.length > 0 || saved.captures.length > 0 || saved.images.length > 0;
 		if (!hasSavedContent) return null;
 
-		const restoredImages: CanvasImage[] = saved.images.map((item) => ({
-			id: item.id,
-			rect: { ...item.rect },
-			persistedBlob: item.blob
-		}));
+		const restoredImages: CanvasImage[] = [];
+		const imageBlobs = new Map<string, Blob>();
+		for (const item of saved.images) {
+			restoredImages.push({
+				id: item.id,
+				rect: { ...item.rect }
+			});
+			imageBlobs.set(item.id, item.blob);
+		}
 		const restoredCaptures = saved.captures.map((item) => hydratePersistedCapture(item));
 
 		return {
 			camera: saved.camera,
 			strokes: saved.strokes,
 			images: restoredImages,
+			imageBlobs,
 			captureGroups: restoredCaptures,
 			links: saved.links.map((l) => ({ ...l }))
 		};
 	}
 
-	applyRestoreDiffs(
-		strokeDiff: { changedIds: readonly string[]; removedIds: readonly string[] },
-		imageDiff: { changedIds: readonly string[]; removedIds: readonly string[] }
-	): void {
-		if (strokeDiff.changedIds.length > 0) this.markStrokesDirty(strokeDiff.changedIds);
-		if (strokeDiff.removedIds.length > 0) this.markStrokesDeleted(strokeDiff.removedIds);
-		if (imageDiff.changedIds.length > 0) this.markImagesDirty(imageDiff.changedIds);
-		if (imageDiff.removedIds.length > 0) this.markImagesDeleted(imageDiff.removedIds);
-		this.schedulePersist('strokes', 'images', 'captures', 'links');
-	}
-
-	persistDeleteSelection(result: {
-		removedStrokeIds: readonly string[];
-		removedImageIds: readonly string[];
-		deletedCapturesCount: number;
-		linksChanged: boolean;
-	}): void {
-		const dirty: StorageSlice[] = [];
-		if (result.removedStrokeIds.length > 0) {
-			this.markStrokesDeleted(result.removedStrokeIds);
-			dirty.push('strokes');
+	applyDocumentChange(change: DocumentChange): void {
+		const slices = new Set<StorageSlice>(change.slices);
+		if (change.dirtyStrokeIds && change.dirtyStrokeIds.length > 0) {
+			this.markStrokesDirty(change.dirtyStrokeIds);
+			slices.add('strokes');
 		}
-		if (result.deletedCapturesCount > 0) dirty.push('captures');
-		if (result.removedImageIds.length > 0) {
-			this.markImagesDeleted(result.removedImageIds);
-			dirty.push('images');
+		if (change.deletedStrokeIds && change.deletedStrokeIds.length > 0) {
+			this.markStrokesDeleted(change.deletedStrokeIds);
+			slices.add('strokes');
 		}
-		if (result.linksChanged) dirty.push('links');
-		if (dirty.length > 0) this.schedulePersist(...dirty);
-	}
-
-	persistPasteBundle(pasted: {
-		strokes: readonly Stroke[];
-		images: readonly CanvasImage[];
-		captureGroups: readonly CaptureGroup[];
-		links: readonly CaptureLink[];
-	}): void {
-		const dirty: StorageSlice[] = [];
-		if (pasted.strokes.length > 0) {
-			this.markStrokesDirty(pasted.strokes.map((s) => s.id));
-			dirty.push('strokes');
+		if (change.dirtyImageIds && change.dirtyImageIds.length > 0) {
+			this.markImagesDirty(change.dirtyImageIds);
+			slices.add('images');
 		}
-		if (pasted.images.length > 0) {
-			this.markImagesDirty(pasted.images.map((i) => i.id));
-			dirty.push('images');
+		if (change.deletedImageIds && change.deletedImageIds.length > 0) {
+			this.markImagesDeleted(change.deletedImageIds);
+			slices.add('images');
 		}
-		if (pasted.captureGroups.length > 0) dirty.push('captures');
-		if (pasted.links.length > 0) dirty.push('links');
-		if (dirty.length > 0) this.schedulePersist(...dirty);
-	}
-
-	persistNudge(movedStrokeIds: readonly string[]): void {
-		if (movedStrokeIds.length > 0) {
-			this.markStrokesDirty(movedStrokeIds);
-			this.schedulePersist('captures', 'strokes');
-		} else {
-			this.schedulePersist('captures');
+		if (slices.size > 0) {
+			this.schedulePersist(...slices);
 		}
-	}
-
-	persistCaptureDelete(linksChanged: boolean): void {
-		if (linksChanged) {
-			this.schedulePersist('captures', 'links');
-		} else {
-			this.schedulePersist('captures');
-		}
-	}
-
-	persistClearDocument(
-		removedStrokeIds: readonly string[],
-		removedImageIds: readonly string[]
-	): void {
-		if (removedStrokeIds.length > 0) this.markStrokesDeleted(removedStrokeIds);
-		if (removedImageIds.length > 0) this.markImagesDeleted(removedImageIds);
-		this.schedulePersist('strokes', 'images', 'captures', 'links');
 	}
 
 	decodeImage(blob: Blob): Promise<HTMLCanvasElement> {

@@ -3,7 +3,6 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cleanLatexOutput } from '#lib/ocr/latex.ts';
 import {
-	computePopoverLayout,
 	isKatexLoaded,
 	KATEX_MAX_EXPAND,
 	KATEX_MAX_SIZE,
@@ -11,46 +10,7 @@ import {
 	loadKatex,
 	renderKatex,
 	renderKatexSync
-} from './popover-layout.ts';
-
-describe('computePopoverLayout', () => {
-	const camera = { x: 0, y: 0, zoom: 1 };
-
-	it('returns inline layout when capture fits inside stage and meets minimum size', () => {
-		const layout = computePopoverLayout(
-			{ x: 100, y: 100, width: 300, height: 180 },
-			camera,
-			1200,
-			800
-		);
-		expect(layout).toEqual({
-			inline: true,
-			left: 104,
-			top: 104,
-			width: 292,
-			height: 172
-		});
-	});
-
-	it('returns floating layout clamped to stage margins when capture is too small or near edge', () => {
-		const small = computePopoverLayout({ x: 40, y: 40, width: 120, height: 80 }, camera, 1200, 800);
-		expect(small.inline).toBe(false);
-		expect(small.width).toBeNull();
-		expect(small.height).toBeNull();
-		expect(small.left).toBe(174);
-		expect(small.top).toBe(40);
-
-		const nearRight = computePopoverLayout(
-			{ x: 1050, y: 700, width: 100, height: 80 },
-			camera,
-			1200,
-			800
-		);
-		expect(nearRight.inline).toBe(false);
-		expect(nearRight.left).toBeLessThanOrEqual(1200 - 380 - 16);
-		expect(nearRight.top).toBeLessThanOrEqual(800 - 320 - 16);
-	});
-});
+} from './katex.ts';
 
 describe('renderKatex', () => {
 	it('configures bounded maxSize, maxExpand, and trust: false', () => {
@@ -112,9 +72,9 @@ describe('renderKatex', () => {
 describe('KaTeX bundle isolation', () => {
 	const root = path.resolve(import.meta.dirname, '../../..');
 
-	it('does not statically import katex runtime in popover-layout', () => {
+	it('does not statically import katex runtime in katex helper', () => {
 		const staticKatexImport = /^\s*import\s+(?!type\b)[^'"]*from\s+['"]katex['"]/m;
-		const targets = ['src/lib/workspace/popover-layout.ts'];
+		const targets = ['src/lib/ocr/katex.ts'];
 
 		for (const relPath of targets) {
 			const source = readFileSync(path.join(root, relPath), 'utf8');

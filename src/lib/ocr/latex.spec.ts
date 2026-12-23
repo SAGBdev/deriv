@@ -72,6 +72,19 @@ describe('cleanLatexOutput', () => {
 			cleanLatexOutput('\\begin{aligned}\r\n  x &= 1 \\\\\r\n  y &= 2 \\\\\r\n\\end{aligned}')
 		).toBe('\\begin{aligned}\n  x &= 1 \\\\\n  y &= 2\n\\end{aligned}');
 	});
+
+	it('aligns nested matrices and extended relations identically to chain alignment', () => {
+		const raw =
+			'\\begin{pmatrix} a & b \\end{pmatrix} = c \\\\ x > 0 \\Rightarrow x^2 > 0 \\\\ a < b \\\\ F \\propto m';
+		expect(cleanLatexOutput(raw)).toBe(
+			'\\begin{aligned}\n' +
+				'  \\begin{pmatrix} a & b \\end{pmatrix} &= c \\\\\n' +
+				'  x &> 0 \\Rightarrow x^2 > 0 \\\\\n' +
+				'  a &< b \\\\\n' +
+				'  F &\\propto m\n' +
+				'\\end{aligned}'
+		);
+	});
 });
 
 describe('MATH_OCR_PROMPT', () => {
