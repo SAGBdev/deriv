@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { formatForLlm } from '#lib/ocr/latex.ts';
+import { formatForLlm } from '#lib/latex/format.ts';
 import type {
 	OcrInput,
 	OcrModelSelection,

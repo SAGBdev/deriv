@@ -2,14 +2,14 @@ import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
-import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
+import { loadKatex, renderKatexSync } from '#lib/latex/katex.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
 import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import CapturePopover from './CapturePopover.svelte';
 import type { CapturePopoverActions, CapturePopoverOcrContext } from './contracts.ts';
 
-vi.mock('#lib/ocr/katex.ts', { spy: true });
+vi.mock('#lib/latex/katex.ts', { spy: true });
 
 const SAMPLE_OPTIONS: OcrModelOption[] = [
 	{

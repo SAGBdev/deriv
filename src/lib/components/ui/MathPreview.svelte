@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
+	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/latex/katex.ts';
 	import ScrollableMath from './ScrollableMath.svelte';
 
 	interface Props {

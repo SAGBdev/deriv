@@ -10,7 +10,7 @@ import {
 	serializeLinks,
 	serializeStrokeRecord
 } from './persistence-codec.ts';
-import type { PersistedCanvasImage, PersistedCaptureGroup } from './storage-schema.ts';
+import type { PersistedCanvasImage, PersistedCaptureGroup } from './storage.ts';
 import type { CanvasImage } from './types.ts';
 
 describe('persistence-codec', () => {

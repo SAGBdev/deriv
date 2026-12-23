@@ -2,12 +2,12 @@ import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
-import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
+import { loadKatex, renderKatexSync } from '#lib/latex/katex.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
 import type { SimpleTurn } from '#lib/simple/types.ts';
 import SimpleTurnCard from './SimpleTurnCard.svelte';
 
-vi.mock('#lib/ocr/katex.ts', { spy: true });
+vi.mock('#lib/latex/katex.ts', { spy: true });
 
 const SAMPLE_OPTIONS: OcrModelOption[] = [
 	{

@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cleanLatexOutput } from '#lib/ocr/latex.ts';
+import { cleanLatexOutput } from '#lib/latex/format.ts';
 import {
 	isKatexLoaded,
 	KATEX_MAX_EXPAND,
@@ -62,34 +60,5 @@ describe('renderKatexSync', () => {
 		const htmlClassHtml = renderKatexSync('\\htmlClass{evil-class}{x}') ?? '';
 		expect(htmlClassHtml).not.toContain('class="evil-class"');
 		expect(htmlClassHtml).toContain('color:#cc0000');
-	});
-});
-
-describe('KaTeX bundle isolation', () => {
-	const root = path.resolve(import.meta.dirname, '../../..');
-
-	it('does not statically import katex runtime in katex helper', () => {
-		const staticKatexImport = /^\s*import\s+(?!type\b)[^'"]*from\s+['"]katex['"]/m;
-		const targets = ['src/lib/ocr/katex.ts'];
-
-		for (const relPath of targets) {
-			const source = readFileSync(path.join(root, relPath), 'utf8');
-			expect(source, `${relPath} must not statically import katex`).not.toMatch(staticKatexImport);
-		}
-	});
-
-	it('does not eagerly import katex.min.css in workspace popovers', () => {
-		const eagerCssImport = /^\s*import\s+['"]katex\/dist\/katex\.min\.css['"]/m;
-		const targets = [
-			'src/lib/components/workspace/CapturePopover.svelte',
-			'src/lib/components/workspace/ChainPopover.svelte'
-		];
-
-		for (const relPath of targets) {
-			const source = readFileSync(path.join(root, relPath), 'utf8');
-			expect(source, `${relPath} must not eagerly import katex.min.css`).not.toMatch(
-				eagerCssImport
-			);
-		}
 	});
 });

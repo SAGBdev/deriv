@@ -1,8 +1,7 @@
 import { flushSync, untrack } from 'svelte';
 import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
-import { exportRegionToPng } from '#lib/canvas/export.ts';
-import { formatForLlm } from '#lib/ocr/latex.ts';
-import { computeOcrStrokeWidth } from '#lib/ocr/preprocess.ts';
+import { computeOcrStrokeWidth, exportRegionToPng } from '#lib/canvas/export.ts';
+import { formatForLlm } from '#lib/latex/format.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
 import {
 	browserOpenImageFilePicker,

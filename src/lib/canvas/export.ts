@@ -2,6 +2,18 @@ import { rectsIntersect } from './geometry';
 import { drawStroke } from './stroke-renderer';
 import type { ExportOptions, ExportedRegion, Rect, Stroke } from './types';
 
+/**
+ * Computes a normalized OCR stroke width (in world units) proportional to the
+ * captured region's height so thin S strokes don't break up and thick L strokes
+ * don't bleed together in vision/OCR models.
+ */
+export function computeOcrStrokeWidth(worldRectHeight: number, fallbackWidth = 3.5): number {
+	if (!Number.isFinite(worldRectHeight) || worldRectHeight <= 0) {
+		return fallbackWidth;
+	}
+	return Math.min(6, Math.max(2, worldRectHeight * 0.035));
+}
+
 function canvasToBlob(
 	canvas: HTMLCanvasElement,
 	type = 'image/png',

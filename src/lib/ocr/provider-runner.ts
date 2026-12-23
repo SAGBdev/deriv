@@ -1,4 +1,4 @@
-import { cleanLatexOutput } from './latex';
+import { cleanLatexOutput } from '#lib/latex/format.ts';
 import type {
 	OcrModelSelection,
 	OcrProgress,

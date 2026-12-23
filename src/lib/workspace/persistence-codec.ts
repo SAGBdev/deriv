@@ -3,7 +3,7 @@ import type {
 	PersistedCanvasImage,
 	PersistedCaptureGroup,
 	PersistedCaptureLink
-} from './storage-schema.ts';
+} from './storage.ts';
 import type { CanvasImage, CaptureGroup } from './types.ts';
 
 export function hydratePersistedCapture(item: PersistedCaptureGroup): CaptureGroup {

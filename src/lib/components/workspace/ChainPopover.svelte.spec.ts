@@ -2,13 +2,13 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
-import { loadKatex, renderKatexSync } from '#lib/ocr/katex.ts';
+import { loadKatex, renderKatexSync } from '#lib/latex/katex.ts';
 import type { CaptureChain } from '#lib/workspace/graph.ts';
 import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
 import type { CaptureGroup, ChainFormat } from '#lib/workspace/types.ts';
 import ChainPopover from './ChainPopover.svelte';
 
-vi.mock('#lib/ocr/katex.ts', { spy: true });
+vi.mock('#lib/latex/katex.ts', { spy: true });
 
 function makeGroup(id: string, latex: string, comment = ''): CaptureGroup {
 	return createTestCaptureGroup(id, 0, 0, { width: 120, height: 60, latex, comment });
