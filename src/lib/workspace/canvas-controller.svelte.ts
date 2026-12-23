@@ -12,7 +12,7 @@ import {
 } from './browser-env.ts';
 import { CanvasCameraController } from './canvas-camera-controller.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
-import { CanvasDraftCaptureController } from './canvas-draft-capture.ts';
+import { CanvasDraftCaptureController, type DraftCaptureOutcome } from './canvas-draft-capture.ts';
 import { CanvasInputStateMachine } from './canvas-input-state-machine.ts';
 import { CanvasKeyboardRouter } from './canvas-keyboard-router.ts';
 import { CanvasMediaIngestion } from './canvas-media-ingestion.ts';
@@ -57,6 +57,9 @@ export class CanvasController {
 	private disposed = false;
 	private clearGeneration = 0;
 	private announcementTimer: ReturnType<typeof setTimeout> | null = null;
+	private draftCaptureSettledHandler:
+		| ((outcome: DraftCaptureOutcome, group: CaptureGroup | null, announceCancel: boolean) => void)
+		| null = null;
 	private copiedChainTimer: ReturnType<typeof setTimeout> | null = null;
 	private copiedCaptureTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -292,7 +295,10 @@ export class CanvasController {
 			exitMoveMode: (announceExit = true) => this.selectionModes.exitMoveMode(announceExit),
 			cancelLinkPicker: (announceCancel = true) =>
 				this.selectionModes.cancelLinkPicker(announceCancel),
-			announce: this.announce
+			announce: this.announce,
+			onDraftCaptureSettled: (outcome, group, announceCancel) => {
+				this.draftCaptureSettledHandler?.(outcome, group, announceCancel);
+			}
 		});
 		this.selectionModes = new CanvasSelectionModes({
 			doc: this.doc,
@@ -426,6 +432,17 @@ export class CanvasController {
 	commitDraftCapture = () => this.draftCapture.commitDraftCapture();
 	cancelDraftCapture = (announceCancel = true) =>
 		this.draftCapture.cancelDraftCapture(announceCancel);
+	setDraftCaptureSettledHandler = (
+		handler:
+			| ((
+					outcome: DraftCaptureOutcome,
+					group: CaptureGroup | null,
+					announceCancel: boolean
+			  ) => void)
+			| null
+	) => {
+		this.draftCaptureSettledHandler = handler;
+	};
 	selectCapture = (id: string) => this.selectionModes.selectCapture(id);
 	updateCaptureLatex = (id: string, latex: string) => {
 		if (this.doc.updateCaptureLatex(id, latex)) this.persistence.schedulePersist('captures');

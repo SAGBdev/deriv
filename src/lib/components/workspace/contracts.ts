@@ -2,6 +2,7 @@ import type { Camera, Rect } from '#lib/canvas/types.ts';
 import type { ActiveModelCacheState } from '#lib/ocr/settings.svelte.ts';
 import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 import type { ThemePreference } from '#lib/theme.ts';
+import type { DraftCaptureOutcome } from '#lib/workspace/canvas-draft-capture.ts';
 import type { CaptureChain } from '#lib/workspace/graph.ts';
 import type { CaptureGroup, ChainFormat, WorkspaceMode } from '#lib/workspace/types.ts';
 
@@ -165,6 +166,15 @@ export interface CanvasStageController {
 	nudgeDraftCapture: (dx: number, dy: number) => void;
 	resizeDraftCapture: (dw: number, dh: number) => void;
 	cancelDraftCapture: (announceCancel?: boolean) => void;
+	setDraftCaptureSettledHandler: (
+		handler:
+			| ((
+					outcome: DraftCaptureOutcome,
+					group: CaptureGroup | null,
+					announceCancel: boolean
+			  ) => void)
+			| null
+	) => void;
 	importImageBlob: (blob: Blob) => Promise<void>;
 	panBy: (dx: number, dy: number) => void;
 	resetView: () => void;

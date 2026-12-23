@@ -168,6 +168,12 @@
 		{activeModelValue}
 		modelOptions={ocrSettings.modelOptions}
 		isSubmitting={controller.isSubmitting}
+		fallbackFocus={[
+			'.turn-exchange:last-of-type .running-actions .action-btn',
+			'.turn-exchange:last-of-type .action-btn.primary',
+			'.turn-exchange:last-of-type .thumb-btn',
+			'#simple-main'
+		]}
 		onCancel={controller.cancelStaged}
 		onConfirm={(crop: NormalizedRect | null, modelOverride: OcrModelSelection | null) =>
 			void controller.confirmStaged(crop, modelOverride)}

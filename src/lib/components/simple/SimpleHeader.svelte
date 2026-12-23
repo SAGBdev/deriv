@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import BrandMark from '#lib/components/shared/BrandMark.svelte';
 	import type { ActiveModelCacheState } from '#lib/ocr/settings.svelte.ts';
@@ -45,6 +46,11 @@
 	const themeIcon = $derived(
 		themePref === 'light' ? 'sun' : themePref === 'dark' ? 'moon' : 'sun-moon'
 	);
+
+	function handleClear() {
+		onClear();
+		void restoreFocusAfterTick(['#simple-main', '.composer-btn', '.model-pill']);
+	}
 </script>
 
 <header class="simple-header">
@@ -89,7 +95,7 @@
 			<button
 				type="button"
 				class="clear-btn"
-				onclick={onClear}
+				onclick={handleClear}
 				aria-label="Clear conversation"
 				title="Clear conversation"
 			>

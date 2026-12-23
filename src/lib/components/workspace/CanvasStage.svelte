@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
+	import { activeFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
@@ -62,10 +63,43 @@
 	});
 
 	const sampleLoader = new SampleLoader();
+	let mainEl = $state<HTMLElement | null>(null);
+	let canvasEl = $state<HTMLCanvasElement | null>(null);
+
+	$effect(() => {
+		controller.setDraftCaptureSettledHandler((outcome, group, announceCancel) => {
+			if (outcome === 'committed') {
+				const groupSelector = group
+					? `.capture-tab-anchor[data-capture-id="${CSS.escape(group.id)}"] .toggle-capture-btn`
+					: null;
+				void restoreFocusAfterTick([
+					groupSelector,
+					'.capture-tab.selected .toggle-capture-btn',
+					'.inspector-tab.active',
+					'.mode-guide .guide-action',
+					() => canvasEl,
+					() => mainEl
+				]);
+				return;
+			}
+
+			if (announceCancel) {
+				void restoreFocusAfterTick([() => canvasEl, () => mainEl]);
+				return;
+			}
+
+			void restoreFocusAfterTick([activeFocusableElement, () => canvasEl, () => mainEl]);
+		});
+
+		return () => {
+			controller.setDraftCaptureSettledHandler(null);
+		};
+	});
 </script>
 
 <main
 	id="workspace-main"
+	bind:this={mainEl}
 	tabindex="-1"
 	aria-label="Math canvas workspace"
 	class={['canvas-stage', { 'drag-over': controller.isDragOver }]}
@@ -75,6 +109,7 @@
 >
 	<!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
 	<canvas
+		bind:this={canvasEl}
 		{@attach controller.attachCanvas}
 		role="img"
 		tabindex="0"

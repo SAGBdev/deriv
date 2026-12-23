@@ -77,4 +77,91 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		const tabs = document.querySelectorAll<HTMLElement>('.capture-tab');
 		expect(tabs).toHaveLength(2);
 	});
+
+	it('returns focus to .tab-drag-handle and .tab-link-handle when dismissing move and link panels', async () => {
+		const g1 = makeGroup('g1', 200, 200);
+		const g2 = makeGroup('g2', 420, 200);
+		const onExitMoveMode = vi.fn();
+		const onCancelLinkPicker = vi.fn();
+		const onCompleteLink = vi.fn().mockReturnValue(true);
+
+		const actions = {
+			...baseHandlers(),
+			onExitMoveMode,
+			onCancelLinkPicker,
+			onCompleteLink
+		};
+
+		const view = await render(CaptureTabBar, {
+			groups: [g1, g2],
+			camera: { x: 0, y: 0, zoom: 1 },
+			state: {
+				selectedIds: new Set<string>(['g1']),
+				movingCaptureId: 'g1',
+				linkingFromCaptureId: null,
+				eligibleLinkTargets: [],
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions
+		});
+
+		const doneBtn = document.querySelector<HTMLButtonElement>('.move-panel .inline-done-btn')!;
+		doneBtn.focus();
+		doneBtn.click();
+		await view.rerender({
+			groups: [g1, g2],
+			camera: { x: 0, y: 0, zoom: 1 },
+			state: {
+				selectedIds: new Set<string>(['g1']),
+				movingCaptureId: null,
+				linkingFromCaptureId: null,
+				eligibleLinkTargets: [],
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions
+		});
+		expect(onExitMoveMode).toHaveBeenCalledTimes(1);
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(document.querySelector('[data-capture-id="g1"] .tab-drag-handle'));
+
+		await view.rerender({
+			groups: [g1, g2],
+			camera: { x: 0, y: 0, zoom: 1 },
+			state: {
+				selectedIds: new Set<string>(['g1']),
+				movingCaptureId: null,
+				linkingFromCaptureId: 'g1',
+				eligibleLinkTargets: [g2],
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions
+		});
+
+		const linkTargetBtn = document.querySelector<HTMLButtonElement>(
+			'.link-panel .link-target-btn'
+		)!;
+		linkTargetBtn.focus();
+		linkTargetBtn.click();
+		await view.rerender({
+			groups: [g1, g2],
+			camera: { x: 0, y: 0, zoom: 1 },
+			state: {
+				selectedIds: new Set<string>(['g1']),
+				movingCaptureId: null,
+				linkingFromCaptureId: null,
+				eligibleLinkTargets: [],
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions
+		});
+		expect(onCompleteLink).toHaveBeenCalledWith('g2');
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(document.querySelector('[data-capture-id="g1"] .tab-link-handle'));
+	});
 });

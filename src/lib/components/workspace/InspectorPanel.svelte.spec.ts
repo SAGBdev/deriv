@@ -184,4 +184,89 @@ describe('InspectorPanel', () => {
 			expect(getComputedStyle(btn).display).toBe('none');
 		}
 	});
+
+	it('hands focus to .inspector-reopen on close and to the active tab on reopen', async () => {
+		await page.viewport(1280, 800);
+		const capture = makeOpenCapture();
+		let openCaptureSet = $state(new Set<string>([capture.id]));
+		const baseController = createMockController([capture]);
+		const controller: InspectorController = {
+			...baseController,
+			get openCaptureSet() {
+				return openCaptureSet;
+			},
+			closePopover: vi.fn(() => {
+				openCaptureSet = new Set();
+			})
+		};
+		const ocrSettings = getSharedOcrSettingsStore();
+
+		await render(InspectorPanel, {
+			controller,
+			ocrSettings,
+			settingsOpen: false,
+			width: 360,
+			onResize: vi.fn(),
+			onCloseSettings: vi.fn(),
+			onRequestClearAllData: vi.fn()
+		});
+
+		const closeBtn = page.getByRole('button', { name: 'Close inspector' });
+		await closeBtn.click();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(document.querySelector('.inspector-reopen'));
+
+		const reopenBtn = page.getByRole('button', { name: /open inspector outline/i });
+		await reopenBtn.click();
+		await expect
+			.poll(() => document.activeElement)
+			.toBe(document.querySelector('.inspector-tabs [role="tab"][aria-selected="true"]'));
+	});
+
+	it('falls back to #workspace-main when closing inspector with no captures', async () => {
+		await page.viewport(1280, 800);
+		const workspaceMain = document.createElement('main');
+		workspaceMain.id = 'workspace-main';
+		workspaceMain.tabIndex = -1;
+		workspaceMain.style.width = '400px';
+		workspaceMain.style.height = '300px';
+		document.body.appendChild(workspaceMain);
+
+		try {
+			const capture = makeOpenCapture();
+			let captureGroups = $state<CaptureGroup[]>([capture]);
+			let openCaptureSet = $state(new Set<string>([capture.id]));
+			const baseController = createMockController([capture]);
+			const controller: InspectorController = {
+				...baseController,
+				get captureGroups() {
+					return captureGroups;
+				},
+				get openCaptureSet() {
+					return openCaptureSet;
+				},
+				closePopover: vi.fn(() => {
+					captureGroups = [];
+					openCaptureSet = new Set();
+				})
+			};
+			const ocrSettings = getSharedOcrSettingsStore();
+
+			await render(InspectorPanel, {
+				controller,
+				ocrSettings,
+				settingsOpen: false,
+				width: 360,
+				onResize: vi.fn(),
+				onCloseSettings: vi.fn(),
+				onRequestClearAllData: vi.fn()
+			});
+
+			await page.getByRole('button', { name: 'Close inspector' }).click();
+			await expect.poll(() => document.activeElement).toBe(workspaceMain);
+		} finally {
+			workspaceMain.remove();
+		}
+	});
 });

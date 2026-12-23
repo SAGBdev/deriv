@@ -337,4 +337,49 @@ describe('simple +page.svelte', () => {
 		await recognizeBtn.click();
 		await expect.poll(() => container.querySelector('.math-preview .katex')).not.toBeNull();
 	});
+
+	it('never drops focus to document.body on sample confirm, Rerun, Delete, or Clear', async () => {
+		await page.viewport(390, 844);
+		await render(LiveAnnouncer);
+		const { container } = await render(SimplePage);
+
+		// Switch to Mock OCR
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		// 1. Sample card confirmation unmounts .empty-state; focus moves to new turn card or #simple-main
+		const sampleBtn = page.getByRole('button', { name: /Try sample: Gaussian integral/i });
+		(sampleBtn.element() as HTMLElement).focus();
+		await sampleBtn.click();
+		await page.getByRole('button', { name: 'Recognize full image' }).click();
+		await expect.poll(() => container.querySelectorAll('.turn-exchange').length).toBe(1);
+		await expect.poll(() => container.querySelector('.math-preview .katex')).not.toBeNull();
+		await expect.poll(() => document.activeElement).not.toBe(document.body);
+		expect(
+			document.activeElement?.closest('.turn-exchange') !== null ||
+				document.activeElement?.id === 'simple-main'
+		).toBe(true);
+
+		// 2. Rerun keeps focus off document.body
+		await page.getByRole('button', { name: 'Rerun recognition 1' }).click();
+		await expect.poll(() => container.querySelector('.math-preview .katex')).not.toBeNull();
+		await expect.poll(() => document.activeElement).not.toBe(document.body);
+
+		// 3. Add a second turn, delete the first turn -> focus moves to the surviving neighbor turn
+		await pasteTestImage(320, 180, 'second.png');
+		await page.getByRole('button', { name: 'Recognize full image' }).click();
+		await expect.poll(() => container.querySelectorAll('.turn-exchange').length).toBe(2);
+
+		await page.getByRole('button', { name: 'Delete recognition 1' }).click();
+		await expect.poll(() => container.querySelectorAll('.turn-exchange').length).toBe(1);
+		await expect.poll(() => document.activeElement).not.toBe(document.body);
+		expect(document.activeElement?.closest('.turn-exchange')).not.toBeNull();
+
+		// 4. Clear conversation unmounts Clear button -> focus moves to #simple-main (not document.body)
+		const clearBtn = page.getByRole('button', { name: 'Clear conversation' });
+		await clearBtn.click();
+		await expect.element(clearBtn).not.toBeInTheDocument();
+		await expect.poll(() => document.activeElement).toBe(document.getElementById('simple-main'));
+	});
 });

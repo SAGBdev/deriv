@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
+	import { activeFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import type { WorkspaceMode } from '#lib/workspace/types.ts';
 	import Tooltip from '#lib/components/ui/Tooltip.svelte';
 
@@ -30,8 +31,30 @@
 		onCommitDraft
 	}: Props = $props();
 	let collapsed = $state(loadCollapsed());
+	let guideEl = $state<HTMLDivElement | null>(null);
 
 	const showGuide = $derived(mode === 'capture' || mode === 'link');
+
+	function handleCaptureAction() {
+		onCaptureAction?.();
+		void restoreFocusAfterTick([
+			() => guideEl?.querySelector<HTMLElement>('.guide-action'),
+			'.draft-panel .inline-primary-btn',
+			'canvas',
+			'#workspace-main'
+		]);
+	}
+
+	function handleCommitDraft() {
+		onCommitDraft?.();
+		void restoreFocusAfterTick([
+			activeFocusableElement,
+			'.capture-tab.selected .toggle-capture-btn',
+			() => guideEl?.querySelector<HTMLElement>('.guide-action'),
+			'canvas',
+			'#workspace-main'
+		]);
+	}
 
 	function toggleCollapsed() {
 		collapsed = !collapsed;
@@ -62,7 +85,7 @@
 </script>
 
 {#if showGuide}
-	<div class={['mode-guide', { collapsed }]} data-mode={mode}>
+	<div bind:this={guideEl} class={['mode-guide', { collapsed }]} data-mode={mode}>
 		<span class="guide-title">{MODE_LABELS[mode]}</span>
 
 		{#if !collapsed}
@@ -82,9 +105,9 @@
 
 		{#if mode === 'capture' && onCaptureAction}
 			{#if hasDraftCapture && onCommitDraft}
-				<button type="button" class="guide-action" onclick={onCommitDraft}> Run OCR </button>
+				<button type="button" class="guide-action" onclick={handleCommitDraft}> Run OCR </button>
 			{:else}
-				<button type="button" class="guide-action" onclick={onCaptureAction}>
+				<button type="button" class="guide-action" onclick={handleCaptureAction}>
 					{hasSelectedImage ? 'Capture selected' : 'Capture region'}
 				</button>
 			{/if}

@@ -1,5 +1,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import {
+		activeFocusableElement,
+		isFocusableElement,
+		restoreFocusAfterTick,
+		type FocusCandidate
+	} from '#lib/a11y/focus.ts';
 
 	interface DialogSlotIds {
 		titleId: string;
@@ -14,6 +20,8 @@
 		ariaDescribedBy?: string;
 		hasDescription?: boolean;
 		initialFocusSelector?: string;
+		fallbackFocusSelector?: string;
+		fallbackFocus?: FocusCandidate | readonly FocusCandidate[];
 		class?: string;
 		viewTransitionName?: string;
 		ondblclick?: (e: MouseEvent) => void;
@@ -38,6 +46,8 @@
 		ariaDescribedBy,
 		hasDescription = false,
 		initialFocusSelector,
+		fallbackFocusSelector,
+		fallbackFocus,
 		class: className = '',
 		viewTransitionName,
 		ondblclick,
@@ -53,6 +63,27 @@
 	const computedDescribedBy = $derived(
 		ariaDescribedBy ?? (hasDescription ? descriptionId : undefined)
 	);
+
+	function isCandidateList(
+		value: FocusCandidate | readonly FocusCandidate[]
+	): value is readonly FocusCandidate[] {
+		return Array.isArray(value);
+	}
+
+	function getFallbackCandidates(): FocusCandidate[] {
+		const list: FocusCandidate[] = [];
+		if (fallbackFocus !== undefined) {
+			if (isCandidateList(fallbackFocus)) {
+				list.push(...fallbackFocus);
+			} else {
+				list.push(fallbackFocus);
+			}
+		}
+		if (fallbackFocusSelector) {
+			list.push(fallbackFocusSelector);
+		}
+		return list;
+	}
 
 	function attachDialog(dialog: HTMLDialogElement) {
 		const previousFocus =
@@ -72,8 +103,16 @@
 			if (dialog.open) {
 				dialog.close();
 			}
-			if (previousFocus?.isConnected) {
+			if (isFocusableElement(previousFocus)) {
 				previousFocus.focus();
+			}
+			const fallbackCandidates = getFallbackCandidates();
+			if (fallbackCandidates.length > 0) {
+				void restoreFocusAfterTick([
+					() => (isFocusableElement(previousFocus) ? previousFocus : null),
+					activeFocusableElement,
+					...fallbackCandidates
+				]);
 			}
 		};
 	}

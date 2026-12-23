@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
+	import { restoreFocusAfterTick, type FocusCandidate } from '#lib/a11y/focus.ts';
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
@@ -23,6 +23,7 @@
 		activeModelValue: string;
 		modelOptions: readonly OcrModelOption[];
 		isSubmitting?: boolean;
+		fallbackFocus?: FocusCandidate | readonly FocusCandidate[];
 		onCancel: () => void;
 		onConfirm: (crop: NormalizedRect | null, modelOverride: OcrModelSelection | null) => void;
 		onImageLoad?: (width: number, height: number) => void;
@@ -40,6 +41,7 @@
 		activeModelValue,
 		modelOptions,
 		isSubmitting = false,
+		fallbackFocus,
 		onCancel,
 		onConfirm,
 		onImageLoad,
@@ -262,9 +264,7 @@
 		crop = { ...DEFAULT_CROP_RECT };
 		announceCropBounds(crop);
 		if (focusBox) {
-			void tick().then(() => {
-				cropBoxEl?.focus();
-			});
+			void restoreFocusAfterTick([() => cropBoxEl]);
 		}
 	}
 
@@ -272,9 +272,7 @@
 		crop = null;
 		announcePolite('Crop cleared. Full image selected.');
 		if (focusSelectButton) {
-			void tick().then(() => {
-				selectRegionBtnEl?.focus();
-			});
+			void restoreFocusAfterTick([() => selectRegionBtnEl]);
 		}
 	}
 
@@ -362,7 +360,7 @@
 	const cropHeightPct = $derived(crop ? Math.round(crop.height * 100) : 0);
 </script>
 
-<ModalDialog open={staged !== null} onClose={onCancel} class="crop-dialog">
+<ModalDialog open={staged !== null} onClose={onCancel} {fallbackFocus} class="crop-dialog">
 	{#snippet children({ titleId })}
 		{#if staged}
 			<div class="crop-modal-body">
@@ -469,7 +467,7 @@
 							<button type="button" class="reset-btn" onclick={() => selectCenterCrop(false)}>
 								<span>Center 80%</span>
 							</button>
-							<button type="button" class="reset-btn" onclick={() => clearCrop(false)}>
+							<button type="button" class="reset-btn" onclick={() => clearCrop(true)}>
 								<Icon name="rotate-ccw" size={13} />
 								<span>Full image</span>
 							</button>

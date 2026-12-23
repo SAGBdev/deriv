@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import OcrSettingsPanel from '#lib/components/ocr/OcrSettingsPanel.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
@@ -146,6 +147,35 @@
 		} else if (openCaptures.length > 0) {
 			controller.closePopover();
 		}
+		void restoreFocusAfterTick(['.inspector-reopen', 'canvas', '#workspace-main']);
+	}
+
+	function reopenInspector() {
+		outlineExpanded = true;
+		void restoreFocusAfterTick([
+			`#${outlineTabId}`,
+			'.inspector-tabs [role="tab"][aria-selected="true"]',
+			'.inspector-tabs .inspector-tab'
+		]);
+	}
+
+	function restoreAfterDockedClose() {
+		void restoreFocusAfterTick([
+			'.inspector-reopen',
+			'.inspector-tabs [role="tab"][aria-selected="true"]',
+			'canvas',
+			'#workspace-main'
+		]);
+	}
+
+	function handleCloseDockedChain() {
+		controller.closeChainPopover();
+		restoreAfterDockedClose();
+	}
+
+	function handleCloseDockedCapture(id: string) {
+		controller.closePopover(id);
+		restoreAfterDockedClose();
 	}
 </script>
 
@@ -387,7 +417,10 @@
 							presentation="docked"
 							format={controller.chainFormat}
 							copied={controller.copiedChainId === openChain.id}
-							actions={createChainPopoverActions(controller, openChain)}
+							actions={{
+								...createChainPopoverActions(controller, openChain),
+								onClose: handleCloseDockedChain
+							}}
 						/>
 					{:else if openCaptures.length > 0}
 						<div class="capture-stack">
@@ -398,7 +431,10 @@
 									ocr={ocrContext}
 									isTransitioning={controller.transitioningCaptureId === group.id}
 									copied={controller.copiedCaptureId === group.id}
-									actions={createCapturePopoverActions(controller, group)}
+									actions={{
+										...createCapturePopoverActions(controller, group),
+										onClose: () => handleCloseDockedCapture(group.id)
+									}}
 								/>
 							{/each}
 						</div>
@@ -428,7 +464,7 @@
 	<button
 		type="button"
 		class="inspector-reopen"
-		onclick={() => (outlineExpanded = true)}
+		onclick={reopenInspector}
 		aria-label={`${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}, open inspector outline`}
 		title="Browse captures and linked groups"
 	>

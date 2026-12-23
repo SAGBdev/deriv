@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { activeFocusableElement, restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import type { Camera } from '#lib/canvas/types.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
@@ -25,6 +26,60 @@
 	const eligibleLinkTargets = $derived(tabState.eligibleLinkTargets ?? []);
 	const viewportWidth = $derived(tabState.viewportWidth ?? 0);
 	const viewportHeight = $derived(tabState.viewportHeight ?? 0);
+
+	let tabsEl = $state<HTMLDivElement | null>(null);
+
+	function findCaptureTabButton(groupId: string, selector: string): HTMLElement | null {
+		const scope = tabsEl ?? (typeof document !== 'undefined' ? document : null);
+		if (!scope) return null;
+		const anchor = scope.querySelector<HTMLElement>(
+			`.capture-tab-anchor[data-capture-id="${CSS.escape(groupId)}"]`
+		);
+		return anchor?.querySelector<HTMLElement>(selector) ?? null;
+	}
+
+	function restoreCaptureButton(groupId: string, selector: string, preserveActive = false) {
+		const target = () => findCaptureTabButton(groupId, selector);
+		void restoreFocusAfterTick(
+			preserveActive
+				? [activeFocusableElement, target, 'canvas', '#workspace-main']
+				: [target, 'canvas', '#workspace-main']
+		);
+	}
+
+	function handleExitMoveMode(groupId: string) {
+		actions.onExitMoveMode?.();
+		restoreCaptureButton(groupId, '.tab-drag-handle');
+	}
+
+	function handleCompleteLink(groupId: string, targetId: string) {
+		actions.onCompleteLink?.(targetId);
+		restoreCaptureButton(groupId, '.tab-link-handle');
+	}
+
+	function handleCancelLinkPicker(groupId: string) {
+		actions.onCancelLinkPicker?.();
+		restoreCaptureButton(groupId, '.tab-link-handle');
+	}
+
+	let prevMovingId: string | null = null;
+	$effect(() => {
+		const current = movingCaptureId;
+		if (prevMovingId && current === null) {
+			restoreCaptureButton(prevMovingId, '.tab-drag-handle', true);
+		}
+		prevMovingId = current;
+	});
+
+	let prevLinkingId: string | null = null;
+	$effect(() => {
+		const current = linkingFromCaptureId;
+		if (prevLinkingId && current === null) {
+			restoreCaptureButton(prevLinkingId, '.tab-link-handle', true);
+		}
+		prevLinkingId = current;
+	});
+
 	function formatTargetLabel(target: CaptureGroup): string {
 		const idx = groups.findIndex((g) => g.id === target.id);
 		const num = idx >= 0 ? idx + 1 : 1;
@@ -66,7 +121,7 @@
 </script>
 
 {#if visibleGroups.length > 0}
-	<div class="capture-tabs">
+	<div bind:this={tabsEl} class="capture-tabs">
 		{#each visibleGroups as { group, x, y } (group.id)}
 			{@const isMoving = movingCaptureId === group.id}
 			{@const isLinking = linkingFromCaptureId === group.id}
@@ -75,6 +130,7 @@
 			{@const isCopied = copiedCaptureId === group.id}
 			<div
 				class="capture-tab-anchor"
+				data-capture-id={group.id}
 				role="presentation"
 				style:transform="translate3d({x}px, {y - 10}px, 0) translate(-50%, -100%)"
 				onpointerdown={(e) => {
@@ -185,7 +241,7 @@
 						<button
 							type="button"
 							class="inline-done-btn"
-							onclick={() => actions.onExitMoveMode?.()}
+							onclick={() => handleExitMoveMode(group.id)}
 							aria-label="Finish moving capture"
 						>
 							Done
@@ -208,7 +264,7 @@
 									<button
 										type="button"
 										class="link-target-btn"
-										onclick={() => actions.onCompleteLink?.(target.id)}
+										onclick={() => handleCompleteLink(group.id, target.id)}
 									>
 										{formatTargetLabel(target)}
 									</button>
@@ -218,7 +274,7 @@
 						<button
 							type="button"
 							class="inline-done-btn"
-							onclick={() => actions.onCancelLinkPicker?.()}
+							onclick={() => handleCancelLinkPicker(group.id)}
 							aria-label="Cancel linking"
 						>
 							Cancel
