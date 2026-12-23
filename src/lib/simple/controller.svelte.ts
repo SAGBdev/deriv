@@ -5,7 +5,7 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
-import { toastStore } from '#lib/ui/toast.svelte.ts';
+import { toastStore, type ToastTone } from '#lib/ui/toast.svelte.ts';
 import { cropAndResizeForOcr, type ImageDimensions } from './image.ts';
 import type { NormalizedRect, SimpleCopyMode, SimpleTurn, StagedImage } from './types.ts';
 
@@ -73,8 +73,8 @@ export class SimpleOcrController {
 		};
 	}
 
-	private showToast(message: string): void {
-		toastStore.show(message);
+	private showToast(message: string, tone: ToastTone = 'status'): void {
+		toastStore.show(message, { tone });
 	}
 
 	stageBlob = (blob: Blob): void => {
@@ -89,7 +89,7 @@ export class SimpleOcrController {
 				height: 0
 			};
 		} catch {
-			this.showToast('Could not read that image');
+			this.showToast('Could not read that image', 'error');
 		}
 	};
 
@@ -102,7 +102,7 @@ export class SimpleOcrController {
 	failStagedImage = (): void => {
 		if (!this.staged) return;
 		this.cancelStaged();
-		this.showToast('Could not read that image');
+		this.showToast('Could not read that image', 'error');
 	};
 
 	cancelStaged = (): void => {
@@ -161,7 +161,7 @@ export class SimpleOcrController {
 		} catch (err: unknown) {
 			if (!this.disposed) {
 				const msg = err instanceof Error ? err.message : 'Failed to prepare image';
-				this.showToast(msg);
+				this.showToast(msg, 'error');
 			}
 			return null;
 		} finally {
@@ -276,10 +276,10 @@ export class SimpleOcrController {
 				delete this.copyTimers[turnId];
 			}, COPY_FEEDBACK_MS);
 			this.copyTimers[turnId] = timer;
-			this.showToast(mode === 'llm' ? 'Copied $$…$$ to clipboard' : 'Copied raw LaTeX');
+			this.showToast(mode === 'llm' ? 'Copied $$…$$ to clipboard' : 'Copied raw LaTeX', 'status');
 			return true;
 		} catch {
-			this.showToast('Clipboard access blocked');
+			this.showToast('Clipboard access blocked', 'error');
 			return false;
 		}
 	};

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetToast, toastStore } from '#lib/ui/toast.svelte.ts';
 import { ONNX_MODEL_PRESETS } from './onnx';
 import {
 	getSharedOcrSettingsStore,
@@ -431,5 +432,38 @@ describe('OcrSettingsStore lazy provider loading', () => {
 		expect(onnxLoader).not.toHaveBeenCalled();
 		expect(byokLoader).not.toHaveBeenCalled();
 		expect(mockLoader).not.toHaveBeenCalled();
+	});
+
+	it('emits an error toast when Cache API is unavailable and status toasts otherwise', async () => {
+		resetToast();
+		Object.defineProperty(globalThis, 'caches', {
+			value: undefined,
+			configurable: true,
+			writable: true
+		});
+
+		const store = new OcrSettingsStore();
+		await store.flushCache();
+		expect(toastStore.message).toBe('Cache API unavailable on this origin');
+		expect(toastStore.tone).toBe('error');
+
+		Object.defineProperty(globalThis, 'caches', {
+			value: {
+				keys: vi.fn().mockResolvedValue([]),
+				open: vi.fn(),
+				delete: vi.fn()
+			},
+			configurable: true,
+			writable: true
+		});
+
+		await store.flushCache();
+		expect(toastStore.message).toBe('Model cache is already empty');
+		expect(toastStore.tone).toBe('status');
+
+		await store.resetAll();
+		expect(toastStore.message).toBe('Cleared all saved browser data');
+		expect(toastStore.tone).toBe('status');
+		resetToast();
 	});
 });

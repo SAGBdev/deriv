@@ -161,7 +161,9 @@
 		}
 		controller.scheduleRender();
 		if (results.some((r) => r.status === 'rejected')) {
-			toastStore.show('Cleared settings, but browser storage could not be fully wiped.');
+			toastStore.show('Cleared settings, but browser storage could not be fully wiped.', {
+				tone: 'error'
+			});
 		}
 	}
 
