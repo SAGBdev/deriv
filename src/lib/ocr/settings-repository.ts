@@ -1,7 +1,11 @@
-import { DEFAULT_BYOK_MODELS, type ByokVendor } from '#lib/ocr/byok.ts';
 import { isRecord } from '#lib/ocr/http.ts';
-import { DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL } from '#lib/ocr/ollama.ts';
-import { ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
+import {
+	DEFAULT_BYOK_MODELS,
+	DEFAULT_OLLAMA_MODEL,
+	DEFAULT_OLLAMA_URL,
+	ONNX_MODEL_PRESETS,
+	type ByokVendor
+} from '#lib/ocr/metadata.ts';
 import { isOcrProviderId, isValidOnnxPresetId } from '#lib/ocr/selection.ts';
 import type { OcrProviderId } from '#lib/ocr/types.ts';
 

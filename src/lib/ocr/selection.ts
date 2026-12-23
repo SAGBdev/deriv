@@ -1,6 +1,5 @@
-import type { ByokVendor } from '#lib/ocr/byok.ts';
 import type { ModelCacheEntry } from '#lib/ocr/cache.ts';
-import { ONNX_MODEL_PRESETS, type OnnxModelPreset } from '#lib/ocr/onnx.ts';
+import { ONNX_MODEL_PRESETS, type ByokVendor, type OnnxModelPreset } from '#lib/ocr/metadata.ts';
 import type { OcrModelOption, OcrModelSelection, OcrProviderId } from '#lib/ocr/types.ts';
 
 export function isOcrProviderId(value: unknown): value is OcrProviderId {

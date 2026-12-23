@@ -306,9 +306,9 @@ describe('+page.svelte', () => {
 		expect(firstTab.classList.contains('selected')).toBe(true);
 
 		// Wait for OCR to populate latex before copying
-		const popover = page.getByRole('textbox');
-		await expect.element(popover).toBeVisible();
-		await expect.poll(() => (popover.element() as HTMLTextAreaElement).value).toContain('\\int');
+		const textarea = page.getByRole('textbox', { name: 'LaTeX source' });
+		await expect.element(textarea).toBeVisible();
+		await expect.poll(() => (textarea.element() as HTMLTextAreaElement).value).toContain('\\int');
 
 		// Copy selected capture group and paste duplicate
 		window.dispatchEvent(

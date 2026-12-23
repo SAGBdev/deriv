@@ -1,3 +1,4 @@
+import { OCR_PROVIDER_LABELS } from './metadata';
 import { runOcrProvider } from './provider-runner';
 import type { OcrInput, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
@@ -41,7 +42,7 @@ export function createMockOcrProvider(options: MockOcrOptions = {}): OcrProvider
 
 	return {
 		id: 'mock',
-		label: 'Mock OCR',
+		label: OCR_PROVIDER_LABELS.mock,
 		recognize(
 			input: OcrInput,
 			signalOrOptions?: AbortSignal | OcrRecognizeOptions

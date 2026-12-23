@@ -246,6 +246,9 @@ describe('simple +page.svelte', () => {
 
 		// 1. Settings dialog: bounded height, internal vertical scroll, lowest controls reachable
 		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await expect
+			.element(page.getByRole('heading', { level: 2, name: 'OCR Settings' }))
+			.toBeVisible();
 		const settingsDialog = document.querySelector<HTMLDialogElement>(
 			'dialog.simple-settings-dialog'
 		);
@@ -279,6 +282,9 @@ describe('simple +page.svelte', () => {
 
 		// 2. Crop modal: bounded height, scrollable body, scaled image, 2-column narrow grid, reachable footer
 		await pasteTestImage(640, 220);
+		await expect
+			.element(page.getByRole('heading', { level: 2, name: 'Preview & crop' }))
+			.toBeVisible();
 		const cropDialog = document.querySelector<HTMLDialogElement>('dialog.crop-dialog');
 		expect(cropDialog).not.toBeNull();
 		expect(cropDialog!.open).toBe(true);

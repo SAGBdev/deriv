@@ -1,12 +1,20 @@
+<script module lang="ts">
+	import { createLazyComponent } from '#lib/ui/lazy-component.svelte.ts';
+
+	const ocrSettingsPanel = createLazyComponent(
+		() => import('#lib/components/ocr/OcrSettingsPanel.svelte')
+	);
+	const capturePopover = createLazyComponent(() => import('./CapturePopover.svelte'));
+	const chainPopover = createLazyComponent(() => import('./ChainPopover.svelte'));
+</script>
+
 <script lang="ts">
 	import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
-	import OcrSettingsPanel from '#lib/components/ocr/OcrSettingsPanel.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
+	import { toastStore } from '#lib/ui/toast.svelte.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
-	import CapturePopover from './CapturePopover.svelte';
-	import ChainPopover from './ChainPopover.svelte';
 	import {
 		createCapturePopoverActions,
 		createChainPopoverActions,
@@ -52,7 +60,7 @@
 	let dragStartWidth = 0;
 
 	const ocrContext = $derived({
-		activeProviderLabel: ocrSettings.activeProvider.label,
+		activeProviderLabel: ocrSettings.activeProviderLabel,
 		globalModelSummary: ocrSettings.activeModelSummary,
 		modelOptions: ocrSettings.modelOptions
 	});
@@ -76,6 +84,53 @@
 
 	const canWiden = $derived(width < MAX_WIDTH);
 	const canNarrow = $derived(width > MIN_WIDTH);
+
+	$effect(() => {
+		if (!settingsOpen || ocrSettingsPanel.Component) return;
+		let cancelled = false;
+		void ocrSettingsPanel.load().catch(() => {
+			if (cancelled) return;
+			onCloseSettings();
+			toastStore.show('Could not load OCR settings. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	$effect(() => {
+		if (settingsOpen || outlineExpanded || !openChain || chainPopover.Component) return;
+		let cancelled = false;
+		void chainPopover.load().catch(() => {
+			if (cancelled) return;
+			controller.closeChainPopover();
+			toastStore.show('Could not load group inspector. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
+
+	$effect(() => {
+		if (
+			settingsOpen ||
+			outlineExpanded ||
+			openChain ||
+			openCaptures.length === 0 ||
+			capturePopover.Component
+		) {
+			return;
+		}
+		let cancelled = false;
+		void capturePopover.load().catch(() => {
+			if (cancelled) return;
+			controller.closePopover();
+			toastStore.show('Could not load capture inspector. Check your connection and try again.');
+		});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	function clampWidth(value: number): number {
 		return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(value)));
@@ -228,58 +283,62 @@
 
 		<div class="inspector-surface">
 			{#if settingsOpen}
-				<OcrSettingsPanel
-					settings={ocrSettings}
-					docked={true}
-					scopeHint="Global default for new captures. You can override individual captures from the inspector."
-					headerActions={resizeButtons}
-					onClose={onCloseSettings}
-					onProviderChange={() => controller.closePopover()}
-				>
-					{#snippet extraSections()}
-						{#if onToggleSingleKeyShortcuts}
-							<section class="shortcuts-section" aria-labelledby="keyboard-shortcuts-heading">
-								<div class="shortcut-row">
-									<div class="shortcut-copy">
-										<span id="keyboard-shortcuts-heading" class="shortcut-label">
-											Single-key shortcuts
-										</span>
-										<p class="shortcut-desc">
-											Allow unmodified keys (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>C</kbd>, <kbd>S</kbd>,
-											<kbd>X</kbd>) on the canvas. <kbd>Ctrl+Z</kbd> and <kbd>Del</kbd> stay enabled.
-										</p>
+				{#if ocrSettingsPanel.Component}
+					{@const OcrSettingsPanel = ocrSettingsPanel.Component}
+					<OcrSettingsPanel
+						settings={ocrSettings}
+						docked={true}
+						scopeHint="Global default for new captures. You can override individual captures from the inspector."
+						headerActions={resizeButtons}
+						onClose={onCloseSettings}
+						onProviderChange={() => controller.closePopover()}
+					>
+						{#snippet extraSections()}
+							{#if onToggleSingleKeyShortcuts}
+								<section class="shortcuts-section" aria-labelledby="keyboard-shortcuts-heading">
+									<div class="shortcut-row">
+										<div class="shortcut-copy">
+											<span id="keyboard-shortcuts-heading" class="shortcut-label">
+												Single-key shortcuts
+											</span>
+											<p class="shortcut-desc">
+												Allow unmodified keys (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>C</kbd>,
+												<kbd>S</kbd>,
+												<kbd>X</kbd>) on the canvas. <kbd>Ctrl+Z</kbd> and <kbd>Del</kbd> stay enabled.
+											</p>
+										</div>
+										<button
+											type="button"
+											role="switch"
+											aria-checked={singleKeyShortcuts}
+											aria-labelledby="keyboard-shortcuts-heading"
+											class={['toggle-switch', { on: singleKeyShortcuts }]}
+											onclick={onToggleSingleKeyShortcuts}
+										>
+											<span class="toggle-thumb" aria-hidden="true"></span>
+										</button>
 									</div>
-									<button
-										type="button"
-										role="switch"
-										aria-checked={singleKeyShortcuts}
-										aria-labelledby="keyboard-shortcuts-heading"
-										class={['toggle-switch', { on: singleKeyShortcuts }]}
-										onclick={onToggleSingleKeyShortcuts}
-									>
-										<span class="toggle-thumb" aria-hidden="true"></span>
-									</button>
-								</div>
-							</section>
-						{/if}
-					{/snippet}
-					{#snippet footer()}
-						<div class="settings-clear-row">
-							<p class="settings-note">
-								All canvas data, screenshots (10 MB cap), and settings stay in this browser.
-							</p>
-							<button
-								type="button"
-								class="clear-all-btn"
-								onclick={onRequestClearAllData}
-								aria-label="Clear all data"
-							>
-								<Icon name="trash-2" size={14} />
-								<span>Clear all data</span>
-							</button>
-						</div>
-					{/snippet}
-				</OcrSettingsPanel>
+								</section>
+							{/if}
+						{/snippet}
+						{#snippet footer()}
+							<div class="settings-clear-row">
+								<p class="settings-note">
+									All canvas data, screenshots (10 MB cap), and settings stay in this browser.
+								</p>
+								<button
+									type="button"
+									class="clear-all-btn"
+									onclick={onRequestClearAllData}
+									aria-label="Clear all data"
+								>
+									<Icon name="trash-2" size={14} />
+									<span>Clear all data</span>
+								</button>
+							</div>
+						{/snippet}
+					</OcrSettingsPanel>
+				{/if}
 			{:else}
 				<header class="inspector-header">
 					<div class="inspector-tabs" role="tablist" aria-label="Inspector views">
@@ -411,33 +470,39 @@
 							</section>
 						{/if}
 					{:else if openChain}
-						<ChainPopover
-							chain={openChain}
-							groups={captureGroups}
-							presentation="docked"
-							format={controller.chainFormat}
-							copied={controller.copiedChainId === openChain.id}
-							actions={{
-								...createChainPopoverActions(controller, openChain),
-								onClose: handleCloseDockedChain
-							}}
-						/>
+						{#if chainPopover.Component}
+							{@const ChainPopover = chainPopover.Component}
+							<ChainPopover
+								chain={openChain}
+								groups={captureGroups}
+								presentation="docked"
+								format={controller.chainFormat}
+								copied={controller.copiedChainId === openChain.id}
+								actions={{
+									...createChainPopoverActions(controller, openChain),
+									onClose: handleCloseDockedChain
+								}}
+							/>
+						{/if}
 					{:else if openCaptures.length > 0}
-						<div class="capture-stack">
-							{#each openCaptures as group (group.id)}
-								<CapturePopover
-									{group}
-									presentation="docked"
-									ocr={ocrContext}
-									isTransitioning={controller.transitioningCaptureId === group.id}
-									copied={controller.copiedCaptureId === group.id}
-									actions={{
-										...createCapturePopoverActions(controller, group),
-										onClose: () => handleCloseDockedCapture(group.id)
-									}}
-								/>
-							{/each}
-						</div>
+						{#if capturePopover.Component}
+							{@const CapturePopover = capturePopover.Component}
+							<div class="capture-stack">
+								{#each openCaptures as group (group.id)}
+									<CapturePopover
+										{group}
+										presentation="docked"
+										ocr={ocrContext}
+										isTransitioning={controller.transitioningCaptureId === group.id}
+										copied={controller.copiedCaptureId === group.id}
+										actions={{
+											...createCapturePopoverActions(controller, group),
+											onClose: () => handleCloseDockedCapture(group.id)
+										}}
+									/>
+								{/each}
+							</div>
+						{/if}
 					{/if}
 				</div>
 
