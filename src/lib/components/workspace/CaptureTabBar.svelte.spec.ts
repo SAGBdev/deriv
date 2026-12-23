@@ -153,4 +153,52 @@ describe('CaptureTabBar culling and transform positioning', () => {
 			.poll(() => document.activeElement)
 			.toBe(document.querySelector('[data-capture-id="g1"] .tab-link-handle'));
 	});
+
+	it('defers onSelect from pointerdown to click while stopping pointerdown propagation to the canvas', async () => {
+		const g1 = makeGroup('g1', 200, 200);
+		const actions = baseHandlers();
+		const parentPointerDown = vi.fn();
+
+		const { container } = await render(CaptureTabBar, {
+			groups: [g1],
+			camera: { x: 0, y: 0, zoom: 1 },
+			state: {
+				selectedIds: new Set<string>(),
+				viewportWidth: 800,
+				viewportHeight: 600
+			},
+			actions
+		});
+		document.body.addEventListener('pointerdown', parentPointerDown);
+
+		const anchor = container.querySelector<HTMLElement>('.capture-tab-anchor')!;
+		const deleteBtn = container.querySelector<HTMLButtonElement>('.delete-capture-btn')!;
+
+		// pointerdown on anchor or button stops propagation without calling onSelect
+		anchor.dispatchEvent(
+			new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 1 })
+		);
+		deleteBtn.dispatchEvent(
+			new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 2 })
+		);
+		expect(parentPointerDown).not.toHaveBeenCalled();
+		expect(actions.onSelect).not.toHaveBeenCalled();
+		expect(actions.onDelete).not.toHaveBeenCalled();
+
+		// pointercancel or sliding off without click does not select or trigger button action
+		deleteBtn.dispatchEvent(
+			new PointerEvent('pointercancel', { bubbles: true, cancelable: true, pointerId: 2 })
+		);
+		expect(actions.onSelect).not.toHaveBeenCalled();
+		expect(actions.onDelete).not.toHaveBeenCalled();
+
+		// Completing click (native pointer release or keyboard Enter/Space activation) invokes onSelect
+		const rerunBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Re-run OCR"]')!;
+		rerunBtn.click();
+		expect(actions.onRerun).toHaveBeenCalledTimes(1);
+		expect(actions.onSelect).toHaveBeenCalledTimes(1);
+		expect(actions.onSelect).toHaveBeenCalledWith('g1');
+
+		document.body.removeEventListener('pointerdown', parentPointerDown);
+	});
 });

@@ -6,6 +6,7 @@ export type SelectionModesRuntime = Pick<
 >;
 
 export function selectCapture(rt: SelectionModesRuntime, id: string): void {
+	if (!rt.doc.captureGroups.some((g) => g.id === id)) return;
 	rt.state.selectCapture(id);
 	rt.viewport.scheduleRender();
 }

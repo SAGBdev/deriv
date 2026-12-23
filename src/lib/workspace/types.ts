@@ -102,6 +102,12 @@ export interface DragImageItem extends DragGroupItem {
 	image: CanvasImage;
 }
 
+export interface SelectionSnapshot {
+	selectedCaptureIds: string[];
+	selectedImageIds: string[];
+	selectedLinkId: string | null;
+}
+
 export interface GroupDragState {
 	startWorld: { x: number; y: number };
 	items: DragCaptureItem[];
@@ -112,6 +118,7 @@ export interface GroupDragState {
 	offsetX: number;
 	offsetY: number;
 	toggleOnClick: { kind: 'capture' | 'image'; id: string } | null;
+	priorSelection: SelectionSnapshot;
 	undoTaken: boolean;
 	moved: boolean;
 }

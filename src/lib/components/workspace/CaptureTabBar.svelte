@@ -161,10 +161,8 @@
 				data-capture-id={group.id}
 				role="presentation"
 				style:transform="translate3d({x}px, {y - 10}px, 0) translate(-50%, -100%)"
-				onpointerdown={(e) => {
-					e.stopPropagation();
-					actions.onSelect(group.id);
-				}}
+				onpointerdown={(e) => e.stopPropagation()}
+				onclick={() => actions.onSelect(group.id)}
 			>
 				<div
 					class={[

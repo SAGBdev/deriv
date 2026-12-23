@@ -127,5 +127,9 @@ describe('canvas-selection-modes', () => {
 		expect(state.selectedCaptureIds).toEqual(['g1', 'g2']);
 		expect(state.selectedImageIds).toEqual([]);
 		expect(state.selectedLinkId).toBeNull();
+
+		// Deleted or unknown capture IDs must not be selected
+		selectCapture(runtime, 'deleted-id');
+		expect(state.selectedCaptureIds).toEqual(['g1', 'g2']);
 	});
 });
