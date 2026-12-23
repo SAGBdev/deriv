@@ -75,7 +75,7 @@ vi.mock('./preprocess', () => ({
 }));
 
 import { InterruptableStoppingCriteria } from '@huggingface/transformers';
-import { createOnnxWorkerController } from './onnx.worker';
+import { createOnnxWorkerController, yieldToMacrotask } from './onnx.worker';
 
 function makeRecognizeRequest(
 	id: number,
@@ -367,9 +367,13 @@ describe('createOnnxWorkerController', () => {
 						// Simulate a synchronous/microtask WASM forward step where cancellation
 						// arrives as a macrotask message on the worker event loop.
 						if (tag === 'req-1' && step === 0) {
-							setTimeout(() => {
+							const cancelChannel = new MessageChannel();
+							cancelChannel.port1.onmessage = () => {
+								cancelChannel.port1.close();
+								cancelChannel.port2.close();
 								controller.handleMessage({ type: 'cancel', id: 1 });
-							}, 0);
+							};
+							cancelChannel.port2.postMessage(undefined);
 						}
 						await model.forward();
 						stepCountsByTag[tag]++;
@@ -420,5 +424,50 @@ describe('createOnnxWorkerController', () => {
 		const errorIds = messages.filter((m) => m.type === 'error').map((m) => m.id);
 		expect(resultIds).toEqual([2]);
 		expect(errorIds).toEqual([]);
+	});
+});
+
+describe('yieldToMacrotask', () => {
+	it('resolves asynchronously via MessageChannel without calling setTimeout', async () => {
+		const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+		try {
+			let resolved = false;
+			const promise = yieldToMacrotask().then(() => {
+				resolved = true;
+			});
+
+			// Microtasks alone must not resolve a macrotask yield
+			await Promise.resolve();
+			expect(resolved).toBe(false);
+
+			await promise;
+			expect(resolved).toBe(true);
+			expect(setTimeoutSpy).not.toHaveBeenCalled();
+		} finally {
+			setTimeoutSpy.mockRestore();
+		}
+	});
+
+	it('preserves FIFO ordering under concurrent yields', async () => {
+		const order: number[] = [];
+		await Promise.all([
+			yieldToMacrotask().then(() => order.push(1)),
+			yieldToMacrotask().then(() => order.push(2)),
+			yieldToMacrotask().then(() => order.push(3))
+		]);
+		expect(order).toEqual([1, 2, 3]);
+	});
+
+	it('falls back to setTimeout when MessageChannel is undefined', async () => {
+		vi.stubGlobal('MessageChannel', undefined);
+		const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+		try {
+			await yieldToMacrotask();
+			expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+			expect(setTimeoutSpy).toHaveBeenCalledWith(expect.any(Function), 0);
+		} finally {
+			setTimeoutSpy.mockRestore();
+			vi.unstubAllGlobals();
+		}
 	});
 });

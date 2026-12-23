@@ -96,9 +96,34 @@ interface ForwardableModel {
 	forward?: (...args: unknown[]) => Promise<unknown>;
 }
 
-function yieldToMacrotask(): Promise<void> {
+type UnrefableMessagePort = MessagePort & { unref?: () => void };
+
+let yieldChannel: MessageChannel | null = null;
+const pendingYieldResolvers: (() => void)[] = [];
+
+function getYieldChannel(): MessageChannel {
+	if (!yieldChannel) {
+		yieldChannel = new MessageChannel();
+		yieldChannel.port1.onmessage = () => {
+			const next = pendingYieldResolvers.shift();
+			next?.();
+		};
+		(yieldChannel.port1 as UnrefableMessagePort).unref?.();
+		(yieldChannel.port2 as UnrefableMessagePort).unref?.();
+	}
+	return yieldChannel;
+}
+
+export function yieldToMacrotask(): Promise<void> {
+	if (typeof MessageChannel === 'undefined') {
+		return new Promise((resolve) => {
+			setTimeout(resolve, 0);
+		});
+	}
+	const channel = getYieldChannel();
 	return new Promise((resolve) => {
-		setTimeout(resolve, 0);
+		pendingYieldResolvers.push(resolve);
+		channel.port2.postMessage(undefined);
 	});
 }
 
