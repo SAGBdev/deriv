@@ -342,6 +342,7 @@ export interface RenderWorkspaceParams {
 	hoveredImageId: string | null;
 	captureGroups: readonly CaptureGroup[];
 	selectedCaptureSet: ReadonlySet<string>;
+	openCaptureSet?: ReadonlySet<string>;
 	hoveredCaptureId: string | null;
 	links: readonly CaptureLink[];
 	chains: readonly CaptureChain[];
@@ -588,6 +589,7 @@ export function renderWorkspaceCanvas(
 		activeStroke,
 		captureGroups,
 		selectedCaptureSet,
+		openCaptureSet,
 		hoveredCaptureId,
 		links,
 		chains,
@@ -786,7 +788,7 @@ export function renderWorkspaceCanvas(
 					? 2.4
 					: isHovered || isLinkSource
 						? 2
-						: group.open || isLinked
+						: openCaptureSet?.has(group.id) || isLinked
 							? 1.8
 							: 1.35) / camera.zoom;
 			ctx.setLineDash(solidBorder ? [] : [6 / camera.zoom, 4 / camera.zoom]);

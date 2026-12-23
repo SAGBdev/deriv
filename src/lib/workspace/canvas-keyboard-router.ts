@@ -1,7 +1,7 @@
 import type { Rect } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import { DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';
-import { browserHasOpenNativeDialog, browserHasTextSelection } from './canvas-viewport-adapter.ts';
+import { browserHasOpenNativeDialog, browserHasTextSelection } from './browser-env.ts';
 import {
 	isDraftControlTarget,
 	isInteractiveControlTarget,

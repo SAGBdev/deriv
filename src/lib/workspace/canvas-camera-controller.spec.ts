@@ -19,10 +19,7 @@ function makeGroup(id: string, x: number, y: number): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
@@ -135,7 +132,7 @@ describe('CanvasCameraController', () => {
 		cameraController.focusCapture('g1');
 		expect(state.selectedCaptureIds).toEqual(['g1']);
 		expect(state.openChainId).toBeNull();
-		expect(g1.open).toBe(true);
+		expect(state.openCaptureSet.has('g1')).toBe(true);
 		expect(state.camera).toEqual({ x: 10, y: 20, zoom: 1.5 });
 
 		const chainId = doc.chains[0].id;
@@ -165,6 +162,6 @@ describe('CanvasCameraController', () => {
 		expect(state.openChainId).toBeNull();
 		expect(state.zoomedChainId).toBeNull();
 		expect(state.selectedLinkId).toBeNull();
-		expect(g1.open).toBe(true);
+		expect(state.openCaptureSet.has('g1')).toBe(true);
 	});
 });

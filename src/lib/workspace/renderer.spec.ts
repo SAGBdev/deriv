@@ -16,10 +16,7 @@ function makeCapture(id: string, x: number, y: number, width = 120, height = 60)
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
@@ -254,16 +251,16 @@ describe('renderWorkspaceCanvas', () => {
 		const offscreenStroke = makeStroke('s-off', 2000, 2000);
 		const activeOffscreen = makeStroke('s-active', 3000, 3000);
 
-		const visibleImage = {
+		const visibleImage: CanvasImage = {
 			id: 'img-vis',
 			rect: { x: 50, y: 50, width: 100, height: 80 },
 			canvas: {} as HTMLCanvasElement
-		} as CanvasImage;
-		const offscreenImage = {
+		};
+		const offscreenImage: CanvasImage = {
 			id: 'img-off',
 			rect: { x: 1500, y: 1500, width: 100, height: 80 },
 			canvas: {} as HTMLCanvasElement
-		} as CanvasImage;
+		};
 
 		renderWorkspaceCanvas(
 			ctx as unknown as CanvasRenderingContext2D,

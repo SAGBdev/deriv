@@ -1,7 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity';
-import { screenToWorld } from '#lib/canvas/camera.ts';
-import { placeTiledRect } from '#lib/canvas/geometry.ts';
-import type { Camera, Rect, Stroke } from '#lib/canvas/types.ts';
+import type { Rect, Stroke } from '#lib/canvas/types.ts';
 import {
 	buildCopiedCaptureBundle,
 	collectCapturesForImages as collectCapturesForImagesPure,
@@ -21,7 +19,6 @@ import {
 	pushBoundedSnapshot
 } from './history.ts';
 import {
-	MIN_CAPTURE_SIZE,
 	type CanvasImage,
 	type CaptureGroup,
 	type CaptureLink,
@@ -114,8 +111,7 @@ export function diffImages(
 			prev.rect.x !== img.rect.x ||
 			prev.rect.y !== img.rect.y ||
 			prev.rect.width !== img.rect.width ||
-			prev.rect.height !== img.rect.height ||
-			prev.persistedBlob !== img.persistedBlob
+			prev.rect.height !== img.rect.height
 		) {
 			changedIds.push(img.id);
 		}
@@ -144,6 +140,7 @@ export class CanvasDocumentState {
 	private undoStack: HistorySnapshot[] = [];
 	private redoStack: HistorySnapshot[] = [];
 	private copiedCaptures: CopiedCaptureBundle | null = null;
+	private readonly imageBlobs: Record<string, Blob | undefined> = {};
 	baseSceneVersion = 0;
 
 	readonly captureById = $derived(new SvelteMap(this.captureGroups.map((g) => [g.id, g])));
@@ -235,15 +232,22 @@ export class CanvasDocumentState {
 	}
 
 	pushUndoSnapshot(): void {
+		const hadRedo = this.redoStack.length > 0;
 		pushBoundedSnapshot(this.undoStack, this.createSnapshot());
 		this.redoStack = [];
 		this.undoCount = this.undoStack.length;
 		this.redoCount = 0;
+		if (hadRedo || Object.keys(this.imageBlobs).length > 0) {
+			this.evictUnusedImageBlobs();
+		}
 	}
 
 	popUndoSnapshot(): HistorySnapshot | undefined {
 		const popped = this.undoStack.pop();
 		this.undoCount = this.undoStack.length;
+		if (popped && Object.keys(this.imageBlobs).length > 0) {
+			this.evictUnusedImageBlobs();
+		}
 		return popped;
 	}
 
@@ -307,11 +311,20 @@ export class CanvasDocumentState {
 	applyRestoredState(state: {
 		strokes: Stroke[];
 		images: CanvasImage[];
+		imageBlobs?: ReadonlyMap<string, Blob>;
 		captureGroups: CaptureGroup[];
 		links: CaptureLink[];
 	}): void {
 		this.setStrokes(state.strokes, false);
 		this.images = state.images;
+		for (const key of Object.keys(this.imageBlobs)) {
+			delete this.imageBlobs[key];
+		}
+		if (state.imageBlobs) {
+			for (const [id, blob] of state.imageBlobs) {
+				this.imageBlobs[id] = blob;
+			}
+		}
 		this.baseSceneVersion += 1;
 		this.captureGroups = state.captureGroups;
 		this.links = state.links.map((l) => ({ ...l }));
@@ -490,6 +503,13 @@ export class CanvasDocumentState {
 	pasteBundle(bundle: CopiedCaptureBundle, targetRect: Rect): PasteBundleResult {
 		this.pushUndoSnapshot();
 		const pasted = materializePastedBundle(bundle, targetRect);
+		for (let i = 0; i < bundle.images.length; i++) {
+			const sourceId = bundle.images[i].sourceId;
+			const blob = sourceId ? this.imageBlobs[sourceId] : undefined;
+			if (blob) {
+				this.imageBlobs[pasted.images[i].id] = blob;
+			}
+		}
 		this.appendStrokes(pasted.strokes);
 		this.images.push(...pasted.images);
 		if (pasted.images.length > 0) {
@@ -502,6 +522,20 @@ export class CanvasDocumentState {
 
 	hasCopiedCaptures(): boolean {
 		return this.copiedCaptures !== null;
+	}
+
+	getCopiedCaptureBounds(): Rect | null {
+		if (
+			!this.copiedCaptures ||
+			(this.copiedCaptures.items.length === 0 && this.copiedCaptures.images.length === 0)
+		) {
+			return null;
+		}
+		return this.copiedCaptures.bounds;
+	}
+
+	getPlacementObstacleRects(): Rect[] {
+		return [...this.images.map((i) => i.rect), ...this.captureGroups.map((g) => g.rect)];
 	}
 
 	copySelection(params: {
@@ -518,71 +552,29 @@ export class CanvasDocumentState {
 		});
 		if (!bundle) return false;
 		this.copiedCaptures = bundle;
+		if (Object.keys(this.imageBlobs).length > 0) {
+			this.evictUnusedImageBlobs();
+		}
 		return true;
 	}
 
-	pasteCopiedCaptures(
-		stageSize: { width: number; height: number },
-		camera: Camera
-	): PasteBundleResult | null {
-		if (
-			!this.copiedCaptures ||
-			(this.copiedCaptures.items.length === 0 && this.copiedCaptures.images.length === 0)
-		) {
+	pasteCopiedCaptures(targetRect: Rect): PasteBundleResult | null {
+		if (!this.copiedCaptures || this.getCopiedCaptureBounds() === null) {
 			return null;
 		}
-		const anchor = screenToWorld(stageSize.width / 2, stageSize.height / 2, camera);
-		const origin = screenToWorld(0, 0, camera);
-		const targetRect = placeTiledRect(
-			anchor,
-			this.copiedCaptures.bounds.width,
-			this.copiedCaptures.bounds.height,
-			[...this.images.map((i) => i.rect), ...this.captureGroups.map((g) => g.rect)],
-			{
-				x: origin.x,
-				y: origin.y,
-				width: stageSize.width / camera.zoom,
-				height: stageSize.height / camera.zoom
-			},
-			24 / camera.zoom
-		);
 		return this.pasteBundle(this.copiedCaptures, targetRect);
 	}
 
-	placeCanvasImage(
-		canvas: HTMLCanvasElement,
-		stageSize: { width: number; height: number },
-		camera: Camera,
-		sourceBlob?: Blob,
-		anchorWorld?: { x: number; y: number }
-	): CanvasImage {
-		const scale = Math.min(
-			1,
-			(stageSize.width * 0.65) / camera.zoom / canvas.width,
-			(stageSize.height * 0.55) / camera.zoom / canvas.height
-		);
-		const anchor = anchorWorld ?? screenToWorld(stageSize.width / 2, stageSize.height / 2, camera);
-		const origin = screenToWorld(0, 0, camera);
-		const rect = placeTiledRect(
-			anchor,
-			Math.max(MIN_CAPTURE_SIZE, canvas.width * scale),
-			Math.max(MIN_CAPTURE_SIZE, canvas.height * scale),
-			[...this.images.map((i) => i.rect), ...this.captureGroups.map((g) => g.rect)],
-			{
-				x: origin.x,
-				y: origin.y,
-				width: stageSize.width / camera.zoom,
-				height: stageSize.height / camera.zoom
-			},
-			24 / camera.zoom
-		);
+	placeCanvasImage(canvas: HTMLCanvasElement, rect: Rect, sourceBlob?: Blob): CanvasImage {
 		this.pushUndoSnapshot();
 		const image: CanvasImage = {
 			id: crypto.randomUUID(),
 			rect,
-			canvas,
-			persistedBlob: sourceBlob
+			canvas
 		};
+		if (sourceBlob) {
+			this.imageBlobs[image.id] = sourceBlob;
+		}
 		this.addImage(image);
 		return image;
 	}
@@ -607,66 +599,59 @@ export class CanvasDocumentState {
 		return composeChainOutput(nodes, format);
 	}
 
-	toggleCapturePopoverState(id: string): boolean {
-		const group = this.captureGroups.find((g) => g.id === id);
-		if (!group) return false;
-		group.open = !group.open;
-		if (!group.open) group.zoomed = false;
-		return true;
+	getImageBlob = (imageId: string): Blob | undefined => {
+		return this.imageBlobs[imageId];
+	};
+
+	setImageBlob(imageId: string, blob: Blob): void {
+		this.imageBlobs[imageId] = blob;
 	}
 
-	toggleCaptureZoomState(id: string): boolean {
-		const group = this.captureGroups.find((g) => g.id === id);
-		if (!group) return false;
-		const nextZoomed = !group.zoomed;
-		for (const g of this.captureGroups) g.zoomed = false;
-		group.zoomed = nextZoomed;
-		if (nextZoomed) group.open = true;
-		return true;
-	}
-
-	closeCapturePopovers(id?: string): boolean {
-		let changed = false;
-		for (const group of this.captureGroups) {
-			if ((group.open || group.zoomed) && (id === undefined || group.id === id)) {
-				group.open = false;
-				group.zoomed = false;
-				changed = true;
-			}
-		}
-		return changed;
-	}
-
-	reconcileImagePersistedBlob(imageId: string, blob: Blob): boolean {
-		let foundInLive = false;
-		for (const img of this.images) {
-			if (img.id === imageId) {
-				img.persistedBlob = blob;
-				foundInLive = true;
-			}
-		}
+	hasImageReference(imageId: string): boolean {
+		if (this.images.some((img) => img.id === imageId)) return true;
 		for (const snap of this.undoStack) {
-			for (const img of snap.images) {
-				if (img.id === imageId) {
-					img.persistedBlob = blob;
-				}
-			}
+			if (snap.images.some((img) => img.id === imageId)) return true;
 		}
 		for (const snap of this.redoStack) {
-			for (const img of snap.images) {
-				if (img.id === imageId) {
-					img.persistedBlob = blob;
-				}
-			}
+			if (snap.images.some((img) => img.id === imageId)) return true;
+		}
+		if (this.copiedCaptures?.images.some((item) => item.sourceId === imageId)) {
+			return true;
+		}
+		return false;
+	}
+
+	setImageBlobIfReferenced(imageId: string, blob: Blob): 'live' | 'referenced' | 'none' {
+		if (this.images.some((img) => img.id === imageId)) {
+			this.imageBlobs[imageId] = blob;
+			return 'live';
+		}
+		if (this.hasImageReference(imageId)) {
+			this.imageBlobs[imageId] = blob;
+			return 'referenced';
+		}
+		return 'none';
+	}
+
+	evictUnusedImageBlobs(): void {
+		const referenced: Record<string, true> = {};
+		for (const img of this.images) referenced[img.id] = true;
+		for (const snap of this.undoStack) {
+			for (const img of snap.images) referenced[img.id] = true;
+		}
+		for (const snap of this.redoStack) {
+			for (const img of snap.images) referenced[img.id] = true;
 		}
 		if (this.copiedCaptures) {
 			for (const item of this.copiedCaptures.images) {
-				if (item.sourceId === imageId) {
-					item.persistedBlob = blob;
-				}
+				if (item.sourceId) referenced[item.sourceId] = true;
 			}
 		}
-		return foundInLive;
+		for (const id of Object.keys(this.imageBlobs)) {
+			if (!referenced[id]) {
+				delete this.imageBlobs[id];
+			}
+		}
 	}
 
 	clearDocument(clearHistory: boolean): { removedStrokeIds: string[]; removedImageIds: string[] } {
@@ -682,6 +667,11 @@ export class CanvasDocumentState {
 			this.undoCount = 0;
 			this.redoCount = 0;
 			this.copiedCaptures = null;
+			for (const key of Object.keys(this.imageBlobs)) {
+				delete this.imageBlobs[key];
+			}
+		} else {
+			this.evictUnusedImageBlobs();
 		}
 		return { removedStrokeIds, removedImageIds };
 	}

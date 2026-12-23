@@ -29,6 +29,8 @@
 		modelOptions: readonly OcrModelOption[];
 		isTransitioning: boolean;
 		docked?: boolean;
+		zoomed?: boolean;
+		copied?: boolean;
 		captureIndex?: number;
 		onLatexChange: (latex: string) => void;
 		onChangeModel: (override: OcrModelSelection | null) => void;
@@ -51,6 +53,8 @@
 		modelOptions,
 		isTransitioning,
 		docked = false,
+		zoomed = false,
+		copied = false,
 		captureIndex,
 		onLatexChange,
 		onChangeModel,
@@ -83,9 +87,7 @@
 	});
 
 	const layout = $derived(
-		docked || group.zoomed
-			? null
-			: computePopoverLayout(group.rect, camera, stageWidth, stageHeight)
+		docked || zoomed ? null : computePopoverLayout(group.rect, camera, stageWidth, stageHeight)
 	);
 	const katexHtml = $derived.by(() => {
 		void katexLoaded;
@@ -95,7 +97,7 @@
 	const isOverridden = $derived(group.modelOverride !== null);
 	const onnxOptions = $derived(modelOptions.filter((opt) => opt.group === 'onnx'));
 	const providerOptions = $derived(modelOptions.filter((opt) => opt.group === 'providers'));
-	const isDockedView = $derived(docked && !group.zoomed);
+	const isDockedView = $derived(docked && !zoomed);
 	const undockedLabel = $derived(
 		captureIndex !== undefined ? `Captured LaTeX result ${captureIndex}` : 'Captured LaTeX result'
 	);
@@ -128,7 +130,7 @@
 </script>
 
 {#snippet popoverContent()}
-	{#if group.zoomed}
+	{#if zoomed}
 		<div class="modal-actions" role="group" aria-label="Capture actions">
 			<button
 				type="button"
@@ -142,13 +144,13 @@
 			</button>
 			<button
 				type="button"
-				class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
+				class={['tab-btn', 'copy-capture-btn', { copied }]}
 				onclick={onCopy}
 				disabled={group.isRecognizing || !group.latex.trim()}
-				aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
-				title={group.copied ? 'Copied!' : 'Copy for LLM'}
+				aria-label={copied ? 'Copied for LLM' : 'Copy for LLM'}
+				title={copied ? 'Copied!' : 'Copy for LLM'}
 			>
-				<Icon name={group.copied ? 'check' : 'copy'} size={14} />
+				<Icon name={copied ? 'check' : 'copy'} size={14} />
 			</button>
 			<button
 				type="button"
@@ -173,7 +175,7 @@
 			</button>
 		</div>
 	{/if}
-	{#if docked && !group.zoomed}
+	{#if docked && !zoomed}
 		<div class="docked-header">
 			<span class="docked-title">Capture</span>
 			<div class="docked-actions" role="group" aria-label="Capture actions">
@@ -189,13 +191,13 @@
 				</button>
 				<button
 					type="button"
-					class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
+					class={['tab-btn', 'copy-capture-btn', { copied }]}
 					onclick={onCopy}
 					disabled={group.isRecognizing || !group.latex.trim()}
-					aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
-					title={group.copied ? 'Copied!' : 'Copy for LLM'}
+					aria-label={copied ? 'Copied for LLM' : 'Copy for LLM'}
+					title={copied ? 'Copied!' : 'Copy for LLM'}
 				>
-					<Icon name={group.copied ? 'check' : 'copy'} size={14} />
+					<Icon name={copied ? 'check' : 'copy'} size={14} />
 				</button>
 				<button
 					type="button"
@@ -295,7 +297,7 @@
 	</div>
 {/snippet}
 
-{#if group.zoomed}
+{#if zoomed}
 	<ModalDialog
 		open={true}
 		onClose={onToggleZoom}

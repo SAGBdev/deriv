@@ -22,12 +22,11 @@ function makeStroke(id: string): Stroke {
 	};
 }
 
-function makeImage(id: string, blob?: Blob): CanvasImage {
+function makeImage(id: string): CanvasImage {
 	return {
 		id,
 		rect: { x: 10, y: 20, width: 100, height: 50 },
-		canvas: {} as HTMLCanvasElement,
-		persistedBlob: blob
+		canvas: {} as HTMLCanvasElement
 	};
 }
 
@@ -45,12 +44,14 @@ describe('CanvasPersistenceManager', () => {
 		const s1 = makeStroke('s1');
 		const s2 = makeStroke('s2');
 		const blob1 = new Blob(['png-bytes']);
-		const img1 = makeImage('img1', blob1);
+		const img1 = makeImage('img1');
+		const blobs = new Map<string, Blob>([['img1', blob1]]);
 
 		const state: PersistenceSourceState = {
 			camera: { x: 10, y: 20, zoom: 1.5 },
 			strokes: [s1, s2],
 			images: [img1],
+			getImageBlob: (id) => blobs.get(id),
 			captureGroups: [],
 			links: []
 		};
@@ -93,13 +94,15 @@ describe('CanvasPersistenceManager', () => {
 		const savedPayloads: SaveCanvasSlicesInput[] = [];
 		const s1 = makeStroke('s1');
 		const blob1 = new Blob(['data']);
-		const img1 = makeImage('img1', blob1);
+		const img1 = makeImage('img1');
+		const blobs = new Map<string, Blob>([['img1', blob1]]);
 
 		const persistence = new CanvasPersistenceManager({
 			getState: () => ({
 				camera: { x: 0, y: 0, zoom: 1 },
 				strokes: [s1],
 				images: [img1],
+				getImageBlob: (id) => blobs.get(id),
 				captureGroups: [],
 				links: []
 			}),
@@ -127,6 +130,7 @@ describe('CanvasPersistenceManager', () => {
 				camera: { x: 0, y: 0, zoom: 1 },
 				strokes: [],
 				images: [],
+				getImageBlob: () => undefined,
 				captureGroups: [],
 				links: []
 			}),
@@ -153,6 +157,7 @@ describe('CanvasPersistenceManager', () => {
 				camera: { x: 0, y: 0, zoom: 1 },
 				strokes: [],
 				images: [],
+				getImageBlob: () => undefined,
 				captureGroups: [],
 				links: []
 			}),
@@ -181,5 +186,59 @@ describe('CanvasPersistenceManager', () => {
 		expect(hydrated!.images).toHaveLength(1);
 		expect(hydrated!.images[0].id).toBe('good');
 		expect(hydrated!.images[0].canvas).toBe(fakeCanvas);
+		expect(hydrated!.imageBlobs.get('good')).toBe(goodBlob);
+		expect(hydrated!.imageBlobs.has('bad')).toBe(false);
+	});
+
+	it('applies unified document changes for dirty/deleted strokes, images, and slices', () => {
+		const savedPayloads: SaveCanvasSlicesInput[] = [];
+		const s1 = makeStroke('s1');
+		const img1 = makeImage('img1');
+		const blob1 = new Blob(['img']);
+		const blobs = new Map<string, Blob>([['img1', blob1]]);
+
+		const persistence = new CanvasPersistenceManager({
+			getState: () => ({
+				camera: { x: 0, y: 0, zoom: 1 },
+				strokes: [s1],
+				images: [img1],
+				getImageBlob: (id) => blobs.get(id),
+				captureGroups: [],
+				links: []
+			}),
+			saveSlices: (payload) => {
+				savedPayloads.push(payload);
+			}
+		});
+
+		persistence.applyDocumentChange({
+			dirtyStrokeIds: ['s1'],
+			deletedStrokeIds: ['s0'],
+			dirtyImageIds: ['img1'],
+			deletedImageIds: ['img0'],
+			slices: ['captures', 'links']
+		});
+		vi.advanceTimersByTime(350);
+
+		expect(savedPayloads).toHaveLength(1);
+		expect(savedPayloads[0].strokeDelta).toEqual({
+			put: [s1],
+			deleteIds: ['s0'],
+			order: ['s1']
+		});
+		expect(savedPayloads[0].imageDelta).toEqual({
+			put: [{ id: 'img1', rect: img1.rect, blob: blob1 }],
+			deleteIds: ['img0'],
+			order: ['img1'],
+			sizesById: { img1: blob1.size }
+		});
+		expect(savedPayloads[0].captures).toEqual([]);
+		expect(savedPayloads[0].links).toEqual([]);
+
+		// Empty change is a no-op
+		savedPayloads.length = 0;
+		persistence.applyDocumentChange({});
+		vi.advanceTimersByTime(350);
+		expect(savedPayloads).toHaveLength(0);
 	});
 });

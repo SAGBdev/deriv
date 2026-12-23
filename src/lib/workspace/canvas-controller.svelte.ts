@@ -5,6 +5,11 @@ import type { Rect } from '#lib/canvas/types.ts';
 import { formatForLlm } from '#lib/ocr/latex.ts';
 import { computeOcrStrokeWidth } from '#lib/ocr/preprocess.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
+import {
+	browserOpenImageFilePicker,
+	browserRunViewTransition,
+	browserWriteClipboardText
+} from './browser-env.ts';
 import { CanvasCameraController } from './canvas-camera-controller.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import { CanvasDraftCaptureController } from './canvas-draft-capture.ts';
@@ -16,12 +21,13 @@ import { CanvasPersistenceManager } from './canvas-persistence-manager.ts';
 import { CanvasSelectionModes } from './canvas-selection-modes.ts';
 import { CanvasUiState } from './canvas-ui-state.svelte.ts';
 import {
-	browserOpenImageFilePicker,
-	browserRunViewTransition,
-	CanvasViewportAdapter
+	CanvasViewportAdapter,
+	computeViewportTiledRect,
+	fitImageSizeToViewport
 } from './canvas-viewport-adapter.ts';
 import type { CaptureChain } from './graph.ts';
 import { renderWorkspaceCanvas } from './renderer.ts';
+import type { StorageSlice } from './storage.ts';
 import type {
 	CanvasControllerHost,
 	CanvasImage,
@@ -49,6 +55,8 @@ export class CanvasController {
 	private disposed = false;
 	private clearGeneration = 0;
 	private announcementTimer: ReturnType<typeof setTimeout> | null = null;
+	private copiedChainTimer: ReturnType<typeof setTimeout> | null = null;
+	private copiedCaptureTimer: ReturnType<typeof setTimeout> | null = null;
 
 	get strokeCount() {
 		return this.doc.strokeCount;
@@ -114,6 +122,16 @@ export class CanvasController {
 	get copiedChainId() {
 		return this.ui.copiedChainId;
 	}
+	get openCaptureSet() {
+		return this.ui.openCaptureSet;
+	}
+	get zoomedCaptureId() {
+		return this.ui.zoomedCaptureId;
+	}
+	get copiedCaptureId() {
+		return this.ui.copiedCaptureId;
+	}
+	getImageBlob = (id: string): Blob | undefined => this.doc.getImageBlob(id);
 	get transitioningCaptureId() {
 		return this.ui.transitioningCaptureId;
 	}
@@ -168,6 +186,7 @@ export class CanvasController {
 				camera: this.ui.camera,
 				strokes: this.doc.strokes,
 				images: this.doc.images,
+				getImageBlob: this.doc.getImageBlob,
 				captureGroups: this.doc.captureGroups,
 				links: this.doc.links
 			})
@@ -189,7 +208,8 @@ export class CanvasController {
 					},
 					images
 				),
-			onCaptureSettled: () => {
+			onCaptureSettled: (captureId) => {
+				this.ui.openCapture(captureId);
 				this.scheduleRender();
 				this.persistence.schedulePersist('captures');
 			},
@@ -212,6 +232,7 @@ export class CanvasController {
 					hoveredImageId: this.ui.hoveredImageId,
 					captureGroups: this.doc.captureGroups,
 					selectedCaptureSet: this.ui.selectedCaptureSet,
+					openCaptureSet: this.ui.openCaptureSet,
 					hoveredCaptureId: this.ui.hoveredCaptureId,
 					links: this.doc.links,
 					chains: this.doc.chains,
@@ -323,6 +344,7 @@ export class CanvasController {
 		announcePolite(message);
 		if (this.announcementTimer !== null) clearTimeout(this.announcementTimer);
 		this.announcementTimer = setTimeout(() => {
+			this.announcementTimer = null;
 			this.ui.clearStatusAnnouncementIf(message);
 		}, 3000);
 	};
@@ -377,7 +399,10 @@ export class CanvasController {
 		const res = this.doc.nudgeCapture(id, dx / this.ui.camera.zoom, dy / this.ui.camera.zoom);
 		if (!res.moved) return;
 		this.scheduleRender();
-		this.persistence.persistNudge(res.movedStrokeIds);
+		this.persistence.applyDocumentChange({
+			dirtyStrokeIds: res.movedStrokeIds,
+			slices: ['captures']
+		});
 	};
 
 	toggleLinkPicker = (fromId: string) => this.selectionModes.toggleLinkPicker(fromId);
@@ -398,23 +423,29 @@ export class CanvasController {
 	copyChainOutput = async (chain: CaptureChain) => {
 		const output = this.doc.composeChainText(chain, this.ui.chainFormat);
 		if (!output.trim()) return;
-		await navigator.clipboard.writeText(output);
+		await (this.host.writeClipboardText ?? browserWriteClipboardText)(output);
+		if (this.disposed) return;
 		announcePolite('Copied joined group output to clipboard.');
 		this.ui.setCopiedChainId(chain.id);
-		setTimeout(() => {
+		if (this.copiedChainTimer !== null) clearTimeout(this.copiedChainTimer);
+		this.copiedChainTimer = setTimeout(() => {
+			this.copiedChainTimer = null;
 			this.ui.clearCopiedChainIdIf(chain.id);
 		}, 1500);
 	};
 
 	toggleCapturePopover = (id: string) => {
 		this.selectionModes.clearHiddenCaptureIds();
-		if (this.doc.toggleCapturePopoverState(id)) this.scheduleRender();
+		if (!this.captureGroups.some((g) => g.id === id)) return;
+		this.ui.toggleCapturePopover(id);
+		this.scheduleRender();
 	};
 	toggleCaptureZoom = (id: string) => {
 		if (!this.captureGroups.some((g) => g.id === id)) return;
 		(this.host.runViewTransition ?? browserRunViewTransition)(
 			() => {
-				if (this.doc.toggleCaptureZoomState(id)) this.scheduleRender();
+				this.ui.toggleCaptureZoom(id);
+				this.scheduleRender();
 			},
 			() => this.ui.setTransitioningCaptureId(id),
 			() => this.ui.clearTransitioningCaptureIdIf(id)
@@ -447,7 +478,14 @@ export class CanvasController {
 		this.ui.clearSelection();
 		this.selectionModes.pruneActiveModes();
 		this.scheduleRender();
-		this.persistence.persistDeleteSelection(result);
+		const slices: StorageSlice[] = [];
+		if (result.deletedCapturesCount > 0) slices.push('captures');
+		if (result.linksChanged) slices.push('links');
+		this.persistence.applyDocumentChange({
+			deletedStrokeIds: result.removedStrokeIds,
+			deletedImageIds: result.removedImageIds,
+			slices
+		});
 	};
 	deleteCaptureGroup = (id: string) => {
 		this.ocr.abortCapture(id);
@@ -456,11 +494,21 @@ export class CanvasController {
 		const { linksChanged } = this.doc.deleteCaptureGroup(id);
 		this.selectionModes.pruneActiveModes();
 		this.scheduleRender();
-		this.persistence.persistCaptureDelete(linksChanged);
+		this.persistence.applyDocumentChange({
+			slices: linksChanged ? ['captures', 'links'] : ['captures']
+		});
 	};
 
 	private pasteCopiedCaptures() {
-		const pasted = this.doc.pasteCopiedCaptures(this.viewport.getStageSize(), this.ui.camera);
+		const bounds = this.doc.getCopiedCaptureBounds();
+		if (!bounds) return;
+		const targetRect = computeViewportTiledRect(
+			{ width: bounds.width, height: bounds.height },
+			this.viewport.getStageSize(),
+			this.ui.camera,
+			this.doc.getPlacementObstacleRects()
+		);
+		const pasted = this.doc.pasteCopiedCaptures(targetRect);
 		if (!pasted) return;
 		this.ui.setSelection({
 			selectedCaptureIds: pasted.captureGroups.map((g) => g.id),
@@ -468,28 +516,40 @@ export class CanvasController {
 			selectedLinkId: null
 		});
 		this.scheduleRender();
-		this.persistence.persistPasteBundle(pasted);
+		const slices: StorageSlice[] = [];
+		if (pasted.captureGroups.length > 0) slices.push('captures');
+		if (pasted.links.length > 0) slices.push('links');
+		this.persistence.applyDocumentChange({
+			dirtyStrokeIds: pasted.strokes.map((s) => s.id),
+			dirtyImageIds: pasted.images.map((i) => i.id),
+			slices
+		});
 	}
 	private placeCanvasImage(
 		canvas: HTMLCanvasElement,
 		sourceBlob?: Blob,
 		anchorWorld?: { x: number; y: number }
 	) {
-		const image = this.doc.placeCanvasImage(
-			canvas,
-			this.viewport.getStageSize(),
+		const stageSize = this.viewport.getStageSize();
+		const rect = computeViewportTiledRect(
+			fitImageSizeToViewport(
+				{ width: canvas.width, height: canvas.height },
+				stageSize,
+				this.ui.camera
+			),
+			stageSize,
 			this.ui.camera,
-			sourceBlob,
+			this.doc.getPlacementObstacleRects(),
 			anchorWorld
 		);
+		const image = this.doc.placeCanvasImage(canvas, rect, sourceBlob);
 		this.ui.selectSingleImage(image.id);
 		this.scheduleRender();
 		const generation = this.clearGeneration;
 		this.persistence.compressImageInBackground(canvas, sourceBlob, (blob) => {
 			if (this.disposed || this.clearGeneration !== generation) return;
-			if (this.doc.reconcileImagePersistedBlob(image.id, blob)) {
-				this.persistence.markImagesDirty([image.id]);
-				this.persistence.schedulePersist('images');
+			if (this.doc.setImageBlobIfReferenced(image.id, blob) === 'live') {
+				this.persistence.applyDocumentChange({ dirtyImageIds: [image.id] });
 			}
 		});
 	}
@@ -513,10 +573,26 @@ export class CanvasController {
 		this.ui.setSelection(result.prunedSelection);
 		this.selectionModes.pruneActiveModes();
 		this.scheduleRender();
-		this.persistence.applyRestoreDiffs(result.strokeDiff, result.imageDiff);
+		this.persistence.applyDocumentChange({
+			dirtyStrokeIds: result.strokeDiff.changedIds,
+			deletedStrokeIds: result.strokeDiff.removedIds,
+			dirtyImageIds: result.imageDiff.changedIds,
+			deletedImageIds: result.imageDiff.removedIds,
+			slices: ['strokes', 'images', 'captures', 'links']
+		});
 	}
 	undo = () => this.restoreHistory('undo');
 	redo = () => this.restoreHistory('redo');
+	private clearCopyTimers() {
+		if (this.copiedChainTimer !== null) {
+			clearTimeout(this.copiedChainTimer);
+			this.copiedChainTimer = null;
+		}
+		if (this.copiedCaptureTimer !== null) {
+			clearTimeout(this.copiedCaptureTimer);
+			this.copiedCaptureTimer = null;
+		}
+	}
 	clearCanvas = () => {
 		if (!this.hasContent) return;
 		this.doc.pushUndoSnapshot();
@@ -525,10 +601,15 @@ export class CanvasController {
 		this.input.resetTransientState();
 		this.draftCapture.resetTransientState();
 		this.cameraController.dispose();
+		this.clearCopyTimers();
 		this.selectionModes.clearHiddenCaptureIds();
 		this.ui.resetTransientUiState();
 		this.scheduleRender();
-		this.persistence.persistClearDocument(removedStrokeIds, removedImageIds);
+		this.persistence.applyDocumentChange({
+			deletedStrokeIds: removedStrokeIds,
+			deletedImageIds: removedImageIds,
+			slices: ['strokes', 'images', 'captures', 'links']
+		});
 	};
 	clearAllData = async () => {
 		this.clearGeneration += 1;
@@ -537,6 +618,7 @@ export class CanvasController {
 		this.input.resetTransientState();
 		this.draftCapture.resetTransientState();
 		this.cameraController.dispose();
+		this.clearCopyTimers();
 		this.selectionModes.clearHiddenCaptureIds();
 		this.ui.resetTransientUiState();
 		this.ui.resetCamera();
@@ -554,10 +636,15 @@ export class CanvasController {
 	closePopover = (id?: string) => this.selectionModes.closePopover(id);
 	copyForLlm = async (group: CaptureGroup) => {
 		if (!group.latex.trim()) return;
-		await navigator.clipboard.writeText(formatForLlm(group.latex));
+		await (this.host.writeClipboardText ?? browserWriteClipboardText)(formatForLlm(group.latex));
+		if (this.disposed) return;
 		announcePolite('Copied LaTeX for LLM to clipboard.');
-		group.copied = true;
-		setTimeout(() => (group.copied = false), 1500);
+		this.ui.setCopiedCaptureId(group.id);
+		if (this.copiedCaptureTimer !== null) clearTimeout(this.copiedCaptureTimer);
+		this.copiedCaptureTimer = setTimeout(() => {
+			this.copiedCaptureTimer = null;
+			this.ui.clearCopiedCaptureIdIf(group.id);
+		}, 1500);
 	};
 
 	consumeLastHandleDragMoved = () => this.input.consumeLastHandleDragMoved();
@@ -588,6 +675,7 @@ export class CanvasController {
 		this.cameraController.dispose();
 		this.ocr.abortAll();
 		this.persistence.cancelPendingSave();
+		this.clearCopyTimers();
 		if (this.announcementTimer !== null) {
 			clearTimeout(this.announcementTimer);
 			this.announcementTimer = null;

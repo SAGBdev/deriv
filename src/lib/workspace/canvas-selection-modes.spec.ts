@@ -15,10 +15,7 @@ function makeGroup(id: string, x: number, y: number): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
@@ -92,7 +89,7 @@ describe('CanvasSelectionModes', () => {
 		const { doc, state, modes } = createHarness();
 		const g1 = makeGroup('g1', 0, 0);
 		const g2 = makeGroup('g2', 200, 0);
-		g1.open = true;
+		state.openCapture('g1');
 		doc.captureGroups = [g1, g2];
 
 		state.openChain('chain-1');
@@ -109,20 +106,20 @@ describe('CanvasSelectionModes', () => {
 
 		// 3. Hide open capture popovers and remember hiddenCaptureIds
 		modes.handleEscapeOverlayOrSelection();
-		expect(g1.open).toBe(false);
-		expect(g2.open).toBe(false);
+		expect(state.openCaptureSet.has('g1')).toBe(false);
+		expect(state.openCaptureSet.has('g2')).toBe(false);
 
 		// 4. Restore previously hidden capture popovers
 		modes.handleEscapeOverlayOrSelection();
-		expect(g1.open).toBe(true);
-		expect(g2.open).toBe(false);
+		expect(state.openCaptureSet.has('g1')).toBe(true);
+		expect(state.openCaptureSet.has('g2')).toBe(false);
 
 		// 5. Clear hidden IDs and close all, then Escape opens all when captureGroups exist
 		modes.clearHiddenCaptureIds();
-		g1.open = false;
+		state.closeCapturePopovers('g1');
 		modes.handleEscapeOverlayOrSelection();
-		expect(g1.open).toBe(true);
-		expect(g2.open).toBe(true);
+		expect(state.openCaptureSet.has('g1')).toBe(true);
+		expect(state.openCaptureSet.has('g2')).toBe(true);
 
 		// 6. With no capture groups, Escape clears selection
 		doc.captureGroups = [];

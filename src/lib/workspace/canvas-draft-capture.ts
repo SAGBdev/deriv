@@ -2,11 +2,8 @@ import { screenToWorld } from '#lib/canvas/camera.ts';
 import { rectsIntersect, shrinkRectToStrokes } from '#lib/canvas/geometry.ts';
 import type { Camera, Rect } from '#lib/canvas/types.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
-import {
-	browserPrefersReducedMotion,
-	getViewportCenter,
-	type ViewportRect
-} from './canvas-viewport-adapter.ts';
+import { browserPrefersReducedMotion } from './browser-env.ts';
+import { getViewportCenter, type ViewportRect } from './canvas-viewport-adapter.ts';
 import type { StorageSlice } from './storage.ts';
 import {
 	MIN_CAPTURE_SIZE,
@@ -109,10 +106,7 @@ export class CanvasDraftCaptureController {
 			ocrNote: null,
 			ocrError: null,
 			ocrProgress: null,
-			isRecognizing: true,
-			open: false,
-			zoomed: false,
-			copied: false
+			isRecognizing: true
 		};
 		const reactiveGroup = this.ctx.doc.addCaptureGroup(group);
 		this.ctx.state.selectSingleCapture(group.id);

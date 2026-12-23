@@ -7,11 +7,17 @@ export interface CanvasSelectionModesStatePort {
 	readonly hasSelection: boolean;
 	readonly openChainId: string | null;
 	readonly zoomedChainId: string | null;
+	readonly openCaptureSet: ReadonlySet<string>;
+	readonly zoomedCaptureId: string | null;
 	readonly movingCaptureId: string | null;
 	readonly linkingFromCaptureId: string | null;
 	selectCapture: (id: string) => void;
 	clearSelection: () => void;
 	clearSelectedLink: (ifMatchesId?: string) => void;
+	openCapture: (captureId: string) => void;
+	openCaptures: (captureIds: readonly string[]) => void;
+	closeCapturePopovers: (captureId?: string) => boolean;
+	pruneCaptureOverlays: (validIds: ReadonlySet<string>) => void;
 	openChain: (chainId: string) => void;
 	closeChainOverlays: () => void;
 	toggleChainPopover: (chainId: string) => void;
@@ -32,7 +38,6 @@ export type CanvasSelectionModesDocPort = Pick<
 	| 'createLink'
 	| 'deleteLink'
 	| 'unlinkCapture'
-	| 'closeCapturePopovers'
 >;
 
 export interface CanvasSelectionModesViewportPort {
@@ -169,6 +174,7 @@ export class CanvasSelectionModes {
 		) {
 			this.ctx.state.clearSelectedLink();
 		}
+		this.ctx.state.pruneCaptureOverlays(new Set(groups.map((g) => g.id)));
 		this.syncOpenChainState();
 	}
 
@@ -189,7 +195,7 @@ export class CanvasSelectionModes {
 	};
 
 	closePopover = (id?: string): void => {
-		let changed = this.ctx.doc.closeCapturePopovers(id);
+		let changed = this.ctx.state.closeCapturePopovers(id);
 		if (
 			id === undefined &&
 			(this.ctx.state.openChainId !== null || this.ctx.state.zoomedChainId !== null)
@@ -209,26 +215,19 @@ export class CanvasSelectionModes {
 			this.ctx.state.closeChainOverlays();
 			return;
 		}
-		const openGroups = this.ctx.doc.captureGroups.filter((g) => g.open || g.zoomed);
+		const openGroups = this.ctx.doc.captureGroups.filter(
+			(g) => this.ctx.state.openCaptureSet.has(g.id) || this.ctx.state.zoomedCaptureId === g.id
+		);
 		if (openGroups.length > 0) {
 			this.hiddenCaptureIds = openGroups.map((g) => g.id);
 			this.closePopover();
 		} else if (this.hiddenCaptureIds.length > 0) {
-			const restoreSet: Record<string, true> = {};
-			for (const id of this.hiddenCaptureIds) {
-				restoreSet[id] = true;
-			}
-			for (const group of this.ctx.doc.captureGroups) {
-				if (restoreSet[group.id]) {
-					group.open = true;
-				}
-			}
+			const validIds = new Set(this.ctx.doc.captureGroups.map((g) => g.id));
+			this.ctx.state.openCaptures(this.hiddenCaptureIds.filter((id) => validIds.has(id)));
 			this.hiddenCaptureIds = [];
 			this.ctx.viewport.scheduleRender();
 		} else if (this.ctx.doc.captureGroups.length > 0) {
-			for (const group of this.ctx.doc.captureGroups) {
-				group.open = true;
-			}
+			this.ctx.state.openCaptures(this.ctx.doc.captureGroups.map((g) => g.id));
 			this.ctx.viewport.scheduleRender();
 		} else if (this.ctx.state.hasSelection) {
 			this.ctx.state.clearSelection();

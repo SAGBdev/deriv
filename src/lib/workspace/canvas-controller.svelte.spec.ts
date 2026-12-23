@@ -34,14 +34,11 @@ function makeGroup(id: string, x: number, y: number): CaptureGroup {
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
-function makeController() {
+function makeController(overrides?: { writeClipboardText?: (text: string) => Promise<void> }) {
 	return new CanvasController({
 		recognizeWithModel: vi.fn().mockResolvedValue({ latex: 'x', note: null }),
 		getModelLabel: () => 'Mock',
@@ -51,7 +48,8 @@ function makeController() {
 		closeSettings: vi.fn(),
 		isModalOpen: () => false,
 		requestClear: vi.fn(),
-		toggleSidebar: vi.fn()
+		toggleSidebar: vi.fn(),
+		...overrides
 	});
 }
 
@@ -291,7 +289,7 @@ describe('CanvasController bounding rect caching and idle pointer short-circuit'
 });
 
 describe('CanvasController non-blocking image import', () => {
-	it('places an imported canvas immediately before async storage compression finishes and reconciles persistedBlob', async () => {
+	it('places an imported canvas immediately before async storage compression finishes and stores blob in registry', async () => {
 		const controller = makeController();
 		const src = document.createElement('canvas');
 		src.width = 120;
@@ -307,9 +305,9 @@ describe('CanvasController non-blocking image import', () => {
 		expect(controller.selectedImageIds).toEqual([controller.images[0].id]);
 		expect(controller.undoCount).toBe(1);
 
-		// Background compression reconciles persistedBlob onto the live image
+		// Background compression stores the compressed blob in the registry without mutating the image
 		await vi.waitFor(() => {
-			expect(controller.images[0].persistedBlob).toBeInstanceOf(Blob);
+			expect(controller.getImageBlob(controller.images[0].id)).toBeInstanceOf(Blob);
 		});
 
 		controller.dispose();
@@ -464,6 +462,50 @@ describe('CanvasController state-drift regressions', () => {
 		} finally {
 			controller.dispose();
 			cleanup();
+		}
+	});
+
+	it('cancels pending announce and clipboard feedback timers on dispose', async () => {
+		vi.useFakeTimers();
+		const writeClipboardText = vi.fn().mockResolvedValue(undefined);
+		const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
+		const controller = makeController({ writeClipboardText });
+		try {
+			const g1 = makeGroup('g1', 100, 100);
+			const g2 = makeGroup('g2', 300, 100);
+			controller.captureGroups = [g1, g2];
+			controller.createLink('g1', 'g2');
+			const chain = controller.chains[0];
+
+			// Positive check: feedback clears automatically after 1500ms when not disposed
+			await controller.copyForLlm(controller.captureGroups[0]);
+			await controller.copyChainOutput(chain);
+			expect(controller.copiedCaptureId).toBe('g1');
+			expect(controller.copiedChainId).toBe(chain.id);
+			vi.advanceTimersByTime(1500);
+			expect(controller.copiedCaptureId).toBeNull();
+			expect(controller.copiedChainId).toBeNull();
+
+			// Disposal check: announce + both clipboard timers are cancelled in dispose()
+			controller.announce('Working');
+			await controller.copyForLlm(controller.captureGroups[0]);
+			await controller.copyChainOutput(chain);
+			expect(writeClipboardText).toHaveBeenCalledTimes(4);
+			expect(controller.copiedCaptureId).toBe('g1');
+			expect(controller.copiedChainId).toBe(chain.id);
+
+			clearTimeoutSpy.mockClear();
+			controller.dispose();
+			// copiedChainTimer + copiedCaptureTimer + announcementTimer (persistence timer already fired above)
+			expect(clearTimeoutSpy).toHaveBeenCalledTimes(3);
+
+			// Advancing timers after dispose leaves state untouched
+			vi.advanceTimersByTime(5000);
+			expect(controller.copiedCaptureId).toBe('g1');
+			expect(controller.copiedChainId).toBe(chain.id);
+		} finally {
+			clearTimeoutSpy.mockRestore();
+			vi.useRealTimers();
 		}
 	});
 });

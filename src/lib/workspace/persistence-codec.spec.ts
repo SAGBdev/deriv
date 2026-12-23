@@ -31,10 +31,7 @@ describe('persistence-codec', () => {
 			comment: '',
 			ocrError: null,
 			ocrProgress: null,
-			isRecognizing: false,
-			open: false,
-			zoomed: false,
-			copied: false
+			isRecognizing: false
 		});
 		expect(hydrated.rect).not.toBe(persisted.rect);
 		expect(hydrated.modelOverride).not.toBe(persisted.modelOverride);
@@ -62,15 +59,16 @@ describe('persistence-codec', () => {
 		expect(serializeLinks([link])).toEqual([link]);
 	});
 
-	it('serializes only canvas images with persistedBlob', () => {
+	it('serializes only canvas images with registered blobs', () => {
 		const blob = new Blob([new Uint8Array(12)], { type: 'image/webp' });
 		const rect = { x: 5, y: 6, width: 100, height: 80 };
 		const images: CanvasImage[] = [
 			{ id: 'transient', rect, canvas: {} as HTMLCanvasElement },
-			{ id: 'persisted', rect, canvas: {} as HTMLCanvasElement, persistedBlob: blob }
+			{ id: 'persisted', rect, canvas: {} as HTMLCanvasElement }
 		];
+		const blobs = new Map<string, Blob>([['persisted', blob]]);
 
-		const serialized = serializeImages(images);
+		const serialized = serializeImages(images, (id) => blobs.get(id));
 		expect(serialized).toEqual([{ id: 'persisted', rect, blob }]);
 		expect(serialized[0].rect).not.toBe(rect);
 	});

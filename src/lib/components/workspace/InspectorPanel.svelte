@@ -64,7 +64,11 @@
 
 	const captureGroups = $derived(controller.captureGroups);
 	const chains = $derived(controller.chains);
-	const openCaptures = $derived(captureGroups.filter((g) => g.open && !g.zoomed));
+	const openCaptures = $derived(
+		captureGroups.filter(
+			(g) => controller.openCaptureSet.has(g.id) && controller.zoomedCaptureId !== g.id
+		)
+	);
 	const openChain = $derived(
 		controller.openChainId && controller.zoomedChainId !== controller.openChainId
 			? (chains.find((c) => c.id === controller.openChainId) ?? null)
@@ -375,6 +379,8 @@
 									{modelOptions}
 									isTransitioning={controller.transitioningCaptureId === group.id}
 									docked={true}
+									zoomed={false}
+									copied={controller.copiedCaptureId === group.id}
 									onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
 									onChangeModel={(override: OcrModelSelection | null) =>
 										controller.setCaptureModelOverride(group, override)}

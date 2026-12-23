@@ -7,6 +7,9 @@
 	interface Props {
 		groups: CaptureGroup[];
 		selectedIds: ReadonlySet<string>;
+		openIds?: ReadonlySet<string>;
+		zoomedCaptureId?: string | null;
+		copiedCaptureId?: string | null;
 		camera: Camera;
 		movingCaptureId?: string | null;
 		linkingFromCaptureId?: string | null;
@@ -38,6 +41,9 @@
 	let {
 		groups,
 		selectedIds,
+		openIds = new Set<string>(),
+		zoomedCaptureId = null,
+		copiedCaptureId = null,
 		camera,
 		movingCaptureId = null,
 		linkingFromCaptureId = null,
@@ -108,6 +114,9 @@
 		{#each visibleGroups as { group, x, y } (group.id)}
 			{@const isMoving = movingCaptureId === group.id}
 			{@const isLinking = linkingFromCaptureId === group.id}
+			{@const isOpen = openIds.has(group.id)}
+			{@const isZoomed = zoomedCaptureId === group.id}
+			{@const isCopied = copiedCaptureId === group.id}
 			<div
 				class="capture-tab-anchor"
 				role="presentation"
@@ -121,7 +130,7 @@
 					class={[
 						'capture-tab',
 						{
-							open: group.open,
+							open: isOpen,
 							selected: selectedIds.has(group.id) || isMoving || isLinking,
 							error: Boolean(group.ocrError)
 						}
@@ -169,20 +178,20 @@
 					</button>
 					<button
 						type="button"
-						class={['tab-btn', 'copy-capture-btn', { copied: group.copied }]}
+						class={['tab-btn', 'copy-capture-btn', { copied: isCopied }]}
 						onclick={() => onCopy(group)}
 						disabled={group.isRecognizing || !group.latex.trim()}
-						aria-label={group.copied ? 'Copied for LLM' : 'Copy for LLM'}
-						title={group.copied ? 'Copied!' : 'Copy for LLM'}
+						aria-label={isCopied ? 'Copied for LLM' : 'Copy for LLM'}
+						title={isCopied ? 'Copied!' : 'Copy for LLM'}
 					>
-						<Icon name={group.copied ? 'check' : 'copy'} size={14} />
+						<Icon name={isCopied ? 'check' : 'copy'} size={14} />
 					</button>
 					<button
 						type="button"
 						class="tab-btn"
 						onclick={() => onToggleZoom(group.id)}
-						aria-label={group.zoomed ? 'Exit zoomed view' : 'Zoom formula to modal'}
-						title={group.zoomed ? 'Exit zoomed view' : 'Zoom to modal'}
+						aria-label={isZoomed ? 'Exit zoomed view' : 'Zoom formula to modal'}
+						title={isZoomed ? 'Exit zoomed view' : 'Zoom to modal'}
 					>
 						<Icon name="maximize-2" size={14} />
 					</button>
@@ -197,13 +206,13 @@
 					</button>
 					<button
 						type="button"
-						class={['tab-btn', 'toggle-capture-btn', { open: group.open }]}
+						class={['tab-btn', 'toggle-capture-btn', { open: isOpen }]}
 						onclick={() => onToggleOpen(group.id)}
-						aria-label={group.open ? 'Close captured formula' : 'Open captured formula'}
-						aria-expanded={group.open}
-						title={group.open ? 'Collapse' : 'Open captured formula'}
+						aria-label={isOpen ? 'Close captured formula' : 'Open captured formula'}
+						aria-expanded={isOpen}
+						title={isOpen ? 'Collapse' : 'Open captured formula'}
 					>
-						{#if group.open}
+						{#if isOpen}
 							<Icon name="x" size={14} />
 						{:else if group.ocrError}
 							<Icon name="alert-circle" size={14} />

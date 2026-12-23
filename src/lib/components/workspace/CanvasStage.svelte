@@ -238,6 +238,9 @@
 	<CaptureTabBar
 		groups={captureGroups}
 		selectedIds={controller.selectedCaptureSet}
+		openIds={controller.openCaptureSet}
+		zoomedCaptureId={controller.zoomedCaptureId}
+		copiedCaptureId={controller.copiedCaptureId}
 		camera={controller.camera}
 		movingCaptureId={controller.movingCaptureId}
 		linkingFromCaptureId={controller.linkingFromCaptureId}

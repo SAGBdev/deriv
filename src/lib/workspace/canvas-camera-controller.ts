@@ -15,6 +15,7 @@ export interface CanvasCameraStatePort {
 	setCamera: (camera: Camera) => void;
 	selectSingleCapture: (id: string) => void;
 	selectCaptures: (ids: readonly string[]) => void;
+	openCapture: (captureId: string) => void;
 	openChain: (chainId: string) => void;
 	closeChainOverlays: () => void;
 }
@@ -136,7 +137,7 @@ export class CanvasCameraController {
 		if (!group || !fitted) return;
 		this.ctx.state.selectSingleCapture(group.id);
 		this.ctx.state.closeChainOverlays();
-		group.open = true;
+		this.ctx.state.openCapture(group.id);
 		this.setCamera(fitted);
 	};
 

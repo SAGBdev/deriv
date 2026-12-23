@@ -48,9 +48,6 @@ function makeGroup(overrides: Partial<CaptureGroup> = {}): CaptureGroup {
 		ocrError: null,
 		ocrProgress: null,
 		isRecognizing: false,
-		open: true,
-		zoomed: false,
-		copied: false,
 		...overrides
 	};
 }
@@ -151,7 +148,8 @@ describe('CapturePopover model selector', () => {
 		await dockedRender.unmount();
 
 		await render(CapturePopover, {
-			group: makeGroup({ zoomed: false }),
+			group: makeGroup(),
+			zoomed: false,
 			captureIndex: 2,
 			camera: { x: 0, y: 0, zoom: 1 },
 			stageWidth: 1000,
@@ -262,7 +260,8 @@ describe('CapturePopover model selector', () => {
 
 		const rendered = await render(CapturePopover, {
 			...baseProps,
-			group: makeGroup({ zoomed: true })
+			group: makeGroup(),
+			zoomed: true
 		});
 
 		const dialog = page.getByRole('dialog', { name: 'Captured LaTeX result' });
@@ -277,7 +276,8 @@ describe('CapturePopover model selector', () => {
 
 		await rendered.rerender({
 			...baseProps,
-			group: makeGroup({ zoomed: false })
+			group: makeGroup(),
+			zoomed: false
 		});
 		expect(document.activeElement).toBe(trigger);
 		await expect
@@ -322,7 +322,8 @@ describe('CapturePopover model selector', () => {
 		await view.rerender({
 			...baseProps,
 			docked: false,
-			group: makeGroup({ zoomed: true }),
+			zoomed: true,
+			group: makeGroup(),
 			camera: { x: 240, y: -160, zoom: 1.5 }
 		});
 		expect(layoutSpy).not.toHaveBeenCalled();
@@ -331,7 +332,8 @@ describe('CapturePopover model selector', () => {
 		await view.rerender({
 			...baseProps,
 			docked: false,
-			group: makeGroup({ zoomed: false }),
+			zoomed: false,
+			group: makeGroup(),
 			camera: { x: 10, y: 20, zoom: 1 }
 		});
 		expect(layoutSpy).toHaveBeenCalledTimes(1);

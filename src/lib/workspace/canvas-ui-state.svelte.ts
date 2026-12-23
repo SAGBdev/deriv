@@ -24,6 +24,9 @@ export class CanvasUiState {
 	private _zoomedChainId = $state<string | null>(null);
 	private _chainFormat = $state<ChainFormat>('aligned');
 	private _copiedChainId = $state<string | null>(null);
+	private _openCaptureIds = $state<string[]>([]);
+	private _zoomedCaptureId = $state<string | null>(null);
+	private _copiedCaptureId = $state<string | null>(null);
 	private _transitioningCaptureId = $state<string | null>(null);
 	private _movingCaptureId = $state<string | null>(null);
 	private _linkingFromCaptureId = $state<string | null>(null);
@@ -81,6 +84,12 @@ export class CanvasUiState {
 	get copiedChainId(): string | null {
 		return this._copiedChainId;
 	}
+	get zoomedCaptureId(): string | null {
+		return this._zoomedCaptureId;
+	}
+	get copiedCaptureId(): string | null {
+		return this._copiedCaptureId;
+	}
 	get transitioningCaptureId(): string | null {
 		return this._transitioningCaptureId;
 	}
@@ -109,6 +118,7 @@ export class CanvasUiState {
 	readonly effectiveMode = $derived<WorkspaceMode>(this._ctrlPressed ? 'select' : this._mode);
 	readonly selectedImageSet = $derived(new SvelteSet(this._selectedImageIds));
 	readonly selectedCaptureSet = $derived(new SvelteSet(this._selectedCaptureIds));
+	readonly openCaptureSet = $derived(new SvelteSet(this._openCaptureIds));
 	readonly hasSelection = $derived(
 		this._selectedCaptureIds.length > 0 ||
 			this._selectedImageIds.length > 0 ||
@@ -317,6 +327,87 @@ export class CanvasUiState {
 		}
 	};
 
+	openCapture = (captureId: string): void => {
+		if (!this.openCaptureSet.has(captureId)) {
+			this._openCaptureIds = [...this._openCaptureIds, captureId];
+		}
+	};
+
+	openCaptures = (captureIds: readonly string[]): void => {
+		if (captureIds.length === 0) return;
+		const additions: string[] = [];
+		for (const id of captureIds) {
+			if (!this.openCaptureSet.has(id) && !additions.includes(id)) {
+				additions.push(id);
+			}
+		}
+		if (additions.length > 0) {
+			this._openCaptureIds = [...this._openCaptureIds, ...additions];
+		}
+	};
+
+	toggleCapturePopover = (captureId: string): void => {
+		if (this.openCaptureSet.has(captureId)) {
+			this._openCaptureIds = this._openCaptureIds.filter((id) => id !== captureId);
+			if (this._zoomedCaptureId === captureId) {
+				this._zoomedCaptureId = null;
+			}
+		} else {
+			this._openCaptureIds = [...this._openCaptureIds, captureId];
+		}
+	};
+
+	toggleCaptureZoom = (captureId: string): void => {
+		if (this._zoomedCaptureId === captureId) {
+			this._zoomedCaptureId = null;
+		} else {
+			this.openCapture(captureId);
+			this._zoomedCaptureId = captureId;
+		}
+	};
+
+	closeCapturePopovers = (captureId?: string): boolean => {
+		if (captureId === undefined) {
+			const changed = this._openCaptureIds.length > 0 || this._zoomedCaptureId !== null;
+			this._openCaptureIds = [];
+			this._zoomedCaptureId = null;
+			return changed;
+		}
+		const wasOpen = this.openCaptureSet.has(captureId);
+		const wasZoomed = this._zoomedCaptureId === captureId;
+		if (!wasOpen && !wasZoomed) return false;
+		if (wasOpen) {
+			this._openCaptureIds = this._openCaptureIds.filter((id) => id !== captureId);
+		}
+		if (wasZoomed) {
+			this._zoomedCaptureId = null;
+		}
+		return true;
+	};
+
+	pruneCaptureOverlays = (validIds: ReadonlySet<string>): void => {
+		const nextOpen = this._openCaptureIds.filter((id) => validIds.has(id));
+		if (nextOpen.length !== this._openCaptureIds.length) {
+			this._openCaptureIds = nextOpen;
+		}
+		if (this._zoomedCaptureId && !validIds.has(this._zoomedCaptureId)) {
+			this._zoomedCaptureId = null;
+		}
+		if (this._copiedCaptureId && !validIds.has(this._copiedCaptureId)) {
+			this._copiedCaptureId = null;
+		}
+	};
+
+	setCopiedCaptureId = (captureId: string | null): void => {
+		this._copiedCaptureId = captureId;
+	};
+
+	clearCopiedCaptureIdIf = (captureId: string): void => {
+		if (this._copiedCaptureId === captureId) {
+			this._copiedCaptureId = null;
+		}
+	};
+
 	setMovingCaptureId = (id: string | null): void => {
 		if (id !== null) {
 			this._linkingFromCaptureId = null;
@@ -368,6 +459,10 @@ export class CanvasUiState {
 		this._hoveredLinkId = null;
 		this._openChainId = null;
 		this._zoomedChainId = null;
+		this._copiedChainId = null;
+		this._openCaptureIds = [];
+		this._zoomedCaptureId = null;
+		this._copiedCaptureId = null;
 		this._movingCaptureId = null;
 		this._linkingFromCaptureId = null;
 		this._draftCaptureRect = null;

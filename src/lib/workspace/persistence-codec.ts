@@ -17,10 +17,7 @@ export function hydratePersistedCapture(item: PersistedCaptureGroup): CaptureGro
 		ocrNote: item.ocrNote,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
@@ -60,14 +57,18 @@ export function serializeLinks(links: readonly PersistedCaptureLink[]): Persiste
 	return links.map(serializeLinkRecord);
 }
 
-export function serializeImages(images: readonly CanvasImage[]): PersistedCanvasImage[] {
+export function serializeImages(
+	images: readonly CanvasImage[],
+	getImageBlob: (id: string) => Blob | undefined
+): PersistedCanvasImage[] {
 	const persisted: PersistedCanvasImage[] = [];
 	for (const img of images) {
-		if (!img.persistedBlob) continue;
+		const blob = getImageBlob(img.id);
+		if (!blob) continue;
 		persisted.push({
 			id: img.id,
 			rect: { ...img.rect },
-			blob: img.persistedBlob
+			blob
 		});
 	}
 	return persisted;

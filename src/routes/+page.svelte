@@ -272,7 +272,7 @@
 		<Toast message={ocrSettings.cacheToast} />
 
 		{#each captureGroups as group, idx (group.id)}
-			{#if group.open && group.zoomed}
+			{#if controller.openCaptureSet.has(group.id) && controller.zoomedCaptureId === group.id}
 				<CapturePopover
 					{group}
 					captureIndex={idx + 1}
@@ -284,6 +284,8 @@
 					globalModelSummary={ocrSettings.activeModelSummary}
 					modelOptions={ocrSettings.modelOptions}
 					isTransitioning={controller.transitioningCaptureId === group.id}
+					zoomed={true}
+					copied={controller.copiedCaptureId === group.id}
 					onLatexChange={(latex: string) => controller.updateCaptureLatex(group.id, latex)}
 					onChangeModel={(override: OcrModelSelection | null) =>
 						controller.setCaptureModelOverride(group, override)}

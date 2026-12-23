@@ -89,6 +89,7 @@ export interface CanvasPointerStatePort {
 	readonly selectedCaptureSet: ReadonlySet<string>;
 	readonly selectedImageIds: readonly string[];
 	readonly selectedImageSet: ReadonlySet<string>;
+	readonly zoomedCaptureId: string | null;
 	readonly linkingFromCaptureId: string | null;
 	setCamera: (camera: Camera) => void;
 	setPanning: (panning: boolean) => void;
@@ -761,7 +762,7 @@ export class CanvasInputStateMachine {
 	};
 
 	handlePopoverDblClick = (e: MouseEvent, group: CaptureGroup): void => {
-		if (group.zoomed) return;
+		if (this.state.zoomedCaptureId === group.id) return;
 		if (
 			typeof Element !== 'undefined' &&
 			e.target instanceof Element &&

@@ -13,10 +13,7 @@ function makeCapture(id: string, x: number, y: number, latex = '', comment = '')
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,
-		isRecognizing: false,
-		open: false,
-		zoomed: false,
-		copied: false
+		isRecognizing: false
 	};
 }
 
