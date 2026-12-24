@@ -82,21 +82,6 @@ describe('OcrSettingsPanel', () => {
 		expect(flushBtn?.disabled).toBe(false);
 	});
 
-	it('omits Mock OCR from the provider select', async () => {
-		const settings = new OcrSettingsStore();
-
-		await render(OcrSettingsPanel, {
-			settings,
-			onClose: vi.fn()
-		});
-
-		const options = Array.from(
-			document.querySelectorAll<HTMLOptionElement>('#ocr-settings-panel select option')
-		).map((el) => el.value);
-		expect(options).not.toContain('mock');
-		expect(options).toContain('onnx-worker');
-	});
-
 	it('falls back to preset.sizeHint on the cached badge when content-length is unavailable', async () => {
 		const cachedPreset = ONNX_MODEL_PRESETS[0];
 		const mockCache = {

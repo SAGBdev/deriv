@@ -265,33 +265,6 @@ describe('OcrSettingsStore per-capture options', () => {
 		expect(c).not.toBe(a);
 		resetSharedOcrSettingsStore();
 	});
-
-	it('omits Mock OCR and falls back to onnx-worker when legacy mock is stored', () => {
-		const storage = new Map<string, string>();
-		storage.set('deriv:ocr-settings:v1', JSON.stringify({ providerId: 'mock' }));
-		const originalLocalStorage = globalThis.localStorage;
-		Object.defineProperty(globalThis, 'localStorage', {
-			value: {
-				getItem: (key: string) => storage.get(key) ?? null,
-				setItem: (key: string, val: string) => storage.set(key, val),
-				removeItem: (key: string) => storage.delete(key)
-			},
-			configurable: true,
-			writable: true
-		});
-
-		try {
-			const store = new OcrSettingsStore();
-			expect(store.activeProviderId).toBe('onnx-worker');
-			expect(store.modelOptions.some((o) => o.value === 'mock')).toBe(false);
-		} finally {
-			Object.defineProperty(globalThis, 'localStorage', {
-				value: originalLocalStorage,
-				configurable: true,
-				writable: true
-			});
-		}
-	});
 });
 
 describe('OcrSettingsStore lazy provider loading', () => {

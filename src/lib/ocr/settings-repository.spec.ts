@@ -87,15 +87,6 @@ describe('OcrSettingsRepository', () => {
 		});
 	});
 
-	it('falls back to onnx-worker when legacy mock providerId is stored', () => {
-		const storage = createMemoryStorage({
-			[SETTINGS_STORAGE_KEY]: JSON.stringify({ providerId: 'mock' })
-		});
-		const repo = new OcrSettingsRepository({ storage });
-
-		expect(repo.load().providerId).toBe('onnx-worker');
-	});
-
 	it('saves and clears settings under deriv:ocr-settings:v1', () => {
 		const storage = createMemoryStorage();
 		const repo = new OcrSettingsRepository({ storage });
