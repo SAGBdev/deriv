@@ -252,8 +252,7 @@ describe('CanvasDocumentState', () => {
 
 		const undone = doc.undo({
 			selectedCaptureIds: [],
-			selectedImageIds: ['img-1'],
-			selectedLinkId: null
+			selectedImageIds: ['img-1']
 		});
 		expect(undone).not.toBeNull();
 		expect(doc.images[0].rect).toMatchObject({ x: 100, y: 100 });

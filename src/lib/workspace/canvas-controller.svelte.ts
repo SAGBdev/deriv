@@ -450,8 +450,7 @@ export class CanvasController {
 	deleteImage = (id: string) => {
 		const result = this.doc.deleteSelection({
 			selectedCaptureIds: [],
-			selectedImageSet: new SvelteSet([id]),
-			selectedLinkId: null
+			selectedImageSet: new SvelteSet([id])
 		});
 		if (!result) return;
 		for (const captureId of Object.keys(result.deletedCaptureIds)) {
