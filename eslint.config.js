@@ -17,10 +17,6 @@ const DEEP_RELATIVE_PATTERN = {
 	group: ['../../../*', '../../../**'],
 	message: 'Use #lib/* (or $lib/*) instead of deep relative imports inside src/lib/.'
 };
-const STORAGE_INTERNAL_PATTERN = {
-	group: ['./storage-*', '#lib/workspace/storage-*', '$lib/workspace/storage-*', '**/storage-*.ts'],
-	message: 'Import workspace storage via src/lib/workspace/storage.ts instead of storage-*.ts.'
-};
 const UI_BOUNDARY_PATTERNS = [
 	{
 		group: [
@@ -96,27 +92,12 @@ export default defineConfig(
 		rules: restrictImports(SERVER_ONLY_PATTERN)
 	},
 	{
-		files: ['src/**'],
-		ignores: ['src/lib/workspace/storage*.ts'],
-		rules: restrictImports(SERVER_ONLY_PATTERN, STORAGE_INTERNAL_PATTERN)
-	},
-	{
 		files: ['src/lib/**'],
-		ignores: ['src/lib/workspace/storage*.ts'],
-		rules: restrictImports(SERVER_ONLY_PATTERN, DEEP_RELATIVE_PATTERN, STORAGE_INTERNAL_PATTERN)
-	},
-	{
-		files: ['src/lib/workspace/storage*.ts'],
 		rules: restrictImports(SERVER_ONLY_PATTERN, DEEP_RELATIVE_PATTERN)
 	},
 	{
 		files: ['src/lib/components/ui/**'],
-		rules: restrictImports(
-			SERVER_ONLY_PATTERN,
-			DEEP_RELATIVE_PATTERN,
-			STORAGE_INTERNAL_PATTERN,
-			...UI_BOUNDARY_PATTERNS
-		)
+		rules: restrictImports(SERVER_ONLY_PATTERN, DEEP_RELATIVE_PATTERN, ...UI_BOUNDARY_PATTERNS)
 	},
 	{
 		// Override or add rule settings here, such as:
