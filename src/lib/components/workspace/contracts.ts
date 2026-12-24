@@ -4,12 +4,9 @@ import type { ThemePreference } from '#lib/theme.ts';
 import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 import type { CanvasImage, CaptureGroup, WorkspaceMode } from '#lib/workspace/types.ts';
 
-export type PopoverPresentation = 'docked' | 'modal';
-
 export interface CaptureBarActions {
 	onRerun: () => void;
 	onCopy: () => void;
-	onToggleZoom: () => void;
 	onDelete: () => void;
 	onClose: () => void;
 }
@@ -66,7 +63,6 @@ export interface ToolRailActions {
 export interface CaptureTabBarState {
 	selectedIds: ReadonlySet<string>;
 	openIds?: ReadonlySet<string>;
-	zoomedCaptureId?: string | null;
 	copiedCaptureId?: string | null;
 	movingCaptureId?: string | null;
 	viewportWidth?: number;
@@ -101,7 +97,6 @@ export interface CaptureTabBarActions {
 	onExitMoveMode?: () => void;
 	onRerun: (group: CaptureGroup) => void;
 	onCopy: (group: CaptureGroup) => void;
-	onToggleZoom: (id: string) => void;
 	onDelete: (id: string) => void;
 	onToggleOpen: (id: string) => void;
 }
@@ -113,7 +108,6 @@ export type CapturePopoverController = Pick<
 	| 'handlePopoverDblClick'
 	| 'rerunCaptureGroup'
 	| 'copyForLlm'
-	| 'toggleCaptureZoom'
 	| 'deleteCaptureGroup'
 	| 'closePopover'
 >;
@@ -124,9 +118,7 @@ export type InspectorController = Pick<
 	| 'images'
 	| 'captureGroups'
 	| 'openCaptureSet'
-	| 'zoomedCaptureId'
 	| 'copiedCaptureId'
-	| 'transitioningCaptureId'
 	| 'selectedCaptureSet'
 	| 'selectedImageSet'
 	| 'focusCapture'
@@ -143,7 +135,6 @@ export function createCapturePopoverActions(
 		onDblClick: (e) => controller.handlePopoverDblClick(e, group),
 		onRerun: () => controller.rerunCaptureGroup(group),
 		onCopy: () => void controller.copyForLlm(group),
-		onToggleZoom: () => controller.toggleCaptureZoom(group.id),
 		onDelete: () => controller.deleteCaptureGroup(group.id),
 		onClose: () => controller.closePopover(group.id)
 	};

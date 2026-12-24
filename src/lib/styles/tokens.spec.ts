@@ -386,8 +386,7 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			'components/simple/SimpleHeader.svelte': ['canvas-link', 'model-pill'],
 			'components/simple/SimpleComposer.svelte': ['composer-btn'],
 			'components/simple/SimpleCropModal.svelte': ['reset-btn', 'secondary-btn'],
-			'components/simple/SimpleTurnCard.svelte': ['action-btn'],
-			'components/shared/CameraCaptureModal.svelte': ['secondary-btn']
+			'components/simple/SimpleTurnCard.svelte': ['action-btn']
 		};
 
 		for (const [relPath, classes] of Object.entries(migratedToUiBtn)) {

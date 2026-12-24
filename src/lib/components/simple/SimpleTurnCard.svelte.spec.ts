@@ -12,9 +12,9 @@ vi.mock('#lib/latex/katex.ts', { spy: true });
 
 const SAMPLE_OPTIONS: OcrModelOption[] = [
 	{
-		value: 'mock',
-		label: 'Mock OCR',
-		group: 'providers'
+		value: 'onnx-worker:pix2text-mfr-1.5',
+		label: 'Pix2Text MFR 1.5',
+		group: 'onnx'
 	},
 	{
 		value: 'ollama',
@@ -35,7 +35,7 @@ function makeTurn(latex: string, overrides: Partial<SimpleTurn> = {}): SimpleTur
 		input: { blob: new Blob(), width: 100, height: 40 },
 		wasCropped: false,
 		modelOverride: null,
-		modelLabel: 'Mock OCR',
+		modelLabel: 'Pix2Text MFR 1.5',
 		status: 'done',
 		progress: null,
 		latex,
@@ -50,7 +50,7 @@ function makeProps(overrides: Partial<Parameters<typeof render<typeof SimpleTurn
 	return {
 		turn: makeTurn('x^2 + 1'),
 		index: 1,
-		activeModelValue: 'mock',
+		activeModelValue: 'onnx-worker:pix2text-mfr-1.5',
 		modelOptions: SAMPLE_OPTIONS,
 		onInspectImage: vi.fn(),
 		onCancel: vi.fn(),
@@ -111,17 +111,22 @@ describe('SimpleTurnCard model selection and rerun', () => {
 				modelOverride: { providerId: 'ollama' },
 				modelLabel: 'Ollama'
 			}),
-			activeModelValue: 'mock',
+			activeModelValue: 'onnx-worker:pix2text-mfr-1.5',
 			onRerun
 		});
 		await render(SimpleTurnCard, props);
 
-		await page.getByLabelText('Model for recognition 1').selectOptions('mock');
+		await page
+			.getByLabelText('Model for recognition 1')
+			.selectOptions('onnx-worker:pix2text-mfr-1.5');
 		expect(onRerun).not.toHaveBeenCalled();
 
 		await page.getByRole('button', { name: 'Rerun recognition 1' }).click();
 		expect(onRerun).toHaveBeenCalledTimes(1);
-		expect(onRerun).toHaveBeenCalledWith('turn-1', { providerId: 'mock' });
+		expect(onRerun).toHaveBeenCalledWith('turn-1', {
+			providerId: 'onnx-worker',
+			onnxPresetId: 'pix2text-mfr-1.5'
+		});
 	});
 
 	it('falls back to onRerun(turn.id) if parseModelSelection returns null', async () => {

@@ -20,9 +20,7 @@ function createMockController(
 		images,
 		captureGroups,
 		openCaptureSet: new Set(captureGroups.map((g) => g.id)),
-		zoomedCaptureId: null,
 		copiedCaptureId: null,
-		transitioningCaptureId: null,
 		selectedCaptureSet: new Set<string>(),
 		selectedImageSet: new Set<string>(),
 		closePopover: vi.fn(),
@@ -33,7 +31,6 @@ function createMockController(
 		setCaptureModelOverride: vi.fn(),
 		handlePopoverDblClick: vi.fn(),
 		copyForLlm: vi.fn().mockResolvedValue(undefined),
-		toggleCaptureZoom: vi.fn(),
 		deleteCaptureGroup: vi.fn()
 	};
 }

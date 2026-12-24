@@ -4,12 +4,11 @@
 	import type { CaptureBarActions } from './contracts.ts';
 
 	interface Props {
-		mode: 'tab' | 'docked' | 'modal';
+		mode: 'tab' | 'docked';
 		isRecognizing: boolean;
 		canCopy: boolean;
 		copied?: boolean;
 		isOpen?: boolean;
-		isZoomed?: boolean;
 		hasError?: boolean;
 		captureIndex?: number;
 		captureId?: string;
@@ -23,7 +22,6 @@
 		canCopy,
 		copied = false,
 		isOpen = false,
-		isZoomed = false,
 		hasError = false,
 		captureIndex,
 		captureId,
@@ -47,24 +45,6 @@
 				: 'Copy for LLM'
 	);
 
-	const zoomAriaLabel = $derived(
-		mode === 'modal'
-			? captureIndex !== undefined
-				? `Exit zoomed view for capture ${captureIndex}`
-				: 'Exit zoomed view'
-			: mode === 'docked'
-				? captureIndex !== undefined
-					? `Expand capture ${captureIndex} view`
-					: 'Expand capture view'
-				: isZoomed
-					? captureIndex !== undefined
-						? `Exit zoomed view for capture ${captureIndex}`
-						: 'Exit zoomed view'
-					: captureIndex !== undefined
-						? `Zoom capture ${captureIndex} formula to modal`
-						: 'Zoom formula to modal'
-	);
-
 	const deleteAriaLabel = $derived(
 		captureIndex !== undefined ? `Delete capture ${captureIndex}` : 'Delete capture'
 	);
@@ -81,16 +61,6 @@
 
 	const closeAriaLabel = $derived(
 		captureIndex !== undefined ? `Close capture ${captureIndex}` : 'Close'
-	);
-
-	const zoomTitle = $derived(
-		mode === 'modal'
-			? 'Exit zoomed view'
-			: mode === 'docked'
-				? 'Expand capture view'
-				: isZoomed
-					? 'Exit zoomed view'
-					: 'Zoom to modal'
 	);
 </script>
 
@@ -113,15 +83,6 @@
 	title={copied ? 'Copied!' : 'Copy for LLM'}
 >
 	<Icon name={copied ? 'check' : 'copy'} size={14} />
-</button>
-<button
-	type="button"
-	class="ui-btn-icon tab-btn"
-	onclick={actions.onToggleZoom}
-	aria-label={zoomAriaLabel}
-	title={zoomTitle}
->
-	<Icon name={mode === 'modal' || isZoomed ? 'minimize-2' : 'maximize-2'} size={14} />
 </button>
 <button
 	type="button"

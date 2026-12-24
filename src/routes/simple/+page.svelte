@@ -7,9 +7,6 @@
 	const simpleCropModal = createLazyComponent(
 		() => import('#lib/components/simple/SimpleCropModal.svelte')
 	);
-	const cameraCaptureModal = createLazyComponent(
-		() => import('#lib/components/shared/CameraCaptureModal.svelte')
-	);
 </script>
 
 <script lang="ts">
@@ -41,7 +38,6 @@
 	});
 
 	let settingsOpen = $state(false);
-	let cameraOpen = $state(false);
 	let inspectedTurn = $state<SimpleTurn | null>(null);
 	let dragDepth = $state(0);
 
@@ -60,14 +56,6 @@
 		() => controller.staged !== null,
 		() => controller.cancelStaged(),
 		'Could not load image preview. Check your connection and try again.'
-	);
-	loadLazyWhen(
-		cameraCaptureModal,
-		() => cameraOpen,
-		() => {
-			cameraOpen = false;
-		},
-		'Could not load camera capture. Check your connection and try again.'
 	);
 
 	onDestroy(() => {
@@ -177,7 +165,6 @@
 	<SimpleComposer
 		disabled={controller.isSubmitting}
 		onPickFile={(file: File) => controller.stageBlob(file)}
-		onOpenDesktopCamera={() => (cameraOpen = true)}
 	/>
 
 	{#if dragDepth > 0}
@@ -216,15 +203,6 @@
 				void controller.confirmStaged(crop, modelOverride)}
 			onImageLoad={controller.setStagedDimensions}
 			onImageError={controller.failStagedImage}
-		/>
-	{/if}
-
-	{#if cameraOpen && cameraCaptureModal.Component}
-		{@const CameraCaptureModal = cameraCaptureModal.Component}
-		<CameraCaptureModal
-			open={cameraOpen}
-			onClose={() => (cameraOpen = false)}
-			onCapture={(blob: Blob) => controller.stageBlob(blob)}
 		/>
 	{/if}
 

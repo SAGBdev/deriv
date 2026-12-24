@@ -50,7 +50,7 @@ describe('OcrSettingsRepository', () => {
 		const repo = new OcrSettingsRepository({ storage });
 
 		expect(repo.loadStoredSettings()).toEqual({});
-		expect(repo.load(true)).toEqual(createDefaultOcrSettings());
+		expect(repo.load()).toEqual(createDefaultOcrSettings());
 	});
 
 	it('retains valid fields while dropping only invalid fields and falling back safely', () => {
@@ -76,7 +76,7 @@ describe('OcrSettingsRepository', () => {
 			byokApiKey: 'sk-valid'
 		});
 
-		expect(repo.load(true)).toEqual({
+		expect(repo.load()).toEqual({
 			providerId: 'byok',
 			onnxPresetId: validPresetId,
 			ollamaUrl: 'http://127.0.0.1:11434',
@@ -87,14 +87,13 @@ describe('OcrSettingsRepository', () => {
 		});
 	});
 
-	it('falls back to onnx-worker when mock is stored but allowMockProvider is false', () => {
+	it('falls back to onnx-worker when legacy mock providerId is stored', () => {
 		const storage = createMemoryStorage({
 			[SETTINGS_STORAGE_KEY]: JSON.stringify({ providerId: 'mock' })
 		});
 		const repo = new OcrSettingsRepository({ storage });
 
-		expect(repo.load(false).providerId).toBe('onnx-worker');
-		expect(repo.load(true).providerId).toBe('mock');
+		expect(repo.load().providerId).toBe('onnx-worker');
 	});
 
 	it('saves and clears settings under deriv:ocr-settings:v1', () => {

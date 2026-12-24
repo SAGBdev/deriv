@@ -20,7 +20,6 @@
 	let { groups, camera, state: tabState, actions }: Props = $props();
 
 	const openIds = $derived(tabState.openIds ?? new Set<string>());
-	const zoomedCaptureId = $derived(tabState.zoomedCaptureId ?? null);
 	const copiedCaptureId = $derived(tabState.copiedCaptureId ?? null);
 	const movingCaptureId = $derived(tabState.movingCaptureId ?? null);
 	const viewportWidth = $derived(tabState.viewportWidth ?? 0);
@@ -115,7 +114,6 @@
 		{#each visibleGroups as { group, index, x, y } (group.id)}
 			{@const isMoving = movingCaptureId === group.id}
 			{@const isOpen = openIds.has(group.id)}
-			{@const isZoomed = zoomedCaptureId === group.id}
 			{@const isCopied = copiedCaptureId === group.id}
 			{@const isSelected = tabState.selectedIds.has(group.id) || isMoving}
 			<div
@@ -162,7 +160,6 @@
 						canCopy={Boolean(group.latex.trim())}
 						copied={isCopied}
 						{isOpen}
-						{isZoomed}
 						hasError={Boolean(group.ocrError)}
 						captureIndex={index}
 						captureId={group.id}
@@ -170,7 +167,6 @@
 						actions={{
 							onRerun: () => actions.onRerun(group),
 							onCopy: () => actions.onCopy(group),
-							onToggleZoom: () => actions.onToggleZoom(group.id),
 							onDelete: () => actions.onDelete(group.id),
 							onClose: () => actions.onToggleOpen(group.id)
 						}}

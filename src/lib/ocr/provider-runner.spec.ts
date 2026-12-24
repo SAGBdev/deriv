@@ -22,7 +22,7 @@ describe('provider-runner', () => {
 		controller.abort();
 		const execute = vi.fn();
 
-		await expect(runOcrProvider('mock', controller.signal, execute)).rejects.toMatchObject({
+		await expect(runOcrProvider('ollama', controller.signal, execute)).rejects.toMatchObject({
 			name: 'AbortError'
 		});
 		expect(execute).not.toHaveBeenCalled();

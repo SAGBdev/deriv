@@ -28,8 +28,8 @@ const SAMPLE_OPTIONS: OcrModelOption[] = [
 		group: 'providers'
 	},
 	{
-		value: 'mock',
-		label: 'Mock OCR',
+		value: 'ollama',
+		label: 'Ollama',
 		group: 'providers'
 	}
 ];
@@ -49,7 +49,6 @@ function makeActions(overrides: Partial<CapturePopoverActions> = {}): CapturePop
 		onDblClick: vi.fn(),
 		onRerun: vi.fn(),
 		onCopy: vi.fn(),
-		onToggleZoom: vi.fn(),
 		onDelete: vi.fn(),
 		onClose: vi.fn(),
 		...overrides
@@ -76,7 +75,6 @@ describe('CapturePopover model selector', () => {
 
 		const { container } = await render(CapturePopover, {
 			group: makeGroup(),
-			presentation: 'docked',
 			ocr: makeOcr(),
 			actions: makeActions({ onChangeModel })
 		});
@@ -86,8 +84,8 @@ describe('CapturePopover model selector', () => {
 		const select = page.getByRole('combobox', { name: 'OCR model for this capture' });
 		await expect.element(select).toHaveValue('');
 
-		await select.selectOptions('mock');
-		expect(onChangeModel).toHaveBeenCalledWith({ providerId: 'mock' });
+		await select.selectOptions('ollama');
+		expect(onChangeModel).toHaveBeenCalledWith({ providerId: 'ollama' });
 	});
 
 	it('shows This capture badge when overridden and resets to null when Default is selected', async () => {
@@ -97,7 +95,6 @@ describe('CapturePopover model selector', () => {
 			group: makeGroup({
 				modelOverride: { providerId: 'onnx-worker', onnxPresetId: 'texify' }
 			}),
-			presentation: 'docked',
 			ocr: makeOcr(),
 			actions: makeActions({ onChangeModel })
 		});
@@ -116,7 +113,6 @@ describe('CapturePopover model selector', () => {
 				isRecognizing: true,
 				ocrProgress: { status: 'loading', message: 'Downloading weights…', progress: 42 }
 			}),
-			presentation: 'docked',
 			ocr: makeOcr('Pix2Text MFR 1.5'),
 			actions: makeActions()
 		});
@@ -131,55 +127,12 @@ describe('CapturePopover model selector', () => {
 
 		await render(CapturePopover, {
 			group: makeGroup({ isRecognizing: false, ocrError: 'Model load failed' }),
-			presentation: 'docked',
 			ocr: makeOcr('Pix2Text MFR 1.5'),
 			actions: makeActions()
 		});
 
 		await expect.element(page.getByRole('alert')).toHaveTextContent('Model load failed');
 		await expect.poll(() => announcer.assertiveMessage).toBe('OCR error: Model load failed');
-	});
-
-	it('renders modal view as a native dialog, moves focus inside, and restores focus on close', async () => {
-		const trigger = document.createElement('button');
-		trigger.type = 'button';
-		trigger.textContent = 'Zoom capture';
-		document.body.appendChild(trigger);
-		trigger.focus();
-
-		const onToggleZoom = vi.fn();
-		const baseProps = {
-			ocr: makeOcr(),
-			actions: makeActions({ onToggleZoom })
-		};
-
-		const rendered = await render(CapturePopover, {
-			...baseProps,
-			group: makeGroup(),
-			captureIndex: 2,
-			presentation: 'modal' as const
-		});
-
-		const dialog = page.getByRole('dialog', { name: 'Captured LaTeX result 2' });
-		await expect.element(dialog).toBeVisible();
-		const dialogEl = dialog.element();
-		expect(dialogEl.tagName).toBe('DIALOG');
-		expect((dialogEl as HTMLDialogElement).open).toBe(true);
-		expect(dialogEl.contains(document.activeElement)).toBe(true);
-
-		await page.getByRole('button', { name: 'Exit zoomed view for capture 2' }).click();
-		expect(onToggleZoom).toHaveBeenCalledTimes(1);
-
-		await rendered.rerender({
-			...baseProps,
-			group: makeGroup(),
-			presentation: 'docked' as const
-		});
-		expect(document.activeElement).toBe(trigger);
-		expect(rendered.container.querySelector('aside')).toBeNull();
-		expect(rendered.container.querySelector('div.popover.docked')).not.toBeNull();
-
-		trigger.remove();
 	});
 
 	it('calls renderKatexSync once per LaTeX edit instead of twice', async () => {
@@ -189,7 +142,6 @@ describe('CapturePopover model selector', () => {
 
 		const baseProps = {
 			group: makeGroup({ latex: 'x^2 + 1' }),
-			presentation: 'docked' as const,
 			ocr: makeOcr(),
 			actions: makeActions()
 		};
@@ -209,7 +161,6 @@ describe('CapturePopover model selector', () => {
 		const { container } = await render(CapturePopover, {
 			group: makeGroup({ latex: 'a^2 + b^2 = c^2' }),
 			captureIndex: 2,
-			presentation: 'docked',
 			ocr: makeOcr(),
 			actions: makeActions()
 		});
@@ -222,7 +173,6 @@ describe('CapturePopover model selector', () => {
 		await expect
 			.element(page.getByRole('button', { name: 'Copy capture 2 for LLM' }))
 			.toBeVisible();
-		await expect.element(page.getByRole('button', { name: 'Expand capture 2 view' })).toBeVisible();
 		await expect.element(page.getByRole('button', { name: 'Delete capture 2' })).toBeVisible();
 		await expect.element(page.getByRole('button', { name: 'Close capture 2' })).toBeVisible();
 		await expect

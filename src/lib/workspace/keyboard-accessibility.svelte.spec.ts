@@ -1,6 +1,11 @@
 import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import {
+	getSharedOcrSettingsStore,
+	resetSharedOcrSettingsStore
+} from '#lib/ocr/settings.svelte.ts';
+import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
 import { clearCanvasState } from '#lib/workspace/storage.ts';
 import { dragCaptureBox as dispatchCaptureBox } from './test-helpers.ts';
 import '#lib/styles/index.css';
@@ -46,9 +51,15 @@ describe('Workspace keyboard accessibility', () => {
 	beforeEach(async () => {
 		localStorage.clear();
 		await clearCanvasState();
+		resetSharedOcrSettingsStore();
+		getSharedOcrSettingsStore({
+			providerLoaders: {
+				'onnx-worker': () => Promise.resolve(createFakeOcrProvider())
+			}
+		});
 	});
 
-	it('does not intercept Space on focused buttons and blocks shortcuts while CameraCaptureModal is open', async () => {
+	it('does not intercept Space on focused buttons and blocks shortcuts while ConfirmDialog is open', async () => {
 		await page.viewport(1280, 800);
 		await render(AppPage);
 
@@ -66,8 +77,9 @@ describe('Workspace keyboard accessibility', () => {
 		expect(spaceEvent.defaultPrevented).toBe(false);
 		expect(canvasEl.classList.contains('pan-cursor')).toBe(false);
 
-		// Open CameraCaptureModal and verify background shortcuts do not run
-		await page.getByRole('button', { name: 'Take photo with camera' }).click();
+		// Draw a stroke, open Clear Canvas ConfirmDialog, and verify background shortcuts do not run
+		drawStroke(360, 220, 440, 260, 1);
+		await page.getByRole('button', { name: 'Clear' }).click();
 		await expect.element(page.getByRole('dialog')).toBeVisible();
 
 		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', code: 'KeyE', bubbles: true }));
@@ -159,7 +171,7 @@ describe('Workspace keyboard accessibility', () => {
 		await page.viewport(1280, 800);
 		await render(AppPage);
 
-		// Switch to Mock OCR and verify BYOK roving radiogroup first
+		// Verify BYOK roving radiogroup first
 		await page.getByRole('button', { name: /^OCR settings:/ }).click();
 		const providerSelect = page.getByRole('combobox', { name: 'Default OCR provider' });
 		await providerSelect.selectOptions('byok');
@@ -174,7 +186,7 @@ describe('Workspace keyboard accessibility', () => {
 		await expect.element(openaiRadio).toHaveAttribute('aria-checked', 'true');
 		expect(document.activeElement).toBe(openaiRadio.element());
 
-		await providerSelect.selectOptions('mock');
+		await providerSelect.selectOptions('onnx-worker');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		// Draw two strokes and capture them
@@ -183,7 +195,7 @@ describe('Workspace keyboard accessibility', () => {
 		await dragCaptureBox(340, 200, 460, 280, 51);
 		await dragCaptureBox(600, 200, 720, 280, 52);
 
-		// Wait for Mock OCR to settle and auto-open both captures in InspectorPanel
+		// Wait for OCR to settle and auto-open both captures in InspectorPanel
 		await expect
 			.element(page.getByRole('button', { name: 'Close capture 1 formula' }))
 			.toBeVisible();
@@ -252,11 +264,6 @@ describe('Workspace keyboard accessibility', () => {
 	it('captures selected sample image and supports draft capture box move, resize, commit, and cancel', async () => {
 		await page.viewport(1280, 800);
 		await render(AppPage);
-
-		// Switch to Mock OCR so capture runs deterministically
-		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
-		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		// Click a sample image, then enter capture mode and activate Capture selected
 		await page.getByRole('button', { name: /Integral — insert/i }).click();
@@ -369,11 +376,6 @@ describe('Workspace keyboard accessibility', () => {
 	it('restores focus without dropping to document.body across DraftCaptureControls, ModeGuide, InspectorPanel, and CaptureTabBar', async () => {
 		await page.viewport(1280, 800);
 		await render(AppPage);
-
-		// Switch to Mock OCR for deterministic capture commits
-		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
-		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
 		const cx = stageRect.left + stageRect.width / 2;

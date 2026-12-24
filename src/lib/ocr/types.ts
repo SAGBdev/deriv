@@ -1,10 +1,9 @@
-export type OcrProviderId = 'mock' | 'ollama' | 'onnx-worker' | 'byok';
+export type OcrProviderId = 'ollama' | 'onnx-worker' | 'byok';
 
 export type OcrModelSelection =
 	| { providerId: 'onnx-worker'; onnxPresetId: string }
 	| { providerId: 'ollama' }
-	| { providerId: 'byok' }
-	| { providerId: 'mock' };
+	| { providerId: 'byok' };
 
 export interface OcrModelOption {
 	value: string;

@@ -268,7 +268,6 @@
 		state={{
 			selectedIds: controller.selectedCaptureSet,
 			openIds: controller.openCaptureSet,
-			zoomedCaptureId: controller.zoomedCaptureId,
 			copiedCaptureId: controller.copiedCaptureId,
 			movingCaptureId: controller.movingCaptureId,
 			viewportWidth: controller.viewportWidth,
@@ -288,7 +287,6 @@
 			onExitMoveMode: () => controller.exitMoveMode(),
 			onRerun: controller.rerunCaptureGroup,
 			onCopy: (group: CaptureGroup) => void controller.copyForLlm(group),
-			onToggleZoom: controller.toggleCaptureZoom,
 			onDelete: controller.deleteCaptureGroup,
 			onToggleOpen: controller.toggleCapturePopover
 		}}

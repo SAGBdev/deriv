@@ -95,16 +95,13 @@ export class OcrSettingsRepository {
 		}
 	}
 
-	load(allowMockProvider: boolean): StoredOcrSettings {
+	load(): StoredOcrSettings {
 		const defaults = createDefaultOcrSettings();
 		const initial = this.loadStoredSettings();
-		const storedProvider = initial.providerId ?? defaults.providerId;
-		const providerId: OcrProviderId =
-			!allowMockProvider && storedProvider === 'mock' ? 'onnx-worker' : storedProvider;
 		const byokVendor = initial.byokVendor ?? defaults.byokVendor;
 
 		return {
-			providerId,
+			providerId: initial.providerId ?? defaults.providerId,
 			onnxPresetId: initial.onnxPresetId ?? defaults.onnxPresetId,
 			ollamaUrl: initial.ollamaUrl ?? defaults.ollamaUrl,
 			ollamaModel: initial.ollamaModel ?? defaults.ollamaModel,

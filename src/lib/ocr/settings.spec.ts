@@ -37,8 +37,8 @@ describe('OcrSettingsStore per-capture options', () => {
 
 	it('resolves selection labels independently from global activeProviderId', () => {
 		const store = new OcrSettingsStore();
-		store.setProviderId('mock');
-		expect(store.getSelectionLabel(null)).toBe('Mock OCR');
+		store.setProviderId('ollama');
+		expect(store.getSelectionLabel(null)).toBe(store.ollamaModel);
 		expect(
 			store.getSelectionLabel({
 				providerId: 'onnx-worker',
@@ -221,7 +221,7 @@ describe('OcrSettingsStore per-capture options', () => {
 		expect(workers[0].terminated).toBe(false);
 
 		// Switching away from onnx-worker terminates the worker and rejects pending ONNX jobs
-		store.setProviderId('mock');
+		store.setProviderId('ollama');
 		expect(workers[0].terminated).toBe(true);
 		await expect(inFlight).rejects.toThrow(/disposed/i);
 
@@ -266,7 +266,7 @@ describe('OcrSettingsStore per-capture options', () => {
 		resetSharedOcrSettingsStore();
 	});
 
-	it('hides Mock OCR and falls back to onnx-worker when allowMockProvider is false', () => {
+	it('omits Mock OCR and falls back to onnx-worker when legacy mock is stored', () => {
 		const storage = new Map<string, string>();
 		storage.set('deriv:ocr-settings:v1', JSON.stringify({ providerId: 'mock' }));
 		const originalLocalStorage = globalThis.localStorage;
@@ -281,12 +281,9 @@ describe('OcrSettingsStore per-capture options', () => {
 		});
 
 		try {
-			const store = new OcrSettingsStore({ allowMockProvider: false });
+			const store = new OcrSettingsStore();
 			expect(store.activeProviderId).toBe('onnx-worker');
 			expect(store.modelOptions.some((o) => o.value === 'mock')).toBe(false);
-
-			store.setProviderId('mock');
-			expect(store.activeProviderId).toBe('onnx-worker');
 		} finally {
 			Object.defineProperty(globalThis, 'localStorage', {
 				value: originalLocalStorage,
@@ -299,28 +296,25 @@ describe('OcrSettingsStore per-capture options', () => {
 
 describe('OcrSettingsStore lazy provider loading', () => {
 	it('loads only the requested provider on recognize(), caches it, and keeps activeProviderLabel synchronous', async () => {
-		const mockRecognize = vi.fn().mockResolvedValue({
+		const byokRecognize = vi.fn().mockResolvedValue({
 			latex: 'x + 1',
 			rawText: 'x + 1',
-			providerId: 'mock' as const,
+			providerId: 'byok' as const,
 			durationMs: 1
 		});
 		const onnxLoader = vi.fn();
 		const ollamaLoader = vi.fn();
-		const byokLoader = vi.fn();
-		const mockLoader = vi.fn().mockResolvedValue({
-			id: 'mock' as const,
-			label: 'Mock OCR',
-			recognize: mockRecognize
+		const byokLoader = vi.fn().mockResolvedValue({
+			id: 'byok' as const,
+			label: 'BYOK (Gemini / OpenAI)',
+			recognize: byokRecognize
 		});
 
 		const store = new OcrSettingsStore({
-			allowMockProvider: true,
 			providerLoaders: {
 				'onnx-worker': onnxLoader,
 				ollama: ollamaLoader,
-				byok: byokLoader,
-				mock: mockLoader
+				byok: byokLoader
 			}
 		});
 
@@ -328,23 +322,21 @@ describe('OcrSettingsStore lazy provider loading', () => {
 		expect(onnxLoader).not.toHaveBeenCalled();
 		expect(ollamaLoader).not.toHaveBeenCalled();
 		expect(byokLoader).not.toHaveBeenCalled();
-		expect(mockLoader).not.toHaveBeenCalled();
 
-		store.setProviderId('mock');
-		expect(store.activeProviderLabel).toBe('Mock OCR');
+		store.setProviderId('byok');
+		expect(store.activeProviderLabel).toBe('BYOK (Gemini / OpenAI)');
 		expect(onnxLoader).not.toHaveBeenCalled();
-		expect(mockLoader).not.toHaveBeenCalled();
+		expect(byokLoader).not.toHaveBeenCalled();
 
 		const first = await store.recognize(dummyInput, null);
 		const second = await store.recognize(dummyInput, null);
 
 		expect(first.latex).toBe('x + 1');
 		expect(second.latex).toBe('x + 1');
-		expect(mockLoader).toHaveBeenCalledTimes(1);
-		expect(mockRecognize).toHaveBeenCalledTimes(2);
+		expect(byokLoader).toHaveBeenCalledTimes(1);
+		expect(byokRecognize).toHaveBeenCalledTimes(2);
 		expect(onnxLoader).not.toHaveBeenCalled();
 		expect(ollamaLoader).not.toHaveBeenCalled();
-		expect(byokLoader).not.toHaveBeenCalled();
 	});
 
 	it('aborts immediately if cancelled while a provider chunk is still loading', async () => {
@@ -384,7 +376,6 @@ describe('OcrSettingsStore lazy provider loading', () => {
 		const ollamaDispose = vi.fn();
 		const onnxLoader = vi.fn();
 		const byokLoader = vi.fn();
-		const mockLoader = vi.fn();
 		const ollamaLoader = vi.fn().mockResolvedValue({
 			id: 'ollama' as const,
 			label: 'Ollama (Local)',
@@ -398,12 +389,10 @@ describe('OcrSettingsStore lazy provider loading', () => {
 		});
 
 		const store = new OcrSettingsStore({
-			allowMockProvider: true,
 			providerLoaders: {
 				'onnx-worker': onnxLoader,
 				ollama: ollamaLoader,
-				byok: byokLoader,
-				mock: mockLoader
+				byok: byokLoader
 			}
 		});
 
@@ -431,7 +420,6 @@ describe('OcrSettingsStore lazy provider loading', () => {
 
 		expect(onnxLoader).not.toHaveBeenCalled();
 		expect(byokLoader).not.toHaveBeenCalled();
-		expect(mockLoader).not.toHaveBeenCalled();
 	});
 
 	it('emits an error toast when Cache API is unavailable and status toasts otherwise', async () => {

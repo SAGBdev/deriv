@@ -6,7 +6,11 @@ import { clearCanvasState } from '#lib/workspace/storage.ts';
 import { dragCaptureBox, pasteTestImage } from '#lib/workspace/test-helpers.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import Toast from '#lib/components/ui/Toast.svelte';
-import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
+import {
+	getSharedOcrSettingsStore,
+	resetSharedOcrSettingsStore
+} from '#lib/ocr/settings.svelte.ts';
+import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
 import '#lib/styles/index.css';
 import { themeStore } from '#lib/theme.svelte.ts';
 import { resetToast } from '#lib/ui/toast.svelte.ts';
@@ -20,6 +24,11 @@ describe('+page.svelte', () => {
 		resetToast();
 		themeStore.reset();
 		resetSharedOcrSettingsStore();
+		getSharedOcrSettingsStore({
+			providerLoaders: {
+				'onnx-worker': () => Promise.resolve(createFakeOcrProvider())
+			}
+		});
 	});
 	it('renders the Deriv toolbar, bottom brand mark, theme switcher, and settings', async () => {
 		await page.viewport(1280, 800);
@@ -150,11 +159,6 @@ describe('+page.svelte', () => {
 		await page.viewport(1280, 800);
 		await render(Page);
 
-		// Select mock OCR provider for deterministic offline recognition
-		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
-		await page.getByRole('button', { name: 'Close settings' }).click();
-
 		await pasteTestImage(320, 180, 'equation.png');
 
 		// Pasting an image enables Clear and Delete selected, without auto-running OCR
@@ -238,10 +242,6 @@ describe('+page.svelte', () => {
 	it('copies and pastes a selected capture group via Ctrl+C and Ctrl+V', async () => {
 		await page.viewport(1280, 800);
 		await render(Page);
-
-		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
-		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		await pasteTestImage(160, 80, 'eq.png');
 		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
@@ -471,8 +471,8 @@ describe('+page.svelte', () => {
 		await openaiRadio.click();
 		await expect.element(openaiRadio).toHaveAttribute('aria-checked', 'true');
 
-		// Switch back to mock OCR and close settings
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
+		// Switch back to ONNX OCR and close settings
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('onnx-worker');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		// Capture a sub-region and verify the inspector docks cleanly beside the stage
@@ -543,10 +543,6 @@ describe('+page.svelte', () => {
 		await page.viewport(1280, 800);
 		const first = await render(Page);
 
-		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
-		await page.getByRole('button', { name: 'Close settings' }).click();
-
 		await pasteTestImage(180, 110, 'persist.png');
 		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
 
@@ -583,9 +579,6 @@ describe('+page.svelte', () => {
 		// Populate settings, theme, sidebar width, and a persisted screenshot capture
 		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
 		await page.getByRole('button', { name: 'Theme: System' }).click();
-		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
-		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		await pasteTestImage(140, 90, 'wipe.png');
 		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();

@@ -97,36 +97,28 @@ describe('CanvasUiState', () => {
 		expect(ui.canZoomOut).toBe(false);
 	});
 
-	it('manages capture popover open, single zoomed, copied, and prune invariants', () => {
+	it('manages capture popover open, copied, and prune invariants', () => {
 		const ui = new CanvasUiState();
 
-		ui.toggleCaptureZoom('c1');
+		ui.toggleCapturePopover('c1');
 		expect(ui.openCaptureSet.has('c1')).toBe(true);
-		expect(ui.zoomedCaptureId).toBe('c1');
 
-		// Zooming another capture keeps both open and moves single zoom slot
-		ui.toggleCaptureZoom('c2');
+		ui.toggleCapturePopover('c2');
 		expect(ui.openCaptureSet.has('c1')).toBe(true);
 		expect(ui.openCaptureSet.has('c2')).toBe(true);
-		expect(ui.zoomedCaptureId).toBe('c2');
 
-		// Closing the zoomed capture clears zoom
 		ui.toggleCapturePopover('c2');
 		expect(ui.openCaptureSet.has('c2')).toBe(false);
-		expect(ui.zoomedCaptureId).toBeNull();
 
 		ui.setCopiedCaptureId('c1');
 		ui.pruneCaptureOverlays(new Set(['c3']));
 		expect(ui.openCaptureSet.size).toBe(0);
-		expect(ui.zoomedCaptureId).toBeNull();
 		expect(ui.copiedCaptureId).toBeNull();
 
 		ui.openCaptures(['c1', 'c2']);
-		ui.toggleCaptureZoom('c1');
 		ui.setCopiedCaptureId('c1');
 		ui.resetTransientUiState();
 		expect(ui.openCaptureSet.size).toBe(0);
-		expect(ui.zoomedCaptureId).toBeNull();
 		expect(ui.copiedCaptureId).toBeNull();
 	});
 });

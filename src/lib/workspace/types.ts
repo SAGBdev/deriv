@@ -25,12 +25,10 @@ export interface CanvasControllerHost {
 	areSingleKeyShortcutsEnabled?: () => boolean;
 	requestClear: () => void;
 	toggleSidebar: () => void;
-	runViewTransition?: (
-		apply: () => void,
-		onBeforeStart: () => void,
-		onFinished: () => void
+	openImageFilePicker?: (
+		onFileSelected: (file: File) => void,
+		options?: { capture?: 'environment' | 'user' }
 	) => void;
-	openImageFilePicker?: (onFileSelected: (file: File) => void) => void;
 	hasOpenNativeDialog?: () => boolean;
 	prefersReducedMotion?: () => boolean;
 	hasTextSelection?: () => boolean;

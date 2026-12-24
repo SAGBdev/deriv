@@ -21,8 +21,6 @@
 		initialFocusSelector?: string;
 		fallbackFocus?: FocusCandidate | readonly FocusCandidate[];
 		class?: string;
-		viewTransitionName?: string;
-		ondblclick?: (e: MouseEvent) => void;
 		onpointerdown?: (e: PointerEvent) => void;
 		children: Snippet<[DialogSlotIds]>;
 	}
@@ -44,8 +42,6 @@
 		initialFocusSelector,
 		fallbackFocus,
 		class: className = '',
-		viewTransitionName,
-		ondblclick,
 		onpointerdown,
 		children
 	}: Props = $props();
@@ -132,7 +128,6 @@
 {#if open}
 	<dialog
 		class={['modal-dialog', className]}
-		style:view-transition-name={viewTransitionName}
 		aria-label={ariaLabel}
 		aria-labelledby={computedLabelledBy}
 		aria-describedby={computedDescribedBy}
@@ -141,7 +136,6 @@
 		oncancel={handleCancel}
 		onkeydown={handleKeyDown}
 		onclick={handleBackdropClick}
-		{ondblclick}
 		{onpointerdown}
 	>
 		{@render children({ titleId, descriptionId })}

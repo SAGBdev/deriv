@@ -66,11 +66,7 @@
 	const captureGroups = $derived(controller.captureGroups);
 	const outlineItemCount = $derived(captureGroups.length + images.length);
 	const captureIndexById = $derived(new Map(captureGroups.map((g, idx) => [g.id, idx + 1])));
-	const openCaptures = $derived(
-		captureGroups.filter(
-			(g) => controller.openCaptureSet.has(g.id) && controller.zoomedCaptureId !== g.id
-		)
-	);
+	const openCaptures = $derived(captureGroups.filter((g) => controller.openCaptureSet.has(g.id)));
 
 	const hasInspectorTarget = $derived(openCaptures.length > 0);
 	const hasActiveContent = $derived(settingsOpen || hasInspectorTarget || outlineExpanded);
@@ -505,9 +501,7 @@
 									<CapturePopover
 										{group}
 										captureIndex={captureIndexById.get(group.id)}
-										presentation="docked"
 										ocr={ocrContext}
-										isTransitioning={controller.transitioningCaptureId === group.id}
 										copied={controller.copiedCaptureId === group.id}
 										actions={{
 											...createCapturePopoverActions(controller, group),

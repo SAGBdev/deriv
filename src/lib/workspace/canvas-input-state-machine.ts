@@ -598,7 +598,6 @@ export class CanvasInputStateMachine {
 	};
 
 	handlePopoverDblClick = (e: MouseEvent, group: CaptureGroup): void => {
-		if (this.state.zoomedCaptureId === group.id) return;
 		if (
 			typeof Element !== 'undefined' &&
 			e.target instanceof Element &&

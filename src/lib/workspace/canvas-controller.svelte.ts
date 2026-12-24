@@ -4,11 +4,7 @@ import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 import { computeOcrStrokeWidth, exportRegionToPng } from '#lib/canvas/export.ts';
 import { formatForLlm } from '#lib/latex/format.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
-import {
-	browserOpenImageFilePicker,
-	browserRunViewTransition,
-	browserWriteClipboardText
-} from './browser-env.ts';
+import { browserOpenImageFilePicker, browserWriteClipboardText } from './browser-env.ts';
 import * as cameraActions from './canvas-camera-controller.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import { CanvasDraftCaptureController, type DraftCaptureOutcome } from './canvas-draft-capture.ts';
@@ -92,14 +88,8 @@ export class CanvasController {
 	get openCaptureSet(): ReadonlySet<string> {
 		return this.ui.openCaptureSet;
 	}
-	get zoomedCaptureId() {
-		return this.ui.zoomedCaptureId;
-	}
 	get copiedCaptureId() {
 		return this.ui.copiedCaptureId;
-	}
-	get transitioningCaptureId() {
-		return this.ui.transitioningCaptureId;
 	}
 	get movingCaptureId() {
 		return this.ui.movingCaptureId;
@@ -425,17 +415,6 @@ export class CanvasController {
 		this.ui.toggleCapturePopover(id);
 		this.scheduleRender();
 	};
-	toggleCaptureZoom = (id: string) => {
-		if (!this.captureGroups.some((g) => g.id === id)) return;
-		(this.host.runViewTransition ?? browserRunViewTransition)(
-			() => {
-				this.ui.toggleCaptureZoom(id);
-				this.scheduleRender();
-			},
-			() => this.ui.setTransitioningCaptureId(id),
-			() => this.ui.clearTransitioningCaptureIdIf(id)
-		);
-	};
 	rerunCaptureGroup = (group: CaptureGroup) => this.ocr.rerunCaptureGroup(group);
 	setCaptureModelOverride = (group: CaptureGroup, override: OcrModelSelection | null) =>
 		this.ocr.setCaptureModelOverride(group, override);
@@ -556,6 +535,13 @@ export class CanvasController {
 		(this.host.openImageFilePicker ?? browserOpenImageFilePicker)((file) => {
 			void this.addCanvasImage(file);
 		});
+	openCameraPicker = () =>
+		(this.host.openImageFilePicker ?? browserOpenImageFilePicker)(
+			(file) => {
+				void this.addCanvasImage(file);
+			},
+			{ capture: 'environment' }
+		);
 
 	private restoreHistory(dir: 'undo' | 'redo') {
 		const prevCaptureIds = this.doc.captureGroups.map((g) => g.id);

@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
-import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
+import {
+	getSharedOcrSettingsStore,
+	resetSharedOcrSettingsStore
+} from '#lib/ocr/settings.svelte.ts';
+import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
 import '#lib/styles/index.css';
 import { themeStore } from '#lib/theme.svelte.ts';
 import { resetToast } from '#lib/ui/toast.svelte.ts';
@@ -17,6 +21,11 @@ describe('simple +page.svelte', () => {
 		resetToast();
 		themeStore.reset();
 		resetSharedOcrSettingsStore();
+		getSharedOcrSettingsStore({
+			providerLoaders: {
+				'onnx-worker': () => Promise.resolve(createFakeOcrProvider())
+			}
+		});
 	});
 
 	it('completes end-to-end flow: paste -> preview -> recognize -> KaTeX -> edit/copy/rerun/clear', async () => {
@@ -37,20 +46,12 @@ describe('simple +page.svelte', () => {
 			.element(page.getByRole('button', { name: 'Clear conversation' }))
 			.not.toBeInTheDocument();
 
-		// Switch active model to Mock OCR via header OCR settings modal
-		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
-		await page.getByRole('button', { name: 'Close settings' }).click();
-		await expect
-			.element(page.getByRole('button', { name: 'OCR settings: Mock OCR' }))
-			.toBeVisible();
-
 		// Paste image -> opens Quick Preview & Crop modal
 		await pasteTestImage(320, 180);
 		const recognizeBtn = page.getByRole('button', { name: 'Recognize full image' });
 		await expect.element(recognizeBtn).toBeVisible();
 
-		// Send full image -> Mock OCR completes and renders KaTeX
+		// Send full image -> fake OCR completes and renders KaTeX
 		await recognizeBtn.click();
 		await expect.poll(() => container.querySelector('.math-preview .katex')).not.toBeNull();
 
@@ -70,7 +71,7 @@ describe('simple +page.svelte', () => {
 		await page.getByRole('button', { name: 'Copy raw' }).click();
 		expect(writeText).toHaveBeenLastCalledWith('E = mc^2');
 
-		// Rerun restores Mock OCR output
+		// Rerun restores fake OCR output
 		await page.getByRole('button', { name: 'Rerun recognition 1' }).click();
 		await expect.poll(() => (textarea.element() as HTMLTextAreaElement).value).toContain('\\int');
 
@@ -173,11 +174,6 @@ describe('simple +page.svelte', () => {
 			assertInside320(card, `Sample card ${idx + 1}`);
 		}
 
-		// Switch to Mock OCR and populate feed
-		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
-		await page.getByRole('button', { name: 'Close settings' }).click();
-
 		await pasteTestImage(640, 220);
 		await page.getByRole('button', { name: 'Recognize full image' }).click();
 		await expect.poll(() => container.querySelector('.math-preview .katex')).not.toBeNull();
@@ -247,8 +243,8 @@ describe('simple +page.svelte', () => {
 		await modelInput.fill('qwen2.5vl:7b');
 		await expect.element(modelInput).toHaveValue('qwen2.5vl:7b');
 
-		// Switch to Mock OCR and close settings
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
+		// Switch back to ONNX OCR and close settings
+		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('onnx-worker');
 		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		// 2. Crop modal: bounded height, scrollable body, scaled image, 2-column narrow grid, reachable footer
@@ -319,11 +315,6 @@ describe('simple +page.svelte', () => {
 		await page.viewport(390, 844);
 		await render(LiveAnnouncer);
 		const { container } = await render(SimplePage);
-
-		// Switch to Mock OCR
-		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
-		await page.getByRole('button', { name: 'Close settings' }).click();
 
 		// 1. Sample card confirmation unmounts .empty-state; focus moves to new turn card or #simple-main
 		const sampleBtn = page.getByRole('button', { name: /Try sample: Gaussian integral/i });

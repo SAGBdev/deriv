@@ -5,27 +5,17 @@
 	interface Props {
 		disabled?: boolean;
 		onPickFile: (file: File) => void;
-		onOpenDesktopCamera: () => void;
 	}
 
-	let { disabled = false, onPickFile, onOpenDesktopCamera }: Props = $props();
+	let { disabled = false, onPickFile }: Props = $props();
 
 	const focusRegistry = useFocusRegistry();
 
 	let cameraInputEl = $state<HTMLInputElement | null>(null);
 	let galleryInputEl = $state<HTMLInputElement | null>(null);
 
-	function isTouchPreferred(): boolean {
-		if (typeof window === 'undefined') return false;
-		return window.matchMedia('(pointer: coarse)').matches;
-	}
-
 	function handleCameraClick() {
-		if (isTouchPreferred()) {
-			cameraInputEl?.click();
-		} else {
-			onOpenDesktopCamera();
-		}
+		cameraInputEl?.click();
 	}
 
 	function handleFileChange(event: Event) {

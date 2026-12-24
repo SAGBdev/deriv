@@ -67,9 +67,7 @@ export function closePopover(rt: SelectionModesRuntime, id?: string): void {
 }
 
 export function handleEscapeOverlayOrSelection(rt: SelectionModesRuntime): void {
-	const openGroups = rt.doc.captureGroups.filter(
-		(g) => rt.state.openCaptureSet.has(g.id) || rt.state.zoomedCaptureId === g.id
-	);
+	const openGroups = rt.doc.captureGroups.filter((g) => rt.state.openCaptureSet.has(g.id));
 	const hiddenCaptureIds = rt.state.getHiddenCaptureIds();
 	if (openGroups.length > 0) {
 		rt.state.setHiddenCaptureIds(openGroups.map((g) => g.id));

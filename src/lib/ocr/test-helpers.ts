@@ -1,5 +1,42 @@
 import type { WorkerLike } from './onnx';
 import type { OnnxWorkerRequest, OnnxWorkerResponse } from './onnx.worker';
+import { runOcrProvider } from './provider-runner';
+import type { OcrProvider, OcrProviderId } from './types';
+
+export interface FakeOcrProviderOptions {
+	id?: OcrProviderId;
+	latex?: string;
+	delayMs?: number;
+}
+
+export function createFakeOcrProvider(options: FakeOcrProviderOptions = {}): OcrProvider {
+	const id = options.id ?? 'onnx-worker';
+	const latex = options.latex ?? '\\int_0^1 x^2\\,dx = \\frac{1}{3}';
+	const delayMs = options.delayMs ?? 0;
+
+	return {
+		id,
+		label: 'Fake OCR',
+		recognize(_input, signalOrOptions) {
+			return runOcrProvider(id, signalOrOptions, async ({ signal }) => {
+				if (delayMs > 0) {
+					await new Promise<void>((resolve, reject) => {
+						const timer = setTimeout(resolve, delayMs);
+						signal?.addEventListener(
+							'abort',
+							() => {
+								clearTimeout(timer);
+								reject(new DOMException('OCR aborted', 'AbortError'));
+							},
+							{ once: true }
+						);
+					});
+				}
+				return { rawText: latex, note: 'Fake OCR result' };
+			});
+		}
+	};
+}
 
 export class FakeWorker implements WorkerLike {
 	private messageListeners = new Set<(event: MessageEvent<OnnxWorkerResponse>) => void>();

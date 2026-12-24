@@ -31,7 +31,7 @@ describe('SimpleOcrController', () => {
 
 		const controller = new SimpleOcrController({
 			recognizeWithModel: vi.fn(),
-			getModelLabel: () => 'Mock OCR',
+			getModelLabel: () => 'Fake OCR',
 			prepareImage: (blob) =>
 				Promise.resolve({
 					input: { blob, width: 640, height: 360 },
@@ -69,7 +69,7 @@ describe('SimpleOcrController', () => {
 				capturedOptions = options;
 				return deferred.promise;
 			},
-			getModelLabel: () => 'Mock OCR',
+			getModelLabel: () => 'Fake OCR',
 			prepareImage: (blob, crop) =>
 				Promise.resolve({
 					input: { blob, width: crop ? 200 : 400, height: crop ? 100 : 200 },
@@ -105,7 +105,7 @@ describe('SimpleOcrController', () => {
 		deferred.resolve({
 			latex: 'x^2 + 1',
 			rawText: '$$x^2 + 1$$',
-			providerId: 'mock',
+			providerId: 'onnx-worker',
 			durationMs: 95
 		});
 		await Promise.resolve();
@@ -142,7 +142,7 @@ describe('SimpleOcrController', () => {
 					});
 				});
 			},
-			getModelLabel: (override) => (override?.providerId === 'ollama' ? 'Ollama' : 'Mock OCR'),
+			getModelLabel: (override) => (override?.providerId === 'ollama' ? 'Ollama' : 'BYOK'),
 			prepareImage: (blob) =>
 				Promise.resolve({
 					input: { blob, width: 300, height: 150 },
@@ -155,7 +155,7 @@ describe('SimpleOcrController', () => {
 
 		// Turn 1: rerun aborts previous run, then cancel aborts rerun, then delete revokes URL
 		controller.stageBlob(makeBlob('a'));
-		await controller.confirmStaged(null, { providerId: 'mock' });
+		await controller.confirmStaged(null, { providerId: 'byok' });
 		expect(signals).toHaveLength(1);
 		expect(signals[0].aborted).toBe(false);
 
@@ -174,7 +174,7 @@ describe('SimpleOcrController', () => {
 
 		// Turn 2: clear aborts in-flight run and revokes URL
 		controller.stageBlob(makeBlob('b'));
-		await controller.confirmStaged(null, { providerId: 'mock' });
+		await controller.confirmStaged(null, { providerId: 'byok' });
 		expect(signals).toHaveLength(3);
 		expect(signals[2].aborted).toBe(false);
 
@@ -228,10 +228,10 @@ describe('SimpleOcrController', () => {
 				Promise.resolve({
 					latex: 'a + b',
 					rawText: 'a + b',
-					providerId: 'mock',
+					providerId: 'onnx-worker',
 					durationMs: 10
 				}),
-			getModelLabel: () => 'Mock OCR',
+			getModelLabel: () => 'Fake OCR',
 			prepareImage,
 			createObjectUrl: () => `blob:lazy-${++urlCounter}`,
 			revokeObjectUrl: (url) => revokedUrls.push(url),
@@ -249,7 +249,7 @@ describe('SimpleOcrController', () => {
 			expect(controller.staged?.width).toBe(800);
 			expect(controller.staged?.height).toBe(600);
 
-			await controller.confirmStaged(null, { providerId: 'mock' });
+			await controller.confirmStaged(null, { providerId: 'byok' });
 			expect(prepareImage).toHaveBeenCalledWith(expect.any(Blob), null, {
 				width: 800,
 				height: 600
@@ -276,7 +276,7 @@ describe('SimpleOcrController', () => {
 
 		const controller = new SimpleOcrController({
 			recognizeWithModel,
-			getModelLabel: () => 'Mock OCR',
+			getModelLabel: () => 'Fake OCR',
 			prepareImage: () => deferred.promise,
 			createObjectUrl: () => {
 				const url = `blob:race-${++urlCounter}`;
@@ -306,7 +306,7 @@ describe('SimpleOcrController', () => {
 		const deferred2 = createDeferred<{ input: OcrInput; wasCropped: boolean }>();
 		const controller2 = new SimpleOcrController({
 			recognizeWithModel,
-			getModelLabel: () => 'Mock OCR',
+			getModelLabel: () => 'Fake OCR',
 			prepareImage: () => deferred2.promise,
 			createObjectUrl: () => `blob:dispose-${++urlCounter}`,
 			revokeObjectUrl: (url) => revokedUrls.push(url)
@@ -328,8 +328,13 @@ describe('SimpleOcrController', () => {
 		let failClipboard = false;
 		const controller = new SimpleOcrController({
 			recognizeWithModel: () =>
-				Promise.resolve({ latex: 'x^2', rawText: 'x^2', providerId: 'mock', durationMs: 10 }),
-			getModelLabel: () => 'Mock OCR',
+				Promise.resolve({
+					latex: 'x^2',
+					rawText: 'x^2',
+					providerId: 'onnx-worker',
+					durationMs: 10
+				}),
+			getModelLabel: () => 'Fake OCR',
 			prepareImage: () => Promise.reject(new Error('Image decode failed')),
 			createObjectUrl: () => 'blob:toast-test',
 			revokeObjectUrl: () => {},
@@ -355,7 +360,7 @@ describe('SimpleOcrController', () => {
 				input: { blob: makeBlob('ok'), width: 100, height: 40 },
 				wasCropped: false,
 				modelOverride: null,
-				modelLabel: 'Mock OCR',
+				modelLabel: 'Fake OCR',
 				status: 'done',
 				progress: null,
 				latex: 'x^2',

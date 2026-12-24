@@ -24,7 +24,7 @@ function makeOcrResult(latex: string, note?: string): OcrResult {
 	return {
 		latex,
 		rawText: latex,
-		providerId: 'mock',
+		providerId: 'ollama',
 		durationMs: 12,
 		...(note ? { note } : {})
 	};
@@ -36,7 +36,7 @@ function createRunner(group: CaptureGroup, overrides: Partial<CanvasOcrRunnerDep
 	const runner = new CanvasOcrRunner({
 		exportRegion: () => Promise.resolve(FAKE_OCR_INPUT),
 		recognizeWithModel: () => Promise.resolve(makeOcrResult('x')),
-		getModelLabel: () => 'Mock',
+		getModelLabel: () => 'Ollama',
 		getStrokes: () => [],
 		getImages: () => [],
 		getCaptureGroup: () => group,
@@ -133,13 +133,13 @@ describe('CanvasOcrRunner', () => {
 			getModelLabel: () => 'Custom Model'
 		});
 
-		runner.setCaptureModelOverride(group, { providerId: 'mock' });
+		runner.setCaptureModelOverride(group, { providerId: 'ollama' });
 		await vi.waitFor(() => {
 			expect(group.latex).toBe('\\alpha');
 		});
 
 		expect(onPersistCaptures).toHaveBeenCalledTimes(1);
-		expect(group.modelOverride).toEqual({ providerId: 'mock' });
+		expect(group.modelOverride).toEqual({ providerId: 'ollama' });
 		expect(group.modelLabel).toBe('Custom Model');
 	});
 

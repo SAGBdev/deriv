@@ -33,8 +33,8 @@ const MODEL_OPTIONS: OcrModelOption[] = [
 		group: 'onnx'
 	},
 	{
-		value: 'mock',
-		label: 'Mock OCR',
+		value: 'ollama',
+		label: 'Ollama',
 		group: 'providers'
 	}
 ];
@@ -53,7 +53,7 @@ describe('SimpleCropModal.svelte', () => {
 		try {
 			await render(SimpleCropModal, {
 				staged,
-				activeModelValue: 'mock',
+				activeModelValue: 'ollama',
 				modelOptions: MODEL_OPTIONS,
 				onCancel,
 				onConfirm
@@ -118,7 +118,7 @@ describe('SimpleCropModal.svelte', () => {
 			// Confirm sends null crop (full image) and selected model
 			await page.getByRole('button', { name: 'Recognize full image' }).click();
 			expect(onConfirm).toHaveBeenCalledOnce();
-			expect(onConfirm).toHaveBeenCalledWith(null, { providerId: 'mock' });
+			expect(onConfirm).toHaveBeenCalledWith(null, { providerId: 'ollama' });
 		} finally {
 			URL.revokeObjectURL(staged.objectUrl);
 		}
@@ -134,7 +134,7 @@ describe('SimpleCropModal.svelte', () => {
 			await render(LiveAnnouncer);
 			await render(SimpleCropModal, {
 				staged,
-				activeModelValue: 'mock',
+				activeModelValue: 'ollama',
 				modelOptions: MODEL_OPTIONS,
 				onCancel,
 				onConfirm
@@ -198,7 +198,7 @@ describe('SimpleCropModal.svelte', () => {
 		try {
 			await render(SimpleCropModal, {
 				staged,
-				activeModelValue: 'mock',
+				activeModelValue: 'ollama',
 				modelOptions: MODEL_OPTIONS,
 				onCancel,
 				onConfirm
@@ -231,7 +231,7 @@ describe('SimpleCropModal.svelte', () => {
 		try {
 			await render(SimpleCropModal, {
 				staged: { ...staged, width: 0, height: 0 },
-				activeModelValue: 'mock',
+				activeModelValue: 'ollama',
 				modelOptions: MODEL_OPTIONS,
 				onCancel,
 				onConfirm,
@@ -298,7 +298,7 @@ describe('SimpleCropModal.svelte', () => {
 		try {
 			await render(SimpleCropModal, {
 				staged,
-				activeModelValue: 'mock',
+				activeModelValue: 'ollama',
 				modelOptions: MODEL_OPTIONS,
 				onCancel: vi.fn(),
 				onConfirm: vi.fn()

@@ -8,39 +8,23 @@
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import MathPreview from '#lib/components/ui/MathPreview.svelte';
-	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import CaptureActionBar from './CaptureActionBar.svelte';
-	import type {
-		CapturePopoverActions,
-		CapturePopoverOcrContext,
-		PopoverPresentation
-	} from './contracts.ts';
+	import type { CapturePopoverActions, CapturePopoverOcrContext } from './contracts.ts';
 
 	interface Props {
 		group: CaptureGroup;
-		presentation: PopoverPresentation;
 		ocr: CapturePopoverOcrContext;
-		isTransitioning?: boolean;
 		copied?: boolean;
 		captureIndex?: number;
 		actions: CapturePopoverActions;
 	}
 
-	let {
-		group,
-		presentation,
-		ocr,
-		isTransitioning = false,
-		copied = false,
-		captureIndex,
-		actions
-	}: Props = $props();
+	let { group, ocr, copied = false, captureIndex, actions }: Props = $props();
 
 	const uid = $props.id();
 	const statusId = `${uid}-status`;
 	const latexId = `${uid}-latex`;
 
-	const isModal = $derived(presentation === 'modal');
 	const selectedModelValue = $derived(serializeModelSelection(group.modelOverride));
 	const isOverridden = $derived(group.modelOverride !== null);
 	const captureTitle = $derived(captureIndex !== undefined ? `Capture ${captureIndex}` : 'Capture');
@@ -59,9 +43,6 @@
 		captureIndex !== undefined
 			? `OCR model for capture ${captureIndex}`
 			: 'OCR model for this capture'
-	);
-	const modalLabel = $derived(
-		captureIndex !== undefined ? `Captured LaTeX result ${captureIndex}` : 'Captured LaTeX result'
 	);
 	const progressMessage = $derived(
 		group.ocrProgress?.message ?? `Running ${ocr.activeProviderLabel}…`
@@ -93,11 +74,13 @@
 	});
 </script>
 
-{#snippet popoverContent()}
-	{#if isModal}
-		<div class="ui-btn-group modal-actions" role="group" aria-label={actionsLabel}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="popover docked" ondblclick={actions.onDblClick}>
+	<div class="ui-panel-header docked-header">
+		<span class="ui-label docked-title">{captureTitle}</span>
+		<div class="docked-actions" role="group" aria-label={actionsLabel}>
 			<CaptureActionBar
-				mode="modal"
+				mode="docked"
 				isRecognizing={group.isRecognizing}
 				canCopy={Boolean(group.latex.trim())}
 				{copied}
@@ -105,21 +88,7 @@
 				{actions}
 			/>
 		</div>
-	{:else}
-		<div class="ui-panel-header docked-header">
-			<span class="ui-label docked-title">{captureTitle}</span>
-			<div class="docked-actions" role="group" aria-label={actionsLabel}>
-				<CaptureActionBar
-					mode="docked"
-					isRecognizing={group.isRecognizing}
-					canCopy={Boolean(group.latex.trim())}
-					{copied}
-					{captureIndex}
-					{actions}
-				/>
-			</div>
-		</div>
-	{/if}
+	</div>
 	<div class="popover-body">
 		{#if group.isRecognizing}
 			<div class="progress-wrap">
@@ -180,29 +149,7 @@
 			{/if}
 		</div>
 	</div>
-{/snippet}
-
-{#if isModal}
-	<ModalDialog
-		open={true}
-		onClose={actions.onToggleZoom}
-		ariaLabel={modalLabel}
-		class="popover zoomed"
-		viewTransitionName={isTransitioning ? 'capture-popover-zoom' : undefined}
-		ondblclick={actions.onDblClick}
-	>
-		{@render popoverContent()}
-	</ModalDialog>
-{:else}
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div
-		class="popover docked"
-		style:view-transition-name={isTransitioning ? 'capture-popover-zoom' : undefined}
-		ondblclick={actions.onDblClick}
-	>
-		{@render popoverContent()}
-	</div>
-{/if}
+</div>
 
 <style>
 	.popover {
@@ -210,25 +157,6 @@
 		display: flex;
 		flex-direction: column;
 		user-select: text;
-	}
-
-	:global(dialog.popover.zoomed) {
-		box-sizing: border-box;
-		width: 380px;
-		max-width: calc(74vw - 32px);
-		max-height: calc(74dvh - 32px);
-		display: flex;
-		flex-direction: column;
-		user-select: text;
-		transform: scale(1.35);
-		overflow: visible;
-	}
-
-	.modal-actions {
-		position: absolute;
-		bottom: 10px;
-		left: 50%;
-		transform: translateX(-50%);
 	}
 
 	.popover-body {
@@ -239,16 +167,6 @@
 		overflow-y: auto;
 		flex: 1;
 		min-height: 0;
-	}
-
-	:global(dialog.popover.zoomed) .popover-body {
-		padding: 14px 14px 50px;
-	}
-
-	:global(::view-transition-group(capture-popover-zoom)) {
-		z-index: var(--z-top);
-		animation-duration: 220ms;
-		animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
 	}
 
 	.progress-wrap {

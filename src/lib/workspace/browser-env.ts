@@ -1,36 +1,20 @@
-import { flushSync } from 'svelte';
-
 export function browserPrefersReducedMotion(): boolean {
 	return (
 		typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 	);
 }
 
-export function browserRunViewTransition(
-	apply: () => void,
-	onBeforeStart: () => void,
-	onFinished: () => void
+export function browserOpenImageFilePicker(
+	onFileSelected: (file: File) => void,
+	options?: { capture?: 'environment' | 'user' }
 ): void {
-	if (
-		!browserPrefersReducedMotion() &&
-		typeof document !== 'undefined' &&
-		typeof document.startViewTransition === 'function'
-	) {
-		flushSync(onBeforeStart);
-		const transition = document.startViewTransition(() => {
-			flushSync(apply);
-		});
-		void transition.finished.finally(onFinished);
-	} else {
-		apply();
-	}
-}
-
-export function browserOpenImageFilePicker(onFileSelected: (file: File) => void): void {
 	if (typeof document === 'undefined') return;
 	const input = document.createElement('input');
 	input.type = 'file';
 	input.accept = 'image/*';
+	if (options?.capture) {
+		input.capture = options.capture;
+	}
 	input.onchange = () => {
 		const file = input.files?.[0];
 		if (file && file.type.startsWith('image/')) {

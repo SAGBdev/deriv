@@ -82,8 +82,8 @@ describe('OcrSettingsPanel', () => {
 		expect(flushBtn?.disabled).toBe(false);
 	});
 
-	it('omits Mock OCR from the provider select when allowMockProvider is false', async () => {
-		const settings = new OcrSettingsStore({ allowMockProvider: false });
+	it('omits Mock OCR from the provider select', async () => {
+		const settings = new OcrSettingsStore();
 
 		await render(OcrSettingsPanel, {
 			settings,

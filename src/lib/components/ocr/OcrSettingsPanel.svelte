@@ -114,9 +114,6 @@
 				<option value="onnx-worker">{OCR_PROVIDER_LABELS['onnx-worker']}</option>
 				<option value="ollama">{OCR_PROVIDER_LABELS.ollama}</option>
 				<option value="byok">{OCR_PROVIDER_LABELS.byok}</option>
-				{#if settings.allowMockProvider}
-					<option value="mock">{OCR_PROVIDER_LABELS.mock}</option>
-				{/if}
 			</select>
 		</label>
 
@@ -258,8 +255,6 @@
 					oninput={(e) => settings.setByokModel(e.currentTarget.value)}
 				/>
 			</label>
-		{:else}
-			<p class="note">Mock OCR returns a sample integral for UI testing without any model.</p>
 		{/if}
 
 		{@render extraSections?.()}

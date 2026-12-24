@@ -24,13 +24,11 @@ export type OcrProviderLoader = () => Promise<ocr.OcrProvider>;
 
 export interface OcrSettingsStoreOptions {
 	workerFactory?: () => WorkerLike;
-	allowMockProvider?: boolean;
 	repository?: OcrSettingsRepository;
 	providerLoaders?: Partial<Record<ocr.OcrProviderId, OcrProviderLoader>>;
 }
 
 export class OcrSettingsStore {
-	readonly allowMockProvider: boolean;
 	activeProviderId = $state<ocr.OcrProviderId>('onnx-worker');
 	onnxPresetId = $state<string>(ONNX_MODEL_PRESETS[0].id);
 	ollamaUrl = $state<string>('');
@@ -84,11 +82,10 @@ export class OcrSettingsStore {
 	readonly modelOptions = $derived<ocr.OcrModelOption[]>(modelSelection.buildModelOptions(this));
 
 	constructor(options: OcrSettingsStoreOptions = {}) {
-		this.allowMockProvider = options.allowMockProvider ?? import.meta.env.DEV;
 		this.repository = options.repository ?? new OcrSettingsRepository();
 		this.workerFactory = options.workerFactory;
 		this.providerLoaders = options.providerLoaders;
-		this.applySettings(this.repository.load(this.allowMockProvider));
+		this.applySettings(this.repository.load());
 	}
 
 	private loadProvider(id: ocr.OcrProviderId): Promise<ocr.OcrProvider> {
@@ -124,10 +121,6 @@ export class OcrSettingsStore {
 							apiKey: this.byokApiKey,
 							model: this.byokModel
 						}));
-					}
-					case 'mock': {
-						const { createMockOcrProvider } = await import('#lib/ocr/mock.ts');
-						return createMockOcrProvider();
 					}
 				}
 			});
@@ -223,7 +216,6 @@ export class OcrSettingsStore {
 	}
 
 	setProviderId(id: ocr.OcrProviderId): void {
-		if (!this.allowMockProvider && id === 'mock') return;
 		const previousId = this.activeProviderId;
 		this.update(() => (this.activeProviderId = id));
 		if (previousId !== id) this.loadedProviders[previousId]?.dispose?.();

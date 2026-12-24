@@ -83,6 +83,5 @@ export const DEFAULT_BYOK_MODELS: Record<ByokVendor, string> = {
 export const OCR_PROVIDER_LABELS: Readonly<Record<OcrProviderId, string>> = {
 	'onnx-worker': 'In-Browser ONNX',
 	ollama: 'Ollama (Local)',
-	byok: 'BYOK (Gemini / OpenAI)',
-	mock: 'Mock OCR'
+	byok: 'BYOK (Gemini / OpenAI)'
 };

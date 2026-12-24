@@ -4,12 +4,6 @@
 	const confirmDialog = createLazyComponent(
 		() => import('#lib/components/ui/ConfirmDialog.svelte')
 	);
-	const capturePopover = createLazyComponent(
-		() => import('#lib/components/workspace/CapturePopover.svelte')
-	);
-	const cameraCaptureModal = createLazyComponent(
-		() => import('#lib/components/shared/CameraCaptureModal.svelte')
-	);
 </script>
 
 <script lang="ts">
@@ -17,7 +11,6 @@
 	import { provideFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import WorkspaceShell from '#lib/components/layout/WorkspaceShell.svelte';
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
-	import { createCapturePopoverActions } from '#lib/components/workspace/contracts.ts';
 	import InspectorPanel from '#lib/components/workspace/InspectorPanel.svelte';
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
 	import { getSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
@@ -71,7 +64,6 @@
 	let settingsOpen = $state(false);
 	let clearConfirmOpen = $state(false);
 	let clearAllConfirmOpen = $state(false);
-	let cameraOpen = $state(false);
 
 	function toggleSidebar() {
 		sidebarThin = !sidebarThin;
@@ -113,7 +105,7 @@
 		closeSettings: () => {
 			settingsOpen = false;
 		},
-		isModalOpen: () => clearConfirmOpen || clearAllConfirmOpen || cameraOpen,
+		isModalOpen: () => clearConfirmOpen || clearAllConfirmOpen,
 		areSingleKeyShortcutsEnabled: () => singleKeyShortcuts,
 		requestClear: () => {
 			if (controller.hasContent) {
@@ -163,17 +155,6 @@
 		}
 	}
 
-	const captureGroups = $derived(controller.captureGroups);
-	const ocrContext = $derived({
-		activeProviderLabel: ocrSettings.activeProviderLabel,
-		globalModelSummary: ocrSettings.activeModelSummary,
-		modelOptions: ocrSettings.modelOptions
-	});
-	const hasZoomedCapture = $derived(
-		captureGroups.some(
-			(g) => controller.openCaptureSet.has(g.id) && controller.zoomedCaptureId === g.id
-		)
-	);
 	const anyConfirmOpen = $derived(clearConfirmOpen || clearAllConfirmOpen);
 
 	loadLazyWhen(
@@ -184,20 +165,6 @@
 			clearAllConfirmOpen = false;
 		},
 		'Could not load confirmation dialog. Check your connection and try again.'
-	);
-	loadLazyWhen(
-		cameraCaptureModal,
-		() => cameraOpen,
-		() => {
-			cameraOpen = false;
-		},
-		'Could not load camera capture. Check your connection and try again.'
-	);
-	loadLazyWhen(
-		capturePopover,
-		() => hasZoomedCapture,
-		() => controller.closePopover(),
-		'Could not load capture dialog. Check your connection and try again.'
 	);
 </script>
 
@@ -238,7 +205,7 @@
 				onSetPenWidth: controller.setPenWidth,
 				onDeleteSelected: controller.deleteSelectedCaptureGroups,
 				onImportScreenshot: controller.openScreenshotPicker,
-				onCaptureCamera: () => (cameraOpen = true),
+				onCaptureCamera: controller.openCameraPicker,
 				onUndo: controller.undo,
 				onRedo: controller.redo,
 				onRequestClear: () => {
@@ -274,23 +241,6 @@
 	{/snippet}
 
 	{#snippet overlays()}
-		{#if capturePopover.Component}
-			{@const CapturePopover = capturePopover.Component}
-			{#each captureGroups as group, idx (group.id)}
-				{#if controller.openCaptureSet.has(group.id) && controller.zoomedCaptureId === group.id}
-					<CapturePopover
-						{group}
-						captureIndex={idx + 1}
-						presentation="modal"
-						ocr={ocrContext}
-						isTransitioning={controller.transitioningCaptureId === group.id}
-						copied={controller.copiedCaptureId === group.id}
-						actions={createCapturePopoverActions(controller, group)}
-					/>
-				{/if}
-			{/each}
-		{/if}
-
 		{#if clearConfirmOpen && confirmDialog.Component}
 			{@const ConfirmDialog = confirmDialog.Component}
 			<ConfirmDialog
@@ -312,16 +262,6 @@
 				confirmLabel="Clear all data"
 				onConfirm={() => void confirmClearAllData()}
 				onCancel={() => (clearAllConfirmOpen = false)}
-			/>
-		{/if}
-
-		{#if cameraOpen && cameraCaptureModal.Component}
-			{@const CameraCaptureModal = cameraCaptureModal.Component}
-			<CameraCaptureModal
-				open={cameraOpen}
-				onClose={() => (cameraOpen = false)}
-				onCapture={controller.importImageBlob}
-				onCaptureCanvas={controller.importImageCanvas}
 			/>
 		{/if}
 	{/snippet}

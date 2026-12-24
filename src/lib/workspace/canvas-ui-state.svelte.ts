@@ -20,9 +20,7 @@ export class CanvasUiState {
 	private _hoveredCaptureId = $state<string | null>(null);
 	private _openCaptureIds = $state<string[]>([]);
 	private _hiddenCaptureIds: string[] = [];
-	private _zoomedCaptureId = $state<string | null>(null);
 	private _copiedCaptureId = $state<string | null>(null);
-	private _transitioningCaptureId = $state<string | null>(null);
 	private _movingCaptureId = $state<string | null>(null);
 	private _movingImageId = $state<string | null>(null);
 	private _draftCaptureRect = $state<Rect | null>(null);
@@ -60,14 +58,8 @@ export class CanvasUiState {
 	get hoveredCaptureId(): string | null {
 		return this._hoveredCaptureId;
 	}
-	get zoomedCaptureId(): string | null {
-		return this._zoomedCaptureId;
-	}
 	get copiedCaptureId(): string | null {
 		return this._copiedCaptureId;
-	}
-	get transitioningCaptureId(): string | null {
-		return this._transitioningCaptureId;
 	}
 	get movingCaptureId(): string | null {
 		return this._movingCaptureId;
@@ -253,39 +245,19 @@ export class CanvasUiState {
 		this._hiddenCaptureIds = [];
 		if (this.openCaptureSet.has(captureId)) {
 			this._openCaptureIds = this._openCaptureIds.filter((id) => id !== captureId);
-			if (this._zoomedCaptureId === captureId) {
-				this._zoomedCaptureId = null;
-			}
 		} else {
 			this._openCaptureIds = [...this._openCaptureIds, captureId];
 		}
 	};
 
-	toggleCaptureZoom = (captureId: string): void => {
-		if (this._zoomedCaptureId === captureId) {
-			this._zoomedCaptureId = null;
-		} else {
-			this.openCapture(captureId);
-			this._zoomedCaptureId = captureId;
-		}
-	};
-
 	closeCapturePopovers = (captureId?: string): boolean => {
 		if (captureId === undefined) {
-			const changed = this._openCaptureIds.length > 0 || this._zoomedCaptureId !== null;
+			const changed = this._openCaptureIds.length > 0;
 			this._openCaptureIds = [];
-			this._zoomedCaptureId = null;
 			return changed;
 		}
-		const wasOpen = this.openCaptureSet.has(captureId);
-		const wasZoomed = this._zoomedCaptureId === captureId;
-		if (!wasOpen && !wasZoomed) return false;
-		if (wasOpen) {
-			this._openCaptureIds = this._openCaptureIds.filter((id) => id !== captureId);
-		}
-		if (wasZoomed) {
-			this._zoomedCaptureId = null;
-		}
+		if (!this.openCaptureSet.has(captureId)) return false;
+		this._openCaptureIds = this._openCaptureIds.filter((id) => id !== captureId);
 		return true;
 	};
 
@@ -293,9 +265,6 @@ export class CanvasUiState {
 		const nextOpen = this._openCaptureIds.filter((id) => validIds.has(id));
 		if (nextOpen.length !== this._openCaptureIds.length) {
 			this._openCaptureIds = nextOpen;
-		}
-		if (this._zoomedCaptureId && !validIds.has(this._zoomedCaptureId)) {
-			this._zoomedCaptureId = null;
 		}
 		if (this._copiedCaptureId && !validIds.has(this._copiedCaptureId)) {
 			this._copiedCaptureId = null;
@@ -329,16 +298,6 @@ export class CanvasUiState {
 		this._draftCaptureRect = rect;
 	};
 
-	setTransitioningCaptureId = (id: string | null): void => {
-		this._transitioningCaptureId = id;
-	};
-
-	clearTransitioningCaptureIdIf = (id: string): void => {
-		if (this._transitioningCaptureId === id) {
-			this._transitioningCaptureId = null;
-		}
-	};
-
 	setDragOver = (dragOver: boolean): void => {
 		this._isDragOver = dragOver;
 	};
@@ -350,7 +309,6 @@ export class CanvasUiState {
 		this._hoveredCaptureId = null;
 		this._openCaptureIds = [];
 		this._hiddenCaptureIds = [];
-		this._zoomedCaptureId = null;
 		this._copiedCaptureId = null;
 		this._movingCaptureId = null;
 		this._movingImageId = null;

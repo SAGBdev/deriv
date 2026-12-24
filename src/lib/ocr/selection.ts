@@ -3,7 +3,7 @@ import { ONNX_MODEL_PRESETS, type ByokVendor, type OnnxModelPreset } from '#lib/
 import type { OcrModelOption, OcrModelSelection, OcrProviderId } from '#lib/ocr/types.ts';
 
 export function isOcrProviderId(value: unknown): value is OcrProviderId {
-	return value === 'onnx-worker' || value === 'ollama' || value === 'byok' || value === 'mock';
+	return value === 'onnx-worker' || value === 'ollama' || value === 'byok';
 }
 
 export function isValidOnnxPresetId(value: unknown): value is string {
@@ -37,7 +37,7 @@ export function parseModelSelection(value: string): OcrModelSelection | null {
 		}
 		return null;
 	}
-	if (value === 'ollama' || value === 'byok' || value === 'mock') {
+	if (value === 'ollama' || value === 'byok') {
 		return { providerId: value };
 	}
 	return null;
@@ -53,7 +53,7 @@ export function parseModelSelectionObject(value: unknown): OcrModelSelection | n
 	) {
 		return { providerId: 'onnx-worker', onnxPresetId: raw.onnxPresetId };
 	}
-	if (raw.providerId === 'ollama' || raw.providerId === 'byok' || raw.providerId === 'mock') {
+	if (raw.providerId === 'ollama' || raw.providerId === 'byok') {
 		return { providerId: raw.providerId };
 	}
 	return null;
@@ -65,7 +65,6 @@ export interface ModelSelectionFormatContext {
 	byokVendor: ByokVendor;
 	byokModel: string;
 	byokApiKey: string;
-	allowMockProvider: boolean;
 	modelCacheEntries: Readonly<Record<string, ModelCacheEntry>>;
 }
 
@@ -91,8 +90,7 @@ export function formatActiveModelSummary(
 ): string {
 	if (providerId === 'onnx-worker') return ctx.selectedOnnxPreset.label;
 	if (providerId === 'ollama') return ctx.ollamaModel.trim() || 'Ollama';
-	if (providerId === 'byok') return formatByokLabel(ctx.byokVendor, ctx.byokModel);
-	return 'Mock OCR';
+	return formatByokLabel(ctx.byokVendor, ctx.byokModel);
 }
 
 export function formatModelSelectionLabel(
@@ -107,19 +105,13 @@ export function formatModelSelectionLabel(
 		return preset ? preset.label : ctx.selectedOnnxPreset.label;
 	}
 	if (selection.providerId === 'ollama') return formatOllamaLabel(ctx.ollamaModel);
-	if (selection.providerId === 'byok') return formatByokLabel(ctx.byokVendor, ctx.byokModel);
-	return 'Mock OCR';
+	return formatByokLabel(ctx.byokVendor, ctx.byokModel);
 }
 
 export function buildModelOptions(
 	ctx: Pick<
 		ModelSelectionFormatContext,
-		| 'ollamaModel'
-		| 'byokVendor'
-		| 'byokModel'
-		| 'byokApiKey'
-		| 'allowMockProvider'
-		| 'modelCacheEntries'
+		'ollamaModel' | 'byokVendor' | 'byokModel' | 'byokApiKey' | 'modelCacheEntries'
 	>
 ): OcrModelOption[] {
 	const onnxOptions: OcrModelOption[] = ONNX_MODEL_PRESETS.map((preset) => {
@@ -151,14 +143,6 @@ export function buildModelOptions(
 			group: 'providers'
 		}
 	];
-
-	if (ctx.allowMockProvider) {
-		providerOptions.push({
-			value: 'mock',
-			label: 'Mock OCR',
-			group: 'providers'
-		});
-	}
 
 	return [...onnxOptions, ...providerOptions];
 }
