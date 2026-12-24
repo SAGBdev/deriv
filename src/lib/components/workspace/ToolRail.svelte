@@ -128,24 +128,6 @@
 					</button>
 				{/snippet}
 			</Tooltip>
-			<Tooltip text="Link captures (L)" enabled={railState.sidebarThin} tooltipClass="rail-tooltip">
-				{#snippet trigger(tooltipProps)}
-					<button
-						type="button"
-						class={['tool-btn', 'mode-link', { active: railState.effectiveMode === 'link' }]}
-						onclick={() => actions.onSetMode('link')}
-						aria-label="Link"
-						aria-keyshortcuts={singleKeyShortcuts ? 'L' : undefined}
-						aria-pressed={railState.effectiveMode === 'link'}
-						title={railState.sidebarThin ? undefined : 'Link captures into a multiline group (L)'}
-						{...tooltipProps}
-					>
-						<Icon name="link-2" />
-						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Link</span>
-						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="L"></kbd>
-					</button>
-				{/snippet}
-			</Tooltip>
 		</div>
 
 		<div class="rail-group size-group" role="group" aria-label="Pen size">
@@ -624,16 +606,6 @@
 	.mode-capture:hover:not(:disabled):not(.active) {
 		background: var(--md-sys-color-secondary-container);
 		color: var(--md-sys-color-secondary);
-	}
-
-	.mode-link:hover:not(:disabled):not(.active) {
-		background: var(--md-sys-color-tertiary-container);
-		color: var(--md-sys-color-tertiary);
-	}
-
-	.mode-link.active {
-		background: var(--md-sys-color-tertiary);
-		color: var(--md-sys-color-on-tertiary);
 	}
 
 	.action-danger:hover:not(:disabled) {

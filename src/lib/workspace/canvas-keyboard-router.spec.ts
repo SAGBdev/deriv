@@ -72,7 +72,6 @@ function createHarness() {
 			nudgeCapture: vi.fn(),
 			nudgeImage: vi.fn(),
 			exitMoveMode: vi.fn(),
-			cancelLinkPicker: vi.fn(),
 			handleEscapeOverlayOrSelection: vi.fn()
 		},
 		document: {
@@ -162,30 +161,23 @@ describe('canvas-keyboard-router', () => {
 		expect(spies.exitMoveMode).toHaveBeenCalledTimes(1);
 	});
 
-	it('preserves Escape cascade priority order across link picker, settings, active gestures, and overlays', () => {
-		const { state, rt, setSettingsOpen, spies } = createHarness();
+	it('preserves Escape cascade priority order across settings, active gestures, and overlays', () => {
+		const { rt, setSettingsOpen, spies } = createHarness();
 
-		// 1. Link picker first
-		state.setLinkingFromCaptureId('g1');
 		setSettingsOpen(true);
 		vi.mocked(rt.input.cancelActiveGesture).mockReturnValue(true);
 
-		handleKeyDown(rt, makeKeyEvent('Escape'));
-		expect(spies.cancelLinkPicker).toHaveBeenCalledTimes(1);
-		expect(spies.closeSettings).not.toHaveBeenCalled();
-
-		// 2. Settings second
-		state.setLinkingFromCaptureId(null);
+		// 1. Settings first
 		handleKeyDown(rt, makeKeyEvent('Escape'));
 		expect(spies.closeSettings).toHaveBeenCalledTimes(1);
 		expect(spies.cancelActiveGesture).not.toHaveBeenCalled();
 
-		// 3. Active pointer gesture third
+		// 2. Active pointer gesture second
 		handleKeyDown(rt, makeKeyEvent('Escape'));
 		expect(spies.cancelActiveGesture).toHaveBeenCalledTimes(1);
 		expect(spies.handleEscapeOverlayOrSelection).not.toHaveBeenCalled();
 
-		// 4. Overlay / selection fallback fourth
+		// 3. Overlay / selection fallback third
 		vi.mocked(rt.input.cancelActiveGesture).mockReturnValue(false);
 		handleKeyDown(rt, makeKeyEvent('Escape'));
 		expect(spies.handleEscapeOverlayOrSelection).toHaveBeenCalledTimes(1);
@@ -210,7 +202,6 @@ describe('canvas-keyboard-router', () => {
 		expect(state.ctrlPressed).toBe(false);
 		expect(state.spacePressed).toBe(false);
 		expect(spies.exitMoveMode).toHaveBeenCalledWith(false);
-		expect(spies.cancelLinkPicker).toHaveBeenCalledWith(false);
 	});
 
 	it('routes arrow keys, Shift+arrow, Enter, and Escape while moving an image', () => {

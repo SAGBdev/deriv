@@ -36,7 +36,7 @@
 
 	let collapsed = $state(loadCollapsed());
 
-	const showGuide = $derived(mode === 'capture' || mode === 'link');
+	const showGuide = $derived(mode === 'capture');
 
 	function handleCaptureAction() {
 		onCaptureAction?.();
@@ -65,8 +65,7 @@
 		select: 'Select',
 		write: 'Write',
 		erase: 'Erase',
-		capture: 'Capture',
-		link: 'Link'
+		capture: 'Capture'
 	};
 
 	let previousMode: WorkspaceMode | null = null;
@@ -85,16 +84,10 @@
 
 		{#if !collapsed}
 			<div id={guideItemsId} class="guide-items">
-				{#if mode === 'link'}
-					<span>Drag between captures to join</span>
-					<span>Click arrow + <kbd>Del</kbd> unlink</span>
-					<span><kbd>W</kbd> write</span>
-				{:else}
-					<span>Drag a box or press <kbd>Enter</kbd> to capture</span>
-					<span><kbd>+</kbd>/<kbd>-</kbd> zoom</span>
-					<span><kbd>Esc</kbd> cancel</span>
-					<span><kbd>W</kbd> write</span>
-				{/if}
+				<span>Drag a box or press <kbd>Enter</kbd> to capture</span>
+				<span><kbd>+</kbd>/<kbd>-</kbd> zoom</span>
+				<span><kbd>Esc</kbd> cancel</span>
+				<span><kbd>W</kbd> write</span>
 			</div>
 		{/if}
 
@@ -178,12 +171,6 @@
 		border-color: color-mix(in oklch, var(--md-sys-color-secondary) 35%, transparent);
 	}
 
-	.mode-guide[data-mode='link'] {
-		background: var(--md-sys-color-tertiary-container);
-		color: var(--md-sys-color-on-tertiary-container);
-		border-color: color-mix(in oklch, var(--md-sys-color-tertiary) 38%, transparent);
-	}
-
 	.guide-title {
 		letter-spacing: 0.05em;
 		color: var(--md-sys-color-on-surface);
@@ -192,10 +179,6 @@
 
 	.mode-guide[data-mode='capture'] .guide-title {
 		color: var(--md-sys-color-secondary);
-	}
-
-	.mode-guide[data-mode='link'] .guide-title {
-		color: var(--md-sys-color-tertiary);
 	}
 
 	.guide-items {

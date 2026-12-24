@@ -8,13 +8,11 @@ function createHarness(prefersReducedMotion = true) {
 	});
 	const runCaptureGroup = vi.fn(() => Promise.resolve());
 	const exitMoveMode = vi.fn();
-	const cancelLinkPicker = vi.fn();
 
 	const draftCapture = new CanvasDraftCaptureController({
 		...base.runtime,
 		runCaptureGroup,
-		exitMoveMode,
-		cancelLinkPicker
+		exitMoveMode
 	});
 
 	return {
@@ -26,8 +24,7 @@ function createHarness(prefersReducedMotion = true) {
 			schedulePersist: base.spies.schedulePersist,
 			runCaptureGroup,
 			announce: base.spies.announce,
-			exitMoveMode,
-			cancelLinkPicker
+			exitMoveMode
 		}
 	};
 }
@@ -152,7 +149,7 @@ describe('CanvasDraftCaptureController', () => {
 		expect(state.draftCaptureRect).toBeNull();
 	});
 
-	it('routes mode exits through exitMoveMode(false) and cancelLinkPicker(false) when starting a draft box', () => {
+	it('routes mode exit through exitMoveMode(false) when starting a draft box', () => {
 		const { state, draftCapture, spies } = createHarness();
 		state.setMovingCaptureId('g1');
 
@@ -160,6 +157,5 @@ describe('CanvasDraftCaptureController', () => {
 
 		expect(state.mode).toBe('capture');
 		expect(spies.exitMoveMode).toHaveBeenCalledWith(false);
-		expect(spies.cancelLinkPicker).toHaveBeenCalledWith(false);
 	});
 });

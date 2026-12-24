@@ -28,14 +28,12 @@ function makeSourceState(overrides?: Partial<PersistenceSourceState>): Persisten
 				modelLabel: 'Mock',
 				modelOverride: null,
 				latex: 'x + 1',
-				comment: 'note',
 				ocrNote: null,
 				ocrError: 'err',
 				ocrProgress: { status: 'loading', message: 'Loading' },
 				isRecognizing: true
 			}
 		],
-		links: [{ id: 'l1', fromId: 'c1', toId: 'c2', label: 'next' }],
 		...overrides
 	};
 }
@@ -71,7 +69,6 @@ describe('CanvasPersistenceManager', () => {
 			camera: { x: 42, y: 84, zoom: 2 },
 			strokes: state.strokes,
 			captures: state.captureGroups,
-			links: state.links,
 			imageRefs: [{ id: 'img-1', rect: { x: 5, y: 15, width: 100, height: 60 } }]
 		});
 	});
@@ -165,7 +162,7 @@ describe('CanvasPersistenceManager', () => {
 		expect(saveState).not.toHaveBeenCalled();
 	});
 
-	it('hydrates captures, links, strokes, camera, and image blobs, and returns null when empty', async () => {
+	it('hydrates captures, strokes, camera, and image blobs, and returns null when empty', async () => {
 		const blob = new Blob([new Uint8Array(16)], { type: 'image/webp' });
 		const emptyManager = new CanvasPersistenceManager({
 			getState: () => makeSourceState(),
@@ -174,7 +171,6 @@ describe('CanvasPersistenceManager', () => {
 					camera: { x: 0, y: 0, zoom: 1 },
 					strokes: [],
 					captures: [],
-					links: [],
 					images: [],
 					updatedAt: Date.now()
 				})
@@ -200,11 +196,9 @@ describe('CanvasPersistenceManager', () => {
 							modelLabel: 'Texify',
 							modelOverride: { providerId: 'onnx-worker', onnxPresetId: 'texify' },
 							latex: 'a+b',
-							comment: 'step 1',
 							ocrNote: 'note'
 						}
 					],
-					links: [{ id: 'l1', fromId: 'c1', toId: 'c2', label: '=' }],
 					images: [{ id: 'img-1', rect: { x: 5, y: 6, width: 70, height: 80 }, blob }],
 					updatedAt: 1234
 				})
@@ -225,13 +219,11 @@ describe('CanvasPersistenceManager', () => {
 				modelLabel: 'Texify',
 				modelOverride: { providerId: 'onnx-worker', onnxPresetId: 'texify' },
 				latex: 'a+b',
-				comment: 'step 1',
 				ocrNote: 'note',
 				ocrError: null,
 				ocrProgress: null,
 				isRecognizing: false
 			}
 		]);
-		expect(hydrated?.links).toEqual([{ id: 'l1', fromId: 'c1', toId: 'c2', label: '=' }]);
 	});
 });

@@ -3,9 +3,7 @@ import { isImageSurfaceReady } from '#lib/canvas/export.ts';
 import { rectsIntersect } from '#lib/canvas/geometry.ts';
 import { drawStroke } from '#lib/canvas/stroke-renderer.ts';
 import type { Camera, Rect, Stroke } from '#lib/canvas/types.ts';
-import type { CaptureChain } from './graph.ts';
-import { clipRayToRectEdge, computeLinkCurve, type LinkCurveGeometry } from './link-geometry.ts';
-import type { CanvasImage, CaptureGroup, CaptureLink, LinkDragState, ShrinkAnim } from './types.ts';
+import type { CanvasImage, CaptureGroup, ShrinkAnim } from './types.ts';
 
 interface CachedCanvasTheme {
 	resolvedTheme: 'light' | 'dark';
@@ -14,31 +12,11 @@ interface CachedCanvasTheme {
 	dotColor: string;
 	selectionStroke: string;
 	selectionFill: string;
-	chainColor: string;
-	chainBadgeText: string;
-	invalidColor: string;
 	captureRadiusPx: number;
 	inkOverride: string | undefined;
 }
 
 const canvasThemeCache = new WeakMap<HTMLCanvasElement, CachedCanvasTheme>();
-const EMPTY_STEP_NUMBER_MAP: ReadonlyMap<string, number> = new Map();
-const chainStepNumberCache = new WeakMap<readonly CaptureChain[], ReadonlyMap<string, number>>();
-
-function getStepNumberByCaptureId(chains: readonly CaptureChain[]): ReadonlyMap<string, number> {
-	if (chains.length === 0) return EMPTY_STEP_NUMBER_MAP;
-	const cached = chainStepNumberCache.get(chains);
-	if (cached) return cached;
-
-	const map = new Map<string, number>();
-	for (const chain of chains) {
-		for (const [id, index] of chain.nodeIndexById) {
-			map.set(id, index);
-		}
-	}
-	chainStepNumberCache.set(chains, map);
-	return map;
-}
 
 function resolveCssColor(value: string, fallback: string): string {
 	const trimmed = value.trim();
@@ -79,12 +57,6 @@ function resolveCanvasTheme(
 		styles.getPropertyValue('--canvas-selection-fill'),
 		'rgba(109, 204, 224, 0.12)'
 	);
-	const chainColor = resolveCssColor(
-		styles.getPropertyValue('--canvas-chain-color'),
-		isDark ? '#b594f6' : '#5d3fb8'
-	);
-	const chainBadgeText = isDark ? '#17151f' : '#ffffff';
-	const invalidColor = isDark ? '#f28b82' : '#b83227';
 	const captureRadiusPx = parseFloat(styles.getPropertyValue('--md-sys-shape-corner-medium')) || 12;
 	const inkOverride = isDark ? fgColor : undefined;
 
@@ -95,9 +67,6 @@ function resolveCanvasTheme(
 		dotColor,
 		selectionStroke,
 		selectionFill,
-		chainColor,
-		chainBadgeText,
-		invalidColor,
 		captureRadiusPx,
 		inkOverride
 	};
@@ -344,11 +313,6 @@ export interface RenderWorkspaceParams {
 	selectedCaptureSet: ReadonlySet<string>;
 	openCaptureSet?: ReadonlySet<string>;
 	hoveredCaptureId: string | null;
-	links: readonly CaptureLink[];
-	chains: readonly CaptureChain[];
-	selectedLinkId: string | null;
-	hoveredLinkId: string | null;
-	linkDrag: LinkDragState | null;
 	shrinkAnims: Readonly<Record<string, ShrinkAnim | undefined>>;
 	selectionRect: Rect | null;
 	draggedStrokeOffset?: {
@@ -363,66 +327,6 @@ export interface RenderWorkspaceParams {
 	} | null;
 	baseSceneVersion?: number;
 	now?: number;
-}
-
-function drawArrowCurve(
-	ctx: CanvasRenderingContext2D,
-	curve: LinkCurveGeometry,
-	zoom: number,
-	color: string,
-	options: { selected?: boolean; hovered?: boolean; dashed?: boolean } = {}
-): void {
-	const { selected = false, hovered = false, dashed = false } = options;
-	const lineWidth = (selected ? 3 : hovered ? 2.6 : 2) / zoom;
-
-	if (selected || hovered) {
-		ctx.save();
-		ctx.strokeStyle = color;
-		ctx.globalAlpha = selected ? 0.24 : 0.14;
-		ctx.lineWidth = (selected ? 9 : 7) / zoom;
-		ctx.lineCap = 'round';
-		ctx.beginPath();
-		ctx.moveTo(curve.start.x, curve.start.y);
-		ctx.quadraticCurveTo(curve.control.x, curve.control.y, curve.end.x, curve.end.y);
-		ctx.stroke();
-		ctx.restore();
-	}
-
-	ctx.save();
-	ctx.strokeStyle = color;
-	ctx.lineWidth = lineWidth;
-	ctx.lineCap = 'round';
-	if (dashed) {
-		ctx.setLineDash([6 / zoom, 5 / zoom]);
-	}
-	ctx.beginPath();
-	ctx.moveTo(curve.start.x, curve.start.y);
-	ctx.quadraticCurveTo(curve.control.x, curve.control.y, curve.end.x, curve.end.y);
-	ctx.stroke();
-	ctx.restore();
-
-	// Arrowhead aligned with tangent at t = 1 (end - control)
-	const tx = curve.end.x - curve.control.x;
-	const ty = curve.end.y - curve.control.y;
-	const angle = Math.atan2(ty, tx);
-	const headLen = (selected ? 11 : 9.5) / zoom;
-	const spread = Math.PI / 6;
-
-	ctx.save();
-	ctx.fillStyle = color;
-	ctx.beginPath();
-	ctx.moveTo(curve.end.x, curve.end.y);
-	ctx.lineTo(
-		curve.end.x - headLen * Math.cos(angle - spread),
-		curve.end.y - headLen * Math.sin(angle - spread)
-	);
-	ctx.lineTo(
-		curve.end.x - headLen * Math.cos(angle + spread),
-		curve.end.y - headLen * Math.sin(angle + spread)
-	);
-	ctx.closePath();
-	ctx.fill();
-	ctx.restore();
 }
 
 export function drawDotGrid(
@@ -569,11 +473,6 @@ export function renderWorkspaceCanvas(
 		selectedCaptureSet,
 		openCaptureSet,
 		hoveredCaptureId,
-		links,
-		chains,
-		selectedLinkId,
-		hoveredLinkId,
-		linkDrag,
 		shrinkAnims,
 		selectionRect,
 		draggedStrokeOffset = null,
@@ -582,18 +481,8 @@ export function renderWorkspaceCanvas(
 	} = params;
 
 	const theme = resolveCanvasTheme(canvasEl, resolvedTheme);
-	const {
-		selectionStroke,
-		selectionFill,
-		chainColor,
-		chainBadgeText,
-		invalidColor,
-		captureRadiusPx,
-		inkOverride
-	} = theme;
+	const { selectionStroke, selectionFill, captureRadiusPx, inkOverride } = theme;
 	const captureRadiusWorld = captureRadiusPx / camera.zoom;
-
-	const stepNumberByCaptureId = getStepNumberByCaptureId(chains);
 
 	const canCull = viewportWidth > 0 && viewportHeight > 0;
 	let viewportWorldRect: Rect | null = null;
@@ -784,7 +673,6 @@ export function renderWorkspaceCanvas(
 
 	let needsAnotherFrame = false;
 	const now = params.now ?? performance.now();
-	const drawnRectById = new Map<string, Rect>();
 
 	const captureMargin = 26 / camera.zoom;
 	const captureViewportRect: Rect | null = viewportWorldRect
@@ -815,151 +703,33 @@ export function renderWorkspaceCanvas(
 			}
 		}
 
-		drawnRectById.set(group.id, drawRect);
-
 		if (drawRect.width > 0 && drawRect.height > 0) {
 			if (captureViewportRect && !rectsIntersect(drawRect, captureViewportRect)) continue;
 			const isSelected = selectedCaptureSet.has(group.id);
 			const isHovered = group.id === hoveredCaptureId && !isSelected;
-			const stepNum = stepNumberByCaptureId.get(group.id);
-			const isLinked = stepNum !== undefined;
-			const isLinkSource = linkDrag?.fromId === group.id;
-			const isLinkTarget = linkDrag?.targetId === group.id;
-			const isInvalidTarget = linkDrag?.invalidTargetId === group.id;
 			const r = Math.min(captureRadiusWorld, drawRect.width / 2, drawRect.height / 2);
 
-			if (isSelected || isHovered || isLinkSource || isLinkTarget) {
+			if (isSelected || isHovered) {
 				ctx.save();
-				ctx.fillStyle = isLinkSource || isLinkTarget ? chainColor : selectionFill;
-				if (isLinkSource || isLinkTarget) {
-					ctx.globalAlpha = isLinkTarget ? 0.16 : 0.1;
-				}
+				ctx.fillStyle = selectionFill;
 				ctx.beginPath();
 				ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
 				ctx.fill();
 				ctx.restore();
 			}
 
-			const borderColor = isInvalidTarget
-				? invalidColor
-				: isLinkSource || isLinkTarget || (isLinked && !isSelected)
-					? chainColor
-					: selectionStroke;
-			const solidBorder =
-				isSelected || isHovered || isLinkSource || isLinkTarget || isInvalidTarget;
+			const solidBorder = isSelected || isHovered;
 
 			ctx.save();
-			ctx.strokeStyle = borderColor;
+			ctx.strokeStyle = selectionStroke;
 			ctx.lineWidth =
-				(isSelected || isLinkTarget
-					? 2.4
-					: isHovered || isLinkSource
-						? 2
-						: openCaptureSet?.has(group.id) || isLinked
-							? 1.8
-							: 1.35) / camera.zoom;
+				(isSelected ? 2.4 : isHovered ? 2 : openCaptureSet?.has(group.id) ? 1.8 : 1.35) /
+				camera.zoom;
 			ctx.setLineDash(solidBorder ? [] : [6 / camera.zoom, 4 / camera.zoom]);
 			ctx.beginPath();
 			ctx.roundRect(drawRect.x, drawRect.y, drawRect.width, drawRect.height, r);
 			ctx.stroke();
 			ctx.restore();
-
-			// Step order badge for linked captures
-			if (stepNum !== undefined) {
-				const badgeSize = 20 / camera.zoom;
-				const badgeOffset = 6 / camera.zoom;
-				const bx = drawRect.x + badgeOffset;
-				const by = drawRect.y + badgeOffset;
-				ctx.save();
-				ctx.fillStyle = chainColor;
-				ctx.beginPath();
-				ctx.roundRect(bx, by, badgeSize, badgeSize, 6 / camera.zoom);
-				ctx.fill();
-				ctx.fillStyle = chainBadgeText;
-				ctx.font = `600 ${11 / camera.zoom}px Inter, system-ui, sans-serif`;
-				ctx.textAlign = 'center';
-				ctx.textBaseline = 'middle';
-				ctx.fillText(String(stepNum), bx + badgeSize / 2, by + badgeSize / 2 + 0.5 / camera.zoom);
-				ctx.restore();
-			}
-		}
-	}
-
-	// Render directed links between capture groups
-	const edgePad = 5 / camera.zoom;
-	const linkMargin = 28 + 16 / camera.zoom;
-	const linkViewportRect: Rect | null = viewportWorldRect
-		? {
-				x: viewportWorldRect.x - linkMargin,
-				y: viewportWorldRect.y - linkMargin,
-				width: viewportWorldRect.width + linkMargin * 2,
-				height: viewportWorldRect.height + linkMargin * 2
-			}
-		: null;
-	const curvePad = 16 / camera.zoom;
-	for (const link of links) {
-		const fromRect = drawnRectById.get(link.fromId);
-		const toRect = drawnRectById.get(link.toId);
-		if (!fromRect || !toRect) continue;
-		if (linkViewportRect) {
-			const minX = Math.min(fromRect.x, toRect.x);
-			const minY = Math.min(fromRect.y, toRect.y);
-			const maxX = Math.max(fromRect.x + fromRect.width, toRect.x + toRect.width);
-			const maxY = Math.max(fromRect.y + fromRect.height, toRect.y + toRect.height);
-			if (
-				!rectsIntersect(
-					{ x: minX, y: minY, width: maxX - minX, height: maxY - minY },
-					linkViewportRect
-				)
-			) {
-				continue;
-			}
-		}
-		const curve = computeLinkCurve(fromRect, toRect, edgePad);
-		if (viewportWorldRect) {
-			const cMinX = Math.min(curve.start.x, curve.control.x, curve.end.x) - curvePad;
-			const cMinY = Math.min(curve.start.y, curve.control.y, curve.end.y) - curvePad;
-			const cMaxX = Math.max(curve.start.x, curve.control.x, curve.end.x) + curvePad;
-			const cMaxY = Math.max(curve.start.y, curve.control.y, curve.end.y) + curvePad;
-			if (
-				!rectsIntersect(
-					{ x: cMinX, y: cMinY, width: cMaxX - cMinX, height: cMaxY - cMinY },
-					viewportWorldRect
-				)
-			) {
-				continue;
-			}
-		}
-		drawArrowCurve(ctx, curve, camera.zoom, chainColor, {
-			selected: link.id === selectedLinkId,
-			hovered: link.id === hoveredLinkId
-		});
-	}
-
-	// Render in-progress link arrow drag
-	if (linkDrag) {
-		const fromRect = drawnRectById.get(linkDrag.fromId);
-		if (fromRect) {
-			const targetRect = linkDrag.targetId ? drawnRectById.get(linkDrag.targetId) : undefined;
-			const curve: LinkCurveGeometry = targetRect
-				? computeLinkCurve(fromRect, targetRect, edgePad)
-				: (() => {
-						const start = clipRayToRectEdge(fromRect, linkDrag.currentWorld, edgePad);
-						const end = linkDrag.currentWorld;
-						const midX = (start.x + end.x) / 2;
-						const midY = (start.y + end.y) / 2;
-						return { start, control: { x: midX, y: midY }, end };
-					})();
-			drawArrowCurve(
-				ctx,
-				curve,
-				camera.zoom,
-				linkDrag.invalidTargetId ? invalidColor : chainColor,
-				{
-					dashed: !targetRect,
-					hovered: Boolean(targetRect)
-				}
-			);
 		}
 	}
 

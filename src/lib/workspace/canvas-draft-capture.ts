@@ -27,7 +27,6 @@ export interface CanvasDraftCaptureContext extends Pick<
 		announceCancel: boolean
 	) => void;
 	exitMoveMode: (announceExit?: boolean) => void;
-	cancelLinkPicker: (announceCancel?: boolean) => void;
 }
 
 export class CanvasDraftCaptureController {
@@ -70,7 +69,6 @@ export class CanvasDraftCaptureController {
 			modelLabel: this.ctx.host.getActiveModelSummary(),
 			modelOverride: null,
 			latex: '',
-			comment: '',
 			ocrNote: null,
 			ocrError: null,
 			ocrProgress: null,
@@ -153,7 +151,6 @@ export class CanvasDraftCaptureController {
 
 		this.ctx.state.setMode('capture');
 		this.ctx.exitMoveMode(false);
-		this.ctx.cancelLinkPicker(false);
 
 		const { x: centerX, y: centerY, width, height } = getViewportCenter(this.ctx.viewport);
 		const boxScreenW = Math.min(

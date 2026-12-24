@@ -6,7 +6,6 @@
 		restoreFocusAfterTick,
 		type FocusCandidate
 	} from '#lib/a11y/focus.ts';
-	import { worldToScreen } from '#lib/canvas/camera.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
 	import { SAMPLE_MATH_IMAGES } from '#lib/ocr/samples.ts';
@@ -24,12 +23,8 @@
 
 	let { controller, title = 'Deriv math workspace' }: Props = $props();
 
-	const OVERLAY_CULL_MARGIN = 120;
-
 	const images = $derived(controller.images);
 	const captureGroups = $derived(controller.captureGroups);
-	const captureById = $derived(new Map(captureGroups.map((g) => [g.id, g])));
-	const chains = $derived(controller.chains);
 	const canvasLabel = $derived(
 		`Math scratchpad canvas, ${controller.effectiveMode} mode, ${controller.strokeCount} ${controller.strokeCount === 1 ? 'stroke' : 'strokes'}, ${images.length} ${images.length === 1 ? 'image' : 'images'}, ${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}. Use arrow keys to pan, plus or minus to zoom, 0 to reset view, and Enter in capture mode to capture.`
 	);
@@ -41,33 +36,6 @@
 			announcePolite('Drop image to place on canvas');
 		}
 		wasDragOver = isDragOver;
-	});
-
-	const visibleChains = $derived.by(() => {
-		const canCull = controller.viewportWidth > 0 && controller.viewportHeight > 0;
-		const items: { chain: (typeof chains)[number]; x: number; y: number }[] = [];
-		for (const chain of chains) {
-			const terminalGroup = captureById.get(chain.terminalId);
-			const anchorRect = terminalGroup ? terminalGroup.rect : chain.bounds;
-			const pillAnchor = worldToScreen(
-				anchorRect.x + anchorRect.width,
-				anchorRect.y,
-				controller.camera
-			);
-			const x = pillAnchor.x + 8;
-			const y = pillAnchor.y;
-			if (
-				canCull &&
-				(x < -OVERLAY_CULL_MARGIN ||
-					x > controller.viewportWidth + OVERLAY_CULL_MARGIN ||
-					y < -OVERLAY_CULL_MARGIN ||
-					y > controller.viewportHeight + OVERLAY_CULL_MARGIN)
-			) {
-				continue;
-			}
-			items.push({ chain, x, y });
-		}
-		return items;
 	});
 
 	const sampleLoader = new SampleLoader();
@@ -146,9 +114,7 @@
 				'capture-cursor':
 					controller.effectiveMode === 'capture' &&
 					!controller.spacePressed &&
-					!controller.isPanning,
-				'link-cursor':
-					controller.effectiveMode === 'link' && !controller.spacePressed && !controller.isPanning
+					!controller.isPanning
 			}
 		]}
 		onpointerdown={controller.handlePointerDown}
@@ -305,10 +271,6 @@
 			zoomedCaptureId: controller.zoomedCaptureId,
 			copiedCaptureId: controller.copiedCaptureId,
 			movingCaptureId: controller.movingCaptureId,
-			linkingFromCaptureId: controller.linkingFromCaptureId,
-			eligibleLinkTargets: controller.linkingFromCaptureId
-				? controller.getEligibleLinkTargets(controller.linkingFromCaptureId)
-				: [],
 			viewportWidth: controller.viewportWidth,
 			viewportHeight: controller.viewportHeight
 		}}
@@ -317,9 +279,6 @@
 			onStartDrag: controller.startHandleDrag,
 			onMoveDrag: controller.moveHandleDrag,
 			onFinishDrag: controller.finishHandleDrag,
-			onStartLink: controller.startHandleLinkDrag,
-			onMoveLink: controller.moveHandleLinkDrag,
-			onFinishLink: controller.finishHandleLinkDrag,
 			onToggleMoveMode: (id: string) => {
 				if (!controller.consumeLastHandleDragMoved()) {
 					controller.toggleMoveMode(id);
@@ -327,13 +286,6 @@
 			},
 			onNudgeCapture: controller.nudgeCapture,
 			onExitMoveMode: () => controller.exitMoveMode(),
-			onToggleLinkPicker: (id: string) => {
-				if (!controller.consumeLastLinkDragMoved()) {
-					controller.toggleLinkPicker(id);
-				}
-			},
-			onCompleteLink: controller.completeLinkSelection,
-			onCancelLinkPicker: () => controller.cancelLinkPicker(),
 			onRerun: controller.rerunCaptureGroup,
 			onCopy: (group: CaptureGroup) => void controller.copyForLlm(group),
 			onToggleZoom: controller.toggleCaptureZoom,
@@ -341,22 +293,6 @@
 			onToggleOpen: controller.toggleCapturePopover
 		}}
 	/>
-
-	{#each visibleChains as { chain, x, y } (chain.id)}
-		<button
-			type="button"
-			class={['ui-btn', 'ui-btn-sm', 'chain-pill', { active: controller.openChainId === chain.id }]}
-			style:transform="translate3d({x}px, {y}px, 0)"
-			aria-pressed={controller.openChainId === chain.id}
-			aria-label={`Toggle joined group of ${chain.orderedIds.length} captures`}
-			title="Open joined multiline output"
-			onpointerdown={(e) => e.stopPropagation()}
-			onclick={() => controller.toggleChainPopover(chain.id)}
-		>
-			<Icon name="link-2" size={13} />
-			<span>{chain.orderedIds.length}</span>
-		</button>
-	{/each}
 </main>
 
 <style>
@@ -402,7 +338,6 @@
 		--canvas-dot-color: var(--color-canvas-dot);
 		--canvas-selection-stroke: var(--md-sys-color-secondary);
 		--canvas-selection-fill: var(--color-selection-fill);
-		--canvas-chain-color: var(--md-sys-color-tertiary);
 	}
 
 	.canvas:focus {
@@ -472,32 +407,6 @@
 
 	.canvas.capture-cursor {
 		cursor: cell;
-	}
-
-	.canvas.link-cursor {
-		cursor: crosshair;
-	}
-
-	.chain-pill {
-		position: absolute;
-		left: 0;
-		top: 0;
-		z-index: var(--z-stage-pill);
-		will-change: transform;
-		gap: 4px;
-		padding-inline: 8px;
-		border-color: color-mix(in oklch, var(--md-sys-color-tertiary) 45%, transparent);
-		background: var(--md-sys-color-tertiary-container);
-		color: var(--md-sys-color-on-tertiary-container);
-		font-weight: 600;
-		box-shadow: var(--md-sys-elevation-level1);
-	}
-
-	.chain-pill:hover,
-	.chain-pill.active {
-		background: var(--md-sys-color-tertiary);
-		border-color: color-mix(in oklch, var(--md-sys-color-tertiary) 45%, transparent);
-		color: var(--md-sys-color-on-primary);
 	}
 
 	/* Subtle warm-paper grain texture over the canvas */

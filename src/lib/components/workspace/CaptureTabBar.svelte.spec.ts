@@ -18,9 +18,6 @@ function baseHandlers() {
 		onStartDrag: vi.fn(),
 		onMoveDrag: vi.fn(),
 		onFinishDrag: vi.fn(),
-		onStartLink: vi.fn(),
-		onMoveLink: vi.fn(),
-		onFinishLink: vi.fn(),
 		onRerun: vi.fn(),
 		onCopy: vi.fn(),
 		onToggleZoom: vi.fn(),
@@ -72,29 +69,22 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		expect(tabs).toHaveLength(2);
 	});
 
-	it('returns focus to .tab-drag-handle and .tab-link-handle when dismissing move and link panels', async () => {
+	it('returns focus to .tab-drag-handle when dismissing the move panel', async () => {
 		const g1 = makeGroup('g1', 200, 200);
-		const g2 = makeGroup('g2', 420, 200);
 		const onExitMoveMode = vi.fn();
-		const onCancelLinkPicker = vi.fn();
-		const onCompleteLink = vi.fn().mockReturnValue(true);
 
 		const actions = {
 			...baseHandlers(),
-			onExitMoveMode,
-			onCancelLinkPicker,
-			onCompleteLink
+			onExitMoveMode
 		};
 
 		const view = await render(CaptureTabBar, {
 			props: {
-				groups: [g1, g2],
+				groups: [g1],
 				camera: { x: 0, y: 0, zoom: 1 },
 				state: {
 					selectedIds: new Set<string>(['g1']),
 					movingCaptureId: 'g1',
-					linkingFromCaptureId: null,
-					eligibleLinkTargets: [],
 					viewportWidth: 800,
 					viewportHeight: 600
 				},
@@ -109,13 +99,11 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		doneBtn.focus();
 		doneBtn.click();
 		await view.rerender({
-			groups: [g1, g2],
+			groups: [g1],
 			camera: { x: 0, y: 0, zoom: 1 },
 			state: {
 				selectedIds: new Set<string>(['g1']),
 				movingCaptureId: null,
-				linkingFromCaptureId: null,
-				eligibleLinkTargets: [],
 				viewportWidth: 800,
 				viewportHeight: 600
 			},
@@ -126,45 +114,6 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		await expect
 			.poll(() => document.activeElement)
 			.toBe(document.querySelector('[data-capture-id="g1"] .tab-drag-handle'));
-
-		await view.rerender({
-			groups: [g1, g2],
-			camera: { x: 0, y: 0, zoom: 1 },
-			state: {
-				selectedIds: new Set<string>(['g1']),
-				movingCaptureId: null,
-				linkingFromCaptureId: 'g1',
-				eligibleLinkTargets: [g2],
-				viewportWidth: 800,
-				viewportHeight: 600
-			},
-			actions
-		});
-
-		const linkTargetBtn = document.querySelector<HTMLButtonElement>(
-			'.link-panel .link-target-btn'
-		)!;
-		restoreSpy.mockClear();
-		linkTargetBtn.focus();
-		linkTargetBtn.click();
-		await view.rerender({
-			groups: [g1, g2],
-			camera: { x: 0, y: 0, zoom: 1 },
-			state: {
-				selectedIds: new Set<string>(['g1']),
-				movingCaptureId: null,
-				linkingFromCaptureId: null,
-				eligibleLinkTargets: [],
-				viewportWidth: 800,
-				viewportHeight: 600
-			},
-			actions
-		});
-		expect(onCompleteLink).toHaveBeenCalledWith('g2');
-		expect(restoreSpy).toHaveBeenCalledTimes(1);
-		await expect
-			.poll(() => document.activeElement)
-			.toBe(document.querySelector('[data-capture-id="g1"] .tab-link-handle'));
 	});
 
 	it('preserves externally focused element on external mode-exit prop transitions', async () => {
@@ -207,6 +156,7 @@ describe('CaptureTabBar culling and transform positioning', () => {
 			externalBtn.remove();
 		}
 	});
+
 	it('preserves 1-based capture indices when earlier captures are culled and matches Done label in name', async () => {
 		const offscreenFirst = makeGroup('off-1', 3000, 3000);
 		const visibleSecond = makeGroup('vis-2', 200, 200);
@@ -225,9 +175,6 @@ describe('CaptureTabBar culling and transform positioning', () => {
 
 		await expect.element(page.getByRole('group', { name: 'Capture 2 actions' })).toBeVisible();
 		await expect.element(page.getByRole('button', { name: 'Move capture 2' })).toBeVisible();
-		await expect
-			.element(page.getByRole('button', { name: 'Link capture 2 to another capture' }))
-			.toBeVisible();
 		await expect
 			.element(page.getByRole('button', { name: 'Open capture 2 formula' }))
 			.toBeVisible();
@@ -263,7 +210,6 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		const anchor = container.querySelector<HTMLElement>('.capture-tab-anchor')!;
 		const deleteBtn = container.querySelector<HTMLButtonElement>('.delete-capture-btn')!;
 
-		// pointerdown on anchor or button stops propagation without calling onSelect
 		anchor.dispatchEvent(
 			new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 1 })
 		);
@@ -274,14 +220,12 @@ describe('CaptureTabBar culling and transform positioning', () => {
 		expect(actions.onSelect).not.toHaveBeenCalled();
 		expect(actions.onDelete).not.toHaveBeenCalled();
 
-		// pointercancel or sliding off without click does not select or trigger button action
 		deleteBtn.dispatchEvent(
 			new PointerEvent('pointercancel', { bubbles: true, cancelable: true, pointerId: 2 })
 		);
 		expect(actions.onSelect).not.toHaveBeenCalled();
 		expect(actions.onDelete).not.toHaveBeenCalled();
 
-		// Completing click (native pointer release or keyboard Enter/Space activation) invokes onSelect
 		const rerunBtn = container.querySelector<HTMLButtonElement>(
 			'button[aria-label="Re-run OCR for capture 1"]'
 		)!;

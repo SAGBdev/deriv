@@ -8,7 +8,7 @@ import type {
 	OcrResult
 } from '#lib/ocr/types.ts';
 
-export type WorkspaceMode = CanvasMode | 'capture' | 'link';
+export type WorkspaceMode = CanvasMode | 'capture';
 
 export interface CanvasControllerHost {
 	recognizeWithModel: (
@@ -53,40 +53,22 @@ export interface CanvasImage {
 	canvas?: CanvasImageSurface;
 }
 
-export interface CaptureLink {
-	id: string;
-	fromId: string;
-	toId: string;
-	label: string;
-}
-
-export type ChainFormat = 'aligned' | 'gather' | 'markdown';
-
 export interface CaptureGroup {
 	id: string;
 	rect: Rect;
 	modelLabel: string;
 	modelOverride: OcrModelSelection | null;
 	latex: string;
-	comment: string;
 	ocrNote: string | null;
 	ocrError: string | null;
 	ocrProgress: OcrProgress | null;
 	isRecognizing: boolean;
 }
 
-export interface LinkDragState {
-	fromId: string;
-	currentWorld: { x: number; y: number };
-	targetId: string | null;
-	invalidTargetId: string | null;
-}
-
 export interface HistorySnapshot {
 	strokes: Stroke[];
 	images: CanvasImage[];
 	captureGroups: CaptureGroup[];
-	links: CaptureLink[];
 }
 
 export interface DragGroupItem {
@@ -105,7 +87,6 @@ export interface DragImageItem extends DragGroupItem {
 export interface SelectionSnapshot {
 	selectedCaptureIds: string[];
 	selectedImageIds: string[];
-	selectedLinkId: string | null;
 }
 
 export interface GroupDragState {
@@ -136,7 +117,6 @@ export interface CopiedCaptureItem {
 	modelLabel: string;
 	modelOverride: OcrModelSelection | null;
 	latex: string;
-	comment: string;
 	ocrNote: string | null;
 }
 
@@ -151,5 +131,4 @@ export interface CopiedCaptureBundle {
 	items: CopiedCaptureItem[];
 	images: CopiedImageItem[];
 	strokes: Stroke[];
-	links: CaptureLink[];
 }

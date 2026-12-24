@@ -41,7 +41,6 @@ export interface KeyboardRouterRuntime extends Pick<
 		nudgeCapture: (id: string, dx: number, dy: number) => void;
 		nudgeImage: (id: string, dx: number, dy: number) => void;
 		exitMoveMode: (announceExit?: boolean) => void;
-		cancelLinkPicker: (announceCancel?: boolean) => void;
 		handleEscapeOverlayOrSelection: () => void;
 	};
 	document: {
@@ -139,10 +138,6 @@ export function handleKeyDown(rt: KeyboardRouterRuntime, e: KeyboardEvent): void
 
 	if (e.key === 'Escape') {
 		e.preventDefault();
-		if (rt.state.linkingFromCaptureId !== null) {
-			rt.selection.cancelLinkPicker();
-			return;
-		}
 		if (rt.host.isSettingsOpen()) {
 			rt.host.closeSettings();
 			return;
@@ -238,5 +233,4 @@ export function handleWindowBlur(rt: KeyboardRouterRuntime): void {
 	rt.state.clearModifierKeys();
 	rt.input.cancelActiveGesture();
 	rt.selection.exitMoveMode(false);
-	rt.selection.cancelLinkPicker(false);
 }

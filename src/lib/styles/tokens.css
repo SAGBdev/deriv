@@ -59,11 +59,6 @@
 	--red-700: oklch(0.44 0.16 25);
 	--red-950: oklch(0.28 0.055 25);
 
-	--violet-50: oklch(0.955 0.024 288);
-	--violet-300: oklch(0.77 0.125 288);
-	--violet-700: oklch(0.44 0.14 288);
-	--violet-950: oklch(0.28 0.05 288);
-
 	/* ==========================================================================
 	   Material 3–Inspired System Tokens (OKLCH, Light + Dark via light-dark())
 	   ========================================================================== */
@@ -96,7 +91,7 @@
 	--md-sys-color-on-surface-variant: light-dark(var(--paper-700), var(--graphite-300));
 	--md-sys-color-on-surface-subtle: light-dark(var(--paper-600), var(--graphite-400));
 
-	/* --- 2. Primary / Secondary / Tertiary & Containers ------------------- */
+	/* --- 2. Primary / Secondary & Containers ------------------------------ */
 	/* Primary stays Deriv's high-contrast monochrome ink/graphite */
 	--md-sys-color-primary: light-dark(var(--paper-900), var(--graphite-50));
 	--md-sys-color-on-primary: light-dark(var(--paper-50), var(--graphite-900));
@@ -107,12 +102,6 @@
 	--md-sys-color-on-secondary: light-dark(var(--paper-50), var(--graphite-950));
 	--md-sys-color-secondary-container: light-dark(var(--cyan-50), var(--cyan-950));
 	--md-sys-color-on-secondary-container: light-dark(var(--cyan-700), var(--cyan-300));
-
-	/* Tertiary (Link / Chain — Violet) */
-	--md-sys-color-tertiary: light-dark(var(--violet-700), var(--violet-300));
-	--md-sys-color-on-tertiary: light-dark(var(--paper-50), var(--graphite-950));
-	--md-sys-color-tertiary-container: light-dark(var(--violet-50), var(--violet-950));
-	--md-sys-color-on-tertiary-container: light-dark(var(--violet-700), var(--violet-300));
 
 	/* Semantic Status Containers */
 	--md-sys-color-error: light-dark(var(--red-700), var(--red-300));
@@ -213,7 +202,6 @@
 	--z-inspector: 12;
 	--z-stage-control: 16;
 	--z-chrome: 20;
-	--z-stage-pill: 26;
 	--z-stage-tab: 27;
 	--z-overlay: 28;
 	--z-drop-overlay: 50;
@@ -235,12 +223,6 @@
 }
 
 @property --canvas-selection-fill {
-	syntax: '<color>';
-	inherits: false;
-	initial-value: transparent;
-}
-
-@property --canvas-chain-color {
 	syntax: '<color>';
 	inherits: false;
 	initial-value: transparent;

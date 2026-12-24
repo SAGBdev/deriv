@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { findCaptureGroupAt, findImageAt, findLinkAt } from './canvas-hit-testing.ts';
+import { findCaptureGroupAt, findImageAt } from './canvas-hit-testing.ts';
 import { createTestCaptureGroup, createTestImage } from './test-helpers.ts';
-import type { CaptureGroup, CaptureLink } from './types.ts';
 
 const makeGroup = (id: string, x: number, y: number, width = 100, height = 60) =>
 	createTestCaptureGroup(id, x, y, { width, height });
@@ -26,25 +25,5 @@ describe('canvas-hit-testing', () => {
 		expect(findImageAt([bottom, top], 70, 50)?.id).toBe('img2');
 		expect(findImageAt([bottom, top], 20, 20)?.id).toBe('img1');
 		expect(findImageAt([bottom, top], 300, 300)).toBeUndefined();
-	});
-
-	it('hit-tests link curves using zoom-scaled threshold and ignores orphaned links', () => {
-		const g1 = makeGroup('g1', 0, 0, 100, 60);
-		const g2 = makeGroup('g2', 200, 0, 100, 60);
-		const captureById = new Map<string, CaptureGroup>([
-			[g1.id, g1],
-			[g2.id, g2]
-		]);
-		const links: CaptureLink[] = [
-			{ id: 'orphan', fromId: 'g1', toId: 'missing', label: '' },
-			{ id: 'l1', fromId: 'g1', toId: 'g2', label: '' }
-		];
-
-		expect(findLinkAt(links, captureById, { x: 0, y: 0, zoom: 1 }, 150, 30)?.id).toBe('l1');
-		expect(findLinkAt(links, captureById, { x: 0, y: 0, zoom: 1 }, 150, 120)).toBeUndefined();
-		// Zooming out widens world threshold (10 / 0.25 = 40 world px)
-		expect(findLinkAt(links, captureById, { x: 0, y: 0, zoom: 0.25 }, 150, 60)?.id).toBe('l1');
-		// Zooming in narrows world threshold (10 / 4 = 2.5 world px) so the same point misses
-		expect(findLinkAt(links, captureById, { x: 0, y: 0, zoom: 4 }, 150, 60)).toBeUndefined();
 	});
 });

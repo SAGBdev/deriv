@@ -1,7 +1,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import type { Camera, Rect } from '#lib/canvas/types.ts';
 import { MAX_CAMERA_ZOOM, MIN_CAMERA_ZOOM } from './canvas-camera-controller.ts';
-import { PEN_SIZES, type ChainFormat, type WorkspaceMode } from './types.ts';
+import { PEN_SIZES, type WorkspaceMode } from './types.ts';
 
 /**
  * Single-owner reactive UI state store for the canvas workspace.
@@ -18,12 +18,6 @@ export class CanvasUiState {
 	private _hoveredImageId = $state<string | null>(null);
 	private _selectedCaptureIds = $state<string[]>([]);
 	private _hoveredCaptureId = $state<string | null>(null);
-	private _selectedLinkId = $state<string | null>(null);
-	private _hoveredLinkId = $state<string | null>(null);
-	private _openChainId = $state<string | null>(null);
-	private _zoomedChainId = $state<string | null>(null);
-	private _chainFormat = $state<ChainFormat>('aligned');
-	private _copiedChainId = $state<string | null>(null);
 	private _openCaptureIds = $state<string[]>([]);
 	private _hiddenCaptureIds: string[] = [];
 	private _zoomedCaptureId = $state<string | null>(null);
@@ -31,7 +25,6 @@ export class CanvasUiState {
 	private _transitioningCaptureId = $state<string | null>(null);
 	private _movingCaptureId = $state<string | null>(null);
 	private _movingImageId = $state<string | null>(null);
-	private _linkingFromCaptureId = $state<string | null>(null);
 	private _draftCaptureRect = $state<Rect | null>(null);
 	private _isDragOver = $state(false);
 	private _viewportWidth = $state(0);
@@ -67,24 +60,6 @@ export class CanvasUiState {
 	get hoveredCaptureId(): string | null {
 		return this._hoveredCaptureId;
 	}
-	get selectedLinkId(): string | null {
-		return this._selectedLinkId;
-	}
-	get hoveredLinkId(): string | null {
-		return this._hoveredLinkId;
-	}
-	get openChainId(): string | null {
-		return this._openChainId;
-	}
-	get zoomedChainId(): string | null {
-		return this._zoomedChainId;
-	}
-	get chainFormat(): ChainFormat {
-		return this._chainFormat;
-	}
-	get copiedChainId(): string | null {
-		return this._copiedChainId;
-	}
 	get zoomedCaptureId(): string | null {
 		return this._zoomedCaptureId;
 	}
@@ -99,9 +74,6 @@ export class CanvasUiState {
 	}
 	get movingImageId(): string | null {
 		return this._movingImageId;
-	}
-	get linkingFromCaptureId(): string | null {
-		return this._linkingFromCaptureId;
 	}
 	get draftCaptureRect(): Rect | null {
 		return this._draftCaptureRect;
@@ -121,12 +93,10 @@ export class CanvasUiState {
 	readonly selectedCaptureSet = $derived(new SvelteSet(this._selectedCaptureIds));
 	readonly openCaptureSet = $derived(new SvelteSet(this._openCaptureIds));
 	readonly hasSelection = $derived(
-		this._selectedCaptureIds.length > 0 ||
-			this._selectedImageIds.length > 0 ||
-			this._selectedLinkId !== null
+		this._selectedCaptureIds.length > 0 || this._selectedImageIds.length > 0
 	);
 	readonly hasHoverTarget = $derived(
-		this._hoveredCaptureId !== null || this._hoveredImageId !== null || this._hoveredLinkId !== null
+		this._hoveredCaptureId !== null || this._hoveredImageId !== null
 	);
 	readonly zoomPercent = $derived(Math.round(this._camera.zoom * 100));
 	readonly canZoomIn = $derived(this._camera.zoom < MAX_CAMERA_ZOOM - 1e-6);
@@ -174,7 +144,6 @@ export class CanvasUiState {
 	selectSingleCapture = (id: string): void => {
 		this._selectedCaptureIds = [id];
 		this._selectedImageIds = [];
-		this._selectedLinkId = null;
 	};
 
 	selectCapture = (id: string): void => {
@@ -182,19 +151,16 @@ export class CanvasUiState {
 			this._selectedCaptureIds = [id];
 		}
 		this._selectedImageIds = [];
-		this._selectedLinkId = null;
 	};
 
 	selectCaptures = (ids: readonly string[]): void => {
 		this._selectedCaptureIds = [...ids];
 		this._selectedImageIds = [];
-		this._selectedLinkId = null;
 	};
 
 	selectSingleImage = (id: string): void => {
 		this._selectedImageIds = [id];
 		this._selectedCaptureIds = [];
-		this._selectedLinkId = null;
 	};
 
 	selectImage = (id: string): void => {
@@ -202,33 +168,18 @@ export class CanvasUiState {
 			this._selectedImageIds = [id];
 		}
 		this._selectedCaptureIds = [];
-		this._selectedLinkId = null;
-	};
-
-	selectLink = (id: string): void => {
-		this._selectedLinkId = id;
-		this._selectedCaptureIds = [];
-		this._selectedImageIds = [];
-	};
-
-	clearSelectedLink = (ifMatchesId?: string): void => {
-		if (ifMatchesId === undefined || this._selectedLinkId === ifMatchesId) {
-			this._selectedLinkId = null;
-		}
 	};
 
 	addCaptureToSelection = (id: string): void => {
 		if (!this.selectedCaptureSet.has(id)) {
 			this._selectedCaptureIds = [...this._selectedCaptureIds, id];
 		}
-		this._selectedLinkId = null;
 	};
 
 	addImageToSelection = (id: string): void => {
 		if (!this.selectedImageSet.has(id)) {
 			this._selectedImageIds = [...this._selectedImageIds, id];
 		}
-		this._selectedLinkId = null;
 	};
 
 	removeCaptureFromSelection = (id: string): void => {
@@ -246,95 +197,26 @@ export class CanvasUiState {
 	setSelection = (selection: {
 		selectedCaptureIds: readonly string[];
 		selectedImageIds: readonly string[];
-		selectedLinkId?: string | null;
 	}): void => {
 		this._selectedCaptureIds = [...selection.selectedCaptureIds];
 		this._selectedImageIds = [...selection.selectedImageIds];
-		this._selectedLinkId = selection.selectedLinkId ?? null;
 	};
 
 	clearSelection = (): void => {
 		this._selectedCaptureIds = [];
 		this._selectedImageIds = [];
-		this._selectedLinkId = null;
 	};
 
-	setHoverTargets = (targets: {
-		captureId: string | null;
-		imageId: string | null;
-		linkId: string | null;
-	}): boolean => {
-		if (
-			targets.captureId === this._hoveredCaptureId &&
-			targets.imageId === this._hoveredImageId &&
-			targets.linkId === this._hoveredLinkId
-		) {
+	setHoverTargets = (targets: { captureId: string | null; imageId: string | null }): boolean => {
+		if (targets.captureId === this._hoveredCaptureId && targets.imageId === this._hoveredImageId) {
 			return false;
 		}
 		this._hoveredCaptureId = targets.captureId;
 		this._hoveredImageId = targets.imageId;
-		this._hoveredLinkId = targets.linkId;
 		return true;
 	};
 
-	clearHoverTargets = (): boolean =>
-		this.setHoverTargets({ captureId: null, imageId: null, linkId: null });
-
-	openChain = (chainId: string): void => {
-		this._openChainId = chainId;
-	};
-
-	closeChainOverlays = (): void => {
-		this._openChainId = null;
-		this._zoomedChainId = null;
-	};
-
-	toggleChainPopover = (chainId: string): void => {
-		if (this._openChainId === chainId) {
-			this._openChainId = null;
-			if (this._zoomedChainId === chainId) {
-				this._zoomedChainId = null;
-			}
-		} else {
-			this._openChainId = chainId;
-		}
-	};
-
-	toggleChainZoom = (chainId: string): void => {
-		if (this._zoomedChainId === chainId) {
-			this._zoomedChainId = null;
-		} else {
-			this._openChainId = chainId;
-			this._zoomedChainId = chainId;
-		}
-	};
-
-	clearZoomedChain = (): void => {
-		this._zoomedChainId = null;
-	};
-
-	pruneChainOverlays = (validIds: ReadonlySet<string>): void => {
-		if (this._openChainId && !validIds.has(this._openChainId)) {
-			this._openChainId = null;
-		}
-		if (this._zoomedChainId && !validIds.has(this._zoomedChainId)) {
-			this._zoomedChainId = null;
-		}
-	};
-
-	setChainFormat = (format: ChainFormat): void => {
-		this._chainFormat = format;
-	};
-
-	setCopiedChainId = (chainId: string | null): void => {
-		this._copiedChainId = chainId;
-	};
-
-	clearCopiedChainIdIf = (chainId: string): void => {
-		if (this._copiedChainId === chainId) {
-			this._copiedChainId = null;
-		}
-	};
+	clearHoverTargets = (): boolean => this.setHoverTargets({ captureId: null, imageId: null });
 
 	openCapture = (captureId: string): void => {
 		if (!this.openCaptureSet.has(captureId)) {
@@ -433,7 +315,6 @@ export class CanvasUiState {
 	setMovingCaptureId = (id: string | null): void => {
 		if (id !== null) {
 			this._movingImageId = null;
-			this._linkingFromCaptureId = null;
 		}
 		this._movingCaptureId = id;
 	};
@@ -441,19 +322,9 @@ export class CanvasUiState {
 	setMovingImageId = (id: string | null): void => {
 		if (id !== null) {
 			this._movingCaptureId = null;
-			this._linkingFromCaptureId = null;
 		}
 		this._movingImageId = id;
 	};
-
-	setLinkingFromCaptureId = (id: string | null): void => {
-		if (id !== null) {
-			this._movingCaptureId = null;
-			this._movingImageId = null;
-		}
-		this._linkingFromCaptureId = id;
-	};
-
 	setDraftCaptureRect = (rect: Rect | null): void => {
 		this._draftCaptureRect = rect;
 	};
@@ -477,18 +348,12 @@ export class CanvasUiState {
 		this._hoveredImageId = null;
 		this._selectedCaptureIds = [];
 		this._hoveredCaptureId = null;
-		this._selectedLinkId = null;
-		this._hoveredLinkId = null;
-		this._openChainId = null;
-		this._zoomedChainId = null;
-		this._copiedChainId = null;
 		this._openCaptureIds = [];
 		this._hiddenCaptureIds = [];
 		this._zoomedCaptureId = null;
 		this._copiedCaptureId = null;
 		this._movingCaptureId = null;
 		this._movingImageId = null;
-		this._linkingFromCaptureId = null;
 		this._draftCaptureRect = null;
 		this._isPanning = false;
 		this._isDragOver = false;

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computeCaptureChains } from './graph.ts';
 import { drawDotGrid, renderWorkspaceCanvas, type RenderWorkspaceParams } from './renderer.ts';
 import { createTestCaptureGroup, createTestImage, createTestStroke } from './test-helpers.ts';
-import type { CanvasImage, CaptureGroup, CaptureLink, ShrinkAnim } from './types.ts';
+import type { CanvasImage, CaptureGroup, ShrinkAnim } from './types.ts';
 
 let testCanvas: HTMLCanvasElement;
 
@@ -58,7 +57,6 @@ function stubCanvasTheme(overrides: Record<string, string> = {}) {
 		'--canvas-dot-color': 'rgba(0,0,0,0.2)',
 		'--canvas-selection-stroke': '#0b6884',
 		'--canvas-selection-fill': 'rgba(11,104,132,0.12)',
-		'--canvas-chain-color': '#5d3fb8',
 		'--md-sys-shape-corner-medium': '12px',
 		...overrides
 	};
@@ -121,11 +119,6 @@ function makeParams(overrides: Partial<RenderWorkspaceParams> = {}): RenderWorks
 		captureGroups: [],
 		selectedCaptureSet: new Set(),
 		hoveredCaptureId: null,
-		links: [],
-		chains: [],
-		selectedLinkId: null,
-		hoveredLinkId: null,
-		linkDrag: null,
 		shrinkAnims: {},
 		selectionRect: null,
 		...overrides
@@ -301,7 +294,7 @@ describe('renderWorkspaceCanvas', () => {
 		expect(getComputedStyleMock).toHaveBeenCalledTimes(2);
 	});
 
-	it('culls offscreen captures and links so 99 offscreen captures and 79 offscreen links match the 1-visible baseline', () => {
+	it('culls offscreen captures so 99 offscreen captures match the 1-visible baseline', () => {
 		stubCanvasTheme();
 
 		const visibleCapture = makeCapture('cap-vis', 100, 100, 120, 60);
@@ -310,73 +303,30 @@ describe('renderWorkspaceCanvas', () => {
 		renderScene(baselineCtx, { captureGroups: [visibleCapture] });
 
 		const offscreenCaptures: CaptureGroup[] = [];
-		const offscreenLinks: CaptureLink[] = [];
 		for (let i = 0; i < 99; i++) {
 			const col = i % 10;
 			const row = Math.floor(i / 10);
 			offscreenCaptures.push(makeCapture(`cap-off-${i}`, 2000 + col * 220, 2000 + row * 140));
-			if (i > 0 && i <= 79) {
-				offscreenLinks.push({
-					id: `link-off-${i}`,
-					fromId: `cap-off-${i - 1}`,
-					toId: `cap-off-${i}`,
-					label: ''
-				});
-			}
 		}
-		const allCaptures = [visibleCapture, ...offscreenCaptures];
-		const chains = computeCaptureChains(allCaptures, offscreenLinks);
 
 		const culledCtx = makeMockCtx();
 		renderScene(culledCtx, {
-			captureGroups: allCaptures,
-			links: offscreenLinks,
-			chains
+			captureGroups: [visibleCapture, ...offscreenCaptures]
 		});
 
 		expect(culledCtx.save.mock.calls.length).toBe(baselineCtx.save.mock.calls.length);
 		expect(culledCtx.stroke.mock.calls.length).toBe(baselineCtx.stroke.mock.calls.length);
 		expect(culledCtx.roundRect.mock.calls.length).toBe(baselineCtx.roundRect.mock.calls.length);
-		expect(culledCtx.fillText.mock.calls.length).toBe(0);
-		expect(culledCtx.quadraticCurveTo.mock.calls.length).toBe(0);
-	});
-
-	it('keeps edge-touching capture badges and viewport-crossing links between offscreen captures visible', () => {
-		stubCanvasTheme();
-		const ctx = makeMockCtx();
-
-		// Tiny capture just left of viewport whose step badge (6 + 20 = 26px) protrudes into x >= 0
-		const edgeBadgeCapture = makeCapture('cap-edge-badge', -20, 100, 10, 40);
-		// Two offscreen captures on opposite sides of the viewport linked across it
-		const leftOff = makeCapture('cap-left', -400, 250, 120, 60);
-		const rightOff = makeCapture('cap-right', 1100, 250, 120, 60);
-		const links: CaptureLink[] = [
-			{ id: 'link-cross', fromId: 'cap-left', toId: 'cap-right', label: '' },
-			{ id: 'link-badge', fromId: 'cap-edge-badge', toId: 'cap-left', label: '' }
-		];
-		const captureGroups = [edgeBadgeCapture, leftOff, rightOff];
-		const chains = computeCaptureChains(captureGroups, links);
-
-		renderScene(ctx, { captureGroups, links, chains });
-
-		// Edge-touching capture badge is drawn
-		expect(ctx.fillText).toHaveBeenCalledTimes(1);
-		// Viewport-crossing link between leftOff and rightOff is drawn
-		expect(ctx.quadraticCurveTo).toHaveBeenCalled();
 	});
 
 	it('falls back to theme defaults when --canvas-* custom properties are empty or unevaluated', () => {
 		stubCanvasTheme({
 			'--canvas-dot-color': '',
 			'--canvas-selection-stroke': 'var(--md-sys-color-secondary)',
-			'--canvas-selection-fill': 'color-mix(in oklab, red 12%, transparent)',
-			'--canvas-chain-color': 'light-dark(#5d3fb8, #b594f6)'
+			'--canvas-selection-fill': 'color-mix(in oklab, red 12%, transparent)'
 		});
 		const ctx = makeMockCtx();
 		const c1 = makeCapture('c1', 40, 40, 120, 60);
-		const c2 = makeCapture('c2', 260, 40, 120, 60);
-		const links: CaptureLink[] = [{ id: 'l1', fromId: 'c1', toId: 'c2', label: '' }];
-		const chains = computeCaptureChains([c1, c2], links);
 
 		const strokeStyles: string[] = [];
 		const fillStyles: string[] = [];
@@ -389,16 +339,13 @@ describe('renderWorkspaceCanvas', () => {
 
 		renderScene(ctx, {
 			resolvedTheme: 'dark',
-			captureGroups: [c1, c2],
-			selectedCaptureSet: new Set(['c1']),
-			links,
-			chains
+			captureGroups: [c1],
+			selectedCaptureSet: new Set(['c1'])
 		});
 
 		expect(fillStyles).toContain('rgba(193, 190, 184, 0.2)');
 		expect(strokeStyles).toContain('#6dcce0');
 		expect(fillStyles).toContain('rgba(109, 204, 224, 0.12)');
-		expect(strokeStyles).toContain('#b594f6');
 	});
 
 	it('advances offscreen shrinkAnims while skipping draw calls and without mutating caller state', () => {
@@ -439,25 +386,6 @@ describe('renderWorkspaceCanvas', () => {
 		});
 		expect(needsMoreAfter).toBe(false);
 		expect(activeAnims['cap-anim']).toBeDefined();
-	});
-
-	it('caches stepNumberByCaptureId by chains reference across repeated frames', () => {
-		stubCanvasTheme();
-		const ctx = makeMockCtx();
-		const c1 = makeCapture('c1', 100, 100);
-		const c2 = makeCapture('c2', 300, 100);
-		const links: CaptureLink[] = [{ id: 'l1', fromId: 'c1', toId: 'c2', label: '' }];
-		const chains = computeCaptureChains([c1, c2], links);
-
-		const iterSpy = vi.spyOn(chains[0].nodeIndexById, Symbol.iterator);
-
-		for (let i = 0; i < 5; i++) {
-			renderScene(ctx, { captureGroups: [c1, c2], links, chains });
-		}
-
-		// Map built once for the chains reference and reused on subsequent frames
-		expect(iterSpy).toHaveBeenCalledTimes(1);
-		expect(ctx.fillText).toHaveBeenCalledTimes(10);
 	});
 
 	it('applies transient ctx.translate for dragged strokes and culls with shifted viewport bounds', () => {
@@ -634,22 +562,19 @@ describe('renderWorkspaceCanvas', () => {
 		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
 	});
 
-	it('blits cached backdrop without redrawing committed strokes during selectionRect and linkDrag frames', () => {
+	it('blits cached backdrop without redrawing committed strokes during selectionRect frames', () => {
 		stubCanvasTheme();
 		const backdropContexts = installMockOffscreenCanvas();
 
 		const ctx = makeMockCtx();
 		const committed = [makeStroke('s1', 50, 50), makeStroke('s2', 120, 120)];
 		const c1 = makeCapture('c1', 40, 40, 100, 60);
-		const c2 = makeCapture('c2', 260, 40, 100, 60);
 
-		// Initial idle frame builds the base backdrop once
-		renderScene(ctx, { strokes: committed, captureGroups: [c1, c2] });
+		renderScene(ctx, { strokes: committed, captureGroups: [c1] });
 		expect(backdropContexts).toHaveLength(1);
 		const backdropCtx = backdropContexts[0];
 		expect(backdropCtx.stroke).toHaveBeenCalledTimes(2);
 
-		// selectionRect drag frames: 0 committed stroke redraws, blits cached backdrop, draws selection box on main ctx
 		backdropCtx.stroke.mockClear();
 		backdropCtx.fillRect.mockClear();
 		ctx.drawImage.mockClear();
@@ -657,7 +582,7 @@ describe('renderWorkspaceCanvas', () => {
 		for (let i = 1; i <= 5; i++) {
 			renderScene(ctx, {
 				strokes: committed,
-				captureGroups: [c1, c2],
+				captureGroups: [c1],
 				selectionRect: { x: 20, y: 20, width: 40 * i, height: 30 * i }
 			});
 		}
@@ -666,28 +591,6 @@ describe('renderWorkspaceCanvas', () => {
 		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
 		expect(ctx.drawImage).toHaveBeenCalledTimes(5);
 		expect(ctx.roundRect).toHaveBeenCalled();
-
-		// linkDrag frames: 0 committed stroke redraws, blits cached backdrop, draws live arrow and highlights on main ctx
-		ctx.drawImage.mockClear();
-		ctx.quadraticCurveTo.mockClear();
-		for (let i = 1; i <= 5; i++) {
-			renderScene(ctx, {
-				strokes: committed,
-				captureGroups: [c1, c2],
-				linkDrag: {
-					fromId: 'c1',
-					currentWorld: { x: 160 + i * 20, y: 70 },
-					targetId: i === 5 ? 'c2' : null,
-					invalidTargetId: null
-				}
-			});
-		}
-		expect(backdropContexts).toHaveLength(1);
-		expect(backdropCtx.stroke).not.toHaveBeenCalled();
-		expect(backdropCtx.fillRect).not.toHaveBeenCalled();
-		expect(ctx.drawImage).toHaveBeenCalledTimes(5);
-		// 4 dashed frames (1 curve each) + 1 target-hovered frame (glow halo + main curve = 2)
-		expect(ctx.quadraticCurveTo).toHaveBeenCalledTimes(6);
 	});
 
 	it('caches static backdrop across stroke, image, and combined drags, hover/selection toggles, and drag end', () => {
@@ -814,7 +717,7 @@ describe('renderWorkspaceCanvas', () => {
 		expect(backdropCtx.drawImage).toHaveBeenCalledTimes(2);
 	});
 
-	it('keeps activeStroke below capture borders/badges and advances shrinkAnims while blitting cached backdrop', () => {
+	it('keeps activeStroke below capture borders and advances shrinkAnims while blitting cached backdrop', () => {
 		stubCanvasTheme();
 		installMockOffscreenCanvas();
 
@@ -826,14 +729,8 @@ describe('renderWorkspaceCanvas', () => {
 		ctx.roundRect.mockImplementation(() => {
 			callOrder.push('captureBorder');
 		});
-		ctx.fillText.mockImplementation(() => {
-			callOrder.push('captureBadge');
-		});
 
 		const c1 = makeCapture('c1', 40, 40, 120, 60);
-		const c2 = makeCapture('c2', 260, 40, 120, 60);
-		const links: CaptureLink[] = [{ id: 'l1', fromId: 'c1', toId: 'c2', label: '' }];
-		const chains = computeCaptureChains([c1, c2], links);
 		const now = performance.now();
 		const shrinkAnims: Record<string, ShrinkAnim | undefined> = {
 			c1: {
@@ -847,9 +744,7 @@ describe('renderWorkspaceCanvas', () => {
 		const needsMore = renderScene(ctx, {
 			strokes: [makeStroke('s1', 50, 50)],
 			activeStroke: makeStroke('s-active', 70, 70),
-			captureGroups: [c1, c2],
-			links,
-			chains,
+			captureGroups: [c1],
 			shrinkAnims
 		});
 
@@ -857,10 +752,8 @@ describe('renderWorkspaceCanvas', () => {
 		expect(ctx.drawImage).toHaveBeenCalledTimes(1);
 		const strokeIdx = callOrder.indexOf('activeStroke');
 		const borderIdx = callOrder.indexOf('captureBorder');
-		const badgeIdx = callOrder.indexOf('captureBadge');
 		expect(strokeIdx).toBeGreaterThanOrEqual(0);
 		expect(borderIdx).toBeGreaterThan(strokeIdx);
-		expect(badgeIdx).toBeGreaterThan(borderIdx);
 	});
 
 	it('renders rounded border frame for undecoded visible images and invalidates backdropCache mid-stroke once decoded', () => {

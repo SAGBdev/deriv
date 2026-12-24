@@ -625,77 +625,6 @@ describe('+page.svelte', () => {
 		expect(document.querySelectorAll('.capture-tab').length).toBe(0);
 	});
 
-	it('links two captures with an arrow into a cohesive multiline group with comments', async () => {
-		await page.viewport(1280, 800);
-		await render(Page);
-
-		await page.getByRole('button', { name: /^OCR settings:/ }).click();
-		await page.getByRole('combobox', { name: 'Default OCR provider' }).selectOptions('mock');
-		await page.getByRole('button', { name: 'Close settings' }).click();
-
-		await pasteTestImage(320, 180, 'chain-test.png');
-		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
-
-		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
-		const cx = stageRect.left + stageRect.width / 2;
-		const cy = stageRect.top + stageRect.height / 2;
-
-		// Create two capture regions over the pasted image
-		await dragCapture(cx - 120, cy - 60, cx - 20, cy - 10, 71);
-		await dragCapture(cx + 20, cy + 10, cx + 120, cy + 60, 72);
-		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
-
-		// Close individual popovers so both capture boxes are clear
-		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-		// Switch to Link mode and drag an arrow from capture 1 to capture 2
-		await page.getByRole('button', { name: 'Link' }).click();
-		const canvasEl = document.querySelector('canvas')!;
-		canvasEl.dispatchEvent(
-			new PointerEvent('pointerdown', {
-				clientX: cx - 70,
-				clientY: cy - 35,
-				button: 0,
-				pointerId: 73,
-				bubbles: true
-			})
-		);
-		canvasEl.dispatchEvent(
-			new PointerEvent('pointermove', {
-				clientX: cx + 70,
-				clientY: cy + 35,
-				button: 0,
-				pointerId: 73,
-				bubbles: true
-			})
-		);
-		canvasEl.dispatchEvent(
-			new PointerEvent('pointerup', {
-				clientX: cx + 70,
-				clientY: cy + 35,
-				button: 0,
-				pointerId: 73,
-				bubbles: true
-			})
-		);
-
-		// Joined group popover opens automatically docked inside the inspector without nested <aside>
-		const inspector = page.getByRole('complementary', { name: 'Workspace inspector' });
-		await expect.element(inspector).toBeVisible();
-		expect(inspector.element().querySelector('aside')).toBeNull();
-		await expect.element(inspector.getByText('2 linked')).toBeVisible();
-
-		// Edit step 1 comment and switch to Markdown format to verify comment renders
-		const commentInput = page.getByRole('textbox', { name: 'Step 1 comment' });
-		await commentInput.fill('apply product rule');
-		await page.getByRole('button', { name: 'Markdown' }).click();
-		await expect.element(inspector.getByText('apply product rule')).toBeVisible();
-
-		// Unlinking step 1 dissolves the 2-node chain and closes the group popover
-		await page.getByRole('button', { name: 'Unlink step 1' }).click();
-		await expect.poll(() => document.querySelector('.chain-popover')).toBeNull();
-	});
-
 	it('exposes skip link, h1, labeled main/canvas, clean landmarks, and mobile mode announcements', async () => {
 		await page.viewport(390, 844);
 		await render(LiveAnnouncer);
@@ -753,7 +682,7 @@ describe('+page.svelte', () => {
 
 		// Shortcut badges render via data-shortcut without polluting button text nodes
 		const shortcuts = Array.from(document.querySelectorAll('.tool-rail kbd.btn-shortcut'));
-		expect(shortcuts.length).toBeGreaterThanOrEqual(11);
+		expect(shortcuts.length).toBeGreaterThanOrEqual(10);
 		for (const kbd of shortcuts) {
 			expect(kbd.textContent?.trim()).toBe('');
 			expect(kbd.getAttribute('data-shortcut')).toBeTruthy();

@@ -17,15 +17,7 @@ export interface PersistedCaptureGroup {
 	modelLabel: string;
 	modelOverride?: OcrModelSelection | null;
 	latex: string;
-	comment?: string;
 	ocrNote: string | null;
-}
-
-export interface PersistedCaptureLink {
-	id: string;
-	fromId: string;
-	toId: string;
-	label: string;
 }
 
 export interface PersistedImageRef {
@@ -43,7 +35,6 @@ export interface PersistedCanvasState {
 	strokes: Stroke[];
 	camera: Camera;
 	captures: PersistedCaptureGroup[];
-	links: PersistedCaptureLink[];
 	images: PersistedCanvasImage[];
 	updatedAt: number;
 }
@@ -52,7 +43,6 @@ export interface SaveCanvasStateInput {
 	camera: Camera;
 	strokes: readonly Stroke[];
 	captures: readonly PersistedCaptureGroup[];
-	links: readonly PersistedCaptureLink[];
 	imageRefs: readonly PersistedImageRef[];
 }
 
@@ -61,7 +51,6 @@ interface StoredWorkspaceSnapshot {
 	camera: Camera;
 	strokes: Stroke[];
 	captures: PersistedCaptureGroup[];
-	links: PersistedCaptureLink[];
 	imageRefs: PersistedImageRef[];
 	updatedAt: number;
 }
@@ -102,19 +91,12 @@ const cloneCapture = (g: PersistedCaptureGroup): PersistedCaptureGroup => ({
 	modelLabel: g.modelLabel,
 	modelOverride: g.modelOverride ? { ...g.modelOverride } : null,
 	latex: g.latex,
-	comment: g.comment ?? '',
 	ocrNote: g.ocrNote
-});
-const cloneLink = (l: PersistedCaptureLink): PersistedCaptureLink => ({
-	id: l.id,
-	fromId: l.fromId,
-	toId: l.toId,
-	label: l.label
 });
 
 function parseSnapshot(value: unknown): StoredWorkspaceSnapshot | null {
 	if (!isRecord(value) || value.schemaVersion !== SCHEMA_VERSION) return null;
-	const { camera, strokes, captures, links, imageRefs, updatedAt } = value;
+	const { camera, strokes, captures, imageRefs, updatedAt } = value;
 	if (
 		!isRecord(camera) ||
 		!isFiniteNumber(camera.x) ||
@@ -123,7 +105,6 @@ function parseSnapshot(value: unknown): StoredWorkspaceSnapshot | null {
 		camera.zoom <= 0 ||
 		!Array.isArray(strokes) ||
 		!Array.isArray(captures) ||
-		!Array.isArray(links) ||
 		!Array.isArray(imageRefs)
 	) {
 		return null;
@@ -165,27 +146,7 @@ function parseSnapshot(value: unknown): StoredWorkspaceSnapshot | null {
 			modelLabel: c.modelLabel,
 			modelOverride: parseModelSelectionObject(c.modelOverride),
 			latex: c.latex,
-			comment: typeof c.comment === 'string' ? c.comment : '',
 			ocrNote: typeof c.ocrNote === 'string' ? c.ocrNote : null
-		});
-	}
-
-	const validLinks: PersistedCaptureLink[] = [];
-	for (const l of links) {
-		if (
-			!isRecord(l) ||
-			typeof l.id !== 'string' ||
-			typeof l.fromId !== 'string' ||
-			typeof l.toId !== 'string' ||
-			l.fromId === l.toId
-		) {
-			return null;
-		}
-		validLinks.push({
-			id: l.id,
-			fromId: l.fromId,
-			toId: l.toId,
-			label: typeof l.label === 'string' ? l.label : ''
 		});
 	}
 
@@ -200,7 +161,6 @@ function parseSnapshot(value: unknown): StoredWorkspaceSnapshot | null {
 		camera: { x: camera.x, y: camera.y, zoom: camera.zoom },
 		strokes: validStrokes,
 		captures: validCaptures,
-		links: validLinks,
 		imageRefs: validRefs,
 		updatedAt: isFiniteNumber(updatedAt) ? updatedAt : Date.now()
 	};
@@ -342,7 +302,6 @@ export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 			camera: snapshot.camera,
 			strokes: snapshot.strokes,
 			captures: snapshot.captures,
-			links: snapshot.links,
 			images,
 			updatedAt: snapshot.updatedAt
 		};
@@ -361,7 +320,6 @@ export async function saveCanvasState(snapshot: SaveCanvasStateInput): Promise<v
 		camera: { x: snapshot.camera.x, y: snapshot.camera.y, zoom: snapshot.camera.zoom },
 		strokes: snapshot.strokes.map(cloneStroke),
 		captures: snapshot.captures.map(cloneCapture),
-		links: snapshot.links.map(cloneLink),
 		imageRefs: snapshot.imageRefs.map((ref) => ({ id: ref.id, rect: cloneRect(ref.rect) })),
 		updatedAt: Date.now()
 	};

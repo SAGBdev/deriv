@@ -11,13 +11,6 @@ import {
 	collectStrokesForGroups as collectStrokesForGroupsPure,
 	materializePastedBundle
 } from './clipboard.ts';
-import { composeChainOutput } from './chain-format.ts';
-import {
-	computeCaptureChains,
-	hasDirectLink,
-	wouldCreateCycle,
-	type CaptureChain
-} from './graph.ts';
 import {
 	createHistorySnapshot as createSnapshotFromState,
 	pruneSelectionToSnapshot,
@@ -26,8 +19,6 @@ import {
 import {
 	type CanvasImage,
 	type CaptureGroup,
-	type CaptureLink,
-	type ChainFormat,
 	type CopiedCaptureBundle,
 	type HistorySnapshot
 } from './types.ts';
@@ -44,7 +35,6 @@ export interface RestoreSnapshotResult {
 	prunedSelection: {
 		selectedCaptureIds: string[];
 		selectedImageIds: string[];
-		selectedLinkId: string | null;
 	};
 }
 
@@ -53,14 +43,12 @@ export interface DeleteSelectionResult {
 	removedStrokeIds: string[];
 	removedImageIds: string[];
 	deletedCapturesCount: number;
-	linksChanged: boolean;
 }
 
 export interface PasteBundleResult {
 	strokes: Stroke[];
 	images: CanvasImage[];
 	captureGroups: CaptureGroup[];
-	links: CaptureLink[];
 }
 
 export function diffStrokes(
@@ -136,9 +124,6 @@ export class CanvasDocumentState {
 	redoCount = $state(0);
 	images = $state<CanvasImage[]>([]);
 	captureGroups = $state<CaptureGroup[]>([]);
-	links = $state<CaptureLink[]>([]);
-
-	private frozenChains = $state<CaptureChain[] | null>(null);
 
 	// Plain non-reactive array for 60fps pointer drawing without Svelte proxy overhead
 	private _strokes: Stroke[] = [];
@@ -149,12 +134,6 @@ export class CanvasDocumentState {
 	baseSceneVersion = 0;
 
 	readonly captureById = $derived(new SvelteMap(this.captureGroups.map((g) => [g.id, g])));
-	readonly chains = $derived.by<CaptureChain[]>(() => {
-		if (this.frozenChains !== null) {
-			return this.frozenChains;
-		}
-		return computeCaptureChains(this.captureGroups, this.links);
-	});
 	readonly hasContent = $derived(
 		this.strokeCount > 0 || this.captureGroups.length > 0 || this.images.length > 0
 	);
@@ -219,20 +198,11 @@ export class CanvasDocumentState {
 		this.baseSceneVersion += 1;
 	}
 
-	freezeChains(): void {
-		this.frozenChains = this.chains;
-	}
-
-	unfreezeChains(): void {
-		this.frozenChains = null;
-	}
-
 	createSnapshot(): HistorySnapshot {
 		return createSnapshotFromState({
 			strokes: this._strokes,
 			images: this.images,
-			captureGroups: this.captureGroups,
-			links: this.links
+			captureGroups: this.captureGroups
 		});
 	}
 
@@ -272,7 +242,6 @@ export class CanvasDocumentState {
 	undo(selection: {
 		selectedCaptureIds: readonly string[];
 		selectedImageIds: readonly string[];
-		selectedLinkId: string | null;
 	}): RestoreSnapshotResult | null {
 		const previous = this.undoStack.pop();
 		if (!previous) return null;
@@ -283,7 +252,6 @@ export class CanvasDocumentState {
 	redo(selection: {
 		selectedCaptureIds: readonly string[];
 		selectedImageIds: readonly string[];
-		selectedLinkId: string | null;
 	}): RestoreSnapshotResult | null {
 		const next = this.redoStack.pop();
 		if (!next) return null;
@@ -296,7 +264,6 @@ export class CanvasDocumentState {
 		selection: {
 			selectedCaptureIds: readonly string[];
 			selectedImageIds: readonly string[];
-			selectedLinkId: string | null;
 		}
 	): RestoreSnapshotResult {
 		const strokeDiff = diffStrokes(this._strokes, snapshot.strokes);
@@ -306,13 +273,11 @@ export class CanvasDocumentState {
 		this.images = snapshot.images;
 		this.baseSceneVersion += 1;
 		this.captureGroups = snapshot.captureGroups;
-		this.links = snapshot.links;
 
 		const prunedSelection = pruneSelectionToSnapshot(
 			snapshot,
 			selection.selectedCaptureIds,
-			selection.selectedImageIds,
-			selection.selectedLinkId
+			selection.selectedImageIds
 		);
 
 		this.undoCount = this.undoStack.length;
@@ -331,7 +296,6 @@ export class CanvasDocumentState {
 		images: CanvasImage[];
 		imageBlobs?: ReadonlyMap<string, Blob>;
 		captureGroups: CaptureGroup[];
-		links: CaptureLink[];
 	}): void {
 		this.setStrokes(state.strokes, false);
 		this.images = state.images;
@@ -345,7 +309,6 @@ export class CanvasDocumentState {
 		}
 		this.baseSceneVersion += 1;
 		this.captureGroups = state.captureGroups;
-		this.links = state.links.map((l) => ({ ...l }));
 	}
 
 	addImage(image: CanvasImage): void {
@@ -365,57 +328,11 @@ export class CanvasDocumentState {
 		return true;
 	}
 
-	updateCaptureComment(id: string, comment: string): boolean {
-		const group = this.captureById.get(id);
-		if (!group) return false;
-		group.comment = comment;
-		return true;
-	}
-
-	canCreateLink(fromId: string, toId: string): boolean {
-		if (fromId === toId) return false;
-		if (hasDirectLink(this.links, fromId, toId)) return false;
-		return !wouldCreateCycle(this.links, fromId, toId);
-	}
-
-	createLink(fromId: string, toId: string, label = ''): CaptureChain | null {
-		if (!this.canCreateLink(fromId, toId)) return null;
+	deleteCaptureGroup(id: string): boolean {
+		if (!this.captureById.has(id)) return false;
 		this.pushUndoSnapshot();
-		this.links.push({
-			id: crypto.randomUUID(),
-			fromId,
-			toId,
-			label
-		});
-		const nextChains = computeCaptureChains(this.captureGroups, this.links);
-		return (
-			nextChains.find(
-				(chain) => chain.nodeIndexById.has(fromId) && chain.nodeIndexById.has(toId)
-			) ?? null
-		);
-	}
-
-	deleteLink(linkId: string): boolean {
-		if (!this.links.some((l) => l.id === linkId)) return false;
-		this.pushUndoSnapshot();
-		this.links = this.links.filter((l) => l.id !== linkId);
-		return true;
-	}
-
-	unlinkCapture(captureId: string): boolean {
-		if (!this.links.some((l) => l.fromId === captureId || l.toId === captureId)) return false;
-		this.pushUndoSnapshot();
-		this.links = this.links.filter((l) => l.fromId !== captureId && l.toId !== captureId);
-		return true;
-	}
-
-	deleteCaptureGroup(id: string): { deleted: boolean; linksChanged: boolean } {
-		if (!this.captureById.has(id)) return { deleted: false, linksChanged: false };
-		this.pushUndoSnapshot();
-		const prevLinkCount = this.links.length;
 		this.captureGroups = this.captureGroups.filter((g) => g.id !== id);
-		this.links = this.links.filter((l) => l.fromId !== id && l.toId !== id);
-		return { deleted: true, linksChanged: this.links.length !== prevLinkCount };
+		return true;
 	}
 
 	collectCapturesForImages(images: readonly CanvasImage[]): CaptureGroup[] {
@@ -531,7 +448,6 @@ export class CanvasDocumentState {
 	deleteSelection(params: {
 		selectedCaptureIds: readonly string[];
 		selectedImageSet: ReadonlySet<string>;
-		selectedLinkId: string | null;
 	}): DeleteSelectionResult | null {
 		const selectedImages = this.images.filter((img) => params.selectedImageSet.has(img.id));
 		const attachedCaptures = this.collectCapturesForImages(selectedImages);
@@ -543,7 +459,7 @@ export class CanvasDocumentState {
 			deletedCaptureIds[g.id] = true;
 		}
 		const selectedCaptures = this.captureGroups.filter((g) => deletedCaptureIds[g.id]);
-		if (selectedCaptures.length === 0 && selectedImages.length === 0 && !params.selectedLinkId) {
+		if (selectedCaptures.length === 0 && selectedImages.length === 0) {
 			return null;
 		}
 
@@ -557,12 +473,7 @@ export class CanvasDocumentState {
 			}
 			this.removeStrokesByIds(removeStrokeIds, false);
 		}
-		const prevLinkCount = this.links.length;
 		this.captureGroups = this.captureGroups.filter((g) => !deletedCaptureIds[g.id]);
-		this.links = this.links.filter(
-			(l) =>
-				l.id !== params.selectedLinkId && !deletedCaptureIds[l.fromId] && !deletedCaptureIds[l.toId]
-		);
 		this.images = this.images.filter((img) => !params.selectedImageSet.has(img.id));
 		if (removeStrokes.length > 0 || selectedImages.length > 0) {
 			this.baseSceneVersion += 1;
@@ -572,8 +483,7 @@ export class CanvasDocumentState {
 			deletedCaptureIds,
 			removedStrokeIds,
 			removedImageIds: selectedImages.map((img) => img.id),
-			deletedCapturesCount: selectedCaptures.length,
-			linksChanged: this.links.length !== prevLinkCount
+			deletedCapturesCount: selectedCaptures.length
 		};
 	}
 
@@ -593,7 +503,6 @@ export class CanvasDocumentState {
 			this.baseSceneVersion += 1;
 		}
 		this.captureGroups.push(...pasted.captureGroups);
-		this.links.push(...pasted.links);
 		return pasted;
 	}
 
@@ -624,8 +533,7 @@ export class CanvasDocumentState {
 			selectedImageIds: params.selectedImageSet,
 			captureGroups: this.captureGroups,
 			selectedCaptureIds: params.selectedCaptureIds,
-			strokes: this._strokes,
-			links: this.links
+			strokes: this._strokes
 		});
 		if (!bundle) return false;
 		const prevCopiedSurfaces: DecodedImageSurface[] = [];
@@ -669,18 +577,6 @@ export class CanvasDocumentState {
 			...this.images.map((i) => i.rect),
 			...this.captureGroups.map((g) => g.rect)
 		];
-	}
-
-	getEligibleLinkTargets(fromId: string): CaptureGroup[] {
-		return this.captureGroups.filter((g) => this.canCreateLink(fromId, g.id));
-	}
-
-	composeChainText(chain: CaptureChain, format: ChainFormat): string {
-		const nodes = chain.orderedIds
-			.map((id) => this.captureById.get(id))
-			.filter((g): g is CaptureGroup => Boolean(g))
-			.map((g) => ({ latex: g.latex, comment: g.comment }));
-		return composeChainOutput(nodes, format);
 	}
 
 	getImageBlob = (imageId: string): Blob | undefined => {
@@ -830,7 +726,6 @@ export class CanvasDocumentState {
 		this.images = [];
 		this.baseSceneVersion += 1;
 		this.captureGroups = [];
-		this.links = [];
 		if (clearHistory) {
 			this.undoStack = [];
 			this.redoStack = [];

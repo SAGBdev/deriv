@@ -5,7 +5,6 @@
 		() => import('#lib/components/ocr/OcrSettingsPanel.svelte')
 	);
 	const capturePopover = createLazyComponent(() => import('./CapturePopover.svelte'));
-	const chainPopover = createLazyComponent(() => import('./ChainPopover.svelte'));
 </script>
 
 <script lang="ts">
@@ -16,11 +15,7 @@
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import { toastStore } from '#lib/ui/toast.svelte.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
-	import {
-		createCapturePopoverActions,
-		createChainPopoverActions,
-		type InspectorController
-	} from './contracts.ts';
+	import { createCapturePopoverActions, type InspectorController } from './contracts.ts';
 
 	interface Props {
 		controller: InspectorController;
@@ -69,7 +64,6 @@
 
 	const images = $derived(controller.images);
 	const captureGroups = $derived(controller.captureGroups);
-	const chains = $derived(controller.chains);
 	const outlineItemCount = $derived(captureGroups.length + images.length);
 	const captureIndexById = $derived(new Map(captureGroups.map((g, idx) => [g.id, idx + 1])));
 	const openCaptures = $derived(
@@ -77,18 +71,8 @@
 			(g) => controller.openCaptureSet.has(g.id) && controller.zoomedCaptureId !== g.id
 		)
 	);
-	const openChain = $derived(
-		controller.openChainId && controller.zoomedChainId !== controller.openChainId
-			? (chains.find((c) => c.id === controller.openChainId) ?? null)
-			: null
-	);
-	const openChainIndex = $derived.by(() => {
-		if (!openChain) return undefined;
-		const idx = chains.findIndex((c) => c.id === openChain.id);
-		return idx >= 0 ? idx + 1 : undefined;
-	});
 
-	const hasInspectorTarget = $derived(openChain !== null || openCaptures.length > 0);
+	const hasInspectorTarget = $derived(openCaptures.length > 0);
 	const hasActiveContent = $derived(settingsOpen || hasInspectorTarget || outlineExpanded);
 
 	const canWiden = $derived(width < MAX_WIDTH);
@@ -110,28 +94,7 @@
 	});
 
 	$effect(() => {
-		if (settingsOpen || outlineExpanded || !openChain || chainPopover.Component) return;
-		let cancelled = false;
-		void chainPopover.load().catch(() => {
-			if (cancelled) return;
-			controller.closeChainPopover();
-			toastStore.show('Could not load group inspector. Check your connection and try again.', {
-				tone: 'error'
-			});
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
-
-	$effect(() => {
-		if (
-			settingsOpen ||
-			outlineExpanded ||
-			openChain ||
-			openCaptures.length === 0 ||
-			capturePopover.Component
-		) {
+		if (settingsOpen || outlineExpanded || openCaptures.length === 0 || capturePopover.Component) {
 			return;
 		}
 		let cancelled = false;
@@ -212,13 +175,8 @@
 		outlineExpanded = false;
 		if (settingsOpen) {
 			onCloseSettings();
-		} else {
-			if (openChain) {
-				controller.closeChainPopover();
-			}
-			if (openCaptures.length > 0) {
-				controller.closePopover();
-			}
+		} else if (openCaptures.length > 0) {
+			controller.closePopover();
 		}
 		void restoreFocusAfterTick(
 			[
@@ -252,11 +210,6 @@
 			],
 			{ registry: focusRegistry }
 		);
-	}
-
-	function handleCloseDockedChain() {
-		controller.closeChainPopover();
-		restoreAfterDockedClose();
 	}
 
 	function handleCloseDockedCapture(id: string) {
@@ -421,7 +374,7 @@
 										}
 									})}
 							>
-								{openChain ? 'Group' : 'Inspector'}
+								Inspector
 							</button>
 						{/if}
 						<button
@@ -477,43 +430,12 @@
 					aria-labelledby={outlineExpanded ? outlineTabId : inspectorTabId}
 				>
 					{#if outlineExpanded}
-						{#if chains.length === 0 && captureGroups.length === 0 && images.length === 0}
+						{#if captureGroups.length === 0 && images.length === 0}
 							<p class="empty-outline">
 								No captures or images yet. Use Capture mode (<kbd>C</kbd>) or paste an image to
 								start.
 							</p>
 						{:else}
-							{#if chains.length > 0}
-								<section class="outline-section" aria-label="Linked groups">
-									<h2 class="ui-label outline-heading">Linked groups</h2>
-									<ul class="outline-list">
-										{#each chains as chain, idx (chain.id)}
-											<li>
-												<button
-													type="button"
-													class={[
-														'outline-item',
-														'chain-item',
-														{ active: controller.openChainId === chain.id }
-													]}
-													aria-current={controller.openChainId === chain.id ? 'true' : undefined}
-													onclick={() => {
-														outlineExpanded = false;
-														controller.focusChain(chain.id);
-													}}
-												>
-													<Icon name="link-2" size={13} />
-													<span class="outline-label">
-														Group {idx + 1} · {chain.orderedIds.length} steps
-													</span>
-													<Icon name="crosshair" size={12} class="jump-icon" />
-												</button>
-											</li>
-										{/each}
-									</ul>
-								</section>
-							{/if}
-
 							{#if captureGroups.length > 0}
 								<section class="outline-section" aria-label="Captures">
 									<h2 class="ui-label outline-heading">Captures</h2>
@@ -575,22 +497,6 @@
 								</section>
 							{/if}
 						{/if}
-					{:else if openChain}
-						{#if chainPopover.Component}
-							{@const ChainPopover = chainPopover.Component}
-							<ChainPopover
-								chain={openChain}
-								groupIndex={openChainIndex}
-								groups={captureGroups}
-								presentation="docked"
-								format={controller.chainFormat}
-								copied={controller.copiedChainId === openChain.id}
-								actions={{
-									...createChainPopoverActions(controller, openChain),
-									onClose: handleCloseDockedChain
-								}}
-							/>
-						{/if}
 					{:else if openCaptures.length > 0}
 						{#if capturePopover.Component}
 							{@const CapturePopover = capturePopover.Component}
@@ -621,9 +527,6 @@
 						{#if images.length > 0}
 							· {images.length} {images.length === 1 ? 'image' : 'images'}
 						{/if}
-						{#if chains.length > 0}
-							· {chains.length} {chains.length === 1 ? 'group' : 'groups'}
-						{/if}
 					</span>
 					{#if hasInspectorTarget}
 						<button
@@ -645,7 +548,7 @@
 		{@attach focusRegistry?.attach('inspector-reopen')}
 		onclick={reopenInspector}
 		aria-label={reopenAriaLabel}
-		title="Browse captures, images, and linked groups"
+		title="Browse captures and images"
 	>
 		<Icon name={captureGroups.length > 0 ? 'sigma' : 'image-plus'} size={14} />
 		<span>{outlineItemCount}</span>
@@ -821,12 +724,6 @@
 		border-color: var(--md-sys-color-secondary);
 		background: var(--md-sys-color-secondary-container);
 		color: var(--md-sys-color-secondary);
-	}
-
-	.outline-item.chain-item.active {
-		border-color: var(--md-sys-color-tertiary);
-		background: var(--md-sys-color-tertiary-container);
-		color: var(--md-sys-color-tertiary);
 	}
 
 	.outline-label {

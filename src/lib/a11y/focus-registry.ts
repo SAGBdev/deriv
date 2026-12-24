@@ -7,7 +7,6 @@ export type FocusTargetId =
 	| 'workspace-canvas'
 	| 'capture-drag-handle'
 	| 'image-drag-handle'
-	| 'capture-link-handle'
 	| 'capture-toggle'
 	| 'capture-toggle-selected'
 	| 'draft-primary'

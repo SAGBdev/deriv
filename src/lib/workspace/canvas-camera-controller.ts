@@ -97,7 +97,6 @@ export function focusCapture(rt: CameraRuntime, id: string): void {
 	const fitted = group ? rt.viewport.fitRects([group.rect]) : null;
 	if (!group || !fitted) return;
 	rt.state.selectSingleCapture(group.id);
-	rt.state.closeChainOverlays();
 	rt.state.openCapture(group.id);
 	setCamera(rt, fitted);
 }
@@ -107,16 +106,6 @@ export function focusImage(rt: CameraRuntime, id: string): void {
 	const fitted = image ? rt.viewport.fitRects([image.rect]) : null;
 	if (!image || !fitted) return;
 	rt.state.selectSingleImage(image.id);
-	rt.state.closeChainOverlays();
-	setCamera(rt, fitted);
-}
-
-export function focusChain(rt: CameraRuntime, chainId: string): void {
-	const chain = rt.doc.chains.find((c) => c.id === chainId);
-	const fitted = chain ? rt.viewport.fitRects([chain.bounds]) : null;
-	if (!chain || !fitted) return;
-	rt.state.openChain(chain.id);
-	rt.state.selectCaptures(chain.orderedIds);
 	setCamera(rt, fitted);
 }
 

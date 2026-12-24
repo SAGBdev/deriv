@@ -1,6 +1,6 @@
 import { rectsIntersect } from '#lib/canvas/geometry.ts';
 import type { Rect, Stroke } from '#lib/canvas/types.ts';
-import type { CanvasImage, CaptureGroup, CaptureLink, CopiedCaptureBundle } from './types.ts';
+import type { CanvasImage, CaptureGroup, CopiedCaptureBundle } from './types.ts';
 
 export function collectCapturesForImages(
 	selectedImages: readonly CanvasImage[],
@@ -43,7 +43,6 @@ export function buildCopiedCaptureBundle(params: {
 	captureGroups: readonly CaptureGroup[];
 	selectedCaptureIds: readonly string[];
 	strokes: readonly Stroke[];
-	links: readonly CaptureLink[];
 }): CopiedCaptureBundle | null {
 	const selectedImages = params.images.filter((img) => params.selectedImageIds.has(img.id));
 	const attachedCaptures = collectCapturesForImages(selectedImages, params.captureGroups);
@@ -87,7 +86,6 @@ export function buildCopiedCaptureBundle(params: {
 			modelLabel: g.modelLabel,
 			modelOverride: g.modelOverride ? { ...g.modelOverride } : null,
 			latex: g.latex,
-			comment: g.comment,
 			ocrNote: g.ocrNote
 		})),
 		images: selectedImages.map((img) => ({
@@ -95,10 +93,7 @@ export function buildCopiedCaptureBundle(params: {
 			rect: { ...img.rect },
 			canvas: img.canvas
 		})),
-		strokes: capturedStrokes,
-		links: params.links
-			.filter((l) => captureIds.has(l.fromId) && captureIds.has(l.toId))
-			.map((l) => ({ ...l }))
+		strokes: capturedStrokes
 	};
 }
 
@@ -110,7 +105,6 @@ export function materializePastedBundle(
 	strokes: Stroke[];
 	images: CanvasImage[];
 	captureGroups: CaptureGroup[];
-	links: CaptureLink[];
 } {
 	const dx = targetRect.x - bundle.bounds.x;
 	const dy = targetRect.y - bundle.bounds.y;
@@ -143,42 +137,22 @@ export function materializePastedBundle(
 		canvas: item.canvas
 	}));
 
-	const remappedIds = new Map<string, string>();
-	const captureGroups: CaptureGroup[] = bundle.items.map((item) => {
-		const id = createId();
-		remappedIds.set(item.sourceId, id);
-		return {
-			id,
-			rect: {
-				x: item.rect.x + dx,
-				y: item.rect.y + dy,
-				width: item.rect.width,
-				height: item.rect.height
-			},
-			modelLabel: item.modelLabel,
-			modelOverride: item.modelOverride ? { ...item.modelOverride } : null,
-			latex: item.latex,
-			comment: item.comment,
-			ocrNote: item.ocrNote,
-			ocrError: null,
-			ocrProgress: null,
-			isRecognizing: false
-		};
-	});
+	const captureGroups: CaptureGroup[] = bundle.items.map((item) => ({
+		id: createId(),
+		rect: {
+			x: item.rect.x + dx,
+			y: item.rect.y + dy,
+			width: item.rect.width,
+			height: item.rect.height
+		},
+		modelLabel: item.modelLabel,
+		modelOverride: item.modelOverride ? { ...item.modelOverride } : null,
+		latex: item.latex,
+		ocrNote: item.ocrNote,
+		ocrError: null,
+		ocrProgress: null,
+		isRecognizing: false
+	}));
 
-	const links: CaptureLink[] = [];
-	for (const link of bundle.links) {
-		const nextFrom = remappedIds.get(link.fromId);
-		const nextTo = remappedIds.get(link.toId);
-		if (nextFrom && nextTo) {
-			links.push({
-				id: createId(),
-				fromId: nextFrom,
-				toId: nextTo,
-				label: link.label
-			});
-		}
-	}
-
-	return { strokes, images, captureGroups, links };
+	return { strokes, images, captureGroups };
 }

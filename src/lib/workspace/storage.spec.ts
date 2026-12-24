@@ -31,7 +31,6 @@ function makeCapture(
 		modelLabel: 'Mock',
 		modelOverride: null,
 		latex: 'x^2',
-		comment: 'given',
 		ocrNote: null,
 		...overrides
 	};
@@ -175,14 +174,12 @@ describe('storage', () => {
 		const capture = makeCapture('c1', {
 			modelOverride: { providerId: 'onnx-worker', onnxPresetId: 'texify' }
 		});
-		const link = { id: 'l1', fromId: 'c1', toId: 'c2', label: 'simplify' };
 
 		expect(await saveCanvasImage('img-1', blob)).toBe(true);
 		await saveCanvasState({
 			camera: { x: 10, y: -5, zoom: 1.5 },
 			strokes: [stroke],
 			captures: [capture],
-			links: [link],
 			imageRefs: [{ id: 'img-1', rect: { x: 5, y: 15, width: 200, height: 100 } }]
 		});
 
@@ -195,7 +192,6 @@ describe('storage', () => {
 		expect(loaded?.camera).toEqual({ x: 10, y: -5, zoom: 1.5 });
 		expect(loaded?.strokes).toEqual([stroke]);
 		expect(loaded?.captures).toEqual([capture]);
-		expect(loaded?.links).toEqual([link]);
 		expect(loaded?.images).toEqual([
 			{ id: 'img-1', rect: { x: 5, y: 15, width: 200, height: 100 }, blob }
 		]);
@@ -212,7 +208,6 @@ describe('storage', () => {
 			camera: { x: 0, y: 0, zoom: 1 },
 			strokes: [],
 			captures: [],
-			links: [],
 			imageRefs: [
 				{ id: 'img-ok', rect: { x: 0, y: 0, width: 10, height: 10 } },
 				{ id: 'img-missing', rect: { x: 20, y: 0, width: 10, height: 10 } },
@@ -236,7 +231,6 @@ describe('storage', () => {
 			camera: { x: 50, y: 60, zoom: 2 },
 			strokes: [makeStroke('s1')],
 			captures: [],
-			links: [],
 			imageRefs: [{ id: 'img-1', rect: { x: 0, y: 0, width: 50, height: 50 } }]
 		});
 
@@ -279,7 +273,6 @@ describe('storage', () => {
 				camera: { x: 0, y: 0, zoom: 1 },
 				strokes: [],
 				captures: [],
-				links: [],
 				imageRefs: [],
 				updatedAt: Date.now()
 			},
@@ -289,7 +282,6 @@ describe('storage', () => {
 				camera: { x: 0, y: 0, zoom: 0 },
 				strokes: [],
 				captures: [],
-				links: [],
 				imageRefs: [],
 				updatedAt: Date.now()
 			},
@@ -298,7 +290,6 @@ describe('storage', () => {
 				camera: { x: 0, y: 0, zoom: 1 },
 				strokes: [{ id: 'bad-stroke' }],
 				captures: [],
-				links: [],
 				imageRefs: [],
 				updatedAt: Date.now()
 			}
@@ -332,7 +323,6 @@ describe('storage', () => {
 			camera: { x: 1, y: 2, zoom: 1 },
 			strokes: [makeStroke('s1')],
 			captures: [],
-			links: [],
 			imageRefs: [{ id: 'img-1', rect: { x: 0, y: 0, width: 10, height: 10 } }]
 		});
 

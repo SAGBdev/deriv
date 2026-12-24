@@ -7,9 +7,6 @@
 	const capturePopover = createLazyComponent(
 		() => import('#lib/components/workspace/CapturePopover.svelte')
 	);
-	const chainPopover = createLazyComponent(
-		() => import('#lib/components/workspace/ChainPopover.svelte')
-	);
 	const cameraCaptureModal = createLazyComponent(
 		() => import('#lib/components/shared/CameraCaptureModal.svelte')
 	);
@@ -20,10 +17,7 @@
 	import { provideFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import WorkspaceShell from '#lib/components/layout/WorkspaceShell.svelte';
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
-	import {
-		createCapturePopoverActions,
-		createChainPopoverActions
-	} from '#lib/components/workspace/contracts.ts';
+	import { createCapturePopoverActions } from '#lib/components/workspace/contracts.ts';
 	import InspectorPanel from '#lib/components/workspace/InspectorPanel.svelte';
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
 	import { getSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
@@ -175,12 +169,6 @@
 		globalModelSummary: ocrSettings.activeModelSummary,
 		modelOptions: ocrSettings.modelOptions
 	});
-	const zoomedChainIndex = $derived(
-		controller.zoomedChainId
-			? controller.chains.findIndex((c) => c.id === controller.zoomedChainId)
-			: -1
-	);
-	const zoomedChain = $derived(zoomedChainIndex >= 0 ? controller.chains[zoomedChainIndex] : null);
 	const hasZoomedCapture = $derived(
 		captureGroups.some(
 			(g) => controller.openCaptureSet.has(g.id) && controller.zoomedCaptureId === g.id
@@ -210,12 +198,6 @@
 		() => hasZoomedCapture,
 		() => controller.closePopover(),
 		'Could not load capture dialog. Check your connection and try again.'
-	);
-	loadLazyWhen(
-		chainPopover,
-		() => zoomedChain !== null,
-		() => controller.closeChainPopover(),
-		'Could not load group dialog. Check your connection and try again.'
 	);
 </script>
 
@@ -307,19 +289,6 @@
 					/>
 				{/if}
 			{/each}
-		{/if}
-
-		{#if zoomedChain && chainPopover.Component}
-			{@const ChainPopover = chainPopover.Component}
-			<ChainPopover
-				chain={zoomedChain}
-				groupIndex={zoomedChainIndex + 1}
-				groups={captureGroups}
-				presentation="modal"
-				format={controller.chainFormat}
-				copied={controller.copiedChainId === zoomedChain.id}
-				actions={createChainPopoverActions(controller, zoomedChain)}
-			/>
 		{/if}
 
 		{#if clearConfirmOpen && confirmDialog.Component}

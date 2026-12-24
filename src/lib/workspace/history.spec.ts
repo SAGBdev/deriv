@@ -6,13 +6,12 @@ import type { HistorySnapshot } from './types.ts';
 const makeGroup = (id: string) => createTestCaptureGroup(id, 0, 0, { width: 100, height: 50 });
 
 describe('history helpers', () => {
-	it('clones rects and links so mutations do not leak into snapshots', () => {
+	it('clones rects so mutations do not leak into snapshots', () => {
 		const group = makeGroup('g1');
 		const snapshot = createHistorySnapshot({
 			strokes: [],
 			images: [],
-			captureGroups: [group],
-			links: [{ id: 'l1', fromId: 'g1', toId: 'g2', label: '' }]
+			captureGroups: [group]
 		});
 		group.rect.x = 999;
 		expect(snapshot.captureGroups[0].rect.x).toBe(0);
@@ -26,8 +25,7 @@ describe('history helpers', () => {
 				createHistorySnapshot({
 					strokes: [],
 					images: [],
-					captureGroups: [makeGroup(`g${i}`)],
-					links: []
+					captureGroups: [makeGroup(`g${i}`)]
 				}),
 				3
 			);
@@ -39,14 +37,12 @@ describe('history helpers', () => {
 		const snapshot = createHistorySnapshot({
 			strokes: [],
 			images: [],
-			captureGroups: [makeGroup('g1')],
-			links: [{ id: 'l1', fromId: 'g1', toId: 'g2', label: '' }]
+			captureGroups: [makeGroup('g1')]
 		});
-		const pruned = pruneSelectionToSnapshot(snapshot, ['g1', 'missing'], ['img-1'], 'l-missing');
+		const pruned = pruneSelectionToSnapshot(snapshot, ['g1', 'missing'], ['img-1']);
 		expect(pruned).toEqual({
 			selectedCaptureIds: ['g1'],
-			selectedImageIds: [],
-			selectedLinkId: null
+			selectedImageIds: []
 		});
 	});
 });

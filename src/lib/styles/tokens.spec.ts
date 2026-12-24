@@ -128,7 +128,7 @@ function circularHueDistance(h1: number, h2: number): number {
 
 const tokens = parseRootTokens(TOKENS_CSS);
 const MODES = ['light', 'dark'] as const;
-const SEMANTIC_STATUSES = ['secondary', 'success', 'warning', 'error', 'tertiary'] as const;
+const SEMANTIC_STATUSES = ['secondary', 'success', 'warning', 'error'] as const;
 const SURFACES = [
 	'--md-sys-color-surface-dim',
 	'--md-sys-color-surface',
@@ -329,7 +329,6 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			'components/workspace/CaptureTabBar.svelte': [
 				['.capture-tab', '--md-sys-color-outline'],
 				['.capture-tab:hover:not(.selected, .error)', '--md-sys-color-outline-strong'],
-				['.link-target-btn', '--md-sys-color-outline'],
 				['.inline-btn', '--md-sys-color-outline'],
 				['.inline-btn:hover', '--md-sys-color-outline-strong']
 			],

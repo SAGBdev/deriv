@@ -86,7 +86,6 @@ describe('Workspace keyboard accessibility', () => {
 			['Write', 'W'],
 			['Erase', 'E'],
 			['Capture', 'C'],
-			['Link', 'L'],
 			['Clear', 'X'],
 			['Center on content', 'F'],
 			['Zoom out', '-'],
@@ -156,7 +155,7 @@ describe('Workspace keyboard accessibility', () => {
 			.toHaveAttribute('aria-checked', 'true');
 	});
 
-	it('supports keyboard/click move, inline link picker, canvas pan controls, scrollable math, and roving tabs/radios', async () => {
+	it('supports keyboard/click move, canvas pan controls, scrollable math, and roving tabs/radios', async () => {
 		await page.viewport(1280, 800);
 		await render(AppPage);
 
@@ -233,18 +232,6 @@ describe('Workspace keyboard accessibility', () => {
 		// Undo reverts the nudge
 		await page.getByRole('button', { name: 'Undo' }).click();
 		expect(Math.round(firstTabAnchor.getBoundingClientRect().left)).toBe(Math.round(leftBefore));
-
-		// Inline Link picker links the two captures without dragging
-		const linkBtns = page.getByRole('button', { name: 'Link capture 1 to another capture' });
-		await linkBtns.first().click();
-		const linkPicker = page.getByRole('group', {
-			name: 'Select target capture to link from capture 1'
-		});
-		await expect.element(linkPicker).toBeVisible();
-		await linkPicker.getByRole('button', { name: /Capture 2/i }).click();
-		await expect
-			.element(page.getByRole('button', { name: /Toggle joined group of 2 captures/i }))
-			.toBeVisible();
 
 		// Canvas focusable + Arrow-key panning + pan button cluster
 		const canvasEl = document.querySelector('canvas')!;

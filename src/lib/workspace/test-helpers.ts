@@ -38,7 +38,6 @@ export function createTestCaptureGroup(
 		modelLabel: 'Mock',
 		modelOverride: null,
 		latex: 'x',
-		comment: '',
 		ocrNote: null,
 		ocrError: null,
 		ocrProgress: null,

@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeCaptureChains } from './graph.ts';
 import { CanvasDocumentState, diffImages, diffStrokes } from './canvas-document-state.svelte.ts';
 import { createTestCaptureGroup, createTestImage, createTestStroke } from './test-helpers.ts';
-
-vi.mock('./graph.ts', { spy: true });
 
 const makeStroke = createTestStroke;
 const makeGroup = createTestCaptureGroup;
@@ -40,31 +37,6 @@ describe('CanvasDocumentState', () => {
 		expect(doc.hasContent).toBe(false);
 	});
 
-	it('defers computeCaptureChains when chains are frozen without mutating state in $derived.by', () => {
-		const spy = vi.mocked(computeCaptureChains);
-		spy.mockClear();
-
-		const doc = new CanvasDocumentState();
-		const g1 = makeGroup('g1', 10, 10);
-		const g2 = makeGroup('g2', 200, 10);
-		doc.captureGroups = [g1, g2];
-		doc.links = [{ id: 'l1', fromId: 'g1', toId: 'g2', label: '' }];
-
-		expect(doc.chains).toHaveLength(1);
-
-		doc.freezeChains();
-		spy.mockClear();
-		for (let i = 1; i <= 5; i++) {
-			doc.captureGroups[0].rect = { x: 10 + i * 10, y: 10, width: 100, height: 60 };
-			expect(doc.chains).toHaveLength(1);
-		}
-		expect(spy).not.toHaveBeenCalled();
-
-		doc.unfreezeChains();
-		expect(doc.chains).toHaveLength(1);
-		expect(spy).toHaveBeenCalledTimes(1);
-	});
-
 	it('supports undo/redo with accurate stroke and image snapshot diffing', () => {
 		const doc = new CanvasDocumentState();
 		const s1 = makeStroke('s1', 10, 10);
@@ -79,8 +51,7 @@ describe('CanvasDocumentState', () => {
 
 		const undoResult = doc.undo({
 			selectedCaptureIds: [],
-			selectedImageIds: ['i1'],
-			selectedLinkId: null
+			selectedImageIds: ['i1']
 		});
 		expect(undoResult).not.toBeNull();
 		expect(undoResult!.strokeDiff.removedIds).toEqual(['s2']);
@@ -92,8 +63,7 @@ describe('CanvasDocumentState', () => {
 
 		const redoResult = doc.redo({
 			selectedCaptureIds: [],
-			selectedImageIds: ['i1'],
-			selectedLinkId: null
+			selectedImageIds: ['i1']
 		});
 		expect(redoResult).not.toBeNull();
 		expect(redoResult!.strokeDiff.changedIds).toEqual(['s2']);
@@ -134,11 +104,11 @@ describe('CanvasDocumentState', () => {
 		expect(doc.getImageBlob('i1')).toBe(blob);
 
 		// Undo preserves blob lookup without mutating snapshots
-		doc.undo({ selectedCaptureIds: [], selectedImageIds: [], selectedLinkId: null });
+		doc.undo({ selectedCaptureIds: [], selectedImageIds: [] });
 		expect(doc.getImageBlob('i1')).toBe(blob);
 
 		// Redo still sees the same blob
-		doc.redo({ selectedCaptureIds: [], selectedImageIds: [], selectedLinkId: null });
+		doc.redo({ selectedCaptureIds: [], selectedImageIds: [] });
 		expect(doc.getImageBlob('i1')).toBe(blob);
 
 		// Copy, delete live image, and paste: pasted image gets its own cloned registry entry
@@ -150,8 +120,7 @@ describe('CanvasDocumentState', () => {
 		).toBe(true);
 		doc.deleteSelection({
 			selectedCaptureIds: [],
-			selectedImageSet: new Set(['i1']),
-			selectedLinkId: null
+			selectedImageSet: new Set(['i1'])
 		});
 		expect(doc.images).toHaveLength(0);
 		// Still referenced by undo snapshot and clipboard bundle
@@ -198,7 +167,7 @@ describe('CanvasDocumentState', () => {
 		expect(doc.captureGroups[0].rect.x).toBe(120);
 		expect(doc.strokes[0].points[0].x).toBe(130);
 
-		doc.undo({ selectedCaptureIds: [], selectedImageIds: [], selectedLinkId: null });
+		doc.undo({ selectedCaptureIds: [], selectedImageIds: [] });
 		expect(doc.captureGroups[0].rect.x).toBe(100);
 		expect(doc.strokes[0].points[0].x).toBe(110);
 	});
@@ -241,24 +210,20 @@ describe('CanvasDocumentState', () => {
 		const g1 = makeGroup('g1', 10, 10);
 		const g2 = makeGroup('g2', 200, 10);
 		doc.captureGroups = [g1, g2];
-		doc.links = [{ id: 'l1', fromId: 'g1', toId: 'g2', label: 'next' }];
 
-		expect(doc.deleteCaptureGroup('missing')).toEqual({ deleted: false, linksChanged: false });
+		expect(doc.deleteCaptureGroup('missing')).toBe(false);
 		expect(doc.undoCount).toBe(0);
 
-		expect(doc.deleteCaptureGroup('g1')).toEqual({ deleted: true, linksChanged: true });
+		expect(doc.deleteCaptureGroup('g1')).toBe(true);
 		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g2']);
-		expect(doc.links).toHaveLength(0);
 		expect(doc.undoCount).toBe(1);
 
 		const restored = doc.undo({
 			selectedCaptureIds: [],
-			selectedImageIds: [],
-			selectedLinkId: null
+			selectedImageIds: []
 		});
 		expect(restored).not.toBeNull();
 		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g1', 'g2']);
-		expect(doc.links).toEqual([{ id: 'l1', fromId: 'g1', toId: 'g2', label: 'next' }]);
 	});
 
 	it('nudges an image together with attached captures and strokes, and supports undo', () => {

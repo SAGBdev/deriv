@@ -30,7 +30,6 @@ describe('resolveWorkspaceCommand', () => {
 	it('maps mode switching keys and guards unmodified shortcuts', () => {
 		expect(resolveWorkspaceCommand(key({ key: 's' }))).toEqual({ type: 'mode', mode: 'select' });
 		expect(resolveWorkspaceCommand(key({ key: 's', ctrlKey: true }))).toBeNull();
-		expect(resolveWorkspaceCommand(key({ key: 'l' }))).toEqual({ type: 'mode', mode: 'link' });
 		expect(resolveWorkspaceCommand(key({ key: 'f' }))).toEqual({ type: 'fit-all' });
 		expect(resolveWorkspaceCommand(key({ key: 'x', altKey: true }))).toBeNull();
 	});
@@ -49,7 +48,7 @@ describe('resolveWorkspaceCommand', () => {
 		expect(
 			resolveWorkspaceCommand(key({ key: ' ', code: 'Space' }), { isInteractiveTarget: true })
 		).toBeNull();
-		for (const ch of ['s', 'w', 'e', 'c', 'l', 'x', 'f', '0', '[', '+', '=', '-']) {
+		for (const ch of ['s', 'w', 'e', 'c', 'x', 'f', '0', '[', '+', '=', '-']) {
 			expect(resolveWorkspaceCommand(key({ key: ch }), { isInteractiveTarget: true })).toBeNull();
 		}
 		expect(
@@ -58,7 +57,7 @@ describe('resolveWorkspaceCommand', () => {
 	});
 
 	it('disables single-character shortcuts when singleKeyShortcuts is false while keeping modifiers and pan-hold', () => {
-		for (const ch of ['s', 'w', 'e', 'c', 'l', 'x', 'f', '0', '[', '+', '=', '-']) {
+		for (const ch of ['s', 'w', 'e', 'c', 'x', 'f', '0', '[', '+', '=', '-']) {
 			expect(resolveWorkspaceCommand(key({ key: ch }), { singleKeyShortcuts: false })).toBeNull();
 		}
 		expect(

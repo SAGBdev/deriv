@@ -10,14 +10,13 @@ import {
 	type PersistedCaptureGroup,
 	type SaveCanvasStateInput
 } from './storage.ts';
-import type { CanvasImage, CaptureGroup, CaptureLink } from './types.ts';
+import type { CanvasImage, CaptureGroup } from './types.ts';
 
 export interface PersistenceSourceState {
 	camera: Camera;
 	strokes: readonly Stroke[];
 	images: readonly CanvasImage[];
 	captureGroups: readonly CaptureGroup[];
-	links: readonly CaptureLink[];
 }
 
 export interface HydratedCanvasState {
@@ -26,7 +25,6 @@ export interface HydratedCanvasState {
 	images: CanvasImage[];
 	imageBlobs: Map<string, Blob>;
 	captureGroups: CaptureGroup[];
-	links: CaptureLink[];
 }
 
 export interface CanvasPersistenceDependencies {
@@ -49,7 +47,6 @@ function hydratePersistedCapture(item: PersistedCaptureGroup): CaptureGroup {
 		modelLabel: item.modelLabel,
 		modelOverride: item.modelOverride ? { ...item.modelOverride } : null,
 		latex: item.latex,
-		comment: item.comment ?? '',
 		ocrNote: item.ocrNote,
 		ocrError: null,
 		ocrProgress: null,
@@ -113,7 +110,6 @@ export class CanvasPersistenceManager {
 			camera: state.camera,
 			strokes: [...state.strokes],
 			captures: state.captureGroups,
-			links: state.links,
 			imageRefs: state.images.map(({ id, rect }) => ({ id, rect }))
 		};
 		void this.enqueueWrite(() => this.saveState(snapshot)).catch(() => {});
@@ -195,8 +191,7 @@ export class CanvasPersistenceManager {
 			strokes: saved.strokes,
 			images,
 			imageBlobs,
-			captureGroups: saved.captures.map(hydratePersistedCapture),
-			links: saved.links.map((l) => ({ ...l }))
+			captureGroups: saved.captures.map(hydratePersistedCapture)
 		};
 	}
 

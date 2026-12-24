@@ -24,15 +24,8 @@ import {
 	computeViewportTiledRect,
 	fitImageSizeToViewport
 } from './canvas-viewport-adapter.ts';
-import type { CaptureChain } from './graph.ts';
 import { renderWorkspaceCanvas } from './renderer.ts';
-import type {
-	CanvasControllerHost,
-	CanvasImage,
-	CaptureGroup,
-	ChainFormat,
-	WorkspaceMode
-} from './types.ts';
+import type { CanvasControllerHost, CanvasImage, CaptureGroup, WorkspaceMode } from './types.ts';
 import { ViewportImageDecoder } from './viewport-image-decoder.ts';
 import type { WorkspaceRuntime } from './workspace-runtime.ts';
 
@@ -57,10 +50,7 @@ export class CanvasController {
 	private draftCaptureSettledHandler:
 		| ((outcome: DraftCaptureOutcome, group: CaptureGroup | null, announceCancel: boolean) => void)
 		| null = null;
-	private readonly copyTimers: Record<'capture' | 'chain', ReturnType<typeof setTimeout> | null> = {
-		capture: null,
-		chain: null
-	};
+	private copyTimer: ReturnType<typeof setTimeout> | null = null;
 
 	get strokeCount() {
 		return this.doc.strokeCount;
@@ -76,9 +66,6 @@ export class CanvasController {
 	}
 	get captureGroups() {
 		return this.doc.captureGroups;
-	}
-	get chains() {
-		return this.doc.chains;
 	}
 	get hasContent() {
 		return this.doc.hasContent;
@@ -102,18 +89,6 @@ export class CanvasController {
 	get selectedImageSet(): ReadonlySet<string> {
 		return this.ui.selectedImageSet;
 	}
-	get openChainId() {
-		return this.ui.openChainId;
-	}
-	get zoomedChainId() {
-		return this.ui.zoomedChainId;
-	}
-	get chainFormat() {
-		return this.ui.chainFormat;
-	}
-	get copiedChainId() {
-		return this.ui.copiedChainId;
-	}
 	get openCaptureSet(): ReadonlySet<string> {
 		return this.ui.openCaptureSet;
 	}
@@ -131,9 +106,6 @@ export class CanvasController {
 	}
 	get movingImageId() {
 		return this.ui.movingImageId;
-	}
-	get linkingFromCaptureId() {
-		return this.ui.linkingFromCaptureId;
 	}
 	get draftCaptureRect() {
 		return this.ui.draftCaptureRect;
@@ -177,8 +149,7 @@ export class CanvasController {
 				camera: this.ui.camera,
 				strokes: this.doc.strokes,
 				images: this.doc.images,
-				captureGroups: this.doc.captureGroups,
-				links: this.doc.links
+				captureGroups: this.doc.captureGroups
 			})
 		});
 		this.ocr = new CanvasOcrRunner({
@@ -242,13 +213,8 @@ export class CanvasController {
 					selectedCaptureSet: this.ui.selectedCaptureSet,
 					openCaptureSet: this.ui.openCaptureSet,
 					hoveredCaptureId: this.ui.hoveredCaptureId,
-					links: this.doc.links,
-					chains: this.doc.chains,
-					selectedLinkId: this.ui.selectedLinkId,
-					hoveredLinkId: this.ui.hoveredLinkId,
 					baseSceneVersion: this.doc.baseSceneVersion,
 					activeStroke: pointerOverlay.activeStroke,
-					linkDrag: pointerOverlay.linkDrag,
 					draggedStrokeOffset: pointerOverlay.draggedStrokeOffset,
 					draggedImageOffset: pointerOverlay.draggedImageOffset,
 					shrinkAnims: this.draftCapture.getShrinkAnims(),
@@ -276,8 +242,6 @@ export class CanvasController {
 			runCaptureGroup: (g) => this.ocr.runCaptureGroup(g),
 			exitMoveMode: (announceExit = true) =>
 				selectionModes.exitMoveMode(this.runtime, announceExit),
-			cancelLinkPicker: (announceCancel = true) =>
-				selectionModes.cancelLinkPicker(this.runtime, announceCancel),
 			onDraftCaptureSettled: (outcome, group, announceCancel) => {
 				this.draftCaptureSettledHandler?.(outcome, group, announceCancel);
 			}
@@ -291,11 +255,6 @@ export class CanvasController {
 			...this.runtime,
 			createCaptureFromRect: (rect, options) =>
 				this.draftCapture.createCaptureFromRect(rect, options),
-			createLink: (fromId, toId, label) =>
-				selectionModes.createLink(this.runtime, fromId, toId, label),
-			completeLinkSelection: (toId) => selectionModes.completeLinkSelection(this.runtime, toId),
-			cancelLinkPicker: (announceCancel) =>
-				selectionModes.cancelLinkPicker(this.runtime, announceCancel),
 			toggleCapturePopover: this.toggleCapturePopover,
 			flushSync
 		});
@@ -324,7 +283,6 @@ export class CanvasController {
 				nudgeCapture: this.nudgeCapture,
 				nudgeImage: this.nudgeImage,
 				exitMoveMode: this.exitMoveMode,
-				cancelLinkPicker: this.cancelLinkPicker,
 				handleEscapeOverlayOrSelection: () =>
 					selectionModes.handleEscapeOverlayOrSelection(this.runtime)
 			},
@@ -418,9 +376,6 @@ export class CanvasController {
 	updateCaptureLatex = (id: string, latex: string) => {
 		if (this.doc.updateCaptureLatex(id, latex)) this.persistence.schedulePersist();
 	};
-	updateCaptureComment = (id: string, comment: string) => {
-		if (this.doc.updateCaptureComment(id, comment)) this.persistence.schedulePersist();
-	};
 	toggleMoveMode = (id: string) => selectionModes.toggleMoveMode(this.runtime, id);
 	toggleImageMoveMode = (id: string) => selectionModes.toggleImageMoveMode(this.runtime, id);
 	exitMoveMode = (announceExit = true) => selectionModes.exitMoveMode(this.runtime, announceExit);
@@ -437,25 +392,15 @@ export class CanvasController {
 		this.persistence.schedulePersist();
 	};
 
-	toggleLinkPicker = (fromId: string) => selectionModes.toggleLinkPicker(this.runtime, fromId);
-	cancelLinkPicker = (announceCancel = true) =>
-		selectionModes.cancelLinkPicker(this.runtime, announceCancel);
-	getEligibleLinkTargets = (fromId: string) => this.doc.getEligibleLinkTargets(fromId);
-	completeLinkSelection = (toId: string) =>
-		selectionModes.completeLinkSelection(this.runtime, toId);
-	deleteLink = (linkId: string) => selectionModes.deleteLink(this.runtime, linkId);
-	unlinkCapture = (captureId: string) => selectionModes.unlinkCapture(this.runtime, captureId);
+	private clearCopyTimer() {
+		if (this.copyTimer !== null) {
+			clearTimeout(this.copyTimer);
+			this.copyTimer = null;
+		}
+	}
 
-	toggleChainPopover = (chainId: string) => this.ui.toggleChainPopover(chainId);
-	closeChainPopover = () => this.ui.closeChainOverlays();
-	toggleChainZoom = (chainId: string) => this.ui.toggleChainZoom(chainId);
-	setChainFormat = (format: ChainFormat) => this.ui.setChainFormat(format);
-	private async copyTextWithFeedback(
-		text: string,
-		kind: 'capture' | 'chain',
-		id: string,
-		successMessage: string
-	) {
+	copyForLlm = async (group: CaptureGroup) => {
+		const text = group.latex.trim() ? formatForLlm(group.latex) : '';
 		if (!text.trim()) return;
 		try {
 			await (this.host.writeClipboardText ?? browserWriteClipboardText)(text);
@@ -466,30 +411,13 @@ export class CanvasController {
 			return;
 		}
 		if (this.disposed) return;
-		announcePolite(successMessage);
-		if (kind === 'chain') {
-			this.ui.setCopiedChainId(id);
-		} else {
-			this.ui.setCopiedCaptureId(id);
-		}
-		const prevTimer = this.copyTimers[kind];
-		if (prevTimer !== null) clearTimeout(prevTimer);
-		this.copyTimers[kind] = setTimeout(() => {
-			this.copyTimers[kind] = null;
-			if (kind === 'chain') {
-				this.ui.clearCopiedChainIdIf(id);
-			} else {
-				this.ui.clearCopiedCaptureIdIf(id);
-			}
+		announcePolite('Copied LaTeX for LLM to clipboard.');
+		this.ui.setCopiedCaptureId(group.id);
+		this.clearCopyTimer();
+		this.copyTimer = setTimeout(() => {
+			this.copyTimer = null;
+			this.ui.clearCopiedCaptureIdIf(group.id);
 		}, 1500);
-	}
-	copyChainOutput = async (chain: CaptureChain) => {
-		await this.copyTextWithFeedback(
-			this.doc.composeChainText(chain, this.ui.chainFormat),
-			'chain',
-			chain.id,
-			'Copied joined group output to clipboard.'
-		);
 	};
 
 	toggleCapturePopover = (id: string) => {
@@ -514,18 +442,9 @@ export class CanvasController {
 
 	deleteSelectedCaptureGroups = () => {
 		if (!this.ui.hasSelection) return;
-		if (
-			this.ui.selectedLinkId &&
-			this.ui.selectedCaptureIds.length === 0 &&
-			this.ui.selectedImageIds.length === 0
-		) {
-			this.deleteLink(this.ui.selectedLinkId);
-			return;
-		}
 		const result = this.doc.deleteSelection({
 			selectedCaptureIds: this.ui.selectedCaptureIds,
-			selectedImageSet: this.ui.selectedImageSet,
-			selectedLinkId: this.ui.selectedLinkId
+			selectedImageSet: this.ui.selectedImageSet
 		});
 		if (!result) return;
 		for (const id of Object.keys(result.deletedCaptureIds)) {
@@ -541,8 +460,7 @@ export class CanvasController {
 		this.persistence.schedulePersist();
 	};
 	deleteCaptureGroup = (id: string) => {
-		const { deleted } = this.doc.deleteCaptureGroup(id);
-		if (!deleted) return;
+		if (!this.doc.deleteCaptureGroup(id)) return;
 		this.ocr.abortCapture(id);
 		this.draftCapture.clearShrinkAnim(id);
 		this.ui.removeCaptureFromSelection(id);
@@ -581,8 +499,7 @@ export class CanvasController {
 		if (!pasted) return;
 		this.ui.setSelection({
 			selectedCaptureIds: pasted.captureGroups.map((g) => g.id),
-			selectedImageIds: pasted.images.map((i) => i.id),
-			selectedLinkId: null
+			selectedImageIds: pasted.images.map((i) => i.id)
 		});
 		this.scheduleRender();
 		for (const img of pasted.images) {
@@ -644,8 +561,7 @@ export class CanvasController {
 		const prevCaptureIds = this.doc.captureGroups.map((g) => g.id);
 		const result = this.doc[dir]({
 			selectedCaptureIds: this.ui.selectedCaptureIds,
-			selectedImageIds: this.ui.selectedImageIds,
-			selectedLinkId: this.ui.selectedLinkId
+			selectedImageIds: this.ui.selectedImageIds
 		});
 		if (!result) return;
 		for (const id of prevCaptureIds) {
@@ -669,15 +585,6 @@ export class CanvasController {
 	}
 	undo = () => this.restoreHistory('undo');
 	redo = () => this.restoreHistory('redo');
-	private clearCopyTimers() {
-		for (const kind of ['capture', 'chain'] as const) {
-			const timer = this.copyTimers[kind];
-			if (timer !== null) {
-				clearTimeout(timer);
-				this.copyTimers[kind] = null;
-			}
-		}
-	}
 	clearCanvas = () => {
 		if (!this.hasContent) return;
 		this.doc.pushUndoSnapshot();
@@ -686,7 +593,7 @@ export class CanvasController {
 		this.input.resetTransientState();
 		this.draftCapture.resetTransientState();
 		cameraActions.clearZoomAnnounceTimer(this.zoomTimer);
-		this.clearCopyTimers();
+		this.clearCopyTimer();
 		this.ui.resetTransientUiState();
 		this.scheduleRender();
 		if (removedImageIds.length > 0) {
@@ -702,7 +609,7 @@ export class CanvasController {
 		this.input.resetTransientState();
 		this.draftCapture.resetTransientState();
 		cameraActions.clearZoomAnnounceTimer(this.zoomTimer);
-		this.clearCopyTimers();
+		this.clearCopyTimer();
 		this.ui.resetTransientUiState();
 		this.ui.resetCamera();
 		this.scheduleRender();
@@ -716,22 +623,9 @@ export class CanvasController {
 	fitAllContent = () => cameraActions.fitAllContent(this.runtime, this.zoomTimer);
 	focusCapture = (id: string) => cameraActions.focusCapture(this.runtime, id);
 	focusImage = (id: string) => cameraActions.focusImage(this.runtime, id);
-	focusChain = (chainId: string) => cameraActions.focusChain(this.runtime, chainId);
 	closePopover = (id?: string) => selectionModes.closePopover(this.runtime, id);
-	copyForLlm = async (group: CaptureGroup) => {
-		await this.copyTextWithFeedback(
-			group.latex.trim() ? formatForLlm(group.latex) : '',
-			'capture',
-			group.id,
-			'Copied LaTeX for LLM to clipboard.'
-		);
-	};
 
 	consumeLastHandleDragMoved = () => this.input.consumeLastHandleDragMoved();
-	consumeLastLinkDragMoved = () => this.input.consumeLastLinkDragMoved();
-	startHandleLinkDrag = (e: PointerEvent, g: CaptureGroup) => this.input.startHandleLinkDrag(e, g);
-	moveHandleLinkDrag = (e: PointerEvent) => this.input.moveHandleLinkDrag(e);
-	finishHandleLinkDrag = (e: PointerEvent) => this.input.finishHandleLinkDrag(e);
 	startHandleDrag = (e: PointerEvent, g: CaptureGroup) => this.input.startHandleDrag(e, g);
 	startImageHandleDrag = (e: PointerEvent, img: CanvasImage) =>
 		this.input.startImageHandleDrag(e, img);
@@ -759,6 +653,6 @@ export class CanvasController {
 		cameraActions.clearZoomAnnounceTimer(this.zoomTimer);
 		this.ocr.abortAll();
 		this.persistence.flush();
-		this.clearCopyTimers();
+		this.clearCopyTimer();
 	};
 }

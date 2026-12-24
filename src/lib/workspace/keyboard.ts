@@ -113,9 +113,6 @@ export function resolveWorkspaceCommand(
 	if (lower === 'c') {
 		return { type: 'mode', mode: 'capture' };
 	}
-	if (lower === 'l') {
-		return { type: 'mode', mode: 'link' };
-	}
 	if (lower === 'x') {
 		return { type: 'request-clear' };
 	}

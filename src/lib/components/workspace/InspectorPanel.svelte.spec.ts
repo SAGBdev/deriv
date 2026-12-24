@@ -7,7 +7,6 @@ import {
 	resetSharedOcrSettingsStore
 } from '#lib/ocr/settings.svelte.ts';
 import '#lib/styles/index.css';
-import { computeCaptureChains } from '#lib/workspace/graph.ts';
 import { createTestCaptureGroup, createTestImage } from '#lib/workspace/test-helpers.ts';
 import type { CanvasImage, CaptureGroup } from '#lib/workspace/types.ts';
 import type { InspectorController } from './contracts.ts';
@@ -20,29 +19,17 @@ function createMockController(
 	return {
 		images,
 		captureGroups,
-		chains: [],
-		openChainId: null,
-		zoomedChainId: null,
 		openCaptureSet: new Set(captureGroups.map((g) => g.id)),
 		zoomedCaptureId: null,
 		copiedCaptureId: null,
 		transitioningCaptureId: null,
 		selectedCaptureSet: new Set<string>(),
 		selectedImageSet: new Set<string>(),
-		chainFormat: 'aligned',
-		copiedChainId: null,
 		closePopover: vi.fn(),
-		closeChainPopover: vi.fn(),
 		focusCapture: vi.fn(),
 		focusImage: vi.fn(),
-		focusChain: vi.fn(),
-		setChainFormat: vi.fn(),
 		updateCaptureLatex: vi.fn(),
-		updateCaptureComment: vi.fn(),
 		rerunCaptureGroup: vi.fn(),
-		unlinkCapture: vi.fn(),
-		copyChainOutput: vi.fn().mockResolvedValue(undefined),
-		toggleChainZoom: vi.fn(),
 		setCaptureModelOverride: vi.fn(),
 		handlePopoverDblClick: vi.fn(),
 		copyForLlm: vi.fn().mockResolvedValue(undefined),
@@ -277,33 +264,20 @@ describe('InspectorPanel', () => {
 		}
 	});
 
-	it('closes both an open chain and open captures on Close inspector and hides empty Inspector tab', async () => {
+	it('closes open captures on Close inspector and hides empty Inspector tab', async () => {
 		await page.viewport(1280, 800);
 		const c1 = makeOpenCapture('c1');
 		const c2 = makeOpenCapture('c2');
 		let openCaptureSet = $state(new Set<string>([c1.id, c2.id]));
-		const chain = computeCaptureChains(
-			[c1, c2],
-			[{ id: 'l1', fromId: c1.id, toId: c2.id, label: '' }]
-		)[0];
-		let openChainId = $state<string | null>(chain.id);
-		const closeChainPopover = vi.fn(() => {
-			openChainId = null;
-		});
 		const closePopover = vi.fn(() => {
 			openCaptureSet = new Set();
 		});
 		const baseController = createMockController([c1, c2]);
 		const controller: InspectorController = {
 			...baseController,
-			chains: [chain],
-			get openChainId() {
-				return openChainId;
-			},
 			get openCaptureSet() {
 				return openCaptureSet;
 			},
-			closeChainPopover,
 			closePopover
 		};
 
@@ -318,31 +292,20 @@ describe('InspectorPanel', () => {
 		});
 
 		await page.getByRole('button', { name: 'Close inspector' }).click();
-		expect(closeChainPopover).toHaveBeenCalledTimes(1);
 		expect(closePopover).toHaveBeenCalledTimes(1);
 
 		await page.getByRole('button', { name: /open inspector outline/i }).click();
 		expect(document.querySelectorAll('.inspector-tabs [role="tab"]')).toHaveLength(1);
 		expect(document.querySelector('.footer-link')).toBeNull();
 	});
-	it('sets aria-current="true" on active chain and capture outline buttons and omits it on inactive items', async () => {
+
+	it('sets aria-current="true" on active capture outline button and omits it on inactive items', async () => {
 		await page.viewport(1280, 800);
 		const c1 = createTestCaptureGroup('c1', 0, 0, { width: 120, height: 60, latex: 'a = 1' });
 		const c2 = createTestCaptureGroup('c2', 140, 0, { width: 120, height: 60, latex: 'b = 2' });
-		const c3 = createTestCaptureGroup('c3', 0, 100, { width: 120, height: 60, latex: 'c = 3' });
-		const c4 = createTestCaptureGroup('c4', 140, 100, { width: 120, height: 60, latex: 'd = 4' });
-		const chains = computeCaptureChains(
-			[c1, c2, c3, c4],
-			[
-				{ id: 'l1', fromId: c1.id, toId: c2.id, label: '' },
-				{ id: 'l2', fromId: c3.id, toId: c4.id, label: '' }
-			]
-		);
-		const baseController = createMockController([c1, c2, c3, c4]);
+		const baseController = createMockController([c1, c2]);
 		const controller: InspectorController = {
 			...baseController,
-			chains,
-			openChainId: chains[0].id,
 			openCaptureSet: new Set([c1.id]),
 			selectedCaptureSet: new Set([c2.id])
 		};
@@ -359,18 +322,13 @@ describe('InspectorPanel', () => {
 
 		await page.getByRole('tab', { name: /Outline/ }).click();
 
-		const activeGroupBtn = page.getByRole('button', { name: /Group 1/ });
-		const inactiveGroupBtn = page.getByRole('button', { name: /Group 2/ });
-		await expect.element(activeGroupBtn).toHaveAttribute('aria-current', 'true');
-		expect(inactiveGroupBtn.element().hasAttribute('aria-current')).toBe(false);
-
 		const activeCaptureBtn = page.getByRole('button', { name: 'b = 2' });
 		const inactiveCaptureBtn = page.getByRole('button', { name: 'a = 1' });
 		await expect.element(activeCaptureBtn).toHaveAttribute('aria-current', 'true');
 		expect(inactiveCaptureBtn.element().hasAttribute('aria-current')).toBe(false);
 	});
 
-	it('passes 1-based captureIndex from full captureGroups to docked CapturePopover and groupIndex to docked ChainPopover', async () => {
+	it('passes 1-based captureIndex from full captureGroups to docked CapturePopover', async () => {
 		await page.viewport(1280, 800);
 		const c1 = makeOpenCapture('c1');
 		const c2 = makeOpenCapture('c2');
@@ -381,7 +339,7 @@ describe('InspectorPanel', () => {
 			openCaptureSet: new Set(['c2'])
 		};
 
-		const view = await render(InspectorPanel, {
+		await render(InspectorPanel, {
 			controller: captureController,
 			ocrSettings: getSharedOcrSettingsStore(),
 			settingsOpen: false,
@@ -398,37 +356,6 @@ describe('InspectorPanel', () => {
 		await expect
 			.element(page.getByRole('combobox', { name: 'OCR model for capture 2' }))
 			.toBeVisible();
-
-		// Open second chain out of two chains — its groupIndex must be 2
-		const c3 = makeOpenCapture('c3');
-		const c4 = makeOpenCapture('c4');
-		const chains = computeCaptureChains(
-			[c1, c2, c3, c4],
-			[
-				{ id: 'l1', fromId: c1.id, toId: c2.id, label: '' },
-				{ id: 'l2', fromId: c3.id, toId: c4.id, label: '' }
-			]
-		);
-		const chainController: InspectorController = {
-			...createMockController([c1, c2, c3, c4]),
-			chains,
-			openChainId: chains[1].id,
-			openCaptureSet: new Set()
-		};
-
-		await view.rerender({
-			controller: chainController,
-			ocrSettings: getSharedOcrSettingsStore(),
-			settingsOpen: false,
-			width: 360,
-			onResize: vi.fn(),
-			onCloseSettings: vi.fn(),
-			onRequestClearAllData: vi.fn()
-		});
-
-		await expect.element(page.getByText('Group 2', { exact: true })).toBeVisible();
-		await expect.element(page.getByText('2 linked', { exact: true })).toBeVisible();
-		await expect.element(page.getByRole('group', { name: 'Group 2 actions' })).toBeVisible();
 	});
 
 	it('lists imported images in the inspector outline and focuses them when activated', async () => {

@@ -1,10 +1,4 @@
-import type { Camera } from '#lib/canvas/types.ts';
-import {
-	computeLinkCurve,
-	distanceToLinkCurve,
-	isPointWithinCurveBounds
-} from './link-geometry.ts';
-import type { CanvasImage, CaptureGroup, CaptureLink } from './types.ts';
+import type { CanvasImage, CaptureGroup } from './types.ts';
 
 export function findCaptureGroupAt(
 	captureGroups: readonly CaptureGroup[],
@@ -42,30 +36,4 @@ export function findImageAt(
 		}
 	}
 	return undefined;
-}
-
-export function findLinkAt(
-	links: readonly CaptureLink[],
-	captureById: ReadonlyMap<string, CaptureGroup>,
-	camera: Camera,
-	wx: number,
-	wy: number
-): CaptureLink | undefined {
-	const threshold = 10 / camera.zoom;
-	const edgePad = 5 / camera.zoom;
-	let closest: CaptureLink | undefined;
-	let closestDist = threshold;
-	for (const link of links) {
-		const fromGroup = captureById.get(link.fromId);
-		const toGroup = captureById.get(link.toId);
-		if (!fromGroup || !toGroup) continue;
-		const curve = computeLinkCurve(fromGroup.rect, toGroup.rect, edgePad);
-		if (!isPointWithinCurveBounds(wx, wy, curve, closestDist)) continue;
-		const dist = distanceToLinkCurve(wx, wy, curve);
-		if (dist <= closestDist) {
-			closestDist = dist;
-			closest = link;
-		}
-	}
-	return closest;
 }
