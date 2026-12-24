@@ -26,7 +26,6 @@ import {
 } from './canvas-viewport-adapter.ts';
 import type { CaptureChain } from './graph.ts';
 import { renderWorkspaceCanvas } from './renderer.ts';
-import type { StorageSlice } from './storage.ts';
 import type {
 	CanvasControllerHost,
 	CanvasImage,
@@ -178,7 +177,6 @@ export class CanvasController {
 				camera: this.ui.camera,
 				strokes: this.doc.strokes,
 				images: this.doc.images,
-				getImageBlob: this.doc.getImageBlob,
 				captureGroups: this.doc.captureGroups,
 				links: this.doc.links
 			})
@@ -204,9 +202,9 @@ export class CanvasController {
 			onCaptureSettled: (captureId) => {
 				this.ui.openCapture(captureId);
 				this.scheduleRender();
-				this.persistence.schedulePersist('captures');
+				this.persistence.schedulePersist();
 			},
-			onPersistCaptures: () => this.persistence.schedulePersist('captures')
+			onPersistCaptures: () => this.persistence.schedulePersist()
 		});
 		this.imageDecoder = new ViewportImageDecoder({
 			getImageBlob: this.doc.getImageBlob,
@@ -418,10 +416,10 @@ export class CanvasController {
 	selectCapture = (id: string) => selectionModes.selectCapture(this.runtime, id);
 	selectImage = (id: string) => selectionModes.selectImage(this.runtime, id);
 	updateCaptureLatex = (id: string, latex: string) => {
-		if (this.doc.updateCaptureLatex(id, latex)) this.persistence.schedulePersist('captures');
+		if (this.doc.updateCaptureLatex(id, latex)) this.persistence.schedulePersist();
 	};
 	updateCaptureComment = (id: string, comment: string) => {
-		if (this.doc.updateCaptureComment(id, comment)) this.persistence.schedulePersist('captures');
+		if (this.doc.updateCaptureComment(id, comment)) this.persistence.schedulePersist();
 	};
 	toggleMoveMode = (id: string) => selectionModes.toggleMoveMode(this.runtime, id);
 	toggleImageMoveMode = (id: string) => selectionModes.toggleImageMoveMode(this.runtime, id);
@@ -430,23 +428,13 @@ export class CanvasController {
 		const res = this.doc.nudgeCapture(id, dx / this.ui.camera.zoom, dy / this.ui.camera.zoom);
 		if (!res.moved) return;
 		this.scheduleRender();
-		this.persistence.applyDocumentChange({
-			dirtyStrokeIds: res.movedStrokeIds,
-			slices: ['captures']
-		});
+		this.persistence.schedulePersist();
 	};
 	nudgeImage = (id: string, dx: number, dy: number) => {
 		const res = this.doc.nudgeImage(id, dx / this.ui.camera.zoom, dy / this.ui.camera.zoom);
 		if (!res.moved) return;
 		this.scheduleRender();
-		const slices: StorageSlice[] = ['images'];
-		if (res.movedCapturesCount > 0) slices.push('captures');
-		if (res.movedStrokeIds.length > 0) slices.push('strokes');
-		this.persistence.applyDocumentChange({
-			dirtyImageIds: [id],
-			dirtyStrokeIds: res.movedStrokeIds,
-			slices
-		});
+		this.persistence.schedulePersist();
 	};
 
 	toggleLinkPicker = (fromId: string) => selectionModes.toggleLinkPicker(this.runtime, fromId);
@@ -547,26 +535,20 @@ export class CanvasController {
 		this.ui.clearSelection();
 		selectionModes.pruneActiveModes(this.runtime);
 		this.scheduleRender();
-		const slices: StorageSlice[] = [];
-		if (result.deletedCapturesCount > 0) slices.push('captures');
-		if (result.linksChanged) slices.push('links');
-		this.persistence.applyDocumentChange({
-			deletedStrokeIds: result.removedStrokeIds,
-			deletedImageIds: result.removedImageIds,
-			slices
-		});
+		if (result.removedImageIds.length > 0) {
+			this.persistence.removeImages(result.removedImageIds);
+		}
+		this.persistence.schedulePersist();
 	};
 	deleteCaptureGroup = (id: string) => {
-		const { deleted, linksChanged } = this.doc.deleteCaptureGroup(id);
+		const { deleted } = this.doc.deleteCaptureGroup(id);
 		if (!deleted) return;
 		this.ocr.abortCapture(id);
 		this.draftCapture.clearShrinkAnim(id);
 		this.ui.removeCaptureFromSelection(id);
 		selectionModes.pruneActiveModes(this.runtime);
 		this.scheduleRender();
-		this.persistence.applyDocumentChange({
-			slices: linksChanged ? ['captures', 'links'] : ['captures']
-		});
+		this.persistence.schedulePersist();
 	};
 	deleteImage = (id: string) => {
 		const result = this.doc.deleteSelection({
@@ -583,14 +565,7 @@ export class CanvasController {
 		this.ui.removeImageFromSelection(id);
 		selectionModes.pruneActiveModes(this.runtime);
 		this.scheduleRender();
-		const slices: StorageSlice[] = [];
-		if (result.deletedCapturesCount > 0) slices.push('captures');
-		if (result.linksChanged) slices.push('links');
-		this.persistence.applyDocumentChange({
-			deletedStrokeIds: result.removedStrokeIds,
-			deletedImageIds: result.removedImageIds,
-			slices
-		});
+		this.persistence.schedulePersist();
 	};
 
 	private pasteCopiedCaptures() {
@@ -610,14 +585,13 @@ export class CanvasController {
 			selectedLinkId: null
 		});
 		this.scheduleRender();
-		const slices: StorageSlice[] = [];
-		if (pasted.captureGroups.length > 0) slices.push('captures');
-		if (pasted.links.length > 0) slices.push('links');
-		this.persistence.applyDocumentChange({
-			dirtyStrokeIds: pasted.strokes.map((s) => s.id),
-			dirtyImageIds: pasted.images.map((i) => i.id),
-			slices
-		});
+		for (const img of pasted.images) {
+			const blob = this.doc.getImageBlob(img.id);
+			if (blob) {
+				this.persistence.persistImage(img.id, blob);
+			}
+		}
+		this.persistence.schedulePersist();
 	}
 	private placeCanvasImage(
 		canvas: HTMLCanvasElement,
@@ -643,7 +617,8 @@ export class CanvasController {
 		this.persistence.compressImageInBackground(canvas, sourceBlob, (blob) => {
 			if (this.disposed || this.clearGeneration !== generation) return;
 			if (this.doc.setImageBlobIfReferenced(image.id, blob) === 'live') {
-				this.persistence.applyDocumentChange({ dirtyImageIds: [image.id] });
+				this.persistence.persistImage(image.id, blob);
+				this.persistence.schedulePersist();
 			}
 		});
 	}
@@ -681,13 +656,16 @@ export class CanvasController {
 		this.ui.setSelection(result.prunedSelection);
 		selectionModes.pruneActiveModes(this.runtime);
 		this.scheduleRender();
-		this.persistence.applyDocumentChange({
-			dirtyStrokeIds: result.strokeDiff.changedIds,
-			deletedStrokeIds: result.strokeDiff.removedIds,
-			dirtyImageIds: result.imageDiff.changedIds,
-			deletedImageIds: result.imageDiff.removedIds,
-			slices: ['strokes', 'images', 'captures', 'links']
-		});
+		for (const id of result.imageDiff.changedIds) {
+			const blob = this.doc.getImageBlob(id);
+			if (blob) {
+				this.persistence.persistImage(id, blob);
+			}
+		}
+		if (result.imageDiff.removedIds.length > 0) {
+			this.persistence.removeImages(result.imageDiff.removedIds);
+		}
+		this.persistence.schedulePersist();
 	}
 	undo = () => this.restoreHistory('undo');
 	redo = () => this.restoreHistory('redo');
@@ -703,7 +681,7 @@ export class CanvasController {
 	clearCanvas = () => {
 		if (!this.hasContent) return;
 		this.doc.pushUndoSnapshot();
-		const { removedStrokeIds, removedImageIds } = this.doc.clearDocument(false);
+		const { removedImageIds } = this.doc.clearDocument(false);
 		this.ocr.abortAll();
 		this.input.resetTransientState();
 		this.draftCapture.resetTransientState();
@@ -711,11 +689,10 @@ export class CanvasController {
 		this.clearCopyTimers();
 		this.ui.resetTransientUiState();
 		this.scheduleRender();
-		this.persistence.applyDocumentChange({
-			deletedStrokeIds: removedStrokeIds,
-			deletedImageIds: removedImageIds,
-			slices: ['strokes', 'images', 'captures', 'links']
-		});
+		if (removedImageIds.length > 0) {
+			this.persistence.removeImages(removedImageIds);
+		}
+		this.persistence.schedulePersist();
 	};
 	clearAllData = async () => {
 		this.clearGeneration += 1;

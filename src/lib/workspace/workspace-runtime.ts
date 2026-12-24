@@ -17,10 +17,7 @@ export type WorkspaceViewportPort = Pick<
 	readonly canvas: Element | null;
 };
 
-export type WorkspacePersistencePort = Pick<
-	CanvasPersistenceManager,
-	'schedulePersist' | 'markStrokesDirty' | 'markStrokesDeleted' | 'markImagesDirty'
->;
+export type WorkspacePersistencePort = Pick<CanvasPersistenceManager, 'schedulePersist'>;
 
 /** Shared dependency bundle passed from CanvasController to workspace collaborators. */
 export interface WorkspaceRuntime {

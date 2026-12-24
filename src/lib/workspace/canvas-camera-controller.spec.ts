@@ -21,7 +21,7 @@ function createHarness() {
 }
 
 describe('canvas-camera-controller', () => {
-	it('pans scaled by current zoom and persists camera slice', () => {
+	it('pans scaled by current zoom and schedules persistence', () => {
 		const { runtime, state, spies } = createHarness();
 		state.setCamera({ x: 10, y: 20, zoom: 2 });
 
@@ -29,7 +29,7 @@ describe('canvas-camera-controller', () => {
 
 		expect(state.camera).toEqual({ x: 30, y: 10, zoom: 2 });
 		expect(spies.scheduleRender).toHaveBeenCalledTimes(1);
-		expect(spies.schedulePersist).toHaveBeenCalledWith('camera');
+		expect(spies.schedulePersist).toHaveBeenCalledTimes(1);
 	});
 
 	it('zooms around viewport center clamped between min and max zoom and debounces announcements', () => {
@@ -82,7 +82,7 @@ describe('canvas-camera-controller', () => {
 
 		expect(preventDefault).toHaveBeenCalledTimes(1);
 		expect(state.camera.zoom).toBeGreaterThan(1);
-		expect(spies.schedulePersist).toHaveBeenCalledWith('camera');
+		expect(spies.schedulePersist).toHaveBeenCalledTimes(1);
 	});
 
 	it('focuses captures and chains and resets view when fitting empty content', () => {

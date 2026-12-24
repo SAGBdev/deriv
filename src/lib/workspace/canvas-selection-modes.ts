@@ -83,7 +83,7 @@ export function createLink(
 	if (joined) rt.state.openChain(joined.id);
 	rt.state.clearSelectedLink();
 	rt.viewport.scheduleRender();
-	rt.persistence.schedulePersist('links');
+	rt.persistence.schedulePersist();
 	return true;
 }
 
@@ -126,14 +126,14 @@ export function deleteLink(rt: SelectionModesRuntime, linkId: string): void {
 	rt.state.clearSelectedLink(linkId);
 	syncOpenChainState(rt);
 	rt.viewport.scheduleRender();
-	rt.persistence.schedulePersist('links');
+	rt.persistence.schedulePersist();
 }
 
 export function unlinkCapture(rt: SelectionModesRuntime, captureId: string): void {
 	if (!rt.doc.unlinkCapture(captureId)) return;
 	pruneActiveModes(rt);
 	rt.viewport.scheduleRender();
-	rt.persistence.schedulePersist('links');
+	rt.persistence.schedulePersist();
 }
 
 export function closePopover(rt: SelectionModesRuntime, id?: string): void {

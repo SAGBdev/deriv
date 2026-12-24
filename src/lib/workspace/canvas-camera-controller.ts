@@ -36,7 +36,7 @@ function announceZoomDebounced(rt: CameraRuntime, timer: CameraZoomTimer, messag
 function setCamera(rt: CameraRuntime, next: Camera): void {
 	rt.state.setCamera(next);
 	rt.viewport.scheduleRender();
-	rt.persistence.schedulePersist('camera');
+	rt.persistence.schedulePersist();
 }
 
 export function panBy(rt: CameraRuntime, screenDx: number, screenDy: number): void {

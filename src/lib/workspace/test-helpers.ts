@@ -160,9 +160,6 @@ export function createMockWorkspaceRuntime(options: MockWorkspaceRuntimeOptions 
 
 	const scheduleRender = vi.fn();
 	const schedulePersist = vi.fn();
-	const markStrokesDirty = vi.fn();
-	const markStrokesDeleted = vi.fn();
-	const markImagesDirty = vi.fn();
 	const refreshCanvasRect = vi.fn();
 	const fitRects = vi.fn(() => options.fitRectsResult ?? { x: 10, y: 20, zoom: 1.5 });
 	const announce = vi.fn();
@@ -182,10 +179,7 @@ export function createMockWorkspaceRuntime(options: MockWorkspaceRuntimeOptions 
 			scheduleRender
 		},
 		persistence: {
-			schedulePersist,
-			markStrokesDirty,
-			markStrokesDeleted,
-			markImagesDirty
+			schedulePersist
 		},
 		host,
 		announce
@@ -198,9 +192,6 @@ export function createMockWorkspaceRuntime(options: MockWorkspaceRuntimeOptions 
 		spies: {
 			scheduleRender,
 			schedulePersist,
-			markStrokesDirty,
-			markStrokesDeleted,
-			markImagesDirty,
 			refreshCanvasRect,
 			fitRects,
 			announce,

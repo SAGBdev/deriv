@@ -88,7 +88,7 @@ export class CanvasDraftCaptureController {
 			};
 		}
 		this.ctx.viewport.scheduleRender();
-		this.ctx.persistence.schedulePersist('captures');
+		this.ctx.persistence.schedulePersist();
 		void this.ctx.runCaptureGroup(reactiveGroup);
 		this.ctx.announce(options?.announceMessage ?? 'Created capture region and started OCR.');
 		return reactiveGroup;

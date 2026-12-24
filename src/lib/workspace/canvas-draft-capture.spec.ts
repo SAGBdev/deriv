@@ -60,7 +60,7 @@ describe('CanvasDraftCaptureController', () => {
 		expect(strokeGroup).not.toBeNull();
 		expect(draftCapture.getShrinkAnims()[strokeGroup!.id]).toBeDefined();
 		expect(spies.runCaptureGroup).toHaveBeenCalledTimes(2);
-		expect(spies.schedulePersist).toHaveBeenCalledWith('captures');
+		expect(spies.schedulePersist).toHaveBeenCalledTimes(2);
 
 		draftCapture.clearShrinkAnim(strokeGroup!.id);
 		expect(draftCapture.getShrinkAnims()[strokeGroup!.id]).toBeUndefined();

@@ -3,7 +3,6 @@ import { computeBounds, normalizeRect, pointNearStroke } from '#lib/canvas/geome
 import { StrokeSmoother } from '#lib/canvas/smoother.ts';
 import type { Point, Rect, Stroke } from '#lib/canvas/types.ts';
 import { findCaptureGroupAt, findImageAt, findLinkAt } from './canvas-hit-testing.ts';
-import type { StorageSlice } from './storage.ts';
 import {
 	MIN_CAPTURE_SIZE,
 	type CanvasImage,
@@ -327,9 +326,8 @@ export class CanvasInputStateMachine {
 			gesture.snapshotTaken = true;
 		}
 		this.ctx.doc.setStrokes(remaining, true);
-		this.ctx.persistence.markStrokesDeleted(erasedIds);
 		this.ctx.viewport.scheduleRender();
-		this.ctx.persistence.schedulePersist('strokes');
+		this.ctx.persistence.schedulePersist();
 	}
 
 	private commitActiveStroke(gesture: DrawGesture): void {
@@ -340,9 +338,8 @@ export class CanvasInputStateMachine {
 		this.ctx.doc.pushUndoSnapshot();
 		gesture.stroke.bounds = computeBounds(gesture.stroke.points, gesture.stroke.baseWidth);
 		this.ctx.doc.addStroke(gesture.stroke);
-		this.ctx.persistence.markStrokesDirty([gesture.stroke.id]);
 		this.ctx.viewport.scheduleRender();
-		this.ctx.persistence.schedulePersist('strokes');
+		this.ctx.persistence.schedulePersist();
 	}
 
 	private updateHoverTargets(e: PointerEvent): void {
@@ -558,17 +555,9 @@ export class CanvasInputStateMachine {
 				}
 				this.ctx.doc.bumpBaseSceneVersion();
 			}
-			const dirty: StorageSlice[] = [];
-			if (drag.items.length > 0) dirty.push('captures');
-			if (drag.imageItems.length > 0) {
-				this.ctx.persistence.markImagesDirty(drag.imageItems.map((item) => item.image.id));
-				dirty.push('images');
+			if (drag.items.length > 0 || drag.imageItems.length > 0 || drag.origStrokes.length > 0) {
+				this.ctx.persistence.schedulePersist();
 			}
-			if (drag.origStrokes.length > 0) {
-				this.ctx.persistence.markStrokesDirty(drag.origStrokes.map((item) => item.stroke.id));
-				dirty.push('strokes');
-			}
-			if (dirty.length > 0) this.ctx.persistence.schedulePersist(...dirty);
 			this.ctx.viewport.scheduleRender();
 		}
 	}
@@ -1097,7 +1086,7 @@ export class CanvasInputStateMachine {
 				return;
 			case 'pan':
 				this.state.setPanning(false);
-				this.ctx.persistence.schedulePersist('camera');
+				this.ctx.persistence.schedulePersist();
 				return;
 			case 'erase':
 				return;

@@ -1,26 +1,21 @@
 import { compressCanvasForStorage, decodeImageBlobToCanvas } from '#lib/canvas/export.ts';
-import {
-	deleteCanvasDatabase,
-	loadCanvasState,
-	saveCanvasSlices,
-	type PersistedCanvasState,
-	type SaveCanvasSlicesInput,
-	type StorageSlice
-} from './storage.ts';
 import type { Camera, Stroke } from '#lib/canvas/types.ts';
 import {
-	hydratePersistedCapture,
-	serializeCaptures,
-	serializeImages,
-	serializeLinks
-} from './persistence-codec.ts';
+	deleteCanvasDatabase,
+	deleteCanvasImage,
+	loadCanvasState,
+	saveCanvasImage,
+	saveCanvasState,
+	type PersistedCanvasState,
+	type PersistedCaptureGroup,
+	type SaveCanvasStateInput
+} from './storage.ts';
 import type { CanvasImage, CaptureGroup, CaptureLink } from './types.ts';
 
 export interface PersistenceSourceState {
 	camera: Camera;
 	strokes: readonly Stroke[];
 	images: readonly CanvasImage[];
-	getImageBlob: (id: string) => Blob | undefined;
 	captureGroups: readonly CaptureGroup[];
 	links: readonly CaptureLink[];
 }
@@ -34,18 +29,12 @@ export interface HydratedCanvasState {
 	links: CaptureLink[];
 }
 
-export interface DocumentChange {
-	dirtyStrokeIds?: readonly string[];
-	deletedStrokeIds?: readonly string[];
-	dirtyImageIds?: readonly string[];
-	deletedImageIds?: readonly string[];
-	slices?: readonly StorageSlice[];
-}
-
 export interface CanvasPersistenceDependencies {
 	getState: () => PersistenceSourceState;
 	debounceMs?: number;
-	saveSlices?: (payload: SaveCanvasSlicesInput) => Promise<void> | void;
+	saveState?: (snapshot: SaveCanvasStateInput) => Promise<void> | void;
+	saveImage?: (id: string, blob: Blob) => Promise<boolean> | boolean;
+	deleteImage?: (id: string) => Promise<void> | void;
 	loadState?: () => Promise<PersistedCanvasState | null>;
 	deleteDatabase?: () => Promise<void>;
 	decodeImageBlob?: (blob: Blob) => Promise<HTMLCanvasElement>;
@@ -53,25 +42,36 @@ export interface CanvasPersistenceDependencies {
 
 const DEFAULT_DEBOUNCE_MS = 350;
 
+function hydratePersistedCapture(item: PersistedCaptureGroup): CaptureGroup {
+	return {
+		id: item.id,
+		rect: { ...item.rect },
+		modelLabel: item.modelLabel,
+		modelOverride: item.modelOverride ? { ...item.modelOverride } : null,
+		latex: item.latex,
+		comment: item.comment ?? '',
+		ocrNote: item.ocrNote,
+		ocrError: null,
+		ocrProgress: null,
+		isRecognizing: false
+	};
+}
+
 export class CanvasPersistenceManager {
 	private saveTimer: ReturnType<typeof setTimeout> | null = null;
+	private hasPendingSave = false;
 	private writeQueue: Array<{
 		task: () => Promise<void> | void;
 		resolve: () => void;
 		reject: (err: unknown) => void;
 	}> = [];
 	private writeInFlight = false;
-	private dirtySlices: Partial<Record<StorageSlice, true>> = {};
-	private dirtyStrokeIds: Record<string, true> = {};
-	private deletedStrokeIds: Record<string, true> = {};
-	private fullStrokeSync = false;
-	private dirtyImageIds: Record<string, true> = {};
-	private deletedImageIds: Record<string, true> = {};
-	private fullImageSync = false;
 
 	private readonly getState: () => PersistenceSourceState;
 	private readonly debounceMs: number;
-	private readonly saveSlices: (payload: SaveCanvasSlicesInput) => Promise<void> | void;
+	private readonly saveState: (snapshot: SaveCanvasStateInput) => Promise<void> | void;
+	private readonly saveImage: (id: string, blob: Blob) => Promise<boolean> | boolean;
+	private readonly deleteImage: (id: string) => Promise<void> | void;
 	private readonly loadState: () => Promise<PersistedCanvasState | null>;
 	private readonly deleteDatabase: () => Promise<void>;
 	private readonly decodeImageBlob: (blob: Blob) => Promise<HTMLCanvasElement>;
@@ -79,48 +79,12 @@ export class CanvasPersistenceManager {
 	constructor(deps: CanvasPersistenceDependencies) {
 		this.getState = deps.getState;
 		this.debounceMs = deps.debounceMs ?? DEFAULT_DEBOUNCE_MS;
-		this.saveSlices = deps.saveSlices ?? saveCanvasSlices;
+		this.saveState = deps.saveState ?? saveCanvasState;
+		this.saveImage = deps.saveImage ?? saveCanvasImage;
+		this.deleteImage = deps.deleteImage ?? deleteCanvasImage;
 		this.loadState = deps.loadState ?? loadCanvasState;
 		this.deleteDatabase = deps.deleteDatabase ?? deleteCanvasDatabase;
 		this.decodeImageBlob = deps.decodeImageBlob ?? decodeImageBlobToCanvas;
-	}
-
-	markStrokesDirty(ids: Iterable<string>): void {
-		for (const id of ids) {
-			this.dirtyStrokeIds[id] = true;
-			delete this.deletedStrokeIds[id];
-		}
-	}
-
-	markStrokesDeleted(ids: Iterable<string>): void {
-		for (const id of ids) {
-			this.deletedStrokeIds[id] = true;
-			delete this.dirtyStrokeIds[id];
-		}
-	}
-
-	markImagesDirty(ids: Iterable<string>): void {
-		for (const id of ids) {
-			this.dirtyImageIds[id] = true;
-			delete this.deletedImageIds[id];
-		}
-	}
-
-	markImagesDeleted(ids: Iterable<string>): void {
-		for (const id of ids) {
-			this.deletedImageIds[id] = true;
-			delete this.dirtyImageIds[id];
-		}
-	}
-
-	clearDirtyTracking(): void {
-		this.dirtySlices = {};
-		this.dirtyStrokeIds = {};
-		this.deletedStrokeIds = {};
-		this.fullStrokeSync = false;
-		this.dirtyImageIds = {};
-		this.deletedImageIds = {};
-		this.fullImageSync = false;
 	}
 
 	cancelPendingSave(): void {
@@ -130,26 +94,45 @@ export class CanvasPersistenceManager {
 		}
 	}
 
-	schedulePersist(...slices: StorageSlice[]): void {
-		if (slices.length === 0) {
-			this.dirtySlices.camera = true;
-			this.dirtySlices.strokes = true;
-			this.dirtySlices.captures = true;
-			this.dirtySlices.links = true;
-			this.dirtySlices.images = true;
-			this.fullStrokeSync = true;
-			this.fullImageSync = true;
-		} else {
-			for (const slice of slices) {
-				this.dirtySlices[slice] = true;
-			}
-		}
-
+	schedulePersist(): void {
+		this.hasPendingSave = true;
 		this.cancelPendingSave();
 		this.saveTimer = setTimeout(() => {
 			this.saveTimer = null;
 			this.flush();
 		}, this.debounceMs);
+	}
+
+	flush(): void {
+		if (!this.hasPendingSave) return;
+		this.hasPendingSave = false;
+		this.cancelPendingSave();
+
+		const state = this.getState();
+		const snapshot: SaveCanvasStateInput = {
+			camera: state.camera,
+			strokes: [...state.strokes],
+			captures: state.captureGroups,
+			links: state.links,
+			imageRefs: state.images.map(({ id, rect }) => ({ id, rect }))
+		};
+		void this.enqueueWrite(() => this.saveState(snapshot)).catch(() => {});
+	}
+
+	persistImage(id: string, blob: Blob): void {
+		void this.enqueueWrite(async () => {
+			await this.saveImage(id, blob);
+		}).catch(() => {});
+	}
+
+	removeImages(ids: readonly string[]): void {
+		if (ids.length === 0) return;
+		const copy = [...ids];
+		void this.enqueueWrite(async () => {
+			for (const id of copy) {
+				await this.deleteImage(id);
+			}
+		}).catch(() => {});
 	}
 
 	private enqueueWrite(task: () => Promise<void> | void): Promise<void> {
@@ -193,128 +176,28 @@ export class CanvasPersistenceManager {
 		}
 	}
 
-	flush(): void {
-		const toSave = Object.keys(this.dirtySlices) as StorageSlice[];
-		this.dirtySlices = {};
-		if (toSave.length === 0) return;
-
-		const state = this.getState();
-		const payload: SaveCanvasSlicesInput = {};
-
-		for (const slice of toSave) {
-			switch (slice) {
-				case 'camera':
-					payload.camera = state.camera;
-					break;
-				case 'strokes':
-					if (this.fullStrokeSync) {
-						payload.strokes = [...state.strokes];
-					} else {
-						const putStrokes: Stroke[] = [];
-						for (const stroke of state.strokes) {
-							if (this.dirtyStrokeIds[stroke.id]) {
-								putStrokes.push(stroke);
-							}
-						}
-						payload.strokeDelta = {
-							put: putStrokes,
-							deleteIds: Object.keys(this.deletedStrokeIds),
-							order: state.strokes.map((s) => s.id)
-						};
-					}
-					this.dirtyStrokeIds = {};
-					this.deletedStrokeIds = {};
-					this.fullStrokeSync = false;
-					break;
-				case 'captures':
-					payload.captures = serializeCaptures(state.captureGroups);
-					break;
-				case 'links':
-					payload.links = serializeLinks(state.links);
-					break;
-				case 'images':
-					if (this.fullImageSync) {
-						payload.images = serializeImages(state.images, state.getImageBlob);
-					} else {
-						const dirtyImages: CanvasImage[] = [];
-						const order: string[] = [];
-						const sizesById: Record<string, number> = {};
-						for (const img of state.images) {
-							const blob = state.getImageBlob(img.id);
-							if (blob && blob.size > 0) {
-								order.push(img.id);
-								sizesById[img.id] = blob.size;
-								if (this.dirtyImageIds[img.id]) {
-									dirtyImages.push(img);
-								}
-							}
-						}
-						payload.imageDelta = {
-							put: serializeImages(dirtyImages, state.getImageBlob),
-							deleteIds: Object.keys(this.deletedImageIds),
-							order,
-							sizesById
-						};
-					}
-					this.dirtyImageIds = {};
-					this.deletedImageIds = {};
-					this.fullImageSync = false;
-					break;
-			}
-		}
-
-		void this.enqueueWrite(() => this.saveSlices(payload)).catch(() => {});
-	}
-
 	async loadHydratedState(): Promise<HydratedCanvasState | null> {
 		const saved = await this.loadState();
 		if (!saved) return null;
-		const hasSavedContent =
+		const hasContent =
 			saved.strokes.length > 0 || saved.captures.length > 0 || saved.images.length > 0;
-		if (!hasSavedContent) return null;
+		if (!hasContent) return null;
 
-		const restoredImages: CanvasImage[] = [];
+		const images: CanvasImage[] = [];
 		const imageBlobs = new Map<string, Blob>();
 		for (const item of saved.images) {
-			restoredImages.push({
-				id: item.id,
-				rect: { ...item.rect }
-			});
+			images.push({ id: item.id, rect: { ...item.rect } });
 			imageBlobs.set(item.id, item.blob);
 		}
-		const restoredCaptures = saved.captures.map((item) => hydratePersistedCapture(item));
 
 		return {
 			camera: saved.camera,
 			strokes: saved.strokes,
-			images: restoredImages,
+			images,
 			imageBlobs,
-			captureGroups: restoredCaptures,
+			captureGroups: saved.captures.map(hydratePersistedCapture),
 			links: saved.links.map((l) => ({ ...l }))
 		};
-	}
-
-	applyDocumentChange(change: DocumentChange): void {
-		const slices = new Set<StorageSlice>(change.slices);
-		if (change.dirtyStrokeIds && change.dirtyStrokeIds.length > 0) {
-			this.markStrokesDirty(change.dirtyStrokeIds);
-			slices.add('strokes');
-		}
-		if (change.deletedStrokeIds && change.deletedStrokeIds.length > 0) {
-			this.markStrokesDeleted(change.deletedStrokeIds);
-			slices.add('strokes');
-		}
-		if (change.dirtyImageIds && change.dirtyImageIds.length > 0) {
-			this.markImagesDirty(change.dirtyImageIds);
-			slices.add('images');
-		}
-		if (change.deletedImageIds && change.deletedImageIds.length > 0) {
-			this.markImagesDeleted(change.deletedImageIds);
-			slices.add('images');
-		}
-		if (slices.size > 0) {
-			this.schedulePersist(...slices);
-		}
 	}
 
 	decodeImage(blob: Blob): Promise<HTMLCanvasElement> {
@@ -335,7 +218,7 @@ export class CanvasPersistenceManager {
 
 	async clearAllAndDeleteDatabase(): Promise<void> {
 		this.cancelPendingSave();
-		this.clearDirtyTracking();
+		this.hasPendingSave = false;
 		await this.enqueueWrite(() => this.deleteDatabase());
 	}
 }

@@ -84,9 +84,6 @@ function createHarness(
 		spies: {
 			scheduleRender: base.spies.scheduleRender,
 			schedulePersist: base.spies.schedulePersist,
-			markStrokesDirty: base.spies.markStrokesDirty,
-			markStrokesDeleted: base.spies.markStrokesDeleted,
-			markImagesDirty: base.spies.markImagesDirty,
 			createCaptureFromRect,
 			createLink,
 			completeLinkSelection,
@@ -99,7 +96,7 @@ function createHarness(
 }
 
 describe('CanvasInputStateMachine', () => {
-	it('draws a stroke on pointer down/move/up and commits it with dirty tracking', () => {
+	it('draws a stroke on pointer down/move/up and schedules persistence', () => {
 		const { doc, input, spies } = createHarness();
 
 		input.handlePointerDown(
@@ -114,8 +111,7 @@ describe('CanvasInputStateMachine', () => {
 
 		expect(input.getRenderOverlayState().activeStroke).toBeNull();
 		expect(doc.strokeCount).toBe(1);
-		expect(spies.markStrokesDirty).toHaveBeenCalledWith([doc.strokes[0].id]);
-		expect(spies.schedulePersist).toHaveBeenCalledWith('strokes');
+		expect(spies.schedulePersist).toHaveBeenCalledTimes(1);
 	});
 
 	it('erases strokes near pointer in erase mode and takes a single undo snapshot per gesture', () => {
@@ -129,8 +125,7 @@ describe('CanvasInputStateMachine', () => {
 
 		expect(doc.strokeCount).toBe(0);
 		expect(doc.undoCount).toBe(1);
-		expect(spies.markStrokesDeleted).toHaveBeenCalledWith(['s1']);
-		expect(spies.markStrokesDeleted).toHaveBeenCalledWith(['s2']);
+		expect(spies.schedulePersist).toHaveBeenCalledTimes(2);
 	});
 
 	it('selects and drags capture groups and images through the shared drag setup with flushSync', () => {
@@ -225,8 +220,7 @@ describe('CanvasInputStateMachine', () => {
 		expect(input.getRenderOverlayState().draggedImageOffset).toBeNull();
 		expect(doc.images[0].rect).toEqual({ x: 160, y: 125, width: 120, height: 90 });
 		expect(doc.baseSceneVersion).toBe(initialVersion + 1);
-		expect(spies.markImagesDirty).toHaveBeenCalledWith(['img-1']);
-		expect(spies.schedulePersist).toHaveBeenCalledWith('images');
+		expect(spies.schedulePersist).toHaveBeenCalledTimes(1);
 	});
 
 	it('cancels an active image drag without mutating image.rect or bumping baseSceneVersion', () => {
@@ -365,7 +359,7 @@ describe('CanvasInputStateMachine', () => {
 		expect(state.isPanning).toBe(true);
 		input.finishPointer(makePointerEvent('pointercancel', { button: 1, clientX: 90, clientY: 90 }));
 		expect(state.isPanning).toBe(false);
-		expect(spies.schedulePersist).not.toHaveBeenCalledWith('camera');
+		expect(spies.schedulePersist).not.toHaveBeenCalled();
 
 		// erase keeps already-applied undo snapshot
 		doc.setStrokes([makeStroke('s1', 100, 100)]);
@@ -439,7 +433,7 @@ describe('CanvasInputStateMachine', () => {
 		expect(state.isPanning).toBe(true);
 		expect(input.cancelActiveGesture()).toBe(true);
 		expect(state.isPanning).toBe(false);
-		expect(spies.schedulePersist).not.toHaveBeenCalledWith('camera');
+		expect(spies.schedulePersist).not.toHaveBeenCalled();
 
 		// idle returns false
 		expect(input.cancelActiveGesture()).toBe(false);
