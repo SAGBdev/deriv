@@ -54,45 +54,9 @@ Follow this loop on every task so changes stay safe and predictable without need
 
 ---
 
-## Frontend UI & Styling Standards
+## Frontend Work
 
-### HTML & Accessibility
-
-- Use semantic HTML before ARIA or JS handlers; never use clickable `<div>`/`<span>` (`<button>` for actions, `<a>` for navigation).
-- Keep one `<h1>` per view; never skip heading levels for styling.
-- Provide visible `:focus-visible` states (using `--md-sys-color-primary`) and comfortable hit targets on all interactive controls.
-- Reserve media space upfront (`aspect-ratio` or explicit dimensions); prioritize above-the-fold media and lazy-load the rest.
-
-### Tokens & Color (`oklch`)
-
-- **Single CSS entry point**: Import [`src/lib/styles/index.css`](./src/lib/styles/index.css) once in `src/routes/+layout.svelte` (and in isolated `.svelte.spec.ts` files). It declares `@layer reset, tokens, base, components, utilities;` upfront and imports `./tokens.css` and `./primitives.css`. Do not import `tokens.css` or `primitives.css` separately.
-- **Canonical tokens**: All design tokens live in [`src/lib/styles/tokens.css`](./src/lib/styles/tokens.css) using a 2-tier system: raw primitives (Warm Matte Paper / Mid-Dark Graphite neutral palette, status hues, radii, elevation, motion) → canonical Material 3–inspired semantic tokens (`--md-sys-color-*`, `--md-sys-state-*`, `--md-sys-shape-*`, `--md-sys-space-*`, `--md-sys-elevation-*`), plus Deriv-specific canvas, typography, layout, motion, and layering (`--z-*`) tokens. Components consume semantic tokens only.
-- **Layering & contrast**: Use semantic `--z-*` tokens (or `auto`) for all `z-index` declarations — raw numeric `z-index` literals in `.svelte` `<style>` blocks fail `tokens.spec.ts`. `@media (prefers-contrast: more)` in `tokens.css` steps up border/outline tokens automatically for OS high-contrast preferences.
-- **Shared primitives (anti-duplication)**: Reuse classes from [`src/lib/styles/primitives.css`](./src/lib/styles/primitives.css) (`.ui-btn*`, `.ui-input`, `.ui-field`, `.ui-panel*`, `.ui-badge`, `.ui-label`, `.sr-only`). When a CSS pattern repeats 3+ times across components, extract it into a shared primitive in `@layer components` or `@layer utilities` so unlayered scoped styles can override cleanly without `!important`.
-- Ban hardcoded color, font-family, spacing, and sizing literals inside component styles (`tokens.spec.ts` enforces zero raw hex/rgb/hsl color literals in `.svelte` `<style>` blocks).
-- Use `oklch` instead of hex/RGB; keep chroma restrained for sRGB gamut and readable contrast while preserving Deriv's soft rounded surface radii.
-- Derive theme and interaction states with `light-dark()` + `data-theme` and `color-mix()` in `oklch` instead of hardcoding extra values.
-
-### Typography & Spacing
-
-- Use `--font-sans` (`Inter`), `--font-mono`, and the `--text-{xs,sm,base,lg}` scale from `tokens.css`.
-- Use `clamp()` for fluid display headings, always combining `rem` with viewport/container units in the preferred value so browser zoom works.
-- Keep body text and UI controls in stable `rem` units.
-- Constrain prose line length with `ch`, use unitless `line-height`, and apply `text-wrap` (`balance` for headings, `pretty` for body).
-- Use logical properties (`inline`/`block`) instead of physical directions (`left`/`right`/`top`/`bottom`).
-
-### Layout & CSS
-
-- Prefer intrinsic CSS Grid/Flexbox with `gap` over rigid media-query grids; use `@container` queries for context-dependent components.
-- Declare `@layer` order once upfront (`src/lib/styles/index.css`) to prevent specificity wars.
-- Stick to Baseline Widely Available CSS features; avoid heavy polyfills.
-
-### Components, Icons & Motion
-
-- Keep layout primitives, core UI primitives, and domain compositions separate.
-- Standardize all UI icons on [Lucide](https://lucide.dev/) inline SVGs (`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="2"`, `stroke-linecap="round"`, `stroke-linejoin="round"`, `aria-hidden="true"`). Do not install an icon library or use Unicode symbols/emojis for UI icons.
-- Implement complete states on interactive and data-driven components: default, hover/focus, active, disabled, loading, empty, and error.
-- Keep motion restrained and respect `prefers-reduced-motion`. Prefer `transform` and `opacity` for smooth, low-cost animations. Use other properties when they materially improve the design, and check performance when the effect is large or frequent.
+When editing UI, CSS, layout, or accessibility, read [SPEC.md](./SPEC.md) (`## Frontend UI & Styling Standards`) first.
 
 ---
 

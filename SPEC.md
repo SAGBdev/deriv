@@ -126,3 +126,78 @@ Shortcuts other than `Escape` are ignored in text inputs, selects, textareas, an
   - Pure TS specs (`src/**/*.spec.ts`) run in Vitest's Node project; component/DOM specs (`src/**/*.svelte.spec.ts`) run in headless Chromium via `vitest-browser-svelte` + Playwright.
   - `expect.requireAssertions` is enabled — every test must execute at least one assertion.
   - Gates: `pnpm check` (Svelte/TypeScript), `pnpm lint` (Prettier + ESLint), `pnpm test` (full Vitest suite), `pnpm build` (static production bundle), or `mise run verify`.
+
+---
+
+## Frontend UI & Styling Standards
+
+### 1. Document Structure & Semantic HTML (No Div Soup)
+
+- Build page structure with native landmarks first: `<header>`, `<nav>`, `<main>`, `<aside>`, `<footer>`, `<section>`, `<article>`, `<figure>`, `<figcaption>`.
+- **Zero decorative wrapper `<div>`s:** Never wrap an element in a `<div>` solely to add padding, margin, width, flex/grid, or a border when the element itself (or its semantic parent) can hold those styles. Before adding a `<div>`, check if a real HTML element fits or if CSS Grid/Flexbox on the parent handles it.
+- Keep one `<h1>` per view and never skip heading levels for visual size — style heading classes/tokens separately from heading rank.
+- Native interactive controls only: `<button type="button">` for actions, `<a href>` for navigation. Never put click handlers, `role="button"`, or `tabindex` on `<div>`/`<span>`.
+- Use `<dl>`/`<dt>`/`<dd>` for label–value pairs, `<ul>`/`<ol>` for lists (including nav lists), `<table>` with `<th>` scopes for tabular data, and `<dialog>` / Popover API before custom JS overlays.
+- Label landmarks and icon-only controls (`aria-label` or `aria-labelledby` when multiple `<nav>`s or repeated labels like "Edit"/"Open" exist). Use ARIA only to fill gaps HTML cannot express.
+
+### 2. Layout Architecture (Do Not Guess Grids)
+
+- **Layout shells belong at the layout layer, not repeated inside pages.** Define page shell regions (header, rails/sidebar, main content, footer) once with named CSS Grid areas or explicit track tokens.
+- **Avoid nested card boxes.** Do not put bordered/elevated cards inside bordered/elevated cards, and do not default to "everything is a rounded white box with a drop shadow." Use whitespace, alignment, hairlines (`border-block-start`), and typography hierarchy first.
+- **Intrinsic sizing before breakpoints:** Use `grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--card-min)), 1fr))`, Flexbox with `gap`, and `minmax(0, 1fr)` on shrinkable grid tracks (prevents horizontal overflow from long words, code blocks, or tables).
+- Reserve `@media` queries for macro page-shell shifts only; use `@container` queries for components that adapt to their slot.
+- Never use negative margins, magic pixel offsets, `height: 100vh` (use `dvh` or intrinsic flow), or `position: absolute` to fake normal document layout.
+- Respect content width: prose caps at `60ch–72ch`; wide tables, diagrams, and code scroll inside their own `overflow-x: auto` container so the document itself never scrolls horizontally.
+- **Media:** Always reserve intrinsic dimensions (`aspect-ratio` or `width`/`height`). Eager-load above-the-fold hero/LCP images (`fetchpriority="high"`); lazy-load the rest.
+
+### 3. Tokens & Color (`oklch`)
+
+- Enforce a strict 2-tier token system:
+  1. **Primitives:** raw palette, type scale, space scale, radii, z-index layers, breakpoints.
+  2. **Semantics:** surface (`--bg`, `--bg-subtle`), text (`--fg`, `--fg-muted`), border (`--border`), interactive/accent (`--accent`, `--signal`), status.
+- Components consume **semantic tokens only**. No hardcoded hex/RGB/HSL values, arbitrary z-indexes, or one-off pixel spacing inside component styles.
+- Define colors in `oklch` with restrained chroma so text and UI stay inside sRGB gamut and meet WCAG AA contrast (`4.5:1` body text, `3:1` large text and non-text UI boundaries).
+- Derive light/dark and interaction states (`hover`, `active`, `subtle`, `tint`) with `light-dark()` and `color-mix(in oklch, ...)` rather than inventing extra palette tokens.
+
+### 4. Typography & Spacing
+
+- Fluid display headings use `clamp(min, preferred, max)` where `preferred` **always** combines `rem` with a viewport/container unit (e.g., `clamp(2rem, 1.4rem + 2.5vw, 3.5rem)`) so browser zoom works properly.
+- Body text, metadata, labels, and UI controls stay in stable `rem` units — never scale body copy below `0.875rem` for readability or let labels shrink with viewport width.
+- Set unitless `line-height` (tight for display `1.05–1.2`, comfortable for body `1.5–1.65`).
+- Apply `text-wrap: balance` on headings and `text-wrap: pretty` on prose.
+- Use logical properties everywhere (`margin-inline`, `padding-block`, `border-inline-start`, `inset-block-start`, `text-align: start`) — no physical `left`/`right`/`top`/`bottom` unless strictly geometric.
+- Space rhythm uses `gap` on flex/grid containers instead of fragile child `margin-top`/`margin-bottom` hacks.
+
+### 5. CSS Architecture
+
+- Declare `@layer` order once upfront (`@layer reset, tokens, base, components, utilities;`) to avoid specificity wars and `!important`.
+- Keep global component styles minimal and reusable; avoid deeply nested selectors or tying CSS selectors to generated DOM structure.
+- Stick to Baseline Widely Available CSS features; do not pull in JS layout libraries or heavy polyfills when native CSS covers it.
+- Do not add duplicate inline utility strings across multiple components — extract a shared primitive or component class when a pattern repeats 3+ times.
+
+### 6. Components, States & Motion
+
+- Keep three clean layers:
+  1. **Layout primitives** (shell, stack, container, split)
+  2. **UI primitives** (button, link, icon, dialog, popover, tooltip)
+  3. **Domain compositions** (canvas toolbar, inspector panels, modals, quick OCR view)
+- Every interactive control must have: visible `:focus-visible` ring (`outline` with `outline-offset`, never `outline: none` without a replacement), comfortable hit target (at least `24×24px` CSS minimum; `44×44px` preferred on touch), and clear `hover`, `active`, and `disabled` states.
+- Cover `loading`, `empty`, and `error` states **only where data is async or user-driven** — do not invent dead branches on static components.
+- Keep motion restrained and always honor `@media (prefers-reduced-motion: reduce)`. Prefer `transform` and `opacity`; only animate other properties when it materially improves the design, and check frame cost for large or frequent effects.
+
+### 7. Anti-Defaults Checklist (Review Before Finishing UI Work)
+
+- [ ] No unnecessary wrapper `<div>`s or nested bordered cards.
+- [ ] No horizontal page overflow on narrow (`390px`) or desktop (`1280px+`) viewports.
+- [ ] No hardcoded colors, magic pixel offsets, or arbitrary `z-index` values.
+- [ ] Keyboard navigation works end-to-end with visible `:focus-visible` states.
+- [ ] One `<h1>`, logical heading hierarchy, proper landmark labels.
+- [ ] Changed _only_ what was asked — no unrequested layout drift, extra dependencies, or new test files.
+
+### Deriv-Specific Implementation Conventions
+
+- **Single CSS entry point:** Import [`src/lib/styles/index.css`](./src/lib/styles/index.css) once in `src/routes/+layout.svelte` (and in isolated `.svelte.spec.ts` files). It declares `@layer reset, tokens, base, components, utilities;` and imports `./tokens.css` and `./primitives.css`. Do not import `tokens.css` or `primitives.css` separately.
+- **Canonical tokens:** All design tokens live in [`src/lib/styles/tokens.css`](./src/lib/styles/tokens.css) (Warm Matte Paper / Mid-Dark Graphite primitives → `--md-sys-color-*`, `--md-sys-state-*`, `--md-sys-shape-*`, `--md-sys-space-*`, `--md-sys-elevation-*`, `--font-sans` (`Inter`), `--font-mono`, `--text-{xs,sm,base,lg}`, and `--z-*`). Theme/contrast states derive via `light-dark()` + `data-theme`, `color-mix(in oklch, ...)`, and `@media (prefers-contrast: more)`. `tokens.spec.ts` enforces zero raw hex/rgb/hsl color literals and zero raw numeric `z-index` literals in `.svelte` `<style>` blocks.
+- **Focus ring:** Use `--md-sys-color-primary` for `:focus-visible` outlines.
+- **Shared primitives:** Reuse classes from [`src/lib/styles/primitives.css`](./src/lib/styles/primitives.css) (`.ui-btn*`, `.ui-input`, `.ui-field`, `.ui-panel*`, `.ui-badge`, `.ui-label`, `.sr-only`).
+- **Icons:** Standardize all UI icons on [Lucide](https://lucide.dev/) inline SVGs (`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="2"`, `stroke-linecap="round"`, `stroke-linejoin="round"`, `aria-hidden="true"`). Do not install an icon library or use Unicode symbols/emojis for UI icons.
