@@ -318,6 +318,29 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			['.ui-segmented:hover', '--md-sys-color-outline-strong']
 		]);
 
+		// Placeholders use --md-sys-color-on-surface-subtle at full opacity (Firefox defaults to 0.54)
+		const cleanPrimitives = PRIMITIVES_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+		const baseLayer = cleanPrimitives.match(/@layer\s+base\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+		const componentsLayer =
+			cleanPrimitives.match(/@layer\s+components\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+		const basePlaceholderRule =
+			baseLayer.match(/input::placeholder\s*,\s*textarea::placeholder\s*\{([^}]*)\}/)?.[1] ?? '';
+		const uiInputPlaceholderRule =
+			componentsLayer.match(/\.ui-input::placeholder\s*\{([^}]*)\}/)?.[1] ?? '';
+
+		expect(basePlaceholderRule, '@layer base input/textarea::placeholder color').toContain(
+			'color: var(--md-sys-color-on-surface-subtle)'
+		);
+		expect(basePlaceholderRule, '@layer base input/textarea::placeholder opacity').toMatch(
+			/opacity\s*:\s*1\b/
+		);
+		expect(uiInputPlaceholderRule, '@layer components .ui-input::placeholder color').toContain(
+			'color: var(--md-sys-color-on-surface-subtle)'
+		);
+		expect(uiInputPlaceholderRule, '@layer components .ui-input::placeholder opacity').toMatch(
+			/opacity\s*:\s*1\b/
+		);
+
 		const expectations: Record<
 			string,
 			ReadonlyArray<readonly [selector: string, token: string]>

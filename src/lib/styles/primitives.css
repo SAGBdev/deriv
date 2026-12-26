@@ -6,6 +6,14 @@
  * Unlayered scoped Svelte component styles override these without !important.
  */
 
+@layer base {
+	input::placeholder,
+	textarea::placeholder {
+		color: var(--md-sys-color-on-surface-subtle);
+		opacity: 1;
+	}
+}
+
 @layer components {
 	/* --- Skip link -------------------------------------------------------- */
 	.ui-skip-link {
@@ -223,6 +231,11 @@
 		transition:
 			border-color var(--motion) ease,
 			background-color var(--motion) ease;
+	}
+
+	.ui-input::placeholder {
+		color: var(--md-sys-color-on-surface-subtle);
+		opacity: 1;
 	}
 
 	.ui-input:hover {
