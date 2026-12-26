@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { FocusCandidate } from '#lib/a11y/focus.ts';
 	import ModalDialog from './ModalDialog.svelte';
 
 	interface Props {
@@ -7,6 +8,7 @@
 		description: string;
 		confirmLabel: string;
 		cancelLabel?: string;
+		fallbackFocus?: FocusCandidate | readonly FocusCandidate[];
 		onConfirm: () => void;
 		onCancel: () => void;
 	}
@@ -17,6 +19,7 @@
 		description,
 		confirmLabel,
 		cancelLabel = 'Cancel',
+		fallbackFocus,
 		onConfirm,
 		onCancel
 	}: Props = $props();
@@ -27,6 +30,7 @@
 	onClose={onCancel}
 	hasDescription={true}
 	initialFocusSelector="[data-cancel-dialog]"
+	{fallbackFocus}
 	class="confirm-dialog"
 >
 	{#snippet children({ titleId, descriptionId })}

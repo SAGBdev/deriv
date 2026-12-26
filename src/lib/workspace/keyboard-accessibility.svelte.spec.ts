@@ -520,4 +520,38 @@ describe('Workspace keyboard accessibility', () => {
 		await expect.element(imageActions).not.toBeInTheDocument();
 		await expect.poll(() => document.activeElement).not.toBe(document.body);
 	});
+
+	it('moves focus to the workspace canvas after confirming Clear canvas and Clear all browser data', async () => {
+		await page.viewport(1280, 800);
+		await render(AppPage);
+
+		const canvasEl = document.querySelector('canvas')!;
+
+		// Confirming Clear canvas disables the Clear button, so focus must fall back to the canvas
+		drawStroke(360, 220, 440, 260, 71);
+		const clearBtn = page.getByRole('button', { name: 'Clear' });
+		await expect.element(clearBtn).toBeEnabled();
+		await clearBtn.click();
+
+		const clearDialog = page.getByRole('dialog', { name: 'Clear canvas?' });
+		await expect.element(clearDialog).toBeVisible();
+		await clearDialog.getByRole('button', { name: 'Clear canvas' }).click();
+
+		await expect.element(clearDialog).not.toBeInTheDocument();
+		await expect.element(clearBtn).toBeDisabled();
+		await expect.poll(() => document.activeElement).toBe(canvasEl);
+		expect(document.activeElement).not.toBe(document.body);
+
+		// Confirming Clear all browser data closes Settings and unmounts .clear-all-btn
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await page.getByRole('button', { name: 'Clear all data' }).click();
+
+		const clearAllDialog = page.getByRole('dialog', { name: 'Clear all browser data?' });
+		await expect.element(clearAllDialog).toBeVisible();
+		await clearAllDialog.getByRole('button', { name: 'Clear all data' }).click();
+
+		await expect.element(clearAllDialog).not.toBeInTheDocument();
+		await expect.poll(() => document.activeElement).toBe(canvasEl);
+		expect(document.activeElement).not.toBe(document.body);
+	});
 });
