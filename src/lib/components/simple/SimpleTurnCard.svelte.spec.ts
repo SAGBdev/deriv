@@ -3,7 +3,7 @@ import { page } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { createFocusRegistry, FOCUS_REGISTRY_CONTEXT_KEY } from '#lib/a11y/focus-registry.ts';
-import { loadKatex, renderKatexSync } from '#lib/latex/katex.ts';
+import { loadKatex, renderKatexResultSync } from '#lib/latex/katex.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
 import type { SimpleTurn } from '#lib/simple/types.ts';
 import SimpleTurnCard from './SimpleTurnCard.svelte';
@@ -64,9 +64,9 @@ function makeProps(overrides: Partial<Parameters<typeof render<typeof SimpleTurn
 }
 
 describe('SimpleTurnCard KaTeX rendering', () => {
-	it('calls renderKatexSync once per LaTeX edit instead of twice', async () => {
+	it('calls renderKatexResultSync once per LaTeX edit instead of twice', async () => {
 		await loadKatex();
-		const renderKatexSpy = vi.mocked(renderKatexSync);
+		const renderKatexSpy = vi.mocked(renderKatexResultSync);
 		renderKatexSpy.mockClear();
 
 		const baseProps = makeProps();
@@ -81,6 +81,28 @@ describe('SimpleTurnCard KaTeX rendering', () => {
 		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
 		expect(renderKatexSpy).toHaveBeenCalledWith('\\int_0^1 x\\,dx');
 		expect(view.container.querySelector('.katex')).not.toBeNull();
+	});
+
+	it('renders an accessible parse error state and wires aria-invalid and aria-describedby in edit mode', async () => {
+		await loadKatex();
+		const baseProps = makeProps({ turn: makeTurn('\\sqrt{x') });
+		const view = await render(SimpleTurnCard, baseProps);
+
+		await page.getByRole('button', { name: 'Edit' }).click();
+		const errorBlock = view.container.querySelector<HTMLElement>('.math-error');
+		expect(errorBlock).not.toBeNull();
+		expect(errorBlock?.getAttribute('role')).toBeNull();
+		expect(errorBlock?.querySelector('svg')).not.toBeNull();
+		await expect.element(page.getByText('LaTeX parse error')).toBeVisible();
+
+		const textarea = page.getByRole('textbox', { name: 'LaTeX source for recognition 1' });
+		await expect.element(textarea).toHaveAttribute('aria-invalid', 'true');
+		await expect.element(textarea).toHaveAttribute('aria-describedby', errorBlock!.id);
+
+		await view.rerender({ ...baseProps, turn: makeTurn('') });
+		await expect.poll(() => view.container.querySelector('.math-error')).toBeNull();
+		expect(textarea.element().hasAttribute('aria-invalid')).toBe(false);
+		expect(textarea.element().hasAttribute('aria-describedby')).toBe(false);
 	});
 });
 

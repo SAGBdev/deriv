@@ -25,6 +25,8 @@
 	const uid = $props.id();
 	const statusId = `${uid}-status`;
 	const latexId = `${uid}-latex`;
+	const latexErrorId = `${uid}-latex-error`;
+	let latexParseError = $state<string | null>(null);
 
 	const committedModelValue = $derived(serializeModelSelection(group.modelOverride));
 	let pendingModelValue = $derived.by<string | null>(() => {
@@ -129,7 +131,15 @@
 		{:else if group.ocrError}
 			<p class="error" role="alert" aria-live="off">{group.ocrError}</p>
 		{:else}
-			<MathPreview latex={group.latex} label={formulaLabel} class="katex-box">
+			<MathPreview
+				latex={group.latex}
+				label={formulaLabel}
+				class="katex-box"
+				errorId={latexErrorId}
+				onErrorChange={(err: string | null) => {
+					latexParseError = err;
+				}}
+			>
 				{#snippet empty()}
 					<span class="placeholder">Type LaTeX below to preview…</span>
 				{/snippet}
@@ -142,6 +152,8 @@
 					class="ui-input latex-input"
 					placeholder="Edit LaTeX…"
 					value={group.latex}
+					aria-invalid={latexParseError ? 'true' : undefined}
+					aria-describedby={latexParseError ? latexErrorId : undefined}
 					oninput={(e) => actions.onLatexChange(e.currentTarget.value)}
 					rows="2"
 					spellcheck="false"></textarea>

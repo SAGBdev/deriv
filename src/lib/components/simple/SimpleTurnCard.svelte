@@ -44,6 +44,8 @@
 	let editing = $state(false);
 
 	const editorId = $props.id();
+	const latexErrorId = `${editorId}-error`;
+	let latexParseError = $state<string | null>(null);
 	const focusRegistry = useFocusRegistry();
 
 	const committedModelValue = $derived(
@@ -302,7 +304,14 @@
 			{:else}
 				<div class="math-preview">
 					{#if turn.latex.trim()}
-						<MathPreview latex={turn.latex} label="Rendered formula {index}" />
+						<MathPreview
+							latex={turn.latex}
+							label="Rendered formula {index}"
+							errorId={latexErrorId}
+							onErrorChange={(err: string | null) => {
+								latexParseError = err;
+							}}
+						/>
 					{:else}
 						<p class="empty-latex">Empty LaTeX output. Edit below or retry with another model.</p>
 					{/if}
@@ -319,6 +328,8 @@
 							rows="3"
 							spellcheck="false"
 							value={turn.latex}
+							aria-invalid={turn.latex.trim() && latexParseError ? 'true' : undefined}
+							aria-describedby={turn.latex.trim() && latexParseError ? latexErrorId : undefined}
 							oninput={(e) => onUpdateLatex(turn.id, e.currentTarget.value)}></textarea>
 					</div>
 				{/if}

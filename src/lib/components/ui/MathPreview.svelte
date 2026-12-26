@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { isKatexLoaded, loadKatex, renderKatexSync } from '#lib/latex/katex.ts';
+	import { isKatexLoaded, loadKatex, renderKatexResultSync } from '#lib/latex/katex.ts';
 	import ScrollableMath from './ScrollableMath.svelte';
 
 	interface Props {
@@ -8,6 +8,8 @@
 		label?: string;
 		class?: string;
 		scrollable?: boolean;
+		errorId?: string;
+		onErrorChange?: (error: string | null) => void;
 		empty?: Snippet;
 	}
 
@@ -16,6 +18,8 @@
 		label = 'Rendered math formula',
 		class: className,
 		scrollable = true,
+		errorId,
+		onErrorChange,
 		empty
 	}: Props = $props();
 
@@ -38,9 +42,21 @@
 		};
 	});
 
-	const katexHtml = $derived.by(() => {
+	const renderResult = $derived.by(() => {
 		void katexLoaded;
-		return latex.trim() ? renderKatexSync(latex) : '';
+		return latex.trim() ? renderKatexResultSync(latex) : null;
+	});
+	const katexHtml = $derived(renderResult?.html ?? null);
+	const parseError = $derived(renderResult?.error ?? null);
+
+	$effect(() => {
+		const err = parseError;
+		onErrorChange?.(err);
+		return () => {
+			if (err !== null) {
+				onErrorChange?.(null);
+			}
+		};
 	});
 </script>
 
@@ -56,7 +72,7 @@
 {/snippet}
 
 {#if scrollable}
-	<ScrollableMath class={className} {label}>
+	<ScrollableMath class={className} {label} error={parseError} {errorId} source={latex}>
 		{@render body()}
 	</ScrollableMath>
 {:else}

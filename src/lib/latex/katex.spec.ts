@@ -6,11 +6,13 @@ import {
 	KATEX_MAX_SIZE,
 	KATEX_RENDER_OPTIONS,
 	loadKatex,
+	renderKatexResultSync,
 	renderKatexSync
 } from './katex.ts';
 
 describe('renderKatexSync', () => {
 	it('configures bounded maxSize, maxExpand, and trust: false', () => {
+		expect(KATEX_RENDER_OPTIONS.errorColor).toBe('var(--md-sys-color-error)');
 		expect(KATEX_RENDER_OPTIONS.trust).toBe(false);
 		expect(KATEX_RENDER_OPTIONS.maxSize).toBe(KATEX_MAX_SIZE);
 		expect(KATEX_RENDER_OPTIONS.maxSize).toBeGreaterThan(0);
@@ -55,10 +57,26 @@ describe('renderKatexSync', () => {
 		const hrefHtml = renderKatexSync('\\href{javascript:alert(1)}{click}') ?? '';
 		expect(hrefHtml).not.toContain('<a ');
 		expect(hrefHtml).not.toContain('href=');
-		expect(hrefHtml).toContain('color:#cc0000');
+		expect(hrefHtml).toContain('color:var(--md-sys-color-error)');
 
 		const htmlClassHtml = renderKatexSync('\\htmlClass{evil-class}{x}') ?? '';
 		expect(htmlClassHtml).not.toContain('class="evil-class"');
-		expect(htmlClassHtml).toContain('color:#cc0000');
+		expect(htmlClassHtml).toContain('color:var(--md-sys-color-error)');
+	});
+
+	it('returns structured parse error info from renderKatexResultSync', async () => {
+		await loadKatex();
+
+		expect(renderKatexResultSync('')).toEqual({ html: '', error: null });
+		expect(renderKatexResultSync('   \n  ')).toEqual({ html: '', error: null });
+
+		const valid = renderKatexResultSync('x^2 + 1');
+		expect(valid?.error).toBeNull();
+		expect(valid?.html).toContain('katex');
+
+		const invalid = renderKatexResultSync('\\frac{1}{');
+		expect(invalid).not.toBeNull();
+		expect(invalid?.error).toMatch(/parse error/i);
+		expect(invalid?.html).toContain('var(--md-sys-color-error)');
 	});
 });

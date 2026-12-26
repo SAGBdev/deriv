@@ -2,7 +2,7 @@ import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
-import { loadKatex, renderKatexSync } from '#lib/latex/katex.ts';
+import { loadKatex, renderKatexResultSync } from '#lib/latex/katex.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
 import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
@@ -212,9 +212,9 @@ describe('CapturePopover model selector', () => {
 		await expect.poll(() => announcer.assertiveMessage).toBe('OCR error: Model load failed');
 	});
 
-	it('calls renderKatexSync once per LaTeX edit instead of twice', async () => {
+	it('calls renderKatexResultSync once per LaTeX edit instead of twice', async () => {
 		await loadKatex();
-		const renderKatexSpy = vi.mocked(renderKatexSync);
+		const renderKatexSpy = vi.mocked(renderKatexResultSync);
 		renderKatexSpy.mockClear();
 
 		const baseProps = {
@@ -232,6 +232,31 @@ describe('CapturePopover model selector', () => {
 		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
 		expect(renderKatexSpy).toHaveBeenCalledWith('\\frac{a}{b}');
 		expect(view.container.querySelector('.katex-box .katex')).not.toBeNull();
+	});
+
+	it('renders an accessible parse error state and wires aria-invalid and aria-describedby on the LaTeX textarea', async () => {
+		await loadKatex();
+		const baseProps = {
+			group: makeGroup({ latex: '\\frac{1}{' }),
+			ocr: makeOcr(),
+			actions: makeActions()
+		};
+
+		const view = await render(CapturePopover, baseProps);
+		const errorBlock = view.container.querySelector<HTMLElement>('.math-error');
+		expect(errorBlock).not.toBeNull();
+		expect(errorBlock?.getAttribute('role')).toBeNull();
+		expect(errorBlock?.querySelector('svg')).not.toBeNull();
+		await expect.element(page.getByText('LaTeX parse error')).toBeVisible();
+
+		const textarea = page.getByRole('textbox', { name: 'LaTeX source' });
+		await expect.element(textarea).toHaveAttribute('aria-invalid', 'true');
+		await expect.element(textarea).toHaveAttribute('aria-describedby', errorBlock!.id);
+
+		await view.rerender({ ...baseProps, group: makeGroup({ latex: 'x + 1' }) });
+		await expect.poll(() => view.container.querySelector('.math-error')).toBeNull();
+		expect(textarea.element().hasAttribute('aria-invalid')).toBe(false);
+		expect(textarea.element().hasAttribute('aria-describedby')).toBe(false);
 	});
 
 	it('associates a persistent visible label with the LaTeX textarea and indexes docked controls when captureIndex is provided', async () => {
