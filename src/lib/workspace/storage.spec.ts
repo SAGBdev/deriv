@@ -337,7 +337,8 @@ describe('storage', () => {
 			strokes: [stroke],
 			captures: [capture],
 			images: [{ id: 'legacy-img', rect: { x: 1, y: 2, width: 30, height: 40 }, blob }],
-			updatedAt: 999
+			updatedAt: 999,
+			loadedFromLegacy: true
 		});
 	});
 

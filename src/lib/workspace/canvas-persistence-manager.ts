@@ -28,6 +28,7 @@ export interface HydratedCanvasState {
 	images: CanvasImage[];
 	imageBlobs: Map<string, Blob>;
 	captureGroups: CaptureGroup[];
+	loadedFromLegacy?: boolean;
 }
 
 export interface CanvasPersistenceDependencies {
@@ -255,6 +256,13 @@ export class CanvasPersistenceManager {
 		}
 	}
 
+	markStrokesPersisted(): void {
+		const version = this.getState().strokesVersion;
+		if (typeof version === 'number') {
+			this.lastPersistedStrokesVersion = version;
+		}
+	}
+
 	async loadHydratedState(): Promise<HydratedCanvasState | null> {
 		const saved = await this.loadState();
 		if (!saved) return null;
@@ -274,7 +282,8 @@ export class CanvasPersistenceManager {
 			strokes: saved.strokes,
 			images,
 			imageBlobs,
-			captureGroups: saved.captures.map(hydratePersistedCapture)
+			captureGroups: saved.captures.map(hydratePersistedCapture),
+			...(saved.loadedFromLegacy ? { loadedFromLegacy: true } : {})
 		};
 	}
 

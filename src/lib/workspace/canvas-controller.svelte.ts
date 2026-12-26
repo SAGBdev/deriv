@@ -312,6 +312,9 @@ export class CanvasController {
 						return;
 					}
 					this.doc.applyRestoredState(restored);
+					if (!restored.loadedFromLegacy) {
+						this.persistence.markStrokesPersisted();
+					}
 					this.ui.setCamera(restored.camera);
 					this.scheduleRender();
 					this.imageDecoder.syncViewport(

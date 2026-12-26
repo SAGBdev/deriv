@@ -230,6 +230,38 @@ describe('CanvasPersistenceManager', () => {
 		expect(calls[2]).toEqual({ cameraX: 99, strokesDirty: false, strokeCount: 0 });
 	});
 
+	it('skips writing strokes on the first metadata-only save after markStrokesPersisted', async () => {
+		const calls: Array<{ strokesDirty?: boolean; strokeCount: number }> = [];
+		const state = makeSourceState({ strokesVersion: 4 });
+		const manager = new CanvasPersistenceManager({
+			getState: () => state,
+			saveState: (snapshot, options) => {
+				calls.push({
+					strokesDirty: options?.strokesDirty,
+					strokeCount: snapshot.strokes.length
+				});
+			}
+		});
+
+		manager.markStrokesPersisted();
+		state.camera = { x: 55, y: 66, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+		await vi.waitFor(() => {
+			expect(calls).toHaveLength(1);
+		});
+		expect(calls[0]).toEqual({ strokesDirty: false, strokeCount: 0 });
+
+		// A subsequent stroke mutation still triggers a full stroke write
+		state.strokesVersion = 5;
+		manager.schedulePersist();
+		manager.flush();
+		await vi.waitFor(() => {
+			expect(calls).toHaveLength(2);
+		});
+		expect(calls[1]).toEqual({ strokesDirty: true, strokeCount: 1 });
+	});
+
 	it('cancels pending debounced saves on clearAllAndDeleteDatabase', async () => {
 		vi.useFakeTimers();
 		const saveState = vi.fn();

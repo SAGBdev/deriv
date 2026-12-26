@@ -45,6 +45,7 @@ export interface PersistedCanvasState {
 	captures: PersistedCaptureGroup[];
 	images: PersistedCanvasImage[];
 	updatedAt: number;
+	loadedFromLegacy?: boolean;
 }
 
 export interface SaveCanvasStateInput {
@@ -364,6 +365,7 @@ export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 		]);
 
 		let snapshot: (StoredWorkspaceMeta & { strokes: Stroke[] }) | null = null;
+		let loadedFromLegacy = false;
 		if (rawMeta !== undefined) {
 			const meta = parseMeta(rawMeta);
 			const strokes = parseStrokesRecord(rawStrokes);
@@ -372,12 +374,14 @@ export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 				return null;
 			}
 			snapshot = { ...meta, strokes };
+			loadedFromLegacy = rawStrokes === undefined;
 		} else if (rawLegacy !== undefined) {
 			snapshot = parseLegacySnapshot(rawLegacy);
 			if (!snapshot) {
 				await clearCanvasState();
 				return null;
 			}
+			loadedFromLegacy = true;
 		} else {
 			return null;
 		}
@@ -423,7 +427,8 @@ export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 			strokes: snapshot.strokes,
 			captures: snapshot.captures,
 			images,
-			updatedAt: snapshot.updatedAt
+			updatedAt: snapshot.updatedAt,
+			...(loadedFromLegacy ? { loadedFromLegacy: true } : {})
 		};
 	} catch {
 		await clearCanvasState();
