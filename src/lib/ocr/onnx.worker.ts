@@ -154,17 +154,42 @@ export function createOnnxWorkerController(
 		postMessage(msg);
 	}
 
+	const PROGRESS_THROTTLE_MS = 100;
+
 	function createProgressCallback(requestId: number) {
+		const lastProgressByFile = new Map<string, number>();
+		const lastEmitTimeByFile = new Map<string, number>();
+
 		return (info: { status?: string; file?: string; progress?: number }) => {
 			if (info.status === 'progress' && typeof info.progress === 'number') {
+				const fileKey = info.file ?? '';
+				const roundedProgress = Math.round(info.progress);
+				const prevProgress = lastProgressByFile.get(fileKey);
+				if (prevProgress === roundedProgress) return;
+
+				const now = performance.now();
+				const prevTime = lastEmitTimeByFile.get(fileKey);
+				const isFirst = prevProgress === undefined;
+				const isComplete = roundedProgress >= 100;
+				if (
+					!isFirst &&
+					!isComplete &&
+					prevTime !== undefined &&
+					now - prevTime < PROGRESS_THROTTLE_MS
+				) {
+					return;
+				}
+
+				lastProgressByFile.set(fileKey, roundedProgress);
+				lastEmitTimeByFile.set(fileKey, now);
 				postIfNotCancelled({
 					type: 'progress',
 					id: requestId,
 					progress: {
 						status: 'downloading',
 						file: info.file,
-						progress: Math.round(info.progress),
-						message: `Loading ${info.file ?? 'model'} (${Math.round(info.progress)}%)…`
+						progress: roundedProgress,
+						message: `Loading ${info.file ?? 'model'} (${roundedProgress}%)…`
 					}
 				});
 			} else if (info.status === 'ready') {

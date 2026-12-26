@@ -425,6 +425,87 @@ describe('createOnnxWorkerController', () => {
 		expect(resultIds).toEqual([2]);
 		expect(errorIds).toEqual([]);
 	});
+
+	it('deduplicates integer percentages, throttles intermediate progress bursts, preserves initial/100%/ready, and tracks files independently', async () => {
+		let fakeNow = 0;
+		const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => fakeNow);
+
+		let capturedCallback!: (info: { status?: string; file?: string; progress?: number }) => void;
+		const pipeFn = Object.assign(
+			vi.fn(() => Promise.resolve([{ generated_text: 'ok' }])),
+			{ dispose: vi.fn().mockResolvedValue(undefined) }
+		);
+		mocks.pipeline.mockImplementationOnce(
+			(
+				_task: string,
+				_model: string,
+				options?: {
+					progress_callback?: (info: { status?: string; file?: string; progress?: number }) => void;
+				}
+			) => {
+				if (options?.progress_callback) {
+					capturedCallback = options.progress_callback;
+				}
+				return Promise.resolve(pipeFn);
+			}
+		);
+
+		try {
+			const messages: OnnxWorkerResponse[] = [];
+			const controller = createOnnxWorkerController((msg) => messages.push(msg));
+			controller.handleMessage(makeRecognizeRequest(1));
+
+			await vi.waitFor(() => {
+				expect(capturedCallback).toBeDefined();
+			});
+
+			// 1. Slow stream with 1,200 chunks across 0..100% -> at most 101 downloading messages
+			const beforeSlow = messages.filter(
+				(m) => m.type === 'progress' && m.progress.status === 'downloading'
+			).length;
+			for (let i = 0; i < 1200; i++) {
+				fakeNow += 20; // >100ms per integer percentage step
+				capturedCallback({
+					status: 'progress',
+					file: 'model.onnx',
+					progress: (i / 1199) * 100
+				});
+			}
+			const slowMsgs = messages
+				.slice(beforeSlow)
+				.filter((m) => m.type === 'progress' && m.progress.status === 'downloading');
+			expect(slowMsgs.length).toBeLessThanOrEqual(101);
+			expect(slowMsgs[0]).toMatchObject({ progress: { file: 'model.onnx', progress: 0 } });
+			expect(slowMsgs[slowMsgs.length - 1]).toMatchObject({
+				progress: { file: 'model.onnx', progress: 100 }
+			});
+
+			// 2. Fast burst on a second file -> throttled to 100ms intervals, always emitting first & 100%
+			const burstStart = messages.length;
+			fakeNow = 50000;
+			for (let pct = 0; pct <= 100; pct++) {
+				capturedCallback({ status: 'progress', file: 'tokenizer.json', progress: pct });
+				fakeNow += 10;
+			}
+			const burstMsgs = messages
+				.slice(burstStart)
+				.filter((m) => m.type === 'progress' && m.progress.status === 'downloading');
+			expect(burstMsgs[0]).toMatchObject({ progress: { file: 'tokenizer.json', progress: 0 } });
+			expect(burstMsgs[burstMsgs.length - 1]).toMatchObject({
+				progress: { file: 'tokenizer.json', progress: 100 }
+			});
+			// 1000ms total span at 100ms interval -> initial + ~10 throttled + 100%
+			expect(burstMsgs.length).toBeLessThanOrEqual(12);
+
+			// 3. ready event is never throttled
+			capturedCallback({ status: 'ready' });
+			expect(messages.some((m) => m.type === 'progress' && m.progress.status === 'ready')).toBe(
+				true
+			);
+		} finally {
+			nowSpy.mockRestore();
+		}
+	});
 });
 
 describe('yieldToMacrotask', () => {
