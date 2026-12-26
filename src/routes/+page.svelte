@@ -1,8 +1,10 @@
 <script module lang="ts">
 	import { createLazyComponent, loadLazyWhen } from '#lib/ui/lazy-component.svelte.ts';
 
-	const confirmDialog = createLazyComponent(
-		() => import('#lib/components/ui/ConfirmDialog.svelte')
+	const confirmDialog = createLazyComponent(() =>
+		!import.meta.env.SSR
+			? import('#lib/components/ui/ConfirmDialog.svelte')
+			: Promise.reject(new Error('ConfirmDialog is client-only'))
 	);
 </script>
 

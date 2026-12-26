@@ -1,11 +1,15 @@
 <script module lang="ts">
 	import { createLazyComponent, loadLazyWhen } from '#lib/ui/lazy-component.svelte.ts';
 
-	const ocrSettingsPanel = createLazyComponent(
-		() => import('#lib/components/ocr/OcrSettingsPanel.svelte')
+	const ocrSettingsPanel = createLazyComponent(() =>
+		!import.meta.env.SSR
+			? import('#lib/components/ocr/OcrSettingsPanel.svelte')
+			: Promise.reject(new Error('OcrSettingsPanel is client-only'))
 	);
-	const simpleCropModal = createLazyComponent(
-		() => import('#lib/components/simple/SimpleCropModal.svelte')
+	const simpleCropModal = createLazyComponent(() =>
+		!import.meta.env.SSR
+			? import('#lib/components/simple/SimpleCropModal.svelte')
+			: Promise.reject(new Error('SimpleCropModal is client-only'))
 	);
 </script>
 

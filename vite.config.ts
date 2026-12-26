@@ -153,6 +153,7 @@ export default defineConfig({
 			adapter: adapter({
 				fallback: '404.html'
 			}),
+			inlineStyleThreshold: 2048,
 			paths: {
 				base: (process.env.BASE_PATH as '' | `/${string}` | undefined) ?? ''
 			},
