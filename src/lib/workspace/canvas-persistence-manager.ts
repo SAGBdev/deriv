@@ -39,6 +39,7 @@ export interface CanvasPersistenceDependencies {
 		options?: SaveCanvasStateOptions
 	) => Promise<boolean | void> | boolean | void;
 	onSaveError?: () => void;
+	onImageSaveError?: () => void;
 	saveImage?: (id: string, blob: Blob) => Promise<boolean> | boolean;
 	saveImages?: (entries: readonly CanvasImageWriteEntry[]) => Promise<string[]> | string[];
 	deleteImage?: (id: string) => Promise<void> | void;
@@ -98,6 +99,7 @@ export class CanvasPersistenceManager {
 		options?: SaveCanvasStateOptions
 	) => Promise<boolean | void> | boolean | void;
 	private readonly onSaveError?: () => void;
+	private readonly onImageSaveError?: () => void;
 	private readonly saveImages: (
 		entries: readonly CanvasImageWriteEntry[]
 	) => Promise<string[]> | string[];
@@ -111,6 +113,7 @@ export class CanvasPersistenceManager {
 		this.debounceMs = deps.debounceMs ?? DEFAULT_DEBOUNCE_MS;
 		this.saveState = deps.saveState ?? saveCanvasState;
 		this.onSaveError = deps.onSaveError;
+		this.onImageSaveError = deps.onImageSaveError ?? deps.onSaveError;
 		if (deps.saveImages) {
 			this.saveImages = deps.saveImages;
 		} else if (deps.saveImage) {
@@ -218,9 +221,18 @@ export class CanvasPersistenceManager {
 	persistImages(entries: readonly CanvasImageWriteEntry[]): void {
 		if (entries.length === 0) return;
 		const copy = entries.map((entry) => ({ id: entry.id, blob: entry.blob }));
+		const epoch = this.writeEpoch;
 		void this.enqueueWrite(async () => {
-			await this.saveImages(copy);
-		}).catch(() => {});
+			const savedIds = await this.saveImages(copy);
+			if (epoch !== this.writeEpoch) return;
+			const savedSet = new Set(savedIds);
+			if (copy.some((entry) => !savedSet.has(entry.id))) {
+				this.onImageSaveError?.();
+			}
+		}).catch(() => {
+			if (epoch !== this.writeEpoch) return;
+			this.onImageSaveError?.();
+		});
 	}
 
 	removeImages(ids: readonly string[]): void {

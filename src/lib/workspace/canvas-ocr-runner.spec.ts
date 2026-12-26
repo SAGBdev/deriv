@@ -126,6 +126,20 @@ describe('CanvasOcrRunner', () => {
 		expect(onCaptureSettled).toHaveBeenCalledWith('g1');
 	});
 
+	it('records ocrError when aborted externally (e.g. provider disposed on switch)', async () => {
+		const group = makeGroup('g1');
+		const { runner, onCaptureSettled } = createRunner(group, {
+			recognizeWithModel: () =>
+				Promise.reject(new DOMException('ONNX worker disposed.', 'AbortError'))
+		});
+
+		await runner.runCaptureGroup(group);
+
+		expect(group.ocrError).toBe('OCR was interrupted. Rerun to try again.');
+		expect(group.isRecognizing).toBe(false);
+		expect(onCaptureSettled).toHaveBeenCalledWith('g1');
+	});
+
 	it('updates modelOverride and persists captures without rerunning OCR on setCaptureModelOverride', () => {
 		const group = makeGroup('g1');
 		group.isRecognizing = false;

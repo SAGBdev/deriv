@@ -213,10 +213,14 @@ export class SimpleOcrController {
 			const currentTurn = this.turns.find((t) => t.id === turnId);
 			if (!currentTurn) return;
 
-			if (ac.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+			if (ac.signal.aborted) {
 				currentTurn.status = 'cancelled';
 				currentTurn.progress = null;
 				currentTurn.error = null;
+			} else if (err instanceof DOMException && err.name === 'AbortError') {
+				currentTurn.status = 'error';
+				currentTurn.progress = null;
+				currentTurn.error = 'OCR was interrupted. Rerun to try again.';
 			} else {
 				currentTurn.status = 'error';
 				currentTurn.progress = null;

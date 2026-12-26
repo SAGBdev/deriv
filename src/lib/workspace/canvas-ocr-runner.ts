@@ -77,7 +77,14 @@ export class CanvasOcrRunner {
 			liveGroup.latex = result.latex;
 			liveGroup.ocrNote = result.note ?? null;
 		} catch (err) {
-			if (err instanceof DOMException && err.name === 'AbortError') return;
+			if (err instanceof DOMException && err.name === 'AbortError') {
+				if (controller.signal.aborted) return;
+				const liveGroup = this.deps.getCaptureGroup(groupId);
+				if (liveGroup) {
+					liveGroup.ocrError = 'OCR was interrupted. Rerun to try again.';
+				}
+				return;
+			}
 			const liveGroup = this.deps.getCaptureGroup(groupId);
 			if (liveGroup) {
 				liveGroup.ocrError = err instanceof Error ? err.message : 'OCR failed.';

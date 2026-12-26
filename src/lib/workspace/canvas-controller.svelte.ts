@@ -147,6 +147,14 @@ export class CanvasController {
 				if (!this.disposed) {
 					toastStore.show('Could not save canvas changes to browser storage.', { tone: 'error' });
 				}
+			},
+			onImageSaveError: () => {
+				if (!this.disposed) {
+					toastStore.show(
+						'Could not save screenshot — browser storage limit (10 MB) may be full.',
+						{ tone: 'error' }
+					);
+				}
 			}
 		});
 		this.ocr = new CanvasOcrRunner({

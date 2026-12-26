@@ -407,4 +407,32 @@ describe('CanvasPersistenceManager', () => {
 		]);
 		expect(onSaveError).toHaveBeenCalledTimes(2);
 	});
+
+	it('reports image save errors when saveImages drops an ID or rejects', async () => {
+		const onImageSaveError = vi.fn();
+		const manager = new CanvasPersistenceManager({
+			getState: () => makeSourceState(),
+			onImageSaveError,
+			saveImages: () => ['img-1']
+		});
+
+		const blob = new Blob([new Uint8Array(8)], { type: 'image/webp' });
+		manager.persistImages([
+			{ id: 'img-1', blob },
+			{ id: 'img-2', blob }
+		]);
+		await vi.waitFor(() => {
+			expect(onImageSaveError).toHaveBeenCalledTimes(1);
+		});
+
+		const failingManager = new CanvasPersistenceManager({
+			getState: () => makeSourceState(),
+			onImageSaveError,
+			saveImages: () => Promise.reject(new Error('IndexedDB write failed'))
+		});
+		failingManager.persistImages([{ id: 'img-3', blob }]);
+		await vi.waitFor(() => {
+			expect(onImageSaveError).toHaveBeenCalledTimes(2);
+		});
+	});
 });

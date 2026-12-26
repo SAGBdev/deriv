@@ -382,4 +382,28 @@ describe('SimpleOcrController', () => {
 			resetToast();
 		}
 	});
+
+	it('marks turn as error when aborted externally (not by turn cancel)', async () => {
+		const controller = new SimpleOcrController({
+			recognizeWithModel: () =>
+				Promise.reject(new DOMException('ONNX worker disposed.', 'AbortError')),
+			getModelLabel: () => 'ONNX',
+			prepareImage: (blob) =>
+				Promise.resolve({
+					input: { blob, width: 100, height: 40 },
+					wasCropped: false
+				}),
+			createObjectUrl: () => 'blob:ext-abort',
+			revokeObjectUrl: () => {},
+			createId: () => 'turn-ext'
+		});
+
+		controller.stageBlob(makeBlob('eq'));
+		await controller.confirmStaged(null, null);
+		await vi.waitFor(() => {
+			expect(controller.turns[0].status).toBe('error');
+		});
+		expect(controller.turns[0].error).toBe('OCR was interrupted. Rerun to try again.');
+		controller.dispose();
+	});
 });
