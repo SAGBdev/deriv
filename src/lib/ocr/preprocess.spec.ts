@@ -6,6 +6,7 @@ import {
 	normalizeGray,
 	preprocessRgbaForFormulaNet,
 	resizeAndPadGray,
+	rgbaToGray,
 	UNIMERNET_MEAN,
 	UNIMERNET_STD
 } from './preprocess';
@@ -56,5 +57,65 @@ describe('FormulaNet image preprocessing', () => {
 		const resized = resizeAndPadGray({ width: 2, height: 1, data: new Uint8Array([0, 255]) }, 4);
 		expect(resized.width).toBe(4);
 		expect(resized.height).toBe(4);
+	});
+
+	it('produces bit-exact output matching the standalone 5-stage pipeline across light, dark, uniform, and single-pixel inputs', () => {
+		const runReference = (rgba: Uint8ClampedArray, width: number, height: number) => {
+			let gray = rgbaToGray(rgba, width, height);
+			gray = maybeInvertDarkBackground(gray);
+			gray = cropContentMargin(gray);
+			gray = resizeAndPadGray(gray, FORMULANET_SIZE);
+			return normalizeGray(gray);
+		};
+
+		// 1. Light background with colored ink & anti-aliased edges
+		const light = new Uint8ClampedArray(37 * 19 * 4).fill(255);
+		for (let y = 4; y < 14; y++) {
+			for (let x = 7; x < 28; x++) {
+				const i = (y * 37 + x) * 4;
+				light[i] = (x * 13) % 180;
+				light[i + 1] = (y * 17) % 180;
+				light[i + 2] = ((x + y) * 11) % 180;
+			}
+		}
+
+		// 2. Dark background with bright stroke and half-integer interpolation sources
+		const dark = new Uint8ClampedArray(33 * 21 * 4);
+		for (let i = 0; i < dark.length; i += 4) {
+			dark[i] = 18;
+			dark[i + 1] = 20;
+			dark[i + 2] = 22;
+			dark[i + 3] = 255;
+		}
+		for (let y = 5; y < 15; y++) {
+			for (let x = 8; x < 25; x++) {
+				const i = (y * 33 + x) * 4;
+				dark[i] = 220 + ((x + y) % 35);
+				dark[i + 1] = 215 + (x % 30);
+				dark[i + 2] = 200 + (y % 40);
+			}
+		}
+
+		// 3. Uniform image (maxVal === minVal)
+		const uniform = new Uint8ClampedArray(12 * 8 * 4).fill(128);
+
+		// 4. Single-pixel stroke on light background
+		const singlePx = new Uint8ClampedArray(16 * 12 * 4).fill(255);
+		singlePx[(6 * 16 + 9) * 4] = 0;
+		singlePx[(6 * 16 + 9) * 4 + 1] = 0;
+		singlePx[(6 * 16 + 9) * 4 + 2] = 0;
+
+		const cases: ReadonlyArray<readonly [string, Uint8ClampedArray, number, number]> = [
+			['light', light, 37, 19],
+			['dark', dark, 33, 21],
+			['uniform', uniform, 12, 8],
+			['single-pixel', singlePx, 16, 12]
+		];
+
+		for (const [label, rgba, w, h] of cases) {
+			const actual = preprocessRgbaForFormulaNet(rgba, w, h);
+			const expected = runReference(rgba, w, h);
+			expect(actual, `${label} output exact match`).toEqual(expected);
+		}
 	});
 });
