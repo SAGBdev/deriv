@@ -16,7 +16,7 @@
 
 `deriv` is a settled, single-user math scratchpad and LaTeX capture tool — not a note-taking app, document database, or chat client. Long-term storage belongs in Obsidian; back-and-forth conversation belongs in an external LLM.
 
-- **Single scratchpad persistence only**: IndexedDB (`deriv-scratchpad` v1, 2 stores: `state['current']` and `images[id]` with a 10 MB screenshot cap via `MAX_PERSISTED_SCREENSHOT_BYTES`, zero migrations, wipe-on-incompatible) exists strictly for tab-close/crash recovery. Do not add named sessions, boards, folders, session lists, history browsers, or search.
+- **Single scratchpad persistence only**: IndexedDB (`deriv-scratchpad` v1, 2 stores: `state` with split keys `meta`/`strokes`/`imageSizes` plus legacy `current`, and `images[id]` with a 10 MB screenshot cap via `MAX_PERSISTED_SCREENSHOT_BYTES`, zero migrations, wipe-on-incompatible) exists strictly for tab-close/crash recovery. Do not add named sessions, boards, folders, session lists, history browsers, or search.
 - **No sharing, sync, or accounts**: Do not add authentication, cloud sync, backend services, shareable session URLs, or multi-user collaboration.
 - **No embedded LLM chat or note vault**: Stop at recognition, LaTeX formatting, and clipboard handoff. Do not add conversation threads, prompt-history libraries, or document-management UI.
 - **Keep `/simple` ephemeral and isolated**: Do not add persistence or Canvas2D imports to `/simple`.
