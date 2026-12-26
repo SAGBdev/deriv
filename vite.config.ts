@@ -164,7 +164,7 @@ export default defineConfig({
 					'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
 					'font-src': ['self', 'data:', 'https://fonts.gstatic.com'],
 					'img-src': ['self', 'blob:', 'data:'],
-					'media-src': ['self', 'blob:', 'mediastream:'],
+					'media-src': ['self', 'blob:'],
 					'worker-src': ['self', 'blob:'],
 					// Non-localhost custom Ollama endpoints must be explicitly added here if used.
 					'connect-src': [

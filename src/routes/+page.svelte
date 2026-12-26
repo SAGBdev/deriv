@@ -177,6 +177,10 @@
 
 <svelte:head>
 	<title>Deriv — Math Scratchpad</title>
+	<meta
+		name="description"
+		content="Infinite math scratchpad: write equations or import screenshots, capture regions, and get instant KaTeX-rendered LaTeX with in-browser ONNX, Ollama, or BYOK."
+	/>
 </svelte:head>
 
 <WorkspaceShell {sidebarThin} theme={themeStore.resolvedTheme}>

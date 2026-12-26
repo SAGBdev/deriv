@@ -8,7 +8,7 @@ Client-side infinite math scratchpad and mobile-first quick OCR workspace with h
 
 ### Canvas Mode (`/`)
 
-Infinite math scratchpad for desktop, tablet, and stylus: smooth pressure-sensitive handwriting, pasted/dropped screenshots, region capture boxes, linked multiline derivation chains (`aligned`, `gather`, `markdown`), docked/resizable inspector, and automatic IndexedDB persistence.
+Infinite math scratchpad for desktop, tablet, and stylus: smooth pressure-sensitive handwriting, pasted/dropped screenshots, region capture boxes, live KaTeX preview, inline LaTeX editing, docked/resizable inspector, and automatic IndexedDB persistence.
 
 ![Deriv Canvas Mode](./docs/screenshots/canvas-mode.png)
 
@@ -24,7 +24,7 @@ Mobile-first, ephemeral conversation-style UX for fast one-off math recognition:
 
 - **Static SPA (`@sveltejs/adapter-static`, `ssr = false`)**: Two isolated routes — `/` (infinite canvas workspace) and `/simple` (lightweight mobile OCR mode that never loads the Canvas2D render loop).
 - **Svelte 5 Runes**: Compiler-enforced runes mode (`$state`, `$derived`, `$effect`, `$props`) with strict TypeScript (`strict: true`) and type-checked ESLint.
-- **Canvas2D Render Loop**: World/screen camera transforms, stroke smoothing, dirty-rect rendering, undo/redo history, and IndexedDB persistence for strokes, images, captures, and derivation chains.
+- **Canvas2D Render Loop**: World/screen camera transforms, stroke smoothing, dirty-rect rendering, undo/redo history, and IndexedDB persistence (`deriv-scratchpad`) for strokes, images, and captures.
 - **Off-Main-Thread OCR**:
   - **In-Browser ONNX (`onnx.worker.ts`)**: Runs small math OCR models (`Pix2Text MFR 1.5`, `Nougat LaTeX`) via `@huggingface/transformers` inside a dedicated Web Worker with browser cache persistence.
   - **Local Ollama**: Direct browser-to-localhost requests against vision models (e.g., `qwen2.5vl`).
