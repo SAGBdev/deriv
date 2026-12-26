@@ -346,6 +346,37 @@ export class CanvasDocumentState {
 		return true;
 	}
 
+	reorderCapture(
+		captureId: string,
+		direction: 'up' | 'down',
+		listedIds?: ReadonlySet<string>
+	): boolean {
+		const currentIndex = this.captureGroups.findIndex((g) => g.id === captureId);
+		if (currentIndex === -1) return false;
+		if (listedIds && !listedIds.has(captureId)) return false;
+
+		const step = direction === 'up' ? -1 : 1;
+		let targetIndex = currentIndex + step;
+		while (targetIndex >= 0 && targetIndex < this.captureGroups.length) {
+			if (!listedIds || listedIds.has(this.captureGroups[targetIndex].id)) {
+				break;
+			}
+			targetIndex += step;
+		}
+
+		if (targetIndex < 0 || targetIndex >= this.captureGroups.length) {
+			return false;
+		}
+
+		this.pushUndoSnapshot();
+		const next = [...this.captureGroups];
+		const temp = next[currentIndex];
+		next[currentIndex] = next[targetIndex];
+		next[targetIndex] = temp;
+		this.captureGroups = next;
+		return true;
+	}
+
 	collectCapturesForImages(images: readonly CanvasImage[]): CaptureGroup[] {
 		return collectCapturesForImagesPure(images, this.captureGroups);
 	}

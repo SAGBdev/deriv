@@ -4,23 +4,31 @@
 		announcePolite,
 		clearAnnouncerThrottle
 	} from '#lib/a11y/announcer.svelte.ts';
+	import { useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import CaptureActionBar from './CaptureActionBar.svelte';
-	import type { CapturePopoverActions, CapturePopoverOcrContext } from './contracts.ts';
+	import type {
+		CapturePopoverActions,
+		CapturePopoverOcrContext,
+		CaptureReorderControls
+	} from './contracts.ts';
 
 	interface Props {
 		group: CaptureGroup;
 		ocr: CapturePopoverOcrContext;
 		copied?: boolean;
 		captureIndex?: number;
+		reorder?: CaptureReorderControls;
 		actions: CapturePopoverActions;
 	}
 
-	let { group, ocr, copied = false, captureIndex, actions }: Props = $props();
+	let { group, ocr, copied = false, captureIndex, reorder, actions }: Props = $props();
+
+	const focusRegistry = useFocusRegistry();
 
 	const uid = $props.id();
 	const statusId = `${uid}-status`;
@@ -40,6 +48,12 @@
 	const captureTitle = $derived(captureIndex !== undefined ? `Capture ${captureIndex}` : 'Capture');
 	const actionsLabel = $derived(
 		captureIndex !== undefined ? `Capture ${captureIndex} actions` : 'Capture actions'
+	);
+	const moveUpAriaLabel = $derived(
+		captureIndex !== undefined ? `Move capture ${captureIndex} up` : 'Move capture up'
+	);
+	const moveDownAriaLabel = $derived(
+		captureIndex !== undefined ? `Move capture ${captureIndex} down` : 'Move capture down'
 	);
 	const formulaLabel = $derived(
 		captureIndex !== undefined
@@ -79,6 +93,18 @@
 		actions.onRerun();
 	}
 
+	function handleReorderKeydown(e: KeyboardEvent) {
+		if (!reorder) return;
+		if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+		if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+		e.preventDefault();
+		e.stopPropagation();
+		const direction = e.key === 'ArrowUp' ? 'up' : 'down';
+		if (direction === 'up' && reorder.isFirst) return;
+		if (direction === 'down' && reorder.isLast) return;
+		reorder.onMove(direction, 'keyboard');
+	}
+
 	$effect(() => {
 		const recognizing = group.isRecognizing;
 		const throttleKey = `ocr-progress:${group.id}`;
@@ -103,10 +129,34 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="popover docked" ondblclick={actions.onDblClick}>
+<div class="popover docked" ondblclick={actions.onDblClick} onkeydown={handleReorderKeydown}>
 	<div class="ui-panel-header docked-header">
 		<span class="ui-label docked-title">{captureTitle}</span>
 		<div class="docked-actions" role="group" aria-label={actionsLabel}>
+			{#if reorder}
+				<button
+					type="button"
+					class="ui-btn-icon ui-btn-icon-sm reorder-btn"
+					{@attach focusRegistry?.attach('capture-move-up', group.id)}
+					onclick={() => reorder.onMove('up', 'button')}
+					disabled={reorder.isFirst}
+					aria-label={moveUpAriaLabel}
+					title="Move up (Alt+↑)"
+				>
+					<Icon name="arrow-up" size={13} />
+				</button>
+				<button
+					type="button"
+					class="ui-btn-icon ui-btn-icon-sm reorder-btn"
+					{@attach focusRegistry?.attach('capture-move-down', group.id)}
+					onclick={() => reorder.onMove('down', 'button')}
+					disabled={reorder.isLast}
+					aria-label={moveDownAriaLabel}
+					title="Move down (Alt+↓)"
+				>
+					<Icon name="arrow-down" size={13} />
+				</button>
+			{/if}
 			<CaptureActionBar
 				mode="docked"
 				isRecognizing={group.isRecognizing}
@@ -386,11 +436,21 @@
 
 	.docked-title {
 		color: var(--md-sys-color-on-surface-variant);
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.docked-actions {
 		display: inline-flex;
 		align-items: center;
 		gap: 2px;
+		flex-shrink: 0;
+	}
+
+	.docked-actions :global(.ui-btn-icon) {
+		inline-size: 1.5rem;
+		block-size: 1.5rem;
 	}
 </style>

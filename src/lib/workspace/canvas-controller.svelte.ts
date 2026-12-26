@@ -2,7 +2,7 @@ import { flushSync, untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 import { computeOcrStrokeWidth, exportRegionToPng } from '#lib/canvas/export.ts';
-import { formatForLlm } from '#lib/latex/format.ts';
+import { formatAllForLlm, formatForLlm } from '#lib/latex/format.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
 import { browserOpenImageFilePicker, browserWriteClipboardText } from './browser-env.ts';
 import * as cameraActions from './canvas-camera-controller.ts';
@@ -412,6 +412,39 @@ export class CanvasController {
 			this.copyTimer = null;
 			this.ui.clearCopiedCaptureIdIf(group.id);
 		}, 1500);
+	};
+
+	reorderCapture = (captureId: string, direction: 'up' | 'down'): boolean => {
+		const moved = this.doc.reorderCapture(captureId, direction, this.ui.openCaptureSet);
+		if (!moved) return false;
+		this.scheduleRender();
+		this.persistence.schedulePersist();
+		return true;
+	};
+
+	copyAllForLlm = async (): Promise<boolean> => {
+		const readyLatex = this.doc.captureGroups
+			.filter(
+				(g) =>
+					this.ui.openCaptureSet.has(g.id) &&
+					!g.isRecognizing &&
+					!g.ocrError &&
+					g.latex.trim().length > 0
+			)
+			.map((g) => g.latex);
+		const text = formatAllForLlm(readyLatex);
+		if (!text) return false;
+		try {
+			await (this.host.writeClipboardText ?? browserWriteClipboardText)(text);
+		} catch {
+			if (!this.disposed) {
+				this.announce('Could not copy to clipboard.');
+			}
+			return false;
+		}
+		if (this.disposed) return false;
+		this.announce('Copied all LaTeX for LLM to clipboard.');
+		return true;
 	};
 
 	toggleCapturePopover = (id: string) => {

@@ -245,7 +245,18 @@ export function cleanLatexOutput(raw: string): string {
 	return normalizeLatexAlignment(normalizeUnicodeMath(text));
 }
 
-export function formatForLlm(latex: string): string {
-	const cleaned = cleanLatexOutput(latex);
+function wrapDisplayMath(cleaned: string): string {
 	return `$$\n${cleaned}\n$$`;
+}
+
+export function formatForLlm(latex: string): string {
+	return wrapDisplayMath(cleanLatexOutput(latex));
+}
+
+export function formatAllForLlm(expressions: readonly string[]): string {
+	return expressions
+		.map((raw) => (raw.trim() ? cleanLatexOutput(raw) : ''))
+		.filter((cleaned) => cleaned.length > 0)
+		.map(wrapDisplayMath)
+		.join('\n\n');
 }

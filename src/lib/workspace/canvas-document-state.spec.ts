@@ -258,4 +258,45 @@ describe('CanvasDocumentState', () => {
 		expect(doc.images[0].rect).toMatchObject({ x: 100, y: 100 });
 		expect(doc.captureGroups[0].rect).toMatchObject({ x: 110, y: 105 });
 	});
+
+	it('reorders captures up and down, no-ops at boundaries without undo snapshots, skips unlisted captures, and supports undo/redo', () => {
+		const doc = new CanvasDocumentState();
+		const g1 = makeGroup('g1', 0, 0);
+		const g2 = makeGroup('g2', 100, 0);
+		const g3 = makeGroup('g3', 200, 0);
+		const g4 = makeGroup('g4', 300, 0);
+		doc.captureGroups = [g1, g2, g3, g4];
+
+		// Boundary and invalid ID no-ops push no undo snapshots
+		expect(doc.reorderCapture('missing', 'up')).toBe(false);
+		expect(doc.reorderCapture('g1', 'up')).toBe(false);
+		expect(doc.reorderCapture('g4', 'down')).toBe(false);
+		expect(doc.undoCount).toBe(0);
+
+		// Reorder adjacent listed capture skipping unlisted g2
+		const listed = new Set(['g1', 'g3', 'g4']);
+		expect(doc.reorderCapture('g2', 'up', listed)).toBe(false);
+		expect(doc.reorderCapture('g1', 'up', listed)).toBe(false);
+		expect(doc.reorderCapture('g4', 'down', listed)).toBe(false);
+		expect(doc.undoCount).toBe(0);
+
+		expect(doc.reorderCapture('g3', 'up', listed)).toBe(true);
+		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g3', 'g2', 'g1', 'g4']);
+		expect(doc.undoCount).toBe(1);
+
+		expect(doc.reorderCapture('g1', 'down', listed)).toBe(true);
+		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g3', 'g2', 'g4', 'g1']);
+		expect(doc.undoCount).toBe(2);
+
+		// Undo restores each previous order step
+		doc.undo({ selectedCaptureIds: [], selectedImageIds: [] });
+		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g3', 'g2', 'g1', 'g4']);
+
+		doc.undo({ selectedCaptureIds: [], selectedImageIds: [] });
+		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g1', 'g2', 'g3', 'g4']);
+
+		// Redo reapplies reorder
+		doc.redo({ selectedCaptureIds: [], selectedImageIds: [] });
+		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g3', 'g2', 'g1', 'g4']);
+	});
 });

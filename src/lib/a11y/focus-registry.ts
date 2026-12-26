@@ -9,6 +9,8 @@ export type FocusTargetId =
 	| 'image-drag-handle'
 	| 'capture-toggle'
 	| 'capture-toggle-selected'
+	| 'capture-move-up'
+	| 'capture-move-down'
 	| 'draft-primary'
 	| 'mode-guide-action'
 	| 'inspector-outline-tab'

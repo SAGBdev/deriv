@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanLatexOutput, formatForLlm } from './format.ts';
+import { cleanLatexOutput, formatAllForLlm, formatForLlm } from './format.ts';
 
 describe('cleanLatexOutput', () => {
 	it('strips fenced latex code blocks', () => {
@@ -96,5 +96,16 @@ describe('cleanLatexOutput', () => {
 describe('formatForLlm', () => {
 	it('wraps cleaned latex in display math fences', () => {
 		expect(formatForLlm('$$a^2 + b^2 = c^2$$')).toBe('$$\na^2 + b^2 = c^2\n$$');
+	});
+});
+
+describe('formatAllForLlm', () => {
+	it('joins cleaned expressions in order using display math fences and skips empty entries', () => {
+		expect(
+			formatAllForLlm(['$$a = 1$$', '   ', '$$$$', '```latex\nb = 2\n```', 'y = x + 1 \\\\ y = 2x'])
+		).toBe(
+			'$$\na = 1\n$$\n\n$$\nb = 2\n$$\n\n$$\n\\begin{aligned}\n  y &= x + 1 \\\\\n  y &= 2x\n\\end{aligned}\n$$'
+		);
+		expect(formatAllForLlm(['', '  ', '$$$$'])).toBe('');
 	});
 });

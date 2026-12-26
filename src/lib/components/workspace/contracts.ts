@@ -17,6 +17,12 @@ export interface CapturePopoverOcrContext {
 	modelOptions: readonly OcrModelOption[];
 }
 
+export interface CaptureReorderControls {
+	isFirst: boolean;
+	isLast: boolean;
+	onMove: (direction: 'up' | 'down', source: 'button' | 'keyboard') => void;
+}
+
 export interface CapturePopoverActions extends CaptureBarActions {
 	onLatexChange: (latex: string) => void;
 	onChangeModel: (override: OcrModelSelection | null) => void;
@@ -123,6 +129,8 @@ export type InspectorController = Pick<
 	| 'selectedImageSet'
 	| 'focusCapture'
 	| 'focusImage'
+	| 'reorderCapture'
+	| 'copyAllForLlm'
 >;
 
 export function createCapturePopoverActions(

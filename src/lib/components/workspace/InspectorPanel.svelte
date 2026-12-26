@@ -18,6 +18,7 @@
 	import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
+	import { cleanLatexOutput } from '#lib/latex/format.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import { toastStore } from '#lib/ui/toast.svelte.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
@@ -59,6 +60,8 @@
 
 	let outlineExpanded = $state(false);
 	let resizing = $state(false);
+	let allCopied = $state(false);
+	let allCopiedTimer: ReturnType<typeof setTimeout> | null = null;
 	let dragStartX = 0;
 	let dragStartWidth = 0;
 
@@ -73,8 +76,22 @@
 	const outlineItemCount = $derived(captureGroups.length + images.length);
 	const captureIndexById = $derived(new Map(captureGroups.map((g, idx) => [g.id, idx + 1])));
 	const openCaptures = $derived(captureGroups.filter((g) => controller.openCaptureSet.has(g.id)));
+	const readyOpenCount = $derived(
+		openCaptures.filter(
+			(g) =>
+				!g.isRecognizing &&
+				!g.ocrError &&
+				g.latex.trim().length > 0 &&
+				cleanLatexOutput(g.latex).length > 0
+		).length
+	);
 
 	const hasInspectorTarget = $derived(openCaptures.length > 0);
+	const copyAllAriaLabel = $derived(
+		allCopied
+			? `Copied ${readyOpenCount} ${readyOpenCount === 1 ? 'equation' : 'equations'}`
+			: `Copy all (${readyOpenCount})`
+	);
 	const hasActiveContent = $derived(settingsOpen || hasInspectorTarget || outlineExpanded);
 
 	const canWiden = $derived(width < MAX_WIDTH);
@@ -111,6 +128,62 @@
 			cancelled = true;
 		};
 	});
+
+	$effect(() => {
+		return () => {
+			clearAllCopiedTimer();
+		};
+	});
+
+	function clearAllCopiedTimer() {
+		if (allCopiedTimer !== null) {
+			clearTimeout(allCopiedTimer);
+			allCopiedTimer = null;
+		}
+	}
+
+	function setAllCopiedFeedback() {
+		clearAllCopiedTimer();
+		allCopied = true;
+		allCopiedTimer = setTimeout(() => {
+			allCopiedTimer = null;
+			allCopied = false;
+		}, 1500);
+	}
+
+	async function handleCopyAll() {
+		const count = readyOpenCount;
+		if (count < 1) return;
+		let ok: boolean;
+		try {
+			ok = await controller.copyAllForLlm();
+		} catch {
+			ok = false;
+		}
+		if (ok) {
+			setAllCopiedFeedback();
+			toastStore.show(`Copied ${count} ${count === 1 ? 'equation' : 'equations'} to clipboard.`);
+		} else {
+			toastStore.show('Could not copy to clipboard.', { tone: 'error' });
+		}
+	}
+
+	function handleReorderCapture(
+		captureId: string,
+		direction: 'up' | 'down',
+		source: 'button' | 'keyboard'
+	) {
+		const activeEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const moved = controller.reorderCapture(captureId, direction);
+		if (!moved) return;
+		const primary = direction === 'up' ? 'capture-move-up' : 'capture-move-down';
+		const fallback = direction === 'up' ? 'capture-move-down' : 'capture-move-up';
+		const candidates =
+			source === 'keyboard'
+				? [activeEl, focusTarget(primary, captureId), focusTarget(fallback, captureId)]
+				: [focusTarget(primary, captureId), focusTarget(fallback, captureId)];
+		void restoreFocusAfterTick(candidates, { registry: focusRegistry });
+	}
 
 	function clampWidth(value: number): number {
 		return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(value)));
@@ -412,6 +485,19 @@
 						</button>
 					</div>
 					<div class="inspector-header-actions">
+						{#if !outlineExpanded && openCaptures.length > 0}
+							<button
+								type="button"
+								class={['ui-btn-icon', 'ui-btn-icon-sm', 'copy-all-btn', { copied: allCopied }]}
+								onclick={() => void handleCopyAll()}
+								disabled={readyOpenCount < 1}
+								aria-label={copyAllAriaLabel}
+								title={allCopied ? 'Copied!' : `Copy all (${readyOpenCount}) for LLM`}
+							>
+								<Icon name={allCopied ? 'check' : 'copy'} size={14} />
+								<span class="copy-all-count" aria-hidden="true">{readyOpenCount}</span>
+							</button>
+						{/if}
 						{@render resizeButtons()}
 						<button
 							type="button"
@@ -503,12 +589,18 @@
 						{#if capturePopover.Component}
 							{@const CapturePopover = capturePopover.Component}
 							<div class="capture-stack">
-								{#each openCaptures as group (group.id)}
+								{#each openCaptures as group, idx (group.id)}
 									<CapturePopover
 										{group}
 										captureIndex={captureIndexById.get(group.id)}
 										ocr={ocrContext}
 										copied={controller.copiedCaptureId === group.id}
+										reorder={{
+											isFirst: idx === 0,
+											isLast: idx === openCaptures.length - 1,
+											onMove: (direction: 'up' | 'down', source: 'button' | 'keyboard') =>
+												handleReorderCapture(group.id, direction, source)
+										}}
 										actions={{
 											...createCapturePopoverActions(controller, group),
 											onClose: () => handleCloseDockedCapture(group.id)
@@ -586,7 +678,7 @@
 
 	.inspector-header {
 		padding-block: var(--md-sys-space-2);
-		padding-inline: var(--md-sys-space-3);
+		padding-inline: var(--md-sys-space-2-5);
 		border-block-end: 1px solid var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface-container-low);
 		flex-shrink: 0;
@@ -615,7 +707,7 @@
 		font-size: var(--text-xs);
 		font-weight: 500;
 		padding-block: var(--md-sys-space-1);
-		padding-inline: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-1-5);
 		cursor: pointer;
 		transition:
 			background-color var(--motion) ease,
@@ -642,6 +734,31 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--md-sys-space-0-5);
+		flex-shrink: 0;
+	}
+
+	.copy-all-btn {
+		inline-size: auto;
+		min-inline-size: 1.625rem;
+		padding-inline: var(--md-sys-space-1);
+		gap: var(--md-sys-space-0-5);
+		border: 0;
+	}
+
+	.copy-all-btn:hover:not(:disabled) {
+		background: var(--md-sys-color-primary-container);
+	}
+
+	.copy-all-btn.copied {
+		color: var(--md-sys-color-success);
+		background: var(--md-sys-color-success-container);
+	}
+
+	.copy-all-count {
+		font-size: var(--text-xs);
+		font-weight: 500;
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
 	}
 
 	.inspector-resize-btn {

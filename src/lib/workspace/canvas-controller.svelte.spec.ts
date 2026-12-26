@@ -447,6 +447,43 @@ describe('CanvasController state-drift regressions', () => {
 			controller.dispose();
 		}
 	});
+
+	it('reorders open captures skipping unlisted ones and copies ready LaTeX in current order', async () => {
+		const writeClipboardText = vi.fn().mockResolvedValue(undefined);
+		const controller = makeController({ writeClipboardText });
+		const doc = getDoc(controller);
+		try {
+			doc.captureGroups = [
+				createTestCaptureGroup('g1', 0, 0, { latex: 'a = 1' }),
+				createTestCaptureGroup('hidden', 100, 0, { latex: 'h = 0' }),
+				createTestCaptureGroup('g2', 200, 0, { latex: 'b = 2' }),
+				createTestCaptureGroup('err', 300, 0, { latex: 'e = 3', ocrError: 'fail' }),
+				createTestCaptureGroup('busy', 400, 0, { latex: 'p = 4', isRecognizing: true })
+			];
+			controller.toggleCapturePopover('g1');
+			controller.toggleCapturePopover('g2');
+			controller.toggleCapturePopover('err');
+			controller.toggleCapturePopover('busy');
+
+			expect(await controller.copyAllForLlm()).toBe(true);
+			expect(writeClipboardText).toHaveBeenLastCalledWith('$$\na = 1\n$$\n\n$$\nb = 2\n$$');
+
+			expect(controller.reorderCapture('g1', 'up')).toBe(false);
+			expect(controller.reorderCapture('g2', 'up')).toBe(true);
+			expect(doc.captureGroups.map((g) => g.id)).toEqual(['g2', 'hidden', 'g1', 'err', 'busy']);
+
+			expect(await controller.copyAllForLlm()).toBe(true);
+			expect(writeClipboardText).toHaveBeenLastCalledWith('$$\nb = 2\n$$\n\n$$\na = 1\n$$');
+
+			controller.undo();
+			expect(doc.captureGroups.map((g) => g.id)).toEqual(['g1', 'hidden', 'g2', 'err', 'busy']);
+
+			writeClipboardText.mockRejectedValueOnce(new Error('Denied'));
+			expect(await controller.copyAllForLlm()).toBe(false);
+		} finally {
+			controller.dispose();
+		}
+	});
 });
 
 describe('CanvasController pointer cancellation (WCAG 2.5.2)', () => {
