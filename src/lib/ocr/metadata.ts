@@ -12,6 +12,7 @@ export interface OnnxModelPreset {
 	subfolder?: string;
 	grayscale?: boolean;
 	sizeHint: string;
+	warning?: string;
 }
 
 export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
@@ -49,13 +50,15 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 	{
 		id: 'texteller3',
 		modelId: 'onnx-community/TexTeller3-ONNX',
-		name: 'TexTeller 3 q8',
-		tagline: 'Apache-2.0',
-		label: 'TexTeller 3 q8 (~320 MB · Apache-2.0)',
+		name: 'TexTeller 3 fp16',
+		tagline: 'Highest accuracy · Heavy',
+		label: 'TexTeller 3 fp16 (~630 MB · Highest accuracy)',
 		runner: 'pipeline',
-		dtype: 'q8',
+		dtype: 'fp16',
 		grayscale: true,
-		sizeHint: '~320 MB'
+		sizeHint: '~630 MB',
+		warning:
+			'Heavy download (~630 MB fp16) and slower in WASM, but highest accuracy — best on desktop.'
 	}
 ] as const;
 

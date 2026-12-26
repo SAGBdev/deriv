@@ -39,6 +39,10 @@
 
 	const ollamaOrigin = getOllamaOriginExample();
 
+	const selectedOnnxPreset = $derived(
+		ONNX_MODEL_PRESETS.find((preset) => preset.id === settings.onnxPresetId)
+	);
+
 	const cacheSummaryNote = $derived.by(() => {
 		if (!settings.cacheSupported) {
 			return 'Browser Cache API unavailable on this origin.';
@@ -165,6 +169,12 @@
 					{/each}
 				</div>
 			</div>
+			{#if selectedOnnxPreset?.warning}
+				<p class="note note-warning" role="note">
+					<Icon name="alert-circle" size={14} class="note-icon" />
+					<span>{selectedOnnxPreset.warning}</span>
+				</p>
+			{/if}
 			<div class="ui-row">
 				<p class={['note', { 'note-cached': settings.cachedModelCount > 0 }]}>
 					{cacheSummaryNote}
@@ -414,6 +424,20 @@
 	.note.note-cached {
 		color: var(--md-sys-color-success);
 		background: var(--md-sys-color-success-container);
+	}
+
+	.note.note-warning {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--md-sys-space-2);
+		color: var(--md-sys-color-warning);
+		background: var(--md-sys-color-warning-container);
+		border: 1px solid color-mix(in oklch, var(--md-sys-color-warning) 28%, transparent);
+	}
+
+	.note.note-warning :global(.note-icon) {
+		flex-shrink: 0;
+		margin-block-start: 0.125rem;
 	}
 
 	.flush-cache-btn {

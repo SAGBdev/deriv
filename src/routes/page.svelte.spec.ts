@@ -143,7 +143,7 @@ describe('+page.svelte', () => {
 		expect(document.activeElement).toBe(providerSelect.element());
 		await expect.element(providerSelect).toHaveValue('onnx-worker');
 		const pix2textRadio = page.getByRole('radio', { name: /Pix2Text MFR 1.5/ });
-		const textellerRadio = page.getByRole('radio', { name: /TexTeller 3 q8/ });
+		const textellerRadio = page.getByRole('radio', { name: /TexTeller 3 fp16/ });
 		await expect.element(pix2textRadio).toHaveAttribute('aria-checked', 'true');
 		await textellerRadio.click();
 		await expect.element(textellerRadio).toHaveAttribute('aria-checked', 'true');

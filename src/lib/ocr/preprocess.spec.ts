@@ -5,8 +5,10 @@ import {
 	maybeInvertDarkBackground,
 	normalizeGray,
 	preprocessRgbaForFormulaNet,
+	preprocessRgbaForTexTeller,
 	resizeAndPadGray,
 	rgbaToGray,
+	TEXTELLER_SIZE,
 	UNIMERNET_MEAN,
 	UNIMERNET_STD
 } from './preprocess';
@@ -117,5 +119,35 @@ describe('FormulaNet image preprocessing', () => {
 			const expected = runReference(rgba, w, h);
 			expect(actual, `${label} output exact match`).toEqual(expected);
 		}
+	});
+});
+
+describe('TexTeller image preprocessing', () => {
+	it('crops margins, preserves aspect ratio, and white-pads to 448x448 grayscale', () => {
+		// Wide 80x20 image with dark ink bar across the middle
+		const width = 80;
+		const height = 20;
+		const rgba = new Uint8ClampedArray(width * height * 4).fill(255);
+		for (let y = 8; y < 12; y++) {
+			for (let x = 10; x < 70; x++) {
+				const i = (y * width + x) * 4;
+				rgba[i] = 0;
+				rgba[i + 1] = 0;
+				rgba[i + 2] = 0;
+			}
+		}
+
+		const out = preprocessRgbaForTexTeller(rgba, width, height);
+		expect(out.width).toBe(TEXTELLER_SIZE);
+		expect(out.height).toBe(TEXTELLER_SIZE);
+		expect(out.data.length).toBe(TEXTELLER_SIZE * TEXTELLER_SIZE);
+		// Top-left corner padding must be white (255), not black (0)
+		expect(out.data[0]).toBe(255);
+		// Bottom-right corner padding must be white (255)
+		expect(out.data[out.data.length - 1]).toBe(255);
+		// Center pixel should be dark ink
+		expect(
+			out.data[Math.floor(TEXTELLER_SIZE / 2) * TEXTELLER_SIZE + Math.floor(TEXTELLER_SIZE / 2)]
+		).toBeLessThan(30);
 	});
 });

@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
 	tokenizerFromPretrained: vi.fn(),
 	rawImageFromBlob: vi.fn(),
 	preprocessBlobForFormulaNet: vi.fn(),
+	preprocessBlobForTexTeller: vi.fn(),
 	cat: vi.fn((tensors: unknown[]) => ({ tensors }))
 }));
 
@@ -71,7 +72,8 @@ vi.mock('@huggingface/transformers', () => {
 
 vi.mock('./preprocess', () => ({
 	FORMULANET_SIZE: 448,
-	preprocessBlobForFormulaNet: mocks.preprocessBlobForFormulaNet
+	preprocessBlobForFormulaNet: mocks.preprocessBlobForFormulaNet,
+	preprocessBlobForTexTeller: mocks.preprocessBlobForTexTeller
 }));
 
 import { InterruptableStoppingCriteria } from '@huggingface/transformers';

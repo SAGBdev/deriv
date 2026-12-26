@@ -122,10 +122,11 @@ describe('createOnnxOcrProvider', () => {
 		expect(result.note).toContain(secondPreset.modelId);
 	});
 
-	it('forwards grayscale flag for grayscale-only presets like texteller3', async () => {
+	it('forwards fp16 dtype and grayscale flag for texteller3', async () => {
 		const fakeWorker = new FakeWorker();
 		const provider = createOnnxOcrProvider({ workerFactory: () => fakeWorker });
 		const texteller = ONNX_MODEL_PRESETS.find((p) => p.id === 'texteller3');
+		expect(texteller?.dtype).toBe('fp16');
 		expect(texteller?.grayscale).toBe(true);
 
 		const promise = provider.recognize(dummyInput, {
@@ -135,6 +136,7 @@ describe('createOnnxOcrProvider', () => {
 		expect(req.type).toBe('recognize');
 		if (req.type !== 'recognize') throw new Error('Expected recognize request');
 		expect(req.modelId).toBe('onnx-community/TexTeller3-ONNX');
+		expect(req.dtype).toBe('fp16');
 		expect(req.grayscale).toBe(true);
 
 		fakeWorker.emitMessage({ type: 'result', id: req.id, rawText: 'x', device: 'wasm' });

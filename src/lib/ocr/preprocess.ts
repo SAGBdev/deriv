@@ -1,4 +1,5 @@
 export const FORMULANET_SIZE = 384;
+export const TEXTELLER_SIZE = 448;
 export const UNIMERNET_MEAN = 0.7931;
 export const UNIMERNET_STD = 0.1738;
 
@@ -69,7 +70,8 @@ function resizeAndPadGrayRegion(
 	cropW: number,
 	cropH: number,
 	invert: boolean,
-	targetSize: number
+	targetSize: number,
+	padValue = 0
 ): GrayImage {
 	const scale = Math.min(targetSize / cropW, targetSize / cropH);
 	const newW = Math.max(1, Math.min(targetSize, Math.round(cropW * scale)));
@@ -79,6 +81,9 @@ function resizeAndPadGrayRegion(
 	const padY = Math.floor((targetSize - newH) / 2);
 
 	const out = new Uint8Array(targetSize * targetSize);
+	if (padValue !== 0) {
+		out.fill(padValue);
+	}
 	const xRatio = cropW / newW;
 	const yRatio = cropH / newH;
 
@@ -205,11 +210,13 @@ export function normalizeGray(
 	return result;
 }
 
-export function preprocessRgbaForFormulaNet(
+function preprocessRgbaToSquareGray(
 	rgba: Uint8ClampedArray,
 	width: number,
-	height: number
-): Float32Array {
+	height: number,
+	targetSize: number,
+	padValue: number
+): GrayImage {
 	const pixelCount = width * height;
 	const gray = new Uint8Array(pixelCount);
 	let darkPixels = 0;
@@ -229,7 +236,7 @@ export function preprocessRgbaForFormulaNet(
 
 	const invert = darkPixels >= pixelCount - darkPixels;
 	const bounds = findContentBounds(gray, width, height, minVal, maxVal, invert);
-	const resized = bounds
+	return bounds
 		? resizeAndPadGrayRegion(
 				gray,
 				width,
@@ -238,13 +245,29 @@ export function preprocessRgbaForFormulaNet(
 				bounds.width,
 				bounds.height,
 				invert,
-				FORMULANET_SIZE
+				targetSize,
+				padValue
 			)
-		: resizeAndPadGrayRegion(gray, width, 0, 0, width, height, invert, FORMULANET_SIZE);
-	return normalizeGray(resized);
+		: resizeAndPadGrayRegion(gray, width, 0, 0, width, height, invert, targetSize, padValue);
 }
 
-export async function preprocessBlobForFormulaNet(blob: Blob): Promise<Float32Array> {
+export function preprocessRgbaForFormulaNet(
+	rgba: Uint8ClampedArray,
+	width: number,
+	height: number
+): Float32Array {
+	return normalizeGray(preprocessRgbaToSquareGray(rgba, width, height, FORMULANET_SIZE, 0));
+}
+
+export function preprocessRgbaForTexTeller(
+	rgba: Uint8ClampedArray,
+	width: number,
+	height: number
+): GrayImage {
+	return preprocessRgbaToSquareGray(rgba, width, height, TEXTELLER_SIZE, 255);
+}
+
+async function decodeBlobOnWhite(blob: Blob): Promise<ImageData> {
 	const bitmap = await createImageBitmap(blob);
 	try {
 		const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -257,9 +280,18 @@ export async function preprocessBlobForFormulaNet(blob: Blob): Promise<Float32Ar
 		ctx.fillRect(0, 0, canvas.width, canvas.height);
 		ctx.drawImage(bitmap, 0, 0);
 
-		const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-		return preprocessRgbaForFormulaNet(imageData.data, canvas.width, canvas.height);
+		return ctx.getImageData(0, 0, canvas.width, canvas.height);
 	} finally {
 		bitmap.close();
 	}
+}
+
+export async function preprocessBlobForFormulaNet(blob: Blob): Promise<Float32Array> {
+	const imageData = await decodeBlobOnWhite(blob);
+	return preprocessRgbaForFormulaNet(imageData.data, imageData.width, imageData.height);
+}
+
+export async function preprocessBlobForTexTeller(blob: Blob): Promise<GrayImage> {
+	const imageData = await decodeBlobOnWhite(blob);
+	return preprocessRgbaForTexTeller(imageData.data, imageData.width, imageData.height);
 }

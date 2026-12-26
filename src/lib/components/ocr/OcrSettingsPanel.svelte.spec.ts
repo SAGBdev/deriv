@@ -117,4 +117,26 @@ describe('OcrSettingsPanel', () => {
 		expect(firstRadio?.textContent).toContain('Cached');
 		expect(firstRadio?.textContent).toContain(cachedPreset.sizeHint);
 	});
+
+	it('shows a heavy-model warning when TexTeller 3 fp16 is selected and hides it for lighter presets', async () => {
+		const settings = new OcrSettingsStore();
+		settings.setOnnxPresetId('texteller3');
+
+		await render(OcrSettingsPanel, {
+			settings,
+			onClose: vi.fn()
+		});
+
+		const warning = document.querySelector('#ocr-settings-panel p.note-warning');
+		expect(warning?.textContent).toContain('630 MB');
+		expect(warning?.textContent).toContain('highest accuracy');
+
+		const defaultRadio = document.querySelector<HTMLButtonElement>(
+			'#ocr-settings-panel [role="radio"]'
+		);
+		defaultRadio?.click();
+		await vi.waitFor(() => {
+			expect(document.querySelector('#ocr-settings-panel p.note-warning')).toBeNull();
+		});
+	});
 });

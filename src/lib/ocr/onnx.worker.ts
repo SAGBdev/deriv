@@ -9,7 +9,11 @@ import {
 	VisionEncoderDecoderModel,
 	type ImageToTextPipeline
 } from '@huggingface/transformers';
-import { FORMULANET_SIZE, preprocessBlobForFormulaNet } from './preprocess';
+import {
+	FORMULANET_SIZE,
+	preprocessBlobForFormulaNet,
+	preprocessBlobForTexTeller
+} from './preprocess';
 import type { OcrProgress } from './types';
 
 export type OnnxRunnerMode = 'formulanet' | 'pipeline';
@@ -331,10 +335,21 @@ export function createOnnxWorkerController(
 				});
 				rawText = decoded[0] ?? '';
 			} else {
-				const image = await RawImage.fromBlob(data.blob);
-				if (cancelledIds.has(data.id)) return;
-				if (data.grayscale) {
-					image.grayscale();
+				let image: RawImage;
+				if (
+					data.grayscale &&
+					typeof createImageBitmap === 'function' &&
+					typeof OffscreenCanvas !== 'undefined'
+				) {
+					const gray = await preprocessBlobForTexTeller(data.blob);
+					if (cancelledIds.has(data.id)) return;
+					image = new RawImage(new Uint8ClampedArray(gray.data), gray.width, gray.height, 1);
+				} else {
+					image = await RawImage.fromBlob(data.blob);
+					if (cancelledIds.has(data.id)) return;
+					if (data.grayscale) {
+						image.grayscale();
+					}
 				}
 
 				const output = await loaded.pipe(image, {
