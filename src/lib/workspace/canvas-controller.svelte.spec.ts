@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CanvasController } from './canvas-controller.svelte.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import type { CanvasDraftCaptureController } from './canvas-draft-capture.ts';
@@ -37,6 +37,18 @@ function attachTestCanvas(controller: CanvasController, x = 0, y = 0) {
 }
 
 vi.mock('./storage.ts', { spy: true });
+
+beforeEach(() => {
+	vi.spyOn(storage, 'loadCanvasState').mockResolvedValue(null);
+	vi.spyOn(storage, 'saveCanvasState').mockResolvedValue(true);
+	vi.spyOn(storage, 'saveCanvasImages').mockResolvedValue([]);
+	vi.spyOn(storage, 'deleteCanvasImages').mockResolvedValue(undefined);
+	vi.spyOn(storage, 'deleteCanvasDatabase').mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
 
 function makeStroke(id: string, x: number, y: number) {
 	return createTestStroke(id, x, y, [
