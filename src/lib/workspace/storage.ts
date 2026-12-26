@@ -552,11 +552,6 @@ export async function saveCanvasImages(
 	});
 }
 
-export async function saveCanvasImage(id: string, blob: Blob): Promise<boolean> {
-	const saved = await saveCanvasImages([{ id, blob }]);
-	return saved.includes(id);
-}
-
 export async function deleteCanvasImages(ids: readonly string[]): Promise<void> {
 	const uniqueIds = [...new Set(ids.filter(Boolean))];
 	if (uniqueIds.length === 0) return;
@@ -585,10 +580,6 @@ export async function deleteCanvasImages(ids: readonly string[]): Promise<void> 
 			}
 		};
 	});
-}
-
-export async function deleteCanvasImage(id: string): Promise<void> {
-	await deleteCanvasImages([id]);
 }
 
 export async function clearCanvasState(): Promise<void> {

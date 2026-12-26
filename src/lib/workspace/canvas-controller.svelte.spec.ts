@@ -407,7 +407,6 @@ describe('CanvasController state-drift regressions', () => {
 		const { cleanup } = attachTestCanvas(controller);
 		try {
 			doc.addStroke(makeStroke('s1', 100, 100));
-			doc.pushUndoSnapshot();
 			const created = getDraftCapture(controller).createCaptureFromRect({
 				x: 90,
 				y: 90,

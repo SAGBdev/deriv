@@ -358,13 +358,9 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 				['.model-radio-option', '--md-sys-color-outline'],
 				['.model-radio-option:hover:not(.active)', '--md-sys-color-outline-strong']
 			],
-			'components/workspace/CaptureTabBar.svelte': [
-				['.capture-tab', '--md-sys-color-outline'],
-				['.capture-tab:hover:not(.selected, .error)', '--md-sys-color-outline-strong']
-			],
-			'components/workspace/ImageTabBar.svelte': [
-				['.image-tab', '--md-sys-color-outline'],
-				['.image-tab:hover:not(.selected)', '--md-sys-color-outline-strong']
+			'components/workspace/CanvasItemTabBar.svelte': [
+				['.canvas-item-tab', '--md-sys-color-outline'],
+				['.canvas-item-tab:hover:not(.selected, .error)', '--md-sys-color-outline-strong']
 			],
 			'components/workspace/DraftCaptureControls.svelte': [
 				['.inline-primary-btn', '--md-sys-color-secondary']
@@ -402,14 +398,15 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			checkRules(relPath, style, rules);
 		}
 
-		// Verify .capture-tab renders at full opacity at rest so outline/icon contrast stays >= 3:1
-		const captureTabStyle =
+		// Verify .canvas-item-tab renders at full opacity at rest so outline/icon contrast stays >= 3:1
+		const canvasItemTabStyle =
 			readFileSync(
-				resolve(import.meta.dirname, '..', 'components/workspace/CaptureTabBar.svelte'),
+				resolve(import.meta.dirname, '..', 'components/workspace/CanvasItemTabBar.svelte'),
 				'utf-8'
 			).match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
-		const captureTabRule = captureTabStyle.match(/\.capture-tab\s*\{([^}]*)\}/)?.[1] ?? '';
-		expect(captureTabRule, 'CaptureTabBar .capture-tab resting opacity').toMatch(
+		const canvasItemTabRule =
+			canvasItemTabStyle.match(/\.canvas-item-tab\s*\{([^}]*)\}/)?.[1] ?? '';
+		expect(canvasItemTabRule, 'CanvasItemTabBar .canvas-item-tab resting opacity').toMatch(
 			/opacity\s*:\s*1\b/
 		);
 
@@ -417,11 +414,10 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		const migratedToUiBtn: Record<string, readonly string[]> = {
 			'components/ocr/OcrSettingsPanel.svelte': ['flush-cache-btn'],
 			'components/ui/ConfirmDialog.svelte': ['confirm-cancel-btn'],
+			'components/workspace/CanvasItemTabBar.svelte': ['inline-done-btn'],
 			'components/workspace/CanvasStage.svelte': ['sample-dock-btn'],
 			'components/workspace/CapturePopover.svelte': ['model-rerun-btn'],
-			'components/workspace/CaptureTabBar.svelte': ['inline-done-btn'],
 			'components/workspace/DraftCaptureControls.svelte': ['inline-done-btn', 'inline-primary-btn'],
-			'components/workspace/ImageTabBar.svelte': ['inline-done-btn'],
 			'components/workspace/InspectorPanel.svelte': ['inspector-reopen'],
 			'components/simple/SimpleHeader.svelte': ['canvas-link', 'model-pill'],
 			'components/simple/SimpleComposer.svelte': ['composer-btn'],

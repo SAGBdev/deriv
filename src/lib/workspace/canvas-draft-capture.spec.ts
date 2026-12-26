@@ -158,4 +158,19 @@ describe('CanvasDraftCaptureController', () => {
 		expect(state.mode).toBe('capture');
 		expect(spies.exitMoveMode).toHaveBeenCalledWith(false);
 	});
+
+	it('pushes an undo snapshot when creating a capture so undo removes only the capture', () => {
+		const { doc, draftCapture } = createHarness();
+		doc.addStroke(createTestStroke('s1', 100, 100));
+		expect(doc.undoCount).toBe(0);
+
+		const group = draftCapture.createCaptureFromRect({ x: 80, y: 80, width: 120, height: 100 });
+		expect(group).not.toBeNull();
+		expect(doc.undoCount).toBe(1);
+		expect(doc.captureGroups).toHaveLength(1);
+
+		doc.undo({ selectedCaptureIds: [group!.id], selectedImageIds: [] });
+		expect(doc.captureGroups).toHaveLength(0);
+		expect(doc.strokes).toHaveLength(1);
+	});
 });

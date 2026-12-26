@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { createLazyComponent } from '#lib/ui/lazy-component.svelte.ts';
+	import { createLazyComponent, loadLazyWhen } from '#lib/ui/lazy-component.svelte.ts';
 
 	const ocrSettingsPanel = createLazyComponent(() =>
 		!import.meta.env.SSR
@@ -97,37 +97,19 @@
 	const canWiden = $derived(width < MAX_WIDTH);
 	const canNarrow = $derived(width > MIN_WIDTH);
 
-	$effect(() => {
-		if (!settingsOpen || ocrSettingsPanel.Component) return;
-		let cancelled = false;
-		void ocrSettingsPanel.load().catch(() => {
-			if (cancelled) return;
-			onCloseSettings();
-			toastStore.show('Could not load OCR settings. Check your connection and try again.', {
-				tone: 'error'
-			});
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
+	loadLazyWhen(
+		ocrSettingsPanel,
+		() => settingsOpen,
+		() => onCloseSettings(),
+		'Could not load OCR settings. Check your connection and try again.'
+	);
 
-	$effect(() => {
-		if (settingsOpen || outlineExpanded || openCaptures.length === 0 || capturePopover.Component) {
-			return;
-		}
-		let cancelled = false;
-		void capturePopover.load().catch(() => {
-			if (cancelled) return;
-			controller.closePopover();
-			toastStore.show('Could not load capture inspector. Check your connection and try again.', {
-				tone: 'error'
-			});
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
+	loadLazyWhen(
+		capturePopover,
+		() => !settingsOpen && !outlineExpanded && openCaptures.length > 0,
+		() => controller.closePopover(),
+		'Could not load capture inspector. Check your connection and try again.'
+	);
 
 	$effect(() => {
 		return () => {

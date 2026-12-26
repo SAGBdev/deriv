@@ -3,11 +3,9 @@ import type { Stroke } from '#lib/canvas/types.ts';
 import {
 	clearCanvasState,
 	deleteCanvasDatabase,
-	deleteCanvasImage,
 	deleteCanvasImages,
 	loadCanvasState,
 	MAX_PERSISTED_SCREENSHOT_BYTES,
-	saveCanvasImage,
 	saveCanvasImages,
 	saveCanvasState,
 	type PersistedCaptureGroup
@@ -231,7 +229,7 @@ describe('storage', () => {
 			modelOverride: { providerId: 'onnx-worker', onnxPresetId: 'texify' }
 		});
 
-		expect(await saveCanvasImage('img-1', blob)).toBe(true);
+		expect(await saveCanvasImages([{ id: 'img-1', blob }])).toEqual(['img-1']);
 		await saveCanvasState({
 			camera: { x: 10, y: -5, zoom: 1.5 },
 			strokes: [stroke],
@@ -282,7 +280,7 @@ describe('storage', () => {
 	it('writes meta and strokes atomically on full save and only meta when strokesDirty is false', async () => {
 		const { txLog, stores } = installMockIndexedDb();
 		const blob = makeBlob(128);
-		await saveCanvasImage('img-1', blob);
+		await saveCanvasImages([{ id: 'img-1', blob }]);
 		stores.get('state')?.set('current', { legacy: true });
 		txLog.length = 0;
 
@@ -356,24 +354,26 @@ describe('storage', () => {
 	it('saves and deletes individual images and enforces MAX_PERSISTED_SCREENSHOT_BYTES', async () => {
 		const { stores } = installMockIndexedDb();
 
-		expect(await saveCanvasImage('', makeBlob(10))).toBe(false);
-		expect(await saveCanvasImage('empty', makeBlob(0))).toBe(false);
-		expect(await saveCanvasImage('too-big', makeBlob(MAX_PERSISTED_SCREENSHOT_BYTES + 1))).toBe(
-			false
-		);
+		expect(await saveCanvasImages([{ id: '', blob: makeBlob(10) }])).toEqual([]);
+		expect(await saveCanvasImages([{ id: 'empty', blob: makeBlob(0) }])).toEqual([]);
+		expect(
+			await saveCanvasImages([
+				{ id: 'too-big', blob: makeBlob(MAX_PERSISTED_SCREENSHOT_BYTES + 1) }
+			])
+		).toEqual([]);
 
 		const sixMb = 6 * 1024 * 1024;
 		const fiveMb = 5 * 1024 * 1024;
-		expect(await saveCanvasImage('img-1', makeBlob(sixMb))).toBe(true);
-		expect(await saveCanvasImage('img-2', makeBlob(fiveMb))).toBe(false);
+		expect(await saveCanvasImages([{ id: 'img-1', blob: makeBlob(sixMb) }])).toEqual(['img-1']);
+		expect(await saveCanvasImages([{ id: 'img-2', blob: makeBlob(fiveMb) }])).toEqual([]);
 		expect(stores.get('images')?.has('img-2')).toBe(false);
 
 		// Replacing existing image counts its replacement size, not double
-		expect(await saveCanvasImage('img-1', makeBlob(sixMb))).toBe(true);
+		expect(await saveCanvasImages([{ id: 'img-1', blob: makeBlob(sixMb) }])).toEqual(['img-1']);
 
-		await deleteCanvasImage('img-1');
+		await deleteCanvasImages(['img-1']);
 		expect(stores.get('images')?.has('img-1')).toBe(false);
-		expect(await saveCanvasImage('img-2', makeBlob(fiveMb))).toBe(true);
+		expect(await saveCanvasImages([{ id: 'img-2', blob: makeBlob(fiveMb) }])).toEqual(['img-2']);
 	});
 
 	it('wipes both stores and returns null on incompatible schemaVersion or corrupt state', async () => {
@@ -429,7 +429,7 @@ describe('storage', () => {
 
 	it('clears stored data in clearCanvasState and deletes DB in deleteCanvasDatabase', async () => {
 		const { stores, deletedDbs } = installMockIndexedDb();
-		await saveCanvasImage('img-1', makeBlob(32));
+		await saveCanvasImages([{ id: 'img-1', blob: makeBlob(32) }]);
 		await saveCanvasState({
 			camera: { x: 1, y: 2, zoom: 1 },
 			strokes: [makeStroke('s1')],

@@ -70,7 +70,7 @@ self.addEventListener('fetch', (event) => {
 		try {
 			const response = await fetch(event.request);
 			if (shouldCacheRuntimeResponse(response)) {
-				void cache.put(event.request, response.clone());
+				void cache.put(event.request, response.clone()).catch(() => {});
 			}
 			return response;
 		} catch (error) {

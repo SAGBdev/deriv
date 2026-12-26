@@ -227,9 +227,15 @@ export function cleanLatexOutput(raw: string): string {
 			text = inner.trim();
 		}
 	} else if (text.startsWith('\\[') && text.endsWith('\\]') && text.length >= 4) {
-		text = text.slice(2, -2).trim();
+		const inner = text.slice(2, -2);
+		if (!inner.includes('\\[') && !inner.includes('\\]')) {
+			text = inner.trim();
+		}
 	} else if (text.startsWith('\\(') && text.endsWith('\\)') && text.length >= 4) {
-		text = text.slice(2, -2).trim();
+		const inner = text.slice(2, -2);
+		if (!inner.includes('\\(') && !inner.includes('\\)')) {
+			text = inner.trim();
+		}
 	} else if (
 		text.startsWith('$') &&
 		text.endsWith('$') &&

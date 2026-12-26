@@ -40,9 +40,7 @@ export interface CanvasPersistenceDependencies {
 	) => Promise<boolean | void> | boolean | void;
 	onSaveError?: () => void;
 	onImageSaveError?: () => void;
-	saveImage?: (id: string, blob: Blob) => Promise<boolean> | boolean;
 	saveImages?: (entries: readonly CanvasImageWriteEntry[]) => Promise<string[]> | string[];
-	deleteImage?: (id: string) => Promise<void> | void;
 	deleteImages?: (ids: readonly string[]) => Promise<void> | void;
 	loadState?: () => Promise<PersistedCanvasState | null>;
 	deleteDatabase?: () => Promise<void>;
@@ -114,34 +112,8 @@ export class CanvasPersistenceManager {
 		this.saveState = deps.saveState ?? saveCanvasState;
 		this.onSaveError = deps.onSaveError;
 		this.onImageSaveError = deps.onImageSaveError ?? deps.onSaveError;
-		if (deps.saveImages) {
-			this.saveImages = deps.saveImages;
-		} else if (deps.saveImage) {
-			const saveOne = deps.saveImage;
-			this.saveImages = async (entries) => {
-				const saved: string[] = [];
-				for (const entry of entries) {
-					if (await saveOne(entry.id, entry.blob)) {
-						saved.push(entry.id);
-					}
-				}
-				return saved;
-			};
-		} else {
-			this.saveImages = saveCanvasImages;
-		}
-		if (deps.deleteImages) {
-			this.deleteImages = deps.deleteImages;
-		} else if (deps.deleteImage) {
-			const deleteOne = deps.deleteImage;
-			this.deleteImages = async (ids) => {
-				for (const id of ids) {
-					await deleteOne(id);
-				}
-			};
-		} else {
-			this.deleteImages = deleteCanvasImages;
-		}
+		this.saveImages = deps.saveImages ?? saveCanvasImages;
+		this.deleteImages = deps.deleteImages ?? deleteCanvasImages;
 		this.loadState = deps.loadState ?? loadCanvasState;
 		this.deleteDatabase = deps.deleteDatabase ?? deleteCanvasDatabase;
 		this.decodeImageBlob = deps.decodeImageBlob ?? decodeImageBlobToCanvas;

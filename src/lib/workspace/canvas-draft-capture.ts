@@ -74,6 +74,7 @@ export class CanvasDraftCaptureController {
 			ocrProgress: null,
 			isRecognizing: true
 		};
+		this.ctx.doc.pushUndoSnapshot();
 		const reactiveGroup = this.ctx.doc.addCaptureGroup(group);
 		this.ctx.state.selectSingleCapture(group.id);
 		const animateFrom = options?.animateFrom ?? null;

@@ -33,6 +33,8 @@ describe('cleanLatexOutput', () => {
 	it('preserves outer delimiters when multiple math expressions appear inline or display', () => {
 		expect(cleanLatexOutput('$a = 1$ and $b = 2$')).toBe('$a = 1$ and $b = 2$');
 		expect(cleanLatexOutput('$$a$$ and $$b$$')).toBe('$$a$$ and $$b$$');
+		expect(cleanLatexOutput('\\[a = 1\\] \\[b = 2\\]')).toBe('\\[a = 1\\] \\[b = 2\\]');
+		expect(cleanLatexOutput('\\(a = 1\\) and \\(b = 2\\)')).toBe('\\(a = 1\\) and \\(b = 2\\)');
 	});
 
 	it('rewrites align/align*/eqnarray environments to aligned and formats rows', () => {

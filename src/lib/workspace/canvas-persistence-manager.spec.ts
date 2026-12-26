@@ -109,12 +109,16 @@ describe('CanvasPersistenceManager', () => {
 				await firstGate;
 				order.push('saveState:end');
 			},
-			saveImage: (id) => {
-				order.push(`saveImage:${id}`);
-				return true;
+			saveImages: (entries) => {
+				for (const entry of entries) {
+					order.push(`saveImage:${entry.id}`);
+				}
+				return entries.map((entry) => entry.id);
 			},
-			deleteImage: (id) => {
-				order.push(`deleteImage:${id}`);
+			deleteImages: (ids) => {
+				for (const id of ids) {
+					order.push(`deleteImage:${id}`);
+				}
 			},
 			deleteDatabase: () => {
 				order.push('deleteDatabase');
