@@ -318,4 +318,23 @@ describe('SimpleTurnCard model selection and rerun', () => {
 			.element(page.getByText('LaTeX source for recognition 2', { exact: true }))
 			.toBeVisible();
 	});
+
+	it('treats download progress values as 0..100 without multiplying 1% into 100%', async () => {
+		const turn = $state(
+			makeTurn('', {
+				status: 'running',
+				progress: { status: 'downloading', progress: 1, message: 'Loading model (1%)…' }
+			})
+		);
+		await render(SimpleTurnCard, makeProps({ turn }));
+
+		const bar = page.getByRole('progressbar', { name: 'OCR progress' });
+		await expect.element(bar).toHaveAttribute('aria-valuenow', '1');
+
+		turn.progress = { status: 'downloading', progress: 0, message: 'Loading model (0%)…' };
+		await expect.element(bar).toHaveAttribute('aria-valuenow', '0');
+
+		turn.progress = { status: 'downloading', progress: 50, message: 'Loading model (50%)…' };
+		await expect.element(bar).toHaveAttribute('aria-valuenow', '50');
+	});
 });

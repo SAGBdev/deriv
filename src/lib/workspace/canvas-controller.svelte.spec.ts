@@ -565,4 +565,36 @@ describe('CanvasController image persistence cleanup', () => {
 			deleteImagesSpy.mockRestore();
 		}
 	});
+
+	it('drops an in-flight image decode if clearAllData runs before decoding resolves', async () => {
+		const deleteDbSpy = vi.spyOn(storage, 'deleteCanvasDatabase').mockResolvedValue(undefined);
+		const controller = makeController();
+		const doc = getDoc(controller);
+		let resolveDecode!: (canvas: HTMLCanvasElement) => void;
+		const decodePromise = new Promise<HTMLCanvasElement>((resolve) => {
+			resolveDecode = resolve;
+		});
+		const persistence = (
+			controller as unknown as {
+				persistence: { decodeImage: (blob: Blob) => Promise<HTMLCanvasElement> };
+			}
+		).persistence;
+		vi.spyOn(persistence, 'decodeImage').mockReturnValue(decodePromise);
+
+		try {
+			const importPromise = controller.importImageBlob(new Blob(['img'], { type: 'image/png' }));
+			await controller.clearAllData();
+
+			const fakeCanvas = document.createElement('canvas');
+			fakeCanvas.width = 100;
+			fakeCanvas.height = 80;
+			resolveDecode(fakeCanvas);
+			await importPromise;
+
+			expect(doc.images).toHaveLength(0);
+		} finally {
+			controller.dispose();
+			deleteDbSpy.mockRestore();
+		}
+	});
 });

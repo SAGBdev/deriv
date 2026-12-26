@@ -195,6 +195,10 @@ export class CanvasInputStateMachine {
 		this.lastHandleDragMoved = false;
 	}
 
+	hasActiveGesture(): boolean {
+		return this.activeGesture.kind !== 'idle';
+	}
+
 	cancelActiveGesture(): boolean {
 		const gesture = this.releaseActiveGesture();
 		switch (gesture.kind) {

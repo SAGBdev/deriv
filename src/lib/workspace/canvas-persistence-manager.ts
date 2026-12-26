@@ -37,7 +37,8 @@ export interface CanvasPersistenceDependencies {
 	saveState?: (
 		snapshot: SaveCanvasStateInput,
 		options?: SaveCanvasStateOptions
-	) => Promise<void> | void;
+	) => Promise<boolean | void> | boolean | void;
+	onSaveError?: () => void;
 	saveImage?: (id: string, blob: Blob) => Promise<boolean> | boolean;
 	saveImages?: (entries: readonly CanvasImageWriteEntry[]) => Promise<string[]> | string[];
 	deleteImage?: (id: string) => Promise<void> | void;
@@ -67,6 +68,8 @@ interface QueuedStateWrite {
 	kind: 'state';
 	snapshot: SaveCanvasStateInput;
 	strokesDirty: boolean;
+	strokesVersion: number | null;
+	epoch: number;
 	resolve: () => void;
 	reject: (err: unknown) => void;
 }
@@ -84,6 +87,7 @@ export class CanvasPersistenceManager {
 	private saveTimer: ReturnType<typeof setTimeout> | null = null;
 	private hasPendingSave = false;
 	private lastPersistedStrokesVersion: number | null = null;
+	private writeEpoch = 0;
 	private writeQueue: QueuedWrite[] = [];
 	private writeInFlight = false;
 
@@ -92,7 +96,8 @@ export class CanvasPersistenceManager {
 	private readonly saveState: (
 		snapshot: SaveCanvasStateInput,
 		options?: SaveCanvasStateOptions
-	) => Promise<void> | void;
+	) => Promise<boolean | void> | boolean | void;
+	private readonly onSaveError?: () => void;
 	private readonly saveImages: (
 		entries: readonly CanvasImageWriteEntry[]
 	) => Promise<string[]> | string[];
@@ -105,6 +110,7 @@ export class CanvasPersistenceManager {
 		this.getState = deps.getState;
 		this.debounceMs = deps.debounceMs ?? DEFAULT_DEBOUNCE_MS;
 		this.saveState = deps.saveState ?? saveCanvasState;
+		this.onSaveError = deps.onSaveError;
 		if (deps.saveImages) {
 			this.saveImages = deps.saveImages;
 		} else if (deps.saveImage) {
@@ -161,31 +167,44 @@ export class CanvasPersistenceManager {
 
 		const state = this.getState();
 		const hasExplicitVersion = typeof state.strokesVersion === 'number';
+		const strokesVersion = hasExplicitVersion ? (state.strokesVersion ?? null) : null;
 		const strokesDirty =
 			!hasExplicitVersion ||
 			this.lastPersistedStrokesVersion === null ||
-			state.strokesVersion !== this.lastPersistedStrokesVersion;
-		if (hasExplicitVersion) {
-			this.lastPersistedStrokesVersion = state.strokesVersion ?? null;
-		}
+			strokesVersion !== this.lastPersistedStrokesVersion;
 		const snapshot: SaveCanvasStateInput = {
 			camera: state.camera,
 			strokes: strokesDirty ? [...state.strokes] : [],
 			captures: state.captureGroups,
 			imageRefs: state.images.map(({ id, rect }) => ({ id, rect }))
 		};
-		void this.enqueueStateWrite(snapshot, strokesDirty).catch(() => {});
+		void this.enqueueStateWrite(snapshot, strokesDirty, strokesVersion).catch(() => {});
 	}
 
-	private enqueueStateWrite(snapshot: SaveCanvasStateInput, strokesDirty: boolean): Promise<void> {
+	private enqueueStateWrite(
+		snapshot: SaveCanvasStateInput,
+		strokesDirty: boolean,
+		strokesVersion: number | null
+	): Promise<void> {
 		const tail = this.writeQueue[this.writeQueue.length - 1];
 		if (tail?.kind === 'state') {
 			tail.snapshot = strokesDirty ? snapshot : { ...snapshot, strokes: tail.snapshot.strokes };
 			tail.strokesDirty = tail.strokesDirty || strokesDirty;
+			if (strokesDirty) {
+				tail.strokesVersion = strokesVersion;
+			}
 			return Promise.resolve();
 		}
 		return new Promise<void>((resolve, reject) => {
-			this.writeQueue.push({ kind: 'state', snapshot, strokesDirty, resolve, reject });
+			this.writeQueue.push({
+				kind: 'state',
+				snapshot,
+				strokesDirty,
+				strokesVersion,
+				epoch: this.writeEpoch,
+				resolve,
+				reject
+			});
 			if (!this.writeInFlight) {
 				this.drainWriteQueue();
 			}
@@ -221,6 +240,28 @@ export class CanvasPersistenceManager {
 		});
 	}
 
+	private handleStateWriteComplete(item: QueuedStateWrite, outcome: boolean | void): void {
+		if (item.epoch !== this.writeEpoch) return;
+		if (outcome === false) {
+			if (item.strokesDirty) {
+				this.lastPersistedStrokesVersion = null;
+			}
+			this.onSaveError?.();
+			return;
+		}
+		if (item.strokesDirty && item.strokesVersion !== null) {
+			this.lastPersistedStrokesVersion = item.strokesVersion;
+		}
+	}
+
+	private handleStateWriteError(item: QueuedStateWrite): void {
+		if (item.epoch !== this.writeEpoch) return;
+		if (item.strokesDirty) {
+			this.lastPersistedStrokesVersion = null;
+		}
+		this.onSaveError?.();
+	}
+
 	private drainWriteQueue(): void {
 		const next = this.writeQueue.shift();
 		if (!next) {
@@ -228,29 +269,41 @@ export class CanvasPersistenceManager {
 			return;
 		}
 		this.writeInFlight = true;
-		let result: Promise<void> | void;
+		let result: Promise<boolean | void> | boolean | void;
 		try {
 			result =
 				next.kind === 'state'
 					? this.saveState(next.snapshot, { strokesDirty: next.strokesDirty })
 					: next.task();
 		} catch (err) {
+			if (next.kind === 'state') {
+				this.handleStateWriteError(next);
+			}
 			next.reject(err);
 			this.drainWriteQueue();
 			return;
 		}
-		if (result && typeof result.then === 'function') {
+		if (result instanceof Promise) {
 			void result.then(
-				() => {
+				(outcome) => {
+					if (next.kind === 'state') {
+						this.handleStateWriteComplete(next, outcome);
+					}
 					next.resolve();
 					this.drainWriteQueue();
 				},
 				(err: unknown) => {
+					if (next.kind === 'state') {
+						this.handleStateWriteError(next);
+					}
 					next.reject(err);
 					this.drainWriteQueue();
 				}
 			);
 		} else {
+			if (next.kind === 'state') {
+				this.handleStateWriteComplete(next, result);
+			}
 			next.resolve();
 			this.drainWriteQueue();
 		}
@@ -304,6 +357,7 @@ export class CanvasPersistenceManager {
 	}
 
 	async clearAllAndDeleteDatabase(): Promise<void> {
+		this.writeEpoch += 1;
 		this.cancelPendingSave();
 		this.hasPendingSave = false;
 		this.lastPersistedStrokesVersion = null;

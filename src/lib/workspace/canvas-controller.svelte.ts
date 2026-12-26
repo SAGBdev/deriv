@@ -4,6 +4,7 @@ import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 import { computeOcrStrokeWidth, exportRegionToPng } from '#lib/canvas/export.ts';
 import { formatAllForLlm, formatForLlm } from '#lib/latex/format.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
+import { toastStore } from '#lib/ui/toast.svelte.ts';
 import { browserOpenImageFilePicker, browserWriteClipboardText } from './browser-env.ts';
 import * as cameraActions from './canvas-camera-controller.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
@@ -141,7 +142,12 @@ export class CanvasController {
 				strokesVersion: this.doc.strokesVersion,
 				images: this.doc.images,
 				captureGroups: this.doc.captureGroups
-			})
+			}),
+			onSaveError: () => {
+				if (!this.disposed) {
+					toastStore.show('Could not save canvas changes to browser storage.', { tone: 'error' });
+				}
+			}
 		});
 		this.ocr = new CanvasOcrRunner({
 			recognizeWithModel: (i, o, opts) => this.host.recognizeWithModel(i, o, opts),
@@ -283,7 +289,8 @@ export class CanvasController {
 				deleteSelectedCaptureGroups: this.deleteSelectedCaptureGroups
 			},
 			input: {
-				cancelActiveGesture: () => this.input.cancelActiveGesture()
+				cancelActiveGesture: () => this.input.cancelActiveGesture(),
+				hasActiveGesture: () => this.input.hasActiveGesture()
 			}
 		};
 	}
@@ -562,12 +569,13 @@ export class CanvasController {
 		});
 	}
 	private async addCanvasImage(sourceBlob: Blob, anchorWorld?: { x: number; y: number }) {
+		const generation = this.clearGeneration;
 		try {
 			const canvas = await this.persistence.decodeImage(sourceBlob);
-			if (this.disposed) return;
+			if (this.disposed || this.clearGeneration !== generation) return;
 			this.placeCanvasImage(canvas, sourceBlob, anchorWorld);
 		} catch {
-			if (!this.disposed) {
+			if (!this.disposed && this.clearGeneration === generation) {
 				this.announce('Could not load image.');
 			}
 		}

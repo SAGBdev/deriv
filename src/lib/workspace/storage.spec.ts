@@ -57,6 +57,7 @@ function installMockIndexedDb(options?: { missingStores?: boolean }) {
 	const txLog: TxLogEntry[] = [];
 	const deletedDbs: string[] = [];
 	const stats = { getAllCalls: 0, getAllKeysCalls: 0 };
+	let abortReadWrite = false;
 
 	const mockDb = {
 		objectStoreNames: {
@@ -79,7 +80,7 @@ function installMockIndexedDb(options?: { missingStores?: boolean }) {
 			const maybeComplete = () => {
 				if (finished || mode !== 'readwrite' || pendingReads > 0) return;
 				finished = true;
-				if (aborted) {
+				if (aborted || abortReadWrite) {
 					tx.onabort?.();
 					return;
 				}
@@ -203,7 +204,17 @@ function installMockIndexedDb(options?: { missingStores?: boolean }) {
 	};
 
 	vi.stubGlobal('indexedDB', mockIdb);
-	return { stores, txLog, stats, deletedDbs, mockIdb, mockDb };
+	return {
+		stores,
+		txLog,
+		stats,
+		deletedDbs,
+		mockIdb,
+		mockDb,
+		setAbortReadWrite: (v: boolean) => {
+			abortReadWrite = v;
+		}
+	};
 }
 
 describe('storage', () => {
@@ -433,6 +444,42 @@ describe('storage', () => {
 
 		await deleteCanvasDatabase();
 		expect(deletedDbs).toContain('deriv-scratchpad');
+	});
+
+	it('returns false from saveCanvasState when the IndexedDB write fails and rejects deleteCanvasDatabase on error or blocked', async () => {
+		const { mockIdb, setAbortReadWrite } = installMockIndexedDb();
+		setAbortReadWrite(true);
+
+		const saved = await saveCanvasState({
+			camera: { x: 1, y: 2, zoom: 1 },
+			strokes: [makeStroke('s1')],
+			captures: [],
+			imageRefs: []
+		});
+		expect(saved).toBe(false);
+
+		mockIdb.deleteDatabase.mockImplementationOnce(() => {
+			const req = {
+				error: new Error('Disk error'),
+				onsuccess: null as (() => void) | null,
+				onerror: null as (() => void) | null,
+				onblocked: null as (() => void) | null
+			};
+			queueMicrotask(() => req.onerror?.());
+			return req;
+		});
+		await expect(deleteCanvasDatabase()).rejects.toThrow('Disk error');
+
+		mockIdb.deleteDatabase.mockImplementationOnce(() => {
+			const req = {
+				onsuccess: null as (() => void) | null,
+				onerror: null as (() => void) | null,
+				onblocked: null as (() => void) | null
+			};
+			queueMicrotask(() => req.onblocked?.());
+			return req;
+		});
+		await expect(deleteCanvasDatabase()).rejects.toThrow(/blocked/i);
 	});
 
 	it('batches image saves and deletes in a single readwrite transaction with zero getAll scans after hydration', async () => {

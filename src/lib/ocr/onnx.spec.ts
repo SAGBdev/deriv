@@ -97,8 +97,8 @@ describe('createOnnxOcrProvider', () => {
 		provider.dispose?.();
 
 		expect(fakeWorker.terminated).toBe(true);
-		await expect(pendingA).rejects.toThrow(/disposed/i);
-		await expect(pendingB).rejects.toThrow(/disposed/i);
+		await expect(pendingA).rejects.toMatchObject({ name: 'AbortError' });
+		await expect(pendingB).rejects.toMatchObject({ name: 'AbortError' });
 	});
 
 	it('resolves preset overrides from OcrRecognizeOptions.selection', async () => {

@@ -233,7 +233,7 @@ function openDb(): Promise<IDBDatabase | null> {
 				) {
 					closeQuietly(db);
 					openDbPromise = null;
-					void deleteCanvasDatabase();
+					void deleteCanvasDatabase().catch(() => {});
 					return resolve(null);
 				}
 				db.onclose = () => {
@@ -439,9 +439,9 @@ export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 export async function saveCanvasState(
 	snapshot: SaveCanvasStateInput,
 	options?: SaveCanvasStateOptions
-): Promise<void> {
+): Promise<boolean> {
 	const db = await openDb();
-	if (!db) return;
+	if (!db) return false;
 
 	const strokesDirty = options?.strokesDirty ?? true;
 	const metaRecord: StoredWorkspaceMeta = {
@@ -458,7 +458,7 @@ export async function saveCanvasState(
 			}
 		: null;
 
-	await runWriteTx(db, STATE_STORE, (tx) => {
+	return runWriteTx(db, STATE_STORE, (tx) => {
 		const stateStore = tx.objectStore(STATE_STORE);
 		stateStore.put(metaRecord, META_KEY);
 		if (strokesRecord !== null) {
@@ -603,14 +603,15 @@ export async function clearCanvasState(): Promise<void> {
 export async function deleteCanvasDatabase(): Promise<void> {
 	clearCachedDb();
 	if (typeof indexedDB === 'undefined') return;
-	await new Promise<void>((resolve) => {
+	await new Promise<void>((resolve, reject) => {
 		try {
 			const req = indexedDB.deleteDatabase(DB_NAME);
 			req.onsuccess = () => resolve();
-			req.onerror = () => resolve();
-			req.onblocked = () => resolve();
-		} catch {
-			resolve();
+			req.onerror = () => reject(req.error ?? new Error('Failed to delete canvas database.'));
+			req.onblocked = () =>
+				reject(new Error('Canvas database deletion is blocked by another open tab.'));
+		} catch (err) {
+			reject(err instanceof Error ? err : new Error('Failed to delete canvas database.'));
 		}
 	});
 }

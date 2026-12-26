@@ -25,7 +25,7 @@ describe('OcrSettingsStore per-capture options', () => {
 		});
 	});
 
-	it('includes (no key) hint for BYOK when API key is empty and removes it once set', () => {
+	it('includes (no key) hint for BYOK when API key is empty, removes it once set, and clears it on vendor switch', () => {
 		const store = new OcrSettingsStore();
 		const byokBefore = store.modelOptions.find((o) => o.value === 'byok');
 		expect(byokBefore?.label).toContain('(no key)');
@@ -33,6 +33,15 @@ describe('OcrSettingsStore per-capture options', () => {
 		store.setByokApiKey('test-key');
 		const byokAfter = store.modelOptions.find((o) => o.value === 'byok');
 		expect(byokAfter?.label).not.toContain('(no key)');
+
+		// Selecting the same vendor keeps the key
+		store.setByokVendor('gemini');
+		expect(store.byokApiKey).toBe('test-key');
+
+		// Switching to a different vendor clears the previous vendor's API key
+		store.setByokVendor('openai');
+		expect(store.byokApiKey).toBe('');
+		expect(store.modelOptions.find((o) => o.value === 'byok')?.label).toContain('(no key)');
 	});
 
 	it('resolves selection labels independently from global activeProviderId', () => {
@@ -220,10 +229,10 @@ describe('OcrSettingsStore per-capture options', () => {
 		});
 		expect(workers[0].terminated).toBe(false);
 
-		// Switching away from onnx-worker terminates the worker and rejects pending ONNX jobs
+		// Switching away from onnx-worker terminates the worker and aborts pending ONNX jobs
 		store.setProviderId('ollama');
 		expect(workers[0].terminated).toBe(true);
-		await expect(inFlight).rejects.toThrow(/disposed/i);
+		await expect(inFlight).rejects.toMatchObject({ name: 'AbortError' });
 
 		// Switching back to onnx-worker lazily spawns a fresh worker on next recognize()
 		store.setProviderId('onnx-worker');

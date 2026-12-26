@@ -45,6 +45,7 @@ export interface KeyboardRouterRuntime extends Pick<
 	};
 	input: {
 		cancelActiveGesture: () => boolean;
+		hasActiveGesture: () => boolean;
 	};
 }
 
@@ -177,10 +178,12 @@ export function handleKeyDown(rt: KeyboardRouterRuntime, e: KeyboardEvent): void
 			rt.draftCapture.captureSelectedOrStartDraft();
 			break;
 		case 'undo':
+			if (rt.input.hasActiveGesture()) return;
 			e.preventDefault();
 			rt.document.undo();
 			break;
 		case 'redo':
+			if (rt.input.hasActiveGesture()) return;
 			e.preventDefault();
 			rt.document.redo();
 			break;
@@ -201,6 +204,7 @@ export function handleKeyDown(rt: KeyboardRouterRuntime, e: KeyboardEvent): void
 			rt.host.requestClear();
 			break;
 		case 'delete-selected':
+			if (rt.input.hasActiveGesture()) return;
 			if (!rt.state.hasSelection) return;
 			e.preventDefault();
 			rt.document.deleteSelectedCaptureGroups();

@@ -226,6 +226,9 @@ export class OcrSettingsStore {
 	setOllamaModel = (model: string): void => this.update(() => (this.ollamaModel = model));
 	setByokVendor = (vendor: ByokVendor): void =>
 		this.update(() => {
+			if (this.byokVendor !== vendor) {
+				this.byokApiKey = '';
+			}
 			this.byokVendor = vendor;
 			this.byokModel = DEFAULT_BYOK_MODELS[vendor];
 		});

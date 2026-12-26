@@ -85,7 +85,8 @@ function createHarness() {
 			deleteSelectedCaptureGroups: vi.fn()
 		},
 		input: {
-			cancelActiveGesture: vi.fn(() => false)
+			cancelActiveGesture: vi.fn(() => false),
+			hasActiveGesture: vi.fn(() => false)
 		}
 	};
 
@@ -340,5 +341,26 @@ describe('canvas-keyboard-router', () => {
 				writable: true
 			});
 		}
+	});
+
+	it('ignores undo, redo, and delete-selected while a pointer gesture is active', () => {
+		const { state, rt, spies } = createHarness();
+		state.selectSingleCapture('g1');
+		vi.mocked(rt.input.hasActiveGesture).mockReturnValue(true);
+
+		handleKeyDown(rt, makeKeyEvent('z', { ctrlKey: true }));
+		handleKeyDown(rt, makeKeyEvent('y', { ctrlKey: true }));
+		handleKeyDown(rt, makeKeyEvent('Delete'));
+		expect(spies.undo).not.toHaveBeenCalled();
+		expect(spies.redo).not.toHaveBeenCalled();
+		expect(spies.deleteSelectedCaptureGroups).not.toHaveBeenCalled();
+
+		vi.mocked(rt.input.hasActiveGesture).mockReturnValue(false);
+		handleKeyDown(rt, makeKeyEvent('z', { ctrlKey: true }));
+		handleKeyDown(rt, makeKeyEvent('y', { ctrlKey: true }));
+		handleKeyDown(rt, makeKeyEvent('Delete'));
+		expect(spies.undo).toHaveBeenCalledTimes(1);
+		expect(spies.redo).toHaveBeenCalledTimes(1);
+		expect(spies.deleteSelectedCaptureGroups).toHaveBeenCalledTimes(1);
 	});
 });

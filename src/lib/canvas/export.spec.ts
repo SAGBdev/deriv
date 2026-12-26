@@ -122,6 +122,16 @@ describe('single async PNG export', () => {
 		expect(region.width).toBeLessThanOrEqual(2048);
 		expect(region.height).toBeLessThanOrEqual(2048);
 		expect(region.width).toBe(2048);
+
+		const hugeRegion = await exportRegionToPng([], {
+			x: 0,
+			y: 0,
+			width: 500_000,
+			height: 300_000
+		});
+		expect(hugeRegion.width).toBeLessThanOrEqual(2048);
+		expect(hugeRegion.height).toBeLessThanOrEqual(2048);
+		expect(hugeRegion.width).toBe(2048);
 	});
 
 	it('compressCanvasForStorage downscales above maxEdge and handles WebP, JPEG, and PNG fallbacks', async () => {

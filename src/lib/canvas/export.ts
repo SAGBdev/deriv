@@ -176,7 +176,7 @@ export async function exportRegionToPng(
 		const rawSpanY = Math.max(1, worldRect.height + padding * 2);
 		const maxScaleForEdge = MAX_EXPORT_EDGE / Math.max(rawSpanX, rawSpanY);
 		if (scale > maxScaleForEdge) {
-			scale = Math.max(0.01, maxScaleForEdge);
+			scale = maxScaleForEdge;
 		}
 
 		const width = Math.max(1, Math.ceil((worldRect.width + padding * 2) * scale));

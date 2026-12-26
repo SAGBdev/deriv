@@ -163,7 +163,7 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 			worker = null;
 			for (const entry of [...pendingRequests.values()]) {
 				entry.cleanup();
-				entry.reject(new Error('ONNX worker disposed.'));
+				entry.reject(new DOMException('ONNX worker disposed.', 'AbortError'));
 			}
 		}
 	};

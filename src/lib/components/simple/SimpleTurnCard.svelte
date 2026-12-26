@@ -62,8 +62,7 @@
 	const progressPercent = $derived.by(() => {
 		const raw = turn.progress?.progress;
 		if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
-		const normalized = raw > 1 ? raw : raw * 100;
-		return Math.min(100, Math.max(0, Math.round(normalized)));
+		return Math.min(100, Math.max(0, Math.round(raw)));
 	});
 
 	const formattedDuration = $derived.by(() => {

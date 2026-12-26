@@ -346,4 +346,65 @@ describe('CanvasPersistenceManager', () => {
 			}
 		]);
 	});
+
+	it('retries dirty strokes and invokes onSaveError when saveState returns false or rejects', async () => {
+		const calls: Array<{ strokesDirty?: boolean; strokeCount: number }> = [];
+		const onSaveError = vi.fn();
+		const state = makeSourceState({ strokesVersion: 1 });
+		let mode: 'fail-false' | 'fail-throw' | 'ok' = 'fail-false';
+
+		const manager = new CanvasPersistenceManager({
+			getState: () => state,
+			onSaveError,
+			saveState: (snapshot, options) => {
+				calls.push({
+					strokesDirty: options?.strokesDirty,
+					strokeCount: snapshot.strokes.length
+				});
+				if (mode === 'fail-false') return Promise.resolve(false);
+				if (mode === 'fail-throw') return Promise.reject(new Error('quota exceeded'));
+				return Promise.resolve(true);
+			}
+		});
+
+		// 1. Save returning false keeps strokes dirty and reports error
+		manager.schedulePersist();
+		manager.flush();
+		await vi.waitFor(() => {
+			expect(onSaveError).toHaveBeenCalledTimes(1);
+		});
+
+		// 2. Subsequent pan without new stroke still retries strokesDirty: true
+		mode = 'fail-throw';
+		state.camera = { x: 20, y: 0, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+		await vi.waitFor(() => {
+			expect(onSaveError).toHaveBeenCalledTimes(2);
+		});
+
+		// 3. After succeeding, the following pan sends strokesDirty: false
+		mode = 'ok';
+		state.camera = { x: 30, y: 0, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+		await vi.waitFor(() => {
+			expect(calls).toHaveLength(3);
+		});
+
+		state.camera = { x: 40, y: 0, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+		await vi.waitFor(() => {
+			expect(calls).toHaveLength(4);
+		});
+
+		expect(calls).toEqual([
+			{ strokesDirty: true, strokeCount: 1 },
+			{ strokesDirty: true, strokeCount: 1 },
+			{ strokesDirty: true, strokeCount: 1 },
+			{ strokesDirty: false, strokeCount: 0 }
+		]);
+		expect(onSaveError).toHaveBeenCalledTimes(2);
+	});
 });
