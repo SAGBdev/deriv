@@ -25,6 +25,14 @@
 		if (document.querySelector(`link[rel="stylesheet"][href="${INTER_FONT_STYLESHEET}"]`)) {
 			return;
 		}
+		const preloaded = document.querySelector<HTMLLinkElement>(
+			`link[rel="preload"][as="style"][href="${INTER_FONT_STYLESHEET}"]`
+		);
+		if (preloaded) {
+			preloaded.rel = 'stylesheet';
+			preloaded.removeAttribute('as');
+			return;
+		}
 		const link = document.createElement('link');
 		link.rel = 'stylesheet';
 		link.href = INTER_FONT_STYLESHEET;
@@ -34,9 +42,6 @@
 
 <svelte:head>
 	<link rel="icon" type="image/svg+xml" href={favicon} />
-	<noscript>
-		<link rel="stylesheet" href={INTER_FONT_STYLESHEET} />
-	</noscript>
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Deriv" />
 	<meta property="og:url" content="https://deriv.sagb.dev" />
