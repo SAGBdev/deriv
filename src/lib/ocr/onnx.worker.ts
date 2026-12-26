@@ -22,6 +22,7 @@ export interface OnnxRecognizeRequest {
 	runner: OnnxRunnerMode;
 	dtype: OnnxDtype;
 	subfolder?: string;
+	grayscale?: boolean;
 	blob: Blob;
 }
 
@@ -332,6 +333,9 @@ export function createOnnxWorkerController(
 			} else {
 				const image = await RawImage.fromBlob(data.blob);
 				if (cancelledIds.has(data.id)) return;
+				if (data.grayscale) {
+					image.grayscale();
+				}
 
 				const output = await loaded.pipe(image, {
 					max_new_tokens: 256,

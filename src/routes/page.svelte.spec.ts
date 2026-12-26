@@ -143,10 +143,10 @@ describe('+page.svelte', () => {
 		expect(document.activeElement).toBe(providerSelect.element());
 		await expect.element(providerSelect).toHaveValue('onnx-worker');
 		const pix2textRadio = page.getByRole('radio', { name: /Pix2Text MFR 1.5/ });
-		const texifyRadio = page.getByRole('radio', { name: /Texify q8/ });
+		const textellerRadio = page.getByRole('radio', { name: /TexTeller 3 q8/ });
 		await expect.element(pix2textRadio).toHaveAttribute('aria-checked', 'true');
-		await texifyRadio.click();
-		await expect.element(texifyRadio).toHaveAttribute('aria-checked', 'true');
+		await textellerRadio.click();
+		await expect.element(textellerRadio).toHaveAttribute('aria-checked', 'true');
 		await expect.element(page.getByRole('button', { name: 'Flush cache' })).toBeDisabled();
 		await page.getByRole('button', { name: 'Close settings' }).click();
 		expect(document.activeElement).toBe(settingsTrigger.element());

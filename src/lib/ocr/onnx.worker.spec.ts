@@ -506,6 +506,37 @@ describe('createOnnxWorkerController', () => {
 			nowSpy.mockRestore();
 		}
 	});
+
+	it('converts images to grayscale before pipeline inference only when grayscale is true', async () => {
+		const grayscaleCalls: string[] = [];
+		mocks.rawImageFromBlob.mockImplementation(async (blob: Blob) => {
+			const tag = await blob.text();
+			return {
+				tag,
+				grayscale: vi.fn(() => {
+					grayscaleCalls.push(tag);
+				})
+			};
+		});
+		mocks.pipeline.mockResolvedValue(
+			Object.assign(
+				vi.fn((image: { tag: string }) => Promise.resolve([{ generated_text: image.tag }])),
+				{ dispose: vi.fn().mockResolvedValue(undefined) }
+			)
+		);
+
+		const messages: OnnxWorkerResponse[] = [];
+		const controller = createOnnxWorkerController((msg) => messages.push(msg));
+
+		controller.handleMessage(makeRecognizeRequest(1));
+		controller.handleMessage(makeRecognizeRequest(2, { grayscale: true }));
+
+		await vi.waitFor(() => {
+			expect(messages.filter((m) => m.type === 'result')).toHaveLength(2);
+		});
+
+		expect(grayscaleCalls).toEqual(['img-2']);
+	});
 });
 
 describe('yieldToMacrotask', () => {

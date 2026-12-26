@@ -73,7 +73,7 @@ describe('OcrSettingsPanel', () => {
 		expect(radios[1]?.textContent).toContain(ONNX_MODEL_PRESETS[1].sizeHint);
 
 		const note = document.querySelector('#ocr-settings-panel .ui-row p.note');
-		expect(note?.textContent).toContain('1 of 3 models cached in browser');
+		expect(note?.textContent).toContain('1 of 4 models cached in browser');
 		expect(note?.textContent).toContain('Ready offline');
 
 		const flushBtn = document.querySelector<HTMLButtonElement>(

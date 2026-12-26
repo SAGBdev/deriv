@@ -10,6 +10,7 @@ export interface OnnxModelPreset {
 	runner: OnnxRunnerMode;
 	dtype: OnnxDtype;
 	subfolder?: string;
+	grayscale?: boolean;
 	sizeHint: string;
 }
 
@@ -37,13 +38,24 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 	},
 	{
 		id: 'texify',
-		modelId: 'Xenova/texify',
-		name: 'Texify q8',
+		modelId: 'Xenova/texify2',
+		name: 'Texify 2 q8',
 		tagline: 'Multi-line',
-		label: 'Texify q8 (~240 MB · Multi-line)',
+		label: 'Texify 2 q8 (~320 MB · Multi-line)',
 		runner: 'pipeline',
 		dtype: 'q8',
-		sizeHint: '~240 MB'
+		sizeHint: '~320 MB'
+	},
+	{
+		id: 'texteller3',
+		modelId: 'onnx-community/TexTeller3-ONNX',
+		name: 'TexTeller 3 q8',
+		tagline: 'Apache-2.0',
+		label: 'TexTeller 3 q8 (~320 MB · Apache-2.0)',
+		runner: 'pipeline',
+		dtype: 'q8',
+		grayscale: true,
+		sizeHint: '~320 MB'
 	}
 ] as const;
 

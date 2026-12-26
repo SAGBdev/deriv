@@ -35,17 +35,25 @@ export interface OnnxOcrOptions {
 	runner?: OnnxRunnerMode;
 	dtype?: OnnxDtype;
 	subfolder?: string;
+	grayscale?: boolean;
 	label?: string;
-	getPreset?: () => Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype' | 'subfolder'>;
+	getPreset?: () => Pick<
+		OnnxModelPreset,
+		'modelId' | 'runner' | 'dtype' | 'subfolder' | 'grayscale'
+	>;
 	workerFactory?: () => WorkerLike;
 }
 
 export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider {
-	const fallbackPreset: Pick<OnnxModelPreset, 'modelId' | 'runner' | 'dtype' | 'subfolder'> = {
+	const fallbackPreset: Pick<
+		OnnxModelPreset,
+		'modelId' | 'runner' | 'dtype' | 'subfolder' | 'grayscale'
+	> = {
 		modelId: options.modelId ?? DEFAULT_ONNX_MODEL_ID,
 		runner: options.runner ?? ONNX_MODEL_PRESETS[0].runner,
 		dtype: options.dtype ?? ONNX_MODEL_PRESETS[0].dtype,
-		subfolder: options.subfolder ?? ONNX_MODEL_PRESETS[0].subfolder
+		subfolder: options.subfolder ?? ONNX_MODEL_PRESETS[0].subfolder,
+		grayscale: options.grayscale ?? ONNX_MODEL_PRESETS[0].grayscale
 	};
 	const label = options.label ?? OCR_PROVIDER_LABELS['onnx-worker'];
 	const createWorker =
@@ -153,6 +161,7 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 						runner: preset.runner,
 						dtype: preset.dtype,
 						subfolder: preset.subfolder,
+						grayscale: preset.grayscale,
 						blob: input.blob
 					});
 				});
