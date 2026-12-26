@@ -513,6 +513,10 @@ describe('+page.svelte', () => {
 		});
 		await expect.element(reopenOne).toBeVisible();
 		expect(reopenOne.element().textContent?.trim()).toBe('2');
+		const reopenStageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const reopenRect = reopenOne.element().getBoundingClientRect();
+		expect(reopenRect.top - reopenStageRect.top).toBeGreaterThanOrEqual(10);
+		expect(reopenStageRect.right - reopenRect.right).toBeGreaterThanOrEqual(10);
 
 		// Adding a second capture and collapsing updates to plural accessible name
 		await dragCapture(centerX + 20, centerY - 40, centerX + 90, centerY + 40, 65);

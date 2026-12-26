@@ -908,8 +908,8 @@
 
 	.inspector-reopen {
 		position: fixed;
-		inset-block-end: var(--md-sys-space-3-5);
-		inset-inline-end: var(--md-sys-space-3-5);
+		inset-block-end: var(--md-sys-space-5);
+		inset-inline-end: var(--md-sys-space-5);
 		z-index: var(--z-chrome);
 		padding-block: var(--md-sys-space-1-5);
 		background: var(--md-sys-color-surface-container);
@@ -1077,9 +1077,9 @@
 		}
 
 		.inspector-reopen {
-			inset-block-start: var(--md-sys-space-4);
+			inset-block-start: var(--md-sys-space-6);
 			inset-block-end: auto;
-			inset-inline-end: var(--md-sys-space-4);
+			inset-inline-end: var(--md-sys-space-6);
 		}
 	}
 </style>
