@@ -61,7 +61,6 @@
 			<button
 				type="button"
 				class="ui-btn-icon inline-btn"
-				data-draft-control
 				onclick={() => onNudge(0, -STEP_PX)}
 				aria-label="Move capture box up"
 				title="Move up (ArrowUp)"
@@ -71,7 +70,6 @@
 			<button
 				type="button"
 				class="ui-btn-icon inline-btn"
-				data-draft-control
 				onclick={() => onNudge(0, STEP_PX)}
 				aria-label="Move capture box down"
 				title="Move down (ArrowDown)"
@@ -81,7 +79,6 @@
 			<button
 				type="button"
 				class="ui-btn-icon inline-btn"
-				data-draft-control
 				onclick={() => onNudge(-STEP_PX, 0)}
 				aria-label="Move capture box left"
 				title="Move left (ArrowLeft)"
@@ -91,7 +88,6 @@
 			<button
 				type="button"
 				class="ui-btn-icon inline-btn"
-				data-draft-control
 				onclick={() => onNudge(STEP_PX, 0)}
 				aria-label="Move capture box right"
 				title="Move right (ArrowRight)"
@@ -106,7 +102,6 @@
 			<button
 				type="button"
 				class="ui-btn-icon inline-btn resize-btn"
-				data-draft-control
 				onclick={() => onResize(-STEP_PX, 0)}
 				aria-label="Narrower capture box"
 				title="Narrower (Shift+ArrowLeft)"
@@ -116,7 +111,6 @@
 			<button
 				type="button"
 				class="ui-btn-icon inline-btn resize-btn"
-				data-draft-control
 				onclick={() => onResize(STEP_PX, 0)}
 				aria-label="Wider capture box"
 				title="Wider (Shift+ArrowRight)"
@@ -126,7 +120,6 @@
 			<button
 				type="button"
 				class="ui-btn-icon inline-btn resize-btn"
-				data-draft-control
 				onclick={() => onResize(0, -STEP_PX)}
 				aria-label="Shorter capture box"
 				title="Shorter (Shift+ArrowUp)"
@@ -136,7 +129,6 @@
 			<button
 				type="button"
 				class="ui-btn-icon inline-btn resize-btn"
-				data-draft-control
 				onclick={() => onResize(0, STEP_PX)}
 				aria-label="Taller capture box"
 				title="Taller (Shift+ArrowDown)"

@@ -255,4 +255,90 @@ describe('canvas-keyboard-router', () => {
 		handleKeyDown(rt, makeKeyEvent('Escape'));
 		expect(spies.exitMoveMode).toHaveBeenCalledTimes(2);
 	});
+
+	it('leaves Enter to native interactive controls and ignores defaultPrevented keys in draft and move modes', () => {
+		const { state, rt, spies } = createHarness();
+
+		const originalElement = globalThis.Element;
+		class FakeElement {
+			constructor(private readonly matchedSelector: string | null) {}
+			closest(selector: string) {
+				if (!this.matchedSelector) return null;
+				return selector
+					.split(',')
+					.map((s) => s.trim())
+					.includes(this.matchedSelector)
+					? this
+					: null;
+			}
+		}
+		Object.defineProperty(globalThis, 'Element', {
+			value: FakeElement,
+			configurable: true,
+			writable: true
+		});
+
+		try {
+			const buttonTarget = new FakeElement('button') as unknown as EventTarget;
+			const linkTarget = new FakeElement('a[href]') as unknown as EventTarget;
+			const canvasTarget = new FakeElement('canvas') as unknown as EventTarget;
+
+			// Draft capture mode
+			state.setDraftCaptureRect({ x: 0, y: 0, width: 100, height: 80 });
+
+			const buttonPrevent = vi.fn();
+			handleKeyDown(
+				rt,
+				makeKeyEvent('Enter', { target: buttonTarget, preventDefault: buttonPrevent })
+			);
+			expect(spies.commitDraftCapture).not.toHaveBeenCalled();
+			expect(buttonPrevent).not.toHaveBeenCalled();
+
+			const linkPrevent = vi.fn();
+			handleKeyDown(rt, makeKeyEvent('Enter', { target: linkTarget, preventDefault: linkPrevent }));
+			expect(spies.commitDraftCapture).not.toHaveBeenCalled();
+			expect(linkPrevent).not.toHaveBeenCalled();
+
+			// Prevented arrow key (e.g. roving radio/tab) does not move or resize the draft box
+			handleKeyDown(rt, makeKeyEvent('ArrowDown', { defaultPrevented: true }));
+			expect(spies.nudgeDraftCapture).not.toHaveBeenCalled();
+			expect(spies.resizeDraftCapture).not.toHaveBeenCalled();
+
+			// Enter on canvas or null (document.body) still commits the draft box
+			handleKeyDown(rt, makeKeyEvent('Enter', { target: canvasTarget }));
+			expect(spies.commitDraftCapture).toHaveBeenCalledTimes(1);
+
+			handleKeyDown(rt, makeKeyEvent('Enter', { target: null }));
+			expect(spies.commitDraftCapture).toHaveBeenCalledTimes(2);
+
+			// Move capture mode respects interactive controls and defaultPrevented
+			state.setDraftCaptureRect(null);
+			state.setMovingCaptureId('g1');
+
+			handleKeyDown(rt, makeKeyEvent('Enter', { target: buttonTarget }));
+			handleKeyDown(rt, makeKeyEvent('Enter', { target: linkTarget }));
+			expect(spies.exitMoveMode).not.toHaveBeenCalled();
+
+			handleKeyDown(rt, makeKeyEvent('ArrowRight', { defaultPrevented: true }));
+			expect(spies.nudgeCapture).not.toHaveBeenCalled();
+
+			handleKeyDown(rt, makeKeyEvent('Enter', { target: canvasTarget }));
+			expect(spies.exitMoveMode).toHaveBeenCalledTimes(1);
+
+			// Move image mode respects interactive controls and defaultPrevented
+			state.setMovingCaptureId(null);
+			state.setMovingImageId('img-1');
+
+			handleKeyDown(rt, makeKeyEvent('Enter', { target: buttonTarget }));
+			handleKeyDown(rt, makeKeyEvent('ArrowUp', { defaultPrevented: true }));
+			expect(spies.exitMoveMode).toHaveBeenCalledTimes(1);
+			expect(spies.nudgeImage).not.toHaveBeenCalled();
+		} finally {
+			Object.defineProperty(globalThis, 'Element', {
+				value: originalElement,
+				configurable: true,
+				writable: true
+			});
+		}
+	});
 });

@@ -39,6 +39,7 @@ export function handleRovingKeydown(e: KeyboardEvent, options: RovingKeydownOpti
 	if (nextIndex === null) return false;
 
 	e.preventDefault();
+	e.stopPropagation();
 	onSelect(nextIndex);
 
 	if (focusItem) {

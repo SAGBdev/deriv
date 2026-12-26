@@ -1,4 +1,4 @@
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import {
@@ -440,7 +440,7 @@ describe('Workspace keyboard accessibility', () => {
 		}
 		const runOcrDraftBtn = page.getByRole('button', { name: 'Run OCR on capture box' });
 		(runOcrDraftBtn.element() as HTMLElement).focus();
-		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+		await userEvent.keyboard('{Enter}');
 		await expect.element(draftPanel).not.toBeInTheDocument();
 		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(2);
 		await expect.poll(() => document.activeElement).not.toBe(document.body);
@@ -553,5 +553,83 @@ describe('Workspace keyboard accessibility', () => {
 		await expect.element(clearAllDialog).not.toBeInTheDocument();
 		await expect.poll(() => document.activeElement).toBe(canvasEl);
 		expect(document.activeElement).not.toBe(document.body);
+	});
+
+	it('keeps native Enter activation and roving arrow keys working while a draft capture box is open', async () => {
+		await page.viewport(1280, 800);
+		await render(AppPage);
+
+		// Draw a stroke and open the draft capture box
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const cx = stageRect.left + stageRect.width / 2;
+		const cy = stageRect.top + stageRect.height / 2;
+		drawStroke(cx - 40, cy - 10, cx + 40, cy + 10, 81);
+		await page.getByRole('button', { name: 'Capture' }).click();
+		await page.getByRole('button', { name: 'Capture region' }).click();
+
+		const draftPanel = page.getByRole('group', { name: 'Draft capture box controls' });
+		await expect.element(draftPanel).toBeVisible();
+
+		// 1. Enter on ModeGuide Hide collapses shortcuts instead of committing the draft box
+		const hideBtn = page.getByRole('button', { name: 'Hide mode shortcuts' });
+		(hideBtn.element() as HTMLElement).focus();
+		await userEvent.keyboard('{Enter}');
+		await expect
+			.element(page.getByRole('button', { name: 'Keys: show mode shortcuts' }))
+			.toBeVisible();
+		await expect.element(draftPanel).toBeVisible();
+
+		// 2. Enter on Simple mode link triggers native link activation without committing the draft box
+		const simpleLink = page
+			.getByRole('link', { name: /Simple mode/i })
+			.element() as HTMLAnchorElement;
+		let simpleLinkClicks = 0;
+		const onLinkClick = (e: MouseEvent) => {
+			simpleLinkClicks++;
+			e.preventDefault();
+		};
+		simpleLink.addEventListener('click', onLinkClick);
+		try {
+			simpleLink.focus();
+			await userEvent.keyboard('{Enter}');
+			expect(simpleLinkClicks).toBe(1);
+			await expect.element(draftPanel).toBeVisible();
+		} finally {
+			simpleLink.removeEventListener('click', onLinkClick);
+		}
+
+		// 3. ArrowDown on an open OCR settings radio moves the radio without moving the draft box
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		const radios = page.getByRole('radio');
+		const firstRadio = radios.nth(0).element() as HTMLElement;
+		const secondRadio = radios.nth(1).element() as HTMLElement;
+		const draftAnchor = draftPanel.element().closest('.draft-capture-anchor') as HTMLElement;
+		const draftTopBefore = draftAnchor.getBoundingClientRect().top;
+
+		firstRadio.focus();
+		await userEvent.keyboard('{ArrowDown}');
+		await expect.poll(() => document.activeElement).toBe(secondRadio);
+		expect(secondRadio.getAttribute('aria-checked')).toBe('true');
+		expect(draftAnchor.getBoundingClientRect().top).toBe(draftTopBefore);
+		await expect.element(draftPanel).toBeVisible();
+
+		await page.getByRole('button', { name: 'Close settings' }).click();
+
+		// 4. Enter on Cancel cancels the draft box
+		const cancelBtn = page.getByRole('button', { name: 'Cancel draft capture box' });
+		(cancelBtn.element() as HTMLElement).focus();
+		await userEvent.keyboard('{Enter}');
+		await expect.element(draftPanel).not.toBeInTheDocument();
+		expect(document.querySelectorAll('.capture-tab').length).toBe(0);
+
+		// 5. Re-open and verify Enter on Run OCR commits the draft box
+		await page.getByRole('button', { name: 'Keys: show mode shortcuts' }).click();
+		await page.getByRole('button', { name: 'Capture region' }).click();
+		await expect.element(draftPanel).toBeVisible();
+		const runOcrBtn = page.getByRole('button', { name: 'Run OCR on capture box' });
+		(runOcrBtn.element() as HTMLElement).focus();
+		await userEvent.keyboard('{Enter}');
+		await expect.element(draftPanel).not.toBeInTheDocument();
+		await expect.poll(() => document.querySelectorAll('.capture-tab').length).toBe(1);
 	});
 });

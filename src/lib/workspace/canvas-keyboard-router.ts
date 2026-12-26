@@ -1,13 +1,7 @@
 import { toastStore } from '#lib/ui/toast.svelte.ts';
 import { browserHasOpenNativeDialog, browserHasTextSelection } from './browser-env.ts';
 import { DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';
-import {
-	isDraftControlTarget,
-	isInteractiveControlTarget,
-	isMoveNudgeTarget,
-	isTypingTarget,
-	resolveWorkspaceCommand
-} from './keyboard.ts';
+import { isInteractiveControlTarget, isTypingTarget, resolveWorkspaceCommand } from './keyboard.ts';
 import type { WorkspaceMode } from './types.ts';
 import type { WorkspaceRuntime } from './workspace-runtime.ts';
 
@@ -55,6 +49,7 @@ export interface KeyboardRouterRuntime extends Pick<
 }
 
 function handleDirectionalModeKey(e: KeyboardEvent, config: DirectionalModeConfig): boolean {
+	if (e.defaultPrevented) return false;
 	const { step } = config;
 	if (e.key === 'ArrowUp') {
 		e.preventDefault();
@@ -77,7 +72,6 @@ function handleDirectionalModeKey(e: KeyboardEvent, config: DirectionalModeConfi
 		return true;
 	}
 	if (e.key === 'Escape') {
-		if (e.defaultPrevented) return false;
 		e.preventDefault();
 		config.onEscape();
 		return true;
@@ -98,9 +92,10 @@ export function handleKeyDown(rt: KeyboardRouterRuntime, e: KeyboardEvent): void
 	}
 
 	if (rt.state.draftCaptureRect !== null && !isTypingTarget(e.target)) {
+		if (e.defaultPrevented) return;
 		const handled = handleDirectionalModeKey(e, {
 			step: DRAFT_CAPTURE_STEP_PX,
-			isEnterExemptTarget: isDraftControlTarget,
+			isEnterExemptTarget: isInteractiveControlTarget,
 			onArrow: (dx, dy, shiftKey) => {
 				if (shiftKey) {
 					rt.draftCapture.resizeDraftCapture(dx, dy);
@@ -116,9 +111,10 @@ export function handleKeyDown(rt: KeyboardRouterRuntime, e: KeyboardEvent): void
 
 	const movingCaptureId = rt.state.movingCaptureId;
 	if (movingCaptureId !== null && !isTypingTarget(e.target)) {
+		if (e.defaultPrevented) return;
 		const handled = handleDirectionalModeKey(e, {
 			step: e.shiftKey ? 40 : 12,
-			isEnterExemptTarget: isMoveNudgeTarget,
+			isEnterExemptTarget: isInteractiveControlTarget,
 			onArrow: (dx, dy) => rt.selection.nudgeCapture(movingCaptureId, dx, dy),
 			onEscape: () => rt.selection.exitMoveMode(),
 			onEnter: () => rt.selection.exitMoveMode()
@@ -128,9 +124,10 @@ export function handleKeyDown(rt: KeyboardRouterRuntime, e: KeyboardEvent): void
 
 	const movingImageId = rt.state.movingImageId;
 	if (movingImageId !== null && !isTypingTarget(e.target)) {
+		if (e.defaultPrevented) return;
 		const handled = handleDirectionalModeKey(e, {
 			step: e.shiftKey ? 40 : 12,
-			isEnterExemptTarget: isMoveNudgeTarget,
+			isEnterExemptTarget: isInteractiveControlTarget,
 			onArrow: (dx, dy) => rt.selection.nudgeImage(movingImageId, dx, dy),
 			onEscape: () => rt.selection.exitMoveMode(),
 			onEnter: () => rt.selection.exitMoveMode()

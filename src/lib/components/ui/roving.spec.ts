@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { getRovingNextIndex } from './roving.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { getRovingNextIndex, handleRovingKeydown } from './roving.ts';
 
 describe('getRovingNextIndex', () => {
 	it('navigates horizontally with wrap-around, Home, and End', () => {
@@ -25,5 +25,54 @@ describe('getRovingNextIndex', () => {
 	it('returns null for empty collections or unhandled keys', () => {
 		expect(getRovingNextIndex('ArrowRight', 0, 0, 'horizontal')).toBeNull();
 		expect(getRovingNextIndex('Tab', 0, 3, 'both')).toBeNull();
+	});
+});
+
+describe('handleRovingKeydown', () => {
+	it('calls preventDefault and stopPropagation for handled keys only', () => {
+		const onSelect = vi.fn();
+		const focusItem = vi.fn();
+
+		const arrowPreventDefault = vi.fn();
+		const arrowStopPropagation = vi.fn();
+		const arrowEvent = {
+			key: 'ArrowDown',
+			preventDefault: arrowPreventDefault,
+			stopPropagation: arrowStopPropagation
+		} as unknown as KeyboardEvent;
+
+		expect(
+			handleRovingKeydown(arrowEvent, {
+				currentIndex: 0,
+				count: 3,
+				orientation: 'vertical',
+				onSelect,
+				focusItem
+			})
+		).toBe(true);
+		expect(arrowPreventDefault).toHaveBeenCalledTimes(1);
+		expect(arrowStopPropagation).toHaveBeenCalledTimes(1);
+		expect(onSelect).toHaveBeenCalledWith(1);
+		expect(focusItem).toHaveBeenCalledWith(1);
+
+		const tabPreventDefault = vi.fn();
+		const tabStopPropagation = vi.fn();
+		const tabEvent = {
+			key: 'Tab',
+			preventDefault: tabPreventDefault,
+			stopPropagation: tabStopPropagation
+		} as unknown as KeyboardEvent;
+
+		expect(
+			handleRovingKeydown(tabEvent, {
+				currentIndex: 0,
+				count: 3,
+				orientation: 'vertical',
+				onSelect,
+				focusItem
+			})
+		).toBe(false);
+		expect(tabPreventDefault).not.toHaveBeenCalled();
+		expect(tabStopPropagation).not.toHaveBeenCalled();
 	});
 });
