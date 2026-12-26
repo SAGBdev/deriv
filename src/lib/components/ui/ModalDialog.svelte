@@ -22,6 +22,7 @@
 		hasDescription?: boolean;
 		initialFocusSelector?: string;
 		fallbackFocus?: FocusCandidate | readonly FocusCandidate[];
+		sheet?: boolean;
 		class?: string;
 		onpointerdown?: (e: PointerEvent) => void;
 		children: Snippet<[DialogSlotIds]>;
@@ -43,6 +44,7 @@
 		hasDescription = false,
 		initialFocusSelector,
 		fallbackFocus,
+		sheet = false,
 		class: className = '',
 		onpointerdown,
 		children
@@ -173,7 +175,7 @@
 
 {#if open}
 	<dialog
-		class={['modal-dialog', className]}
+		class={['modal-dialog', { sheet }, className]}
 		aria-label={ariaLabel}
 		aria-labelledby={computedLabelledBy}
 		aria-describedby={computedDescribedBy}
@@ -214,5 +216,21 @@
 		background: var(--md-sys-color-scrim);
 		backdrop-filter: blur(4px);
 		overscroll-behavior: contain;
+	}
+
+	.modal-dialog.sheet {
+		max-inline-size: 100vw;
+		margin-block-end: 0;
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
+		border-start-start-radius: var(--md-sys-shape-corner-large);
+		border-start-end-radius: var(--md-sys-shape-corner-large);
+	}
+
+	@media (min-width: 40rem) {
+		.modal-dialog.sheet {
+			margin: auto;
+			border-radius: var(--md-sys-shape-corner-extra-large);
+		}
 	}
 </style>

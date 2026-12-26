@@ -101,7 +101,7 @@
 		<div class="control-cluster" role="group" aria-label="Resize capture box">
 			<button
 				type="button"
-				class="ui-btn-icon ui-inline-btn inline-btn resize-btn"
+				class="ui-btn ui-btn-sm resize-btn"
 				onclick={() => onResize(-STEP_PX, 0)}
 				aria-label="Narrower capture box"
 				title="Narrower (Shift+ArrowLeft)"
@@ -110,7 +110,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon ui-inline-btn inline-btn resize-btn"
+				class="ui-btn ui-btn-sm resize-btn"
 				onclick={() => onResize(STEP_PX, 0)}
 				aria-label="Wider capture box"
 				title="Wider (Shift+ArrowRight)"
@@ -119,7 +119,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon ui-inline-btn inline-btn resize-btn"
+				class="ui-btn ui-btn-sm resize-btn"
 				onclick={() => onResize(0, -STEP_PX)}
 				aria-label="Shorter capture box"
 				title="Shorter (Shift+ArrowUp)"
@@ -128,7 +128,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon ui-inline-btn inline-btn resize-btn"
+				class="ui-btn ui-btn-sm resize-btn"
 				onclick={() => onResize(0, STEP_PX)}
 				aria-label="Taller capture box"
 				title="Taller (Shift+ArrowDown)"
@@ -141,7 +141,7 @@
 
 		<button
 			type="button"
-			class="ui-btn ui-btn-sm inline-primary-btn"
+			class="ui-btn ui-btn-sm ui-btn-secondary inline-primary-btn"
 			{@attach focusRegistry?.attach('draft-primary')}
 			onclick={onCommit}
 			aria-label="Run OCR on capture box"
@@ -199,30 +199,19 @@
 	}
 
 	.resize-btn {
-		inline-size: auto;
-		block-size: auto;
 		min-inline-size: 1.625rem;
 		min-block-size: 1.625rem;
+		border-radius: var(--md-sys-shape-corner-extra-small);
 		padding-block: var(--md-sys-space-0-5);
 		padding-inline: var(--md-sys-space-1-5);
-		white-space: nowrap;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.inline-primary-btn {
 		min-inline-size: 24px;
 		min-block-size: 1.625rem;
-		border-radius: var(--md-sys-shape-corner-extra-small);
 		padding-block: var(--md-sys-space-0-5);
 		padding-inline: var(--md-sys-space-2);
-		border-color: var(--md-sys-color-secondary);
-		background: var(--md-sys-color-secondary);
-		color: var(--md-sys-color-on-secondary);
-		font-weight: 600;
-	}
-
-	.inline-primary-btn:hover {
-		background: var(--md-sys-color-secondary);
-		border-color: var(--md-sys-color-secondary);
-		opacity: 0.9;
 	}
 </style>

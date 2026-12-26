@@ -95,7 +95,7 @@
 			{#if hasDraftCapture && onCommitDraft}
 				<button
 					type="button"
-					class="guide-action"
+					class="ui-btn ui-btn-sm ui-btn-secondary guide-action"
 					{@attach focusRegistry?.attach('mode-guide-action')}
 					onclick={onCommitDraft}
 				>
@@ -104,7 +104,7 @@
 			{:else}
 				<button
 					type="button"
-					class="guide-action"
+					class="ui-btn ui-btn-sm ui-btn-secondary guide-action"
 					{@attach focusRegistry?.attach('mode-guide-action')}
 					onclick={handleCaptureAction}
 				>
@@ -191,29 +191,11 @@
 	}
 
 	.guide-action {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		min-block-size: 24px;
 		min-inline-size: 24px;
-		border: 1px solid var(--md-sys-color-secondary);
-		background: var(--md-sys-color-secondary);
-		color: var(--md-sys-color-on-secondary);
-		font-size: var(--text-xs);
-		font-weight: 600;
-		line-height: var(--leading-tight);
 		padding-block: var(--md-sys-space-0-5);
 		padding-inline: var(--md-sys-space-2);
-		border-radius: var(--md-sys-shape-corner-full);
-		cursor: pointer;
 		flex-shrink: 0;
-		transition:
-			opacity var(--motion) ease,
-			background-color var(--motion) ease;
-	}
-
-	.guide-action:hover {
-		opacity: 0.9;
 	}
 
 	.guide-toggle {

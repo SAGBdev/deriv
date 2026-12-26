@@ -368,6 +368,7 @@
 		if (!isSubmitting) onCancel();
 	}}
 	{fallbackFocus}
+	sheet
 	class="crop-dialog"
 >
 	{#snippet children({ titleId })}
@@ -594,20 +595,12 @@
 <style>
 	:global(dialog.crop-dialog) {
 		inline-size: min(100vw, 38rem);
-		max-inline-size: 100vw;
 		max-block-size: 94dvh;
-		margin-block-end: 0;
-		border-end-start-radius: 0;
-		border-end-end-radius: 0;
-		border-start-start-radius: var(--md-sys-shape-corner-large);
-		border-start-end-radius: var(--md-sys-shape-corner-large);
 	}
 
 	@media (min-width: 40rem) {
 		:global(dialog.crop-dialog) {
 			inline-size: min(92vw, 38rem);
-			margin: auto;
-			border-radius: var(--md-sys-shape-corner-medium);
 		}
 	}
 

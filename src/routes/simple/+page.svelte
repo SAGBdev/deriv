@@ -214,6 +214,7 @@
 		open={settingsOpen && ocrSettingsPanel.Component !== null}
 		onClose={() => (settingsOpen = false)}
 		ariaLabel="OCR Settings"
+		sheet
 		class="simple-settings-dialog"
 	>
 		{#if settingsOpen && ocrSettingsPanel.Component}
@@ -298,20 +299,7 @@
 
 	:global(dialog.simple-settings-dialog) {
 		inline-size: min(100vw, 28rem);
-		max-inline-size: 100vw;
 		max-block-size: 86dvh;
-		margin-block-end: 0;
-		border-end-start-radius: 0;
-		border-end-end-radius: 0;
-		border-start-start-radius: var(--md-sys-shape-corner-large);
-		border-start-end-radius: var(--md-sys-shape-corner-large);
-	}
-
-	@media (min-width: 40rem) {
-		:global(dialog.simple-settings-dialog) {
-			margin: auto;
-			border-radius: var(--md-sys-shape-corner-medium);
-		}
 	}
 
 	:global(dialog.lightbox-dialog) {

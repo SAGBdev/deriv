@@ -3,7 +3,6 @@
 		| 'select'
 		| 'write'
 		| 'erase'
-		| 'trash'
 		| 'trash-2'
 		| 'capture'
 		| 'image-plus'
@@ -70,10 +69,6 @@
 			d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"
 		/>
 		<path d="m5.082 11.09 8.828 8.828" />
-	{:else if name === 'trash'}
-		<path d="M3 6h18" />
-		<path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-		<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
 	{:else if name === 'trash-2'}
 		<path d="M10 11v6" />
 		<path d="M14 11v6" />

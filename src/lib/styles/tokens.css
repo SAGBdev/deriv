@@ -151,13 +151,13 @@
 
 	/* --- 7. Elevation Shadows (Softer, Tonal-First) ----------------------- */
 	--md-sys-elevation-level1: 0 1px 2px
-		light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.06), rgb(0 0 0 / 0.28));
+		light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.06), oklch(0 0 0 / 0.28));
 	--md-sys-elevation-level2:
-		0 1px 3px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.06), rgb(0 0 0 / 0.32)),
-		0 6px 18px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.07), rgb(0 0 0 / 0.36));
+		0 1px 3px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.06), oklch(0 0 0 / 0.32)),
+		0 6px 18px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.07), oklch(0 0 0 / 0.36));
 	--md-sys-elevation-level3:
-		0 2px 6px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.08), rgb(0 0 0 / 0.4)),
-		0 12px 32px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.1), rgb(0 0 0 / 0.48));
+		0 2px 6px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.08), oklch(0 0 0 / 0.4)),
+		0 12px 32px light-dark(oklch(0.2 0.003 var(--neutral-hue) / 0.1), oklch(0 0 0 / 0.48));
 
 	/* ==========================================================================
 	   Deriv-Specific Canvas, Typography, Layout & Motion Tokens
@@ -168,7 +168,7 @@
 		oklch(0.374 0.005 var(--neutral-hue) / 0.24),
 		oklch(0.807 0.005 var(--neutral-hue) / 0.2)
 	);
-	--color-selection-fill: color-mix(in oklab, var(--md-sys-color-secondary) 12%, transparent);
+	--color-selection-fill: color-mix(in oklch, var(--md-sys-color-secondary) 12%, transparent);
 	--grain-opacity: 0.04;
 
 	/* Typography (Inter with optical sizing, generous scale for low-density UI) */

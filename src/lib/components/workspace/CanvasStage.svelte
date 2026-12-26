@@ -299,9 +299,10 @@
 		position: relative;
 		z-index: var(--z-canvas);
 		flex: 1;
-		min-width: 0;
-		min-height: 0;
-		margin: 0 8px 8px;
+		min-inline-size: 0;
+		min-block-size: 0;
+		margin-block: 0 var(--md-sys-space-2);
+		margin-inline: var(--md-sys-space-2);
 		border-radius: var(--md-sys-shape-corner-large);
 		border: 1px solid var(--md-sys-color-outline-variant);
 		background: var(--md-sys-color-surface);
@@ -327,8 +328,8 @@
 
 	.canvas {
 		display: block;
-		width: 100%;
-		height: 100%;
+		inline-size: 100%;
+		block-size: 100%;
 		touch-action: none;
 		cursor: crosshair;
 		background-color: var(--md-sys-color-surface);
@@ -419,9 +420,10 @@
 		background-size: 160px 160px;
 	}
 
-	@media (min-width: 768px) {
+	@media (min-width: 48rem) {
 		.canvas-stage {
-			margin: 12px 12px 12px 0;
+			margin-block: var(--md-sys-space-3);
+			margin-inline: 0 var(--md-sys-space-3);
 			border-radius: var(--md-sys-shape-corner-large);
 		}
 	}
@@ -429,7 +431,7 @@
 	.drop-overlay {
 		position: absolute;
 		inset: 0;
-		z-index: var(--z-chrome);
+		z-index: var(--z-drop-overlay);
 		display: flex;
 		align-items: center;
 		justify-content: center;

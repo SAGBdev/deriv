@@ -196,7 +196,7 @@
 			</MathPreview>
 
 			<div class="latex-field">
-				<label class="latex-label" for={latexId}>{latexLabel}</label>
+				<label class="ui-field-label" for={latexId}>{latexLabel}</label>
 				<textarea
 					id={latexId}
 					class="ui-input latex-input"
@@ -231,7 +231,12 @@
 				/>
 				<button
 					type="button"
-					class={['ui-btn', 'ui-btn-sm', 'model-rerun-btn', { pending: hasPendingModel }]}
+					class={[
+						'ui-btn',
+						'ui-btn-sm',
+						'model-rerun-btn',
+						{ 'ui-btn-primary': hasPendingModel, pending: hasPendingModel }
+					]}
 					onclick={handleRerun}
 					disabled={group.isRecognizing}
 					aria-label={modelRerunAriaLabel}
@@ -265,18 +270,18 @@
 		padding: var(--md-sys-space-4);
 		overflow-y: auto;
 		flex: 1;
-		min-height: 0;
+		min-block-size: 0;
 	}
 
 	.progress-wrap {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: var(--md-sys-space-1-5);
 	}
 
 	progress {
-		width: 100%;
-		height: 6px;
+		inline-size: 100%;
+		block-size: var(--md-sys-space-1-5);
 		accent-color: var(--md-sys-color-primary);
 	}
 
@@ -291,7 +296,8 @@
 		font-size: var(--text-sm);
 		color: var(--md-sys-color-error);
 		background: var(--md-sys-color-error-container);
-		padding: 8px 10px;
+		padding-block: var(--md-sys-space-2);
+		padding-inline: var(--md-sys-space-2-5);
 		border-radius: var(--md-sys-shape-corner-small);
 	}
 
@@ -300,7 +306,7 @@
 		align-items: center;
 		border-radius: var(--md-sys-shape-corner-medium);
 		padding: var(--md-sys-space-4);
-		min-height: 56px;
+		min-block-size: 3.5rem;
 		background: var(--md-sys-color-surface-container-low);
 	}
 
@@ -319,19 +325,12 @@
 		gap: var(--md-sys-space-1);
 	}
 
-	.latex-label {
-		font-size: var(--text-xs);
-		font-weight: 500;
-		line-height: var(--leading-tight);
-		color: var(--md-sys-color-on-surface-variant);
-	}
-
 	.latex-input {
 		flex: 1;
-		min-height: 56px;
+		min-block-size: 3.5rem;
 		font-family: var(--font-mono);
 		font-size: var(--text-xs);
-		line-height: 1.5;
+		line-height: var(--leading-normal);
 		padding-block: var(--md-sys-space-2);
 		padding-inline: var(--md-sys-space-3);
 		background: var(--md-sys-color-surface-container-high);
@@ -359,8 +358,8 @@
 	}
 
 	.model-scope-badge {
-		padding-block: 3px;
-		padding-inline: 6px;
+		padding-block: var(--md-sys-space-0-5);
+		padding-inline: var(--md-sys-space-1-5);
 		border-radius: var(--md-sys-shape-corner-extra-small);
 		background: var(--md-sys-color-surface-container-high);
 		color: var(--md-sys-color-on-surface-subtle);
@@ -395,18 +394,6 @@
 		min-block-size: 2rem;
 	}
 
-	.model-rerun-btn.pending {
-		background: var(--md-sys-color-primary);
-		border-color: var(--md-sys-color-primary);
-		color: var(--md-sys-color-on-primary);
-	}
-
-	.model-rerun-btn.pending:hover:not(:disabled) {
-		background: var(--md-sys-color-primary);
-		border-color: var(--md-sys-color-primary);
-		opacity: 0.9;
-	}
-
 	.popover-note {
 		font-size: var(--text-xs);
 		color: var(--md-sys-color-on-surface-subtle);
@@ -418,8 +405,8 @@
 	.popover.docked {
 		position: static;
 		z-index: auto;
-		width: 100%;
-		max-width: none;
+		inline-size: 100%;
+		max-inline-size: none;
 		border-radius: var(--md-sys-shape-corner-medium);
 		border: 1px solid var(--md-sys-color-outline-variant);
 		box-shadow: none;
@@ -445,7 +432,7 @@
 	.docked-actions {
 		display: inline-flex;
 		align-items: center;
-		gap: 2px;
+		gap: var(--md-sys-space-0-5);
 		flex-shrink: 0;
 	}
 

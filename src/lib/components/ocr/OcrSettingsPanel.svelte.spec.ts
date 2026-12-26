@@ -28,7 +28,7 @@ describe('OcrSettingsPanel', () => {
 			onClose: vi.fn()
 		});
 
-		const note = document.querySelector('#ocr-settings-panel p.note');
+		const note = document.querySelector('#ocr-settings-panel p.ui-note');
 		expect(note).not.toBeNull();
 		const text = note?.textContent ?? '';
 		expect(text).toContain(`OLLAMA_ORIGINS="${window.location.origin}"`);

@@ -247,7 +247,7 @@
 						title={railState.sidebarThin ? undefined : 'Delete selected capture and strokes (Del)'}
 						{...tooltipProps}
 					>
-						<Icon name="trash" />
+						<Icon name="trash-2" />
 						<span class="btn-label" aria-hidden={railState.sidebarThin || undefined}>Delete</span>
 						<kbd class="btn-shortcut" aria-hidden="true" data-shortcut="Del"></kbd>
 					</button>

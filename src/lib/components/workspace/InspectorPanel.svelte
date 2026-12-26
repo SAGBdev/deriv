@@ -389,7 +389,7 @@
 						{/snippet}
 						{#snippet footer()}
 							<div class="ui-row">
-								<p class="settings-note">
+								<p class="ui-note settings-note">
 									All canvas data, screenshots (10 MB cap), and settings stay in this browser.
 								</p>
 								<button
@@ -407,7 +407,7 @@
 				{/if}
 			{:else}
 				<header class="ui-panel-header inspector-header">
-					<div class="inspector-tabs" role="tablist" aria-label="Inspector views">
+					<div class="ui-segmented inspector-tabs" role="tablist" aria-label="Inspector views">
 						{#if hasInspectorTarget}
 							<button
 								id={inspectorTabId}
@@ -416,7 +416,7 @@
 								aria-selected={!outlineExpanded}
 								aria-controls={panelId}
 								tabindex={!outlineExpanded ? 0 : -1}
-								class={['inspector-tab', { active: !outlineExpanded }]}
+								class={['ui-segmented-btn', 'inspector-tab', { active: !outlineExpanded }]}
 								{@attach focusRegistry?.attach(
 									!outlineExpanded ? ['inspector-tab', 'inspector-tab-active'] : 'inspector-tab'
 								)}
@@ -441,7 +441,11 @@
 							aria-selected={!hasInspectorTarget || outlineExpanded}
 							aria-controls={panelId}
 							tabindex={!hasInspectorTarget || outlineExpanded ? 0 : -1}
-							class={['inspector-tab', { active: !hasInspectorTarget || outlineExpanded }]}
+							class={[
+								'ui-segmented-btn',
+								'inspector-tab',
+								{ active: !hasInspectorTarget || outlineExpanded }
+							]}
 							{@attach focusRegistry?.attach(
 								!hasInspectorTarget || outlineExpanded
 									? ['inspector-outline-tab', 'inspector-tab', 'inspector-tab-active']
@@ -668,11 +672,6 @@
 
 	.inspector-tabs {
 		display: inline-flex;
-		align-items: center;
-		gap: var(--md-sys-space-0-5);
-		padding: var(--md-sys-space-0-5);
-		border-radius: var(--md-sys-shape-corner-small);
-		background: var(--md-sys-color-surface-container-high);
 	}
 
 	.inspector-tab {
@@ -682,34 +681,19 @@
 		min-block-size: 24px;
 		min-inline-size: 24px;
 		gap: var(--md-sys-space-1);
-		border: 0;
-		border-radius: var(--md-sys-shape-corner-extra-small);
-		background: transparent;
-		color: var(--md-sys-color-on-surface-variant);
-		font-size: var(--text-xs);
-		font-weight: 500;
 		padding-block: var(--md-sys-space-1);
 		padding-inline: var(--md-sys-space-1-5);
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			color var(--motion) ease;
-	}
-
-	.inspector-tab:hover:not(.active) {
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.inspector-tab.active {
-		background: var(--md-sys-color-surface-container);
-		color: var(--md-sys-color-on-surface);
-		box-shadow: 0 1px 2px color-mix(in oklch, var(--md-sys-color-on-surface) 8%, transparent);
 	}
 
 	.tab-count {
 		font-size: var(--text-xs);
 		color: var(--md-sys-color-on-surface-subtle);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.inspector-tab.active .tab-count {
+		color: var(--md-sys-color-on-primary);
+		opacity: 0.78;
 	}
 
 	.inspector-header-actions {
@@ -971,14 +955,6 @@
 
 	.settings-note {
 		flex: 1;
-		margin: 0;
-		font-size: var(--text-xs);
-		line-height: 1.4;
-		color: var(--md-sys-color-on-surface-variant);
-		background: var(--md-sys-color-surface-container-high);
-		padding-block: var(--md-sys-space-2);
-		padding-inline: var(--md-sys-space-2-5);
-		border-radius: var(--md-sys-shape-corner-small);
 	}
 
 	.clear-all-btn {
@@ -999,9 +975,9 @@
 			flex-shrink: 0;
 			inline-size: var(--inspector-width, var(--inspector-width-default));
 			max-block-size: none;
-			block-size: calc(100dvh - 24px);
-			margin-block: 12px;
-			margin-inline-end: 12px;
+			block-size: calc(100dvh - var(--md-sys-space-6));
+			margin-block: var(--md-sys-space-3);
+			margin-inline-end: var(--md-sys-space-3);
 			border-radius: var(--md-sys-shape-corner-large);
 			border: 1px solid var(--md-sys-color-outline-variant);
 			background: var(--md-sys-color-surface-container-lowest);

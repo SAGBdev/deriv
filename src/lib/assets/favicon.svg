@@ -6,7 +6,7 @@
 		}
 		@media (prefers-color-scheme: dark) {
 			path {
-				stroke: #e8e6e2;
+				stroke: #e1dfdd;
 			}
 		}
 	</style>

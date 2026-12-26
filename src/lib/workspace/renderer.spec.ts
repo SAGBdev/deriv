@@ -344,7 +344,7 @@ describe('renderWorkspaceCanvas', () => {
 		});
 
 		expect(fillStyles).toContain('rgba(193, 190, 184, 0.2)');
-		expect(strokeStyles).toContain('#6dcce0');
+		expect(strokeStyles).toContain('#54c9e3');
 		expect(fillStyles).toContain('rgba(109, 204, 224, 0.12)');
 	});
 

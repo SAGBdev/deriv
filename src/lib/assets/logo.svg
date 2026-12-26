@@ -9,10 +9,10 @@
 		}
 		@media (prefers-color-scheme: dark) {
 			.stroke-mark {
-				stroke: #e8e6e2;
+				stroke: #e1dfdd;
 			}
 			.fill-mark {
-				fill: #e8e6e2;
+				fill: #e1dfdd;
 			}
 		}
 	</style>

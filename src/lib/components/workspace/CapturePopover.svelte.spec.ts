@@ -290,7 +290,7 @@ describe('CapturePopover model selector', () => {
 		const textarea = page.getByRole('textbox', { name: 'LaTeX source for capture 2' });
 		await expect.element(textarea).toBeVisible();
 		await expect.element(textarea).toHaveValue('a^2 + b^2 = c^2');
-		const label = container.querySelector<HTMLLabelElement>('label.latex-label');
+		const label = container.querySelector<HTMLLabelElement>('label.ui-field-label');
 		expect(label).not.toBeNull();
 		expect(label?.htmlFor).toBe(textarea.element().id);
 		await expect

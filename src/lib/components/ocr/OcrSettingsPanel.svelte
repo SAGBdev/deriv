@@ -191,7 +191,7 @@
 				</div>
 			</div>
 			{#if selectedOnnxPreset?.warning}
-				<p class="note note-warning" role="note">
+				<p class="ui-note note note-warning" role="note">
 					<Icon name="alert-circle" size={14} class="note-icon" />
 					<span>{selectedOnnxPreset.warning}</span>
 				</p>
@@ -228,7 +228,7 @@
 				<p class="ui-hint">{deviceHint}</p>
 			</div>
 			<div class="ui-row">
-				<p class={['note', { 'note-cached': settings.cachedModelCount > 0 }]}>
+				<p class={['ui-note', 'note', { 'note-cached': settings.cachedModelCount > 0 }]}>
 					{cacheSummaryNote}
 				</p>
 				<button
@@ -263,7 +263,7 @@
 					placeholder="qwen2.5vl"
 				/>
 			</label>
-			<p class="note">
+			<p class="ui-note">
 				Start Ollama with <code>OLLAMA_ORIGINS="{ollamaOrigin}"</code> so your browser can call localhost.
 			</p>
 		{:else if settings.activeProviderId === 'byok'}
@@ -465,17 +465,6 @@
 
 	.ui-row .note {
 		flex: 1;
-	}
-
-	.note {
-		margin: 0;
-		font-size: var(--text-xs);
-		line-height: 1.4;
-		color: var(--md-sys-color-on-surface-variant);
-		background: var(--md-sys-color-surface-container-high);
-		padding-block: var(--md-sys-space-2);
-		padding-inline: var(--md-sys-space-2-5);
-		border-radius: var(--md-sys-shape-corner-small);
 	}
 
 	.note.note-cached {

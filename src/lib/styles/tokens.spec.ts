@@ -312,6 +312,7 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		checkRules('styles/primitives.css', PRIMITIVES_CSS, [
 			['.ui-btn', '--md-sys-color-outline'],
 			['.ui-btn:hover:not(:disabled)', '--md-sys-color-outline-strong'],
+			['.ui-btn-secondary', '--md-sys-color-secondary'],
 			['.ui-inline-btn', '--md-sys-color-outline'],
 			[
 				".ui-inline-btn:hover:not(:disabled, [aria-disabled='true'])",
@@ -361,9 +362,6 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			'components/workspace/CanvasItemTabBar.svelte': [
 				['.canvas-item-tab', '--md-sys-color-outline'],
 				['.canvas-item-tab:hover:not(.selected, .error)', '--md-sys-color-outline-strong']
-			],
-			'components/workspace/DraftCaptureControls.svelte': [
-				['.inline-primary-btn', '--md-sys-color-secondary']
 			],
 			'components/workspace/InspectorPanel.svelte': [
 				['.outline-item', '--md-sys-color-outline'],

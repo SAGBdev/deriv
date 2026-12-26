@@ -1,6 +1,11 @@
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
+export const THEME_COLORS: Record<ResolvedTheme, string> = {
+	light: '#efece8',
+	dark: '#131211'
+};
+
 const THEME_STORAGE_KEY = 'deriv:theme:v1';
 
 export function loadThemePreference(): ThemePreference {

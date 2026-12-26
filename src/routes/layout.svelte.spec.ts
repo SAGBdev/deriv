@@ -1,6 +1,7 @@
 import { createRawSnippet, flushSync } from 'svelte';
 import { render } from 'vitest-browser-svelte';
 import { afterEach, describe, expect, it } from 'vitest';
+import { THEME_COLORS } from '#lib/theme.ts';
 import { themeStore } from '#lib/theme.svelte.ts';
 import RootLayout from './+layout.svelte';
 
@@ -76,13 +77,13 @@ describe('+layout.svelte theme-color sync', () => {
 		const lightMeta = document.createElement('meta');
 		lightMeta.name = 'theme-color';
 		lightMeta.media = '(prefers-color-scheme: light)';
-		lightMeta.content = '#ece9e3';
+		lightMeta.content = THEME_COLORS.light;
 		lightMeta.setAttribute('data-test-theme-color', '');
 
 		const darkMeta = document.createElement('meta');
 		darkMeta.name = 'theme-color';
 		darkMeta.media = '(prefers-color-scheme: dark)';
-		darkMeta.content = '#181715';
+		darkMeta.content = THEME_COLORS.dark;
 		darkMeta.setAttribute('data-test-theme-color', '');
 
 		document.head.append(lightMeta, darkMeta);
@@ -94,13 +95,13 @@ describe('+layout.svelte theme-color sync', () => {
 			params: {}
 		});
 		try {
-			expect(lightMeta.content).toBe('#ece9e3');
-			expect(darkMeta.content).toBe('#ece9e3');
+			expect(lightMeta.content).toBe(THEME_COLORS.light);
+			expect(darkMeta.content).toBe(THEME_COLORS.light);
 
 			themeStore.themePref = 'dark';
 			flushSync();
-			expect(lightMeta.content).toBe('#181715');
-			expect(darkMeta.content).toBe('#181715');
+			expect(lightMeta.content).toBe(THEME_COLORS.dark);
+			expect(darkMeta.content).toBe(THEME_COLORS.dark);
 		} finally {
 			await rendered.unmount();
 		}

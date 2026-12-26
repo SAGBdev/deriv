@@ -5,15 +5,12 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 	import Toast from '#lib/components/ui/Toast.svelte';
+	import { THEME_COLORS } from '#lib/theme.ts';
 	import { themeStore } from '#lib/theme.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	const INTER_FONT_STYLESHEET =
 		'https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap';
-	const THEME_COLORS = {
-		light: '#ece9e3',
-		dark: '#181715'
-	} as const;
 
 	let { children }: LayoutProps = $props();
 

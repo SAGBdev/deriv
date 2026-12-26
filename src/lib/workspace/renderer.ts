@@ -43,15 +43,15 @@ function resolveCanvasTheme(
 	const isDark = resolvedTheme === 'dark';
 	// Read typed @property <color> custom properties (Canvas2D cannot parse raw light-dark()/color-mix())
 	const styles = getComputedStyle(canvasEl);
-	const bgColor = styles.backgroundColor || (isDark ? '#111110' : '#f4f3f1');
-	const fgColor = styles.color || (isDark ? '#e8e6e2' : '#171614');
+	const bgColor = styles.backgroundColor || (isDark ? '#1d1c1a' : '#f5f2ee');
+	const fgColor = styles.color || (isDark ? '#e1dfdd' : '#171614');
 	const dotColor = resolveCssColor(
 		styles.getPropertyValue('--canvas-dot-color'),
 		isDark ? 'rgba(193, 190, 184, 0.2)' : 'rgba(69, 67, 63, 0.24)'
 	);
 	const selectionStroke = resolveCssColor(
 		styles.getPropertyValue('--canvas-selection-stroke'),
-		isDark ? '#6dcce0' : '#0b6884'
+		isDark ? '#54c9e3' : '#00576b'
 	);
 	const selectionFill = resolveCssColor(
 		styles.getPropertyValue('--canvas-selection-fill'),

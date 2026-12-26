@@ -214,7 +214,7 @@
 	.empty-state h1 {
 		margin: 0;
 		font-size: clamp(1.375rem, 1.15rem + 0.9vw, 1.75rem);
-		font-weight: 650;
+		font-weight: 600;
 		line-height: var(--leading-tight);
 		letter-spacing: -0.02em;
 		text-wrap: balance;

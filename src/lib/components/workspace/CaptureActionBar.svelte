@@ -91,7 +91,7 @@
 	aria-label={deleteAriaLabel}
 	title="Delete capture"
 >
-	<Icon name="trash" size={14} />
+	<Icon name="trash-2" size={14} />
 </button>
 {#if mode === 'tab'}
 	<button

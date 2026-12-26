@@ -269,7 +269,7 @@
 		animation: toast-in var(--motion) ease-out;
 	}
 
-	@media (max-width: 640px) {
+	@media (max-width: 40rem) {
 		.toast {
 			inset-block-start: auto;
 			inset-block-end: calc(var(--md-sys-space-4) + 4.5rem);

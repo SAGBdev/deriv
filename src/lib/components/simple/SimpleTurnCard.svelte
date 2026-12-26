@@ -317,7 +317,7 @@
 
 				{#if editing}
 					<div class="latex-editor">
-						<label class="latex-editor-label" for={editorId}>
+						<label class="ui-field-label" for={editorId}>
 							LaTeX source for recognition {index}
 						</label>
 						<textarea
@@ -389,7 +389,7 @@
 								'ui-btn-sm',
 								'action-btn',
 								'icon-only',
-								{ pending: hasPendingModel }
+								{ 'ui-btn-primary': hasPendingModel, pending: hasPendingModel }
 							]}
 							{@attach focusRegistry?.attach('simple-turn-action', turn.id)}
 							onclick={handleRerun}
@@ -623,13 +623,6 @@
 		gap: var(--md-sys-space-1);
 	}
 
-	.latex-editor-label {
-		font-size: var(--text-xs);
-		font-weight: 500;
-		line-height: var(--leading-tight);
-		color: var(--md-sys-color-on-surface-variant);
-	}
-
 	.latex-textarea {
 		padding: var(--md-sys-space-2-5);
 		font-family: var(--font-mono);
@@ -658,18 +651,6 @@
 	.action-btn.active {
 		background: var(--md-sys-color-primary-container);
 		border-color: var(--md-sys-color-outline);
-	}
-
-	.action-btn.pending {
-		background: var(--md-sys-color-primary);
-		border-color: var(--md-sys-color-primary);
-		color: var(--md-sys-color-on-primary);
-	}
-
-	.action-btn.pending:hover:not(:disabled) {
-		background: var(--md-sys-color-primary);
-		border-color: var(--md-sys-color-primary);
-		opacity: 0.9;
 	}
 
 	.action-btn.danger:hover:not(:disabled) {

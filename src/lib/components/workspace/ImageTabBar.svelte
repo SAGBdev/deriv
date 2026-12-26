@@ -81,7 +81,7 @@
 			aria-label={`Delete image ${index}`}
 			title="Delete image"
 		>
-			<Icon name="trash" size={14} />
+			<Icon name="trash-2" size={14} />
 		</button>
 	{/snippet}
 </CanvasItemTabBar>
