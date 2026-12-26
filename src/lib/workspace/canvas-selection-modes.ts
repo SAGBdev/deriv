@@ -66,22 +66,39 @@ export function closePopover(rt: SelectionModesRuntime, id?: string): void {
 	}
 }
 
-export function handleEscapeOverlayOrSelection(rt: SelectionModesRuntime): void {
+export function handleEscapeOverlayOrSelection(
+	rt: SelectionModesRuntime,
+	options?: { dismissOnly?: boolean }
+): boolean {
 	const openGroups = rt.doc.captureGroups.filter((g) => rt.state.openCaptureSet.has(g.id));
 	const hiddenCaptureIds = rt.state.getHiddenCaptureIds();
 	if (openGroups.length > 0) {
 		rt.state.setHiddenCaptureIds(openGroups.map((g) => g.id));
 		closePopover(rt);
-	} else if (hiddenCaptureIds.length > 0) {
+		return true;
+	}
+	if (options?.dismissOnly) {
+		return false;
+	}
+	if (hiddenCaptureIds.length > 0) {
 		const validIds = new Set(rt.doc.captureGroups.map((g) => g.id));
-		rt.state.openCaptures(hiddenCaptureIds.filter((id) => validIds.has(id)));
+		const restorableIds = hiddenCaptureIds.filter((id) => validIds.has(id));
 		rt.state.clearHiddenCaptureIds();
-		rt.viewport.scheduleRender();
-	} else if (rt.doc.captureGroups.length > 0) {
+		if (restorableIds.length > 0) {
+			rt.state.openCaptures(restorableIds);
+			rt.viewport.scheduleRender();
+			return true;
+		}
+	}
+	if (rt.doc.captureGroups.length > 0) {
 		rt.state.openCaptures(rt.doc.captureGroups.map((g) => g.id));
 		rt.viewport.scheduleRender();
-	} else if (rt.state.hasSelection) {
+		return true;
+	}
+	if (rt.state.hasSelection) {
 		rt.state.clearSelection();
 		rt.viewport.scheduleRender();
+		return true;
 	}
+	return false;
 }

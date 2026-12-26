@@ -1,3 +1,4 @@
+import { toastStore } from '#lib/ui/toast.svelte.ts';
 import { browserHasOpenNativeDialog, browserHasTextSelection } from './browser-env.ts';
 import { DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';
 import {
@@ -41,7 +42,7 @@ export interface KeyboardRouterRuntime extends Pick<
 		nudgeCapture: (id: string, dx: number, dy: number) => void;
 		nudgeImage: (id: string, dx: number, dy: number) => void;
 		exitMoveMode: (announceExit?: boolean) => void;
-		handleEscapeOverlayOrSelection: () => void;
+		handleEscapeOverlayOrSelection: (options?: { dismissOnly?: boolean }) => boolean;
 	};
 	document: {
 		undo: () => void;
@@ -76,6 +77,7 @@ function handleDirectionalModeKey(e: KeyboardEvent, config: DirectionalModeConfi
 		return true;
 	}
 	if (e.key === 'Escape') {
+		if (e.defaultPrevented) return false;
 		e.preventDefault();
 		config.onEscape();
 		return true;
@@ -137,15 +139,20 @@ export function handleKeyDown(rt: KeyboardRouterRuntime, e: KeyboardEvent): void
 	}
 
 	if (e.key === 'Escape') {
-		e.preventDefault();
+		if (e.defaultPrevented) return;
 		if (rt.host.isSettingsOpen()) {
+			e.preventDefault();
 			rt.host.closeSettings();
 			return;
 		}
 		if (rt.input.cancelActiveGesture()) {
+			e.preventDefault();
 			return;
 		}
-		rt.selection.handleEscapeOverlayOrSelection();
+		const hasVisibleToast = (rt.host.hasVisibleToast ?? (() => toastStore.message !== null))();
+		if (rt.selection.handleEscapeOverlayOrSelection({ dismissOnly: hasVisibleToast })) {
+			e.preventDefault();
+		}
 		return;
 	}
 

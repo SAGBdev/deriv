@@ -1,7 +1,9 @@
+import { flushSync } from 'svelte';
 import { page, userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
+import { createFocusRegistry, FOCUS_REGISTRY_CONTEXT_KEY } from '#lib/a11y/focus-registry.ts';
 import { clearCanvasState } from '#lib/workspace/storage.ts';
 import { dragCaptureBox, pasteTestImage } from '#lib/workspace/test-helpers.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
@@ -13,7 +15,7 @@ import {
 import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
 import '#lib/styles/index.css';
 import { themeStore } from '#lib/theme.svelte.ts';
-import { resetToast } from '#lib/ui/toast.svelte.ts';
+import { resetToast, showToast, toastStore } from '#lib/ui/toast.svelte.ts';
 import Page from './+page.svelte';
 
 describe('+page.svelte', () => {
@@ -706,5 +708,63 @@ describe('+page.svelte', () => {
 				expect(rect.height).toBeGreaterThanOrEqual(24);
 			}
 		}
+	});
+
+	it('coordinates Escape priority between workspace modes/overlays and visible toasts on /', async () => {
+		await page.viewport(1280, 800);
+		const sharedRegistry = createFocusRegistry();
+		const ctx = new Map([[FOCUS_REGISTRY_CONTEXT_KEY, sharedRegistry]]);
+		await render(LiveAnnouncer);
+		await render(Toast, { context: ctx });
+		await render(Page, { context: ctx });
+
+		const writeBtn = page.getByRole('button', { name: 'Write' }).element() as HTMLButtonElement;
+		writeBtn.focus();
+
+		// 1. Idle canvas + persistent error toast -> Escape dismisses toast and preserves focus
+		showToast('Idle canvas error', { tone: 'error' });
+		flushSync();
+		expect(document.querySelector('.toast')).not.toBeNull();
+		await userEvent.keyboard('{Escape}');
+		flushSync();
+		expect(toastStore.message).toBeNull();
+		expect(document.activeElement).toBe(writeBtn);
+
+		// 2. Settings drawer + error toast -> first Escape closes settings, second dismisses toast
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await expect
+			.element(page.getByRole('heading', { level: 2, name: 'OCR Settings' }))
+			.toBeVisible();
+		showToast('Settings open error', { tone: 'error' });
+		flushSync();
+		await userEvent.keyboard('{Escape}');
+		flushSync();
+		expect(document.querySelector('#ocr-settings-panel')).toBeNull();
+		expect(toastStore.message).toBe('Settings open error');
+		await userEvent.keyboard('{Escape}');
+		flushSync();
+		expect(toastStore.message).toBeNull();
+
+		// 3. Closed capture group + error toast -> Escape dismisses toast instead of re-opening hidden popovers
+		await pasteTestImage(220, 120, 'esc-coord.png');
+		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
+		const stageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
+		const centerX = stageRect.left + stageRect.width / 2;
+		const centerY = stageRect.top + stageRect.height / 2;
+		await dragCapture(centerX - 60, centerY - 30, centerX + 60, centerY + 30, 81);
+		await expect.poll(() => document.querySelectorAll('.popover').length).toBeGreaterThan(0);
+
+		// Open toast while capture popover is open: first Escape closes capture popover, second dismisses toast
+		showToast('Capture overlay error', { tone: 'error' });
+		flushSync();
+		await userEvent.keyboard('{Escape}');
+		flushSync();
+		expect(document.querySelectorAll('.popover').length).toBe(0);
+		expect(toastStore.message).toBe('Capture overlay error');
+
+		await userEvent.keyboard('{Escape}');
+		flushSync();
+		expect(toastStore.message).toBeNull();
+		expect(document.querySelectorAll('.popover').length).toBe(0);
 	});
 });

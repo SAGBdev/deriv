@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import '#lib/styles/index.css';
+	import { provideFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import favicon from '#lib/assets/favicon.svg';
 	import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 	import Toast from '#lib/components/ui/Toast.svelte';
@@ -11,6 +12,8 @@
 		'https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap';
 
 	let { children }: LayoutProps = $props();
+
+	provideFocusRegistry();
 
 	$effect(() => {
 		document.documentElement.dataset.theme = themeStore.resolvedTheme;

@@ -8,7 +8,7 @@
 
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { provideFocusRegistry } from '#lib/a11y/focus-registry.ts';
+	import { focusTarget, provideFocusRegistry, useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import WorkspaceShell from '#lib/components/layout/WorkspaceShell.svelte';
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
 	import InspectorPanel from '#lib/components/workspace/InspectorPanel.svelte';
@@ -55,7 +55,9 @@
 		return DEFAULT_INSPECTOR_WIDTH;
 	}
 
-	provideFocusRegistry();
+	if (!useFocusRegistry()) {
+		provideFocusRegistry();
+	}
 	const ocrSettings = getSharedOcrSettingsStore();
 
 	let sidebarThin = $state<boolean>(loadSidebarThin());
@@ -252,6 +254,7 @@
 				title="Clear canvas?"
 				description="This removes all drawn strokes and capture groups from the current scratchpad."
 				confirmLabel="Clear canvas"
+				fallbackFocus={[focusTarget('workspace-canvas'), focusTarget('workspace-main')]}
 				onConfirm={confirmClearCanvas}
 				onCancel={() => (clearConfirmOpen = false)}
 			/>
@@ -264,6 +267,7 @@
 				title="Clear all browser data?"
 				description="This deletes your saved canvas, captures, screenshots, cached OCR models, API keys, and preferences from this browser."
 				confirmLabel="Clear all data"
+				fallbackFocus={[focusTarget('workspace-canvas'), focusTarget('workspace-main')]}
 				onConfirm={() => void confirmClearAllData()}
 				onCancel={() => (clearAllConfirmOpen = false)}
 			/>

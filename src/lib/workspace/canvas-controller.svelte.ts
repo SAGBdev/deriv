@@ -273,8 +273,8 @@ export class CanvasController {
 				nudgeCapture: this.nudgeCapture,
 				nudgeImage: this.nudgeImage,
 				exitMoveMode: this.exitMoveMode,
-				handleEscapeOverlayOrSelection: () =>
-					selectionModes.handleEscapeOverlayOrSelection(this.runtime)
+				handleEscapeOverlayOrSelection: (options) =>
+					selectionModes.handleEscapeOverlayOrSelection(this.runtime, options)
 			},
 			document: {
 				undo: this.undo,

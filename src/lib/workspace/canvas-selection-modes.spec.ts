@@ -35,27 +35,60 @@ describe('canvas-selection-modes', () => {
 		doc.captureGroups = [g1, g2];
 
 		// 1. Hide open capture popovers and remember hiddenCaptureIds
-		handleEscapeOverlayOrSelection(runtime);
+		expect(handleEscapeOverlayOrSelection(runtime)).toBe(true);
 		expect(state.openCaptureSet.has('g1')).toBe(false);
 		expect(state.openCaptureSet.has('g2')).toBe(false);
 
 		// 2. Restore previously hidden capture popovers
-		handleEscapeOverlayOrSelection(runtime);
+		expect(handleEscapeOverlayOrSelection(runtime)).toBe(true);
 		expect(state.openCaptureSet.has('g1')).toBe(true);
 		expect(state.openCaptureSet.has('g2')).toBe(false);
 
 		// 3. Clear hidden IDs and close all, then Escape opens all when captureGroups exist
 		state.clearHiddenCaptureIds();
 		state.closeCapturePopovers('g1');
-		handleEscapeOverlayOrSelection(runtime);
+		expect(handleEscapeOverlayOrSelection(runtime)).toBe(true);
 		expect(state.openCaptureSet.has('g1')).toBe(true);
 		expect(state.openCaptureSet.has('g2')).toBe(true);
 
 		// 4. With no capture groups, Escape clears selection
 		doc.captureGroups = [];
 		state.selectSingleImage('img-1');
-		handleEscapeOverlayOrSelection(runtime);
+		expect(handleEscapeOverlayOrSelection(runtime)).toBe(true);
 		expect(state.selectedImageIds).toEqual([]);
+
+		// 5. Idle workspace returns false
+		expect(handleEscapeOverlayOrSelection(runtime)).toBe(false);
+	});
+
+	it('yields in dismissOnly mode when no capture popover is open and ignores stale hidden IDs', () => {
+		const { runtime, doc, state } = createMockWorkspaceRuntime();
+		const g1 = createTestCaptureGroup('g1', 0, 0);
+		doc.captureGroups = [g1];
+		state.setHiddenCaptureIds(['g1']);
+
+		// dismissOnly yields when no capture popover is currently open
+		expect(handleEscapeOverlayOrSelection(runtime, { dismissOnly: true })).toBe(false);
+		expect(state.openCaptureSet.has('g1')).toBe(false);
+		expect(state.getHiddenCaptureIds()).toEqual(['g1']);
+
+		// dismissOnly still closes an actively open capture popover
+		state.openCapture('g1');
+		expect(handleEscapeOverlayOrSelection(runtime, { dismissOnly: true })).toBe(true);
+		expect(state.openCaptureSet.has('g1')).toBe(false);
+
+		// dismissOnly yields instead of clearing passive selection
+		doc.captureGroups = [];
+		state.clearHiddenCaptureIds();
+		state.selectSingleImage('img-1');
+		expect(handleEscapeOverlayOrSelection(runtime, { dismissOnly: true })).toBe(false);
+		expect(state.selectedImageIds).toEqual(['img-1']);
+
+		// Stale hidden IDs are cleared without returning a false positive when idle
+		state.clearSelection();
+		state.setHiddenCaptureIds(['stale-id']);
+		expect(handleEscapeOverlayOrSelection(runtime)).toBe(false);
+		expect(state.getHiddenCaptureIds()).toEqual([]);
 	});
 
 	it('prunes stale active move mode', () => {

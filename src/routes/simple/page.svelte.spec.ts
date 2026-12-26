@@ -1,8 +1,11 @@
-import { page } from 'vitest/browser';
+import { flushSync } from 'svelte';
+import { page, userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
+import { createFocusRegistry, FOCUS_REGISTRY_CONTEXT_KEY } from '#lib/a11y/focus-registry.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
+import Toast from '#lib/components/ui/Toast.svelte';
 import {
 	getSharedOcrSettingsStore,
 	resetSharedOcrSettingsStore
@@ -10,7 +13,7 @@ import {
 import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
 import '#lib/styles/index.css';
 import { themeStore } from '#lib/theme.svelte.ts';
-import { resetToast } from '#lib/ui/toast.svelte.ts';
+import { resetToast, showToast, toastStore } from '#lib/ui/toast.svelte.ts';
 import { pasteTestImage } from '#lib/workspace/test-helpers.ts';
 import SimplePage from './+page.svelte';
 
@@ -498,5 +501,69 @@ describe('simple +page.svelte', () => {
 		window.dispatchEvent(filesOnlyDrop);
 		expect(filesOnlyDrop.defaultPrevented).toBe(true);
 		await expect.element(page.getByRole('button', { name: 'Recognize full image' })).toBeVisible();
+	});
+
+	it('renders toasts above open settings and crop modals on /simple and dismisses toast before modal on Escape', async () => {
+		await page.viewport(390, 844);
+		const sharedRegistry = createFocusRegistry();
+		const ctx = new Map([[FOCUS_REGISTRY_CONTEXT_KEY, sharedRegistry]]);
+		await render(LiveAnnouncer);
+		await render(Toast, { context: ctx });
+		await render(SimplePage, { context: ctx });
+
+		// 1. Settings modal + toast
+		await page.getByRole('button', { name: /^OCR settings:/ }).click();
+		await expect
+			.element(page.getByRole('heading', { level: 2, name: 'OCR Settings' }))
+			.toBeVisible();
+
+		const settingsDialog = document.querySelector<HTMLDialogElement>(
+			'dialog.simple-settings-dialog[open]'
+		)!;
+		showToast('Flushed 1 model cache', { tone: 'status', durationMs: 10_000 });
+		flushSync();
+
+		const settingsToast = document.querySelector<HTMLElement>('.toast')!;
+		expect(settingsDialog.contains(settingsToast)).toBe(true);
+		expect(settingsToast.matches(':popover-open')).toBe(true);
+		await expect.element(page.getByRole('status')).toHaveTextContent('Flushed 1 model cache');
+
+		await userEvent.keyboard('{Escape}');
+		flushSync();
+		expect(toastStore.message).toBeNull();
+		expect(settingsDialog.open).toBe(true);
+
+		await userEvent.keyboard('{Escape}');
+		flushSync();
+		await expect
+			.element(page.getByRole('heading', { level: 2, name: 'OCR Settings' }))
+			.not.toBeInTheDocument();
+
+		// 2. Crop modal + error toast
+		await pasteTestImage(320, 180, 'modal-toast.png');
+		await expect
+			.element(page.getByRole('heading', { level: 2, name: 'Preview & crop' }))
+			.toBeVisible();
+		const cropDialog = document.querySelector<HTMLDialogElement>('dialog.crop-dialog[open]')!;
+		showToast('Failed to prepare image', { tone: 'error' });
+		flushSync();
+
+		const cropToast = document.querySelector<HTMLElement>('.toast')!;
+		expect(cropDialog.contains(cropToast)).toBe(true);
+		expect(cropToast.matches(':popover-open')).toBe(true);
+		await expect.element(page.getByRole('alert')).toHaveTextContent('Failed to prepare image');
+
+		const dismissBtn = page.getByRole('button', { name: 'Dismiss notification' });
+		await expect.element(dismissBtn).toBeVisible();
+		await userEvent.keyboard('{Escape}');
+		flushSync();
+		expect(toastStore.message).toBeNull();
+		expect(cropDialog.open).toBe(true);
+
+		await userEvent.keyboard('{Escape}');
+		flushSync();
+		await expect
+			.element(page.getByRole('heading', { level: 2, name: 'Preview & crop' }))
+			.not.toBeInTheDocument();
 	});
 });

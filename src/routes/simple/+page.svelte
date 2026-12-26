@@ -11,7 +11,7 @@
 
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { focusTarget, provideFocusRegistry } from '#lib/a11y/focus-registry.ts';
+	import { focusTarget, provideFocusRegistry, useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import SimpleComposer from '#lib/components/simple/SimpleComposer.svelte';
 	import SimpleFeed from '#lib/components/simple/SimpleFeed.svelte';
 	import SimpleHeader from '#lib/components/simple/SimpleHeader.svelte';
@@ -27,7 +27,7 @@
 	import { extractImageFile, hasImageTransfer } from '#lib/workspace/canvas-media-ingestion.ts';
 	import { isTypingTarget } from '#lib/workspace/keyboard.ts';
 
-	const focusRegistry = provideFocusRegistry();
+	const focusRegistry = useFocusRegistry() ?? provideFocusRegistry();
 	const ocrSettings = getSharedOcrSettingsStore();
 	const sampleLoader = new SampleLoader();
 

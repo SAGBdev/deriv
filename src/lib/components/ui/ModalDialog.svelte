@@ -7,6 +7,8 @@
 		restoreFocusAfterTick,
 		type FocusCandidate
 	} from '#lib/a11y/focus.ts';
+	import { registerModalDialog } from '#lib/ui/modal-stack.ts';
+	import { toastStore } from '#lib/ui/toast.svelte.ts';
 
 	interface DialogSlotIds {
 		titleId: string;
@@ -72,6 +74,16 @@
 		return list;
 	}
 
+	let suppressNextCancel = false;
+	let cancelResetTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function clearCancelResetTimer() {
+		if (cancelResetTimer !== null) {
+			clearTimeout(cancelResetTimer);
+			cancelResetTimer = null;
+		}
+	}
+
 	function attachDialog(dialog: HTMLDialogElement) {
 		const previousFocus =
 			document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -86,10 +98,15 @@
 		const fallback = dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
 		(preferred ?? fallback ?? dialog).focus();
 
+		const unregisterModal = registerModalDialog(dialog);
+
 		return () => {
+			clearCancelResetTimer();
+			suppressNextCancel = false;
 			if (dialog.open) {
 				dialog.close();
 			}
+			unregisterModal();
 			if (isFocusableElement(previousFocus)) {
 				previousFocus.focus();
 			}
@@ -109,12 +126,41 @@
 
 	function handleCancel(e: Event) {
 		e.preventDefault();
+		if (toastStore.message !== null) {
+			toastStore.dismiss();
+			return;
+		}
+		if (suppressNextCancel) {
+			suppressNextCancel = false;
+			clearCancelResetTimer();
+			return;
+		}
 		onClose();
 	}
 
 	function handleKeyDown(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
 			e.stopPropagation();
+			if (e.defaultPrevented) return;
+			if (toastStore.message !== null) {
+				e.preventDefault();
+				suppressNextCancel = true;
+				clearCancelResetTimer();
+				toastStore.dismiss();
+			} else {
+				suppressNextCancel = false;
+				clearCancelResetTimer();
+			}
+		}
+	}
+
+	function handleKeyUp(e: KeyboardEvent) {
+		if (e.key === 'Escape' && suppressNextCancel) {
+			clearCancelResetTimer();
+			cancelResetTimer = setTimeout(() => {
+				cancelResetTimer = null;
+				suppressNextCancel = false;
+			}, 0);
 		}
 	}
 
@@ -135,6 +181,7 @@
 		{@attach attachDialog}
 		oncancel={handleCancel}
 		onkeydown={handleKeyDown}
+		onkeyup={handleKeyUp}
 		onclick={handleBackdropClick}
 		{onpointerdown}
 	>

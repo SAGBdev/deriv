@@ -17,7 +17,9 @@ function makeKeyEvent(
 		metaKey: boolean;
 		shiftKey: boolean;
 		altKey: boolean;
+		defaultPrevented: boolean;
 		target: EventTarget | null;
+		preventDefault: ReturnType<typeof vi.fn>;
 	}> = {}
 ): KeyboardEvent {
 	return {
@@ -27,8 +29,9 @@ function makeKeyEvent(
 		metaKey: false,
 		shiftKey: false,
 		altKey: false,
+		defaultPrevented: false,
 		target: null,
-		preventDefault: vi.fn(),
+		preventDefault: overrides.preventDefault ?? vi.fn(),
 		...overrides
 	} as unknown as KeyboardEvent;
 }
@@ -37,6 +40,7 @@ function createHarness() {
 	let modalOpen = false;
 	let nativeDialogOpen = false;
 	let settingsOpen = false;
+	let visibleToast = false;
 
 	const base = createMockWorkspaceRuntime({
 		host: {
@@ -45,7 +49,8 @@ function createHarness() {
 				settingsOpen = false;
 			}),
 			isModalOpen: () => modalOpen,
-			hasOpenNativeDialog: () => nativeDialogOpen
+			hasOpenNativeDialog: () => nativeDialogOpen,
+			hasVisibleToast: () => visibleToast
 		}
 	});
 	const copySelection = vi.spyOn(base.doc, 'copySelection');
@@ -72,7 +77,7 @@ function createHarness() {
 			nudgeCapture: vi.fn(),
 			nudgeImage: vi.fn(),
 			exitMoveMode: vi.fn(),
-			handleEscapeOverlayOrSelection: vi.fn()
+			handleEscapeOverlayOrSelection: vi.fn(() => false)
 		},
 		document: {
 			undo: vi.fn(),
@@ -95,6 +100,9 @@ function createHarness() {
 		},
 		setSettingsOpen: (v: boolean) => {
 			settingsOpen = v;
+		},
+		setVisibleToast: (v: boolean) => {
+			visibleToast = v;
 		},
 		spies: {
 			copySelection,
@@ -162,25 +170,52 @@ describe('canvas-keyboard-router', () => {
 	});
 
 	it('preserves Escape cascade priority order across settings, active gestures, and overlays', () => {
-		const { rt, setSettingsOpen, spies } = createHarness();
+		const { rt, setSettingsOpen, setVisibleToast, spies } = createHarness();
 
 		setSettingsOpen(true);
 		vi.mocked(rt.input.cancelActiveGesture).mockReturnValue(true);
 
 		// 1. Settings first
-		handleKeyDown(rt, makeKeyEvent('Escape'));
+		const settingsPreventDefault = vi.fn();
+		handleKeyDown(rt, makeKeyEvent('Escape', { preventDefault: settingsPreventDefault }));
+		expect(settingsPreventDefault).toHaveBeenCalledTimes(1);
 		expect(spies.closeSettings).toHaveBeenCalledTimes(1);
 		expect(spies.cancelActiveGesture).not.toHaveBeenCalled();
 
 		// 2. Active pointer gesture second
-		handleKeyDown(rt, makeKeyEvent('Escape'));
+		const gesturePreventDefault = vi.fn();
+		handleKeyDown(rt, makeKeyEvent('Escape', { preventDefault: gesturePreventDefault }));
+		expect(gesturePreventDefault).toHaveBeenCalledTimes(1);
 		expect(spies.cancelActiveGesture).toHaveBeenCalledTimes(1);
 		expect(spies.handleEscapeOverlayOrSelection).not.toHaveBeenCalled();
 
-		// 3. Overlay / selection fallback third
+		// 3. Overlay / selection returns true -> preventDefault called
 		vi.mocked(rt.input.cancelActiveGesture).mockReturnValue(false);
-		handleKeyDown(rt, makeKeyEvent('Escape'));
-		expect(spies.handleEscapeOverlayOrSelection).toHaveBeenCalledTimes(1);
+		vi.mocked(rt.selection.handleEscapeOverlayOrSelection).mockReturnValue(true);
+		const overlayPreventDefault = vi.fn();
+		handleKeyDown(rt, makeKeyEvent('Escape', { preventDefault: overlayPreventDefault }));
+		expect(spies.handleEscapeOverlayOrSelection).toHaveBeenCalledWith({ dismissOnly: false });
+		expect(overlayPreventDefault).toHaveBeenCalledTimes(1);
+
+		// 4. Idle workspace returns false -> preventDefault NOT called
+		vi.mocked(rt.selection.handleEscapeOverlayOrSelection).mockReturnValue(false);
+		const idlePreventDefault = vi.fn();
+		handleKeyDown(rt, makeKeyEvent('Escape', { preventDefault: idlePreventDefault }));
+		expect(spies.handleEscapeOverlayOrSelection).toHaveBeenLastCalledWith({ dismissOnly: false });
+		expect(idlePreventDefault).not.toHaveBeenCalled();
+
+		// 5. Visible toast passes dismissOnly: true and leaves Escape unhandled when false
+		setVisibleToast(true);
+		const toastPreventDefault = vi.fn();
+		handleKeyDown(rt, makeKeyEvent('Escape', { preventDefault: toastPreventDefault }));
+		expect(spies.handleEscapeOverlayOrSelection).toHaveBeenLastCalledWith({ dismissOnly: true });
+		expect(toastPreventDefault).not.toHaveBeenCalled();
+
+		// 6. Already prevented Escape event is ignored
+		const preventedEsc = makeKeyEvent('Escape', { defaultPrevented: true });
+		const callsBefore = vi.mocked(rt.selection.handleEscapeOverlayOrSelection).mock.calls.length;
+		handleKeyDown(rt, preventedEsc);
+		expect(spies.handleEscapeOverlayOrSelection).toHaveBeenCalledTimes(callsBefore);
 	});
 
 	it('resets modifier and active mode flags on keyup and window blur', () => {

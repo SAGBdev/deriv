@@ -139,6 +139,7 @@ export function createMockControllerHost(
 		requestClear: vi.fn(),
 		toggleSidebar: vi.fn(),
 		hasOpenNativeDialog: () => false,
+		hasVisibleToast: () => false,
 		hasTextSelection: () => false,
 		prefersReducedMotion: () => true,
 		...overrides
