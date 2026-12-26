@@ -126,21 +126,23 @@ describe('CanvasOcrRunner', () => {
 		expect(onCaptureSettled).toHaveBeenCalledWith('g1');
 	});
 
-	it('updates modelOverride, persists captures, and reruns OCR on setCaptureModelOverride', async () => {
+	it('updates modelOverride and persists captures without rerunning OCR on setCaptureModelOverride', () => {
 		const group = makeGroup('g1');
+		group.isRecognizing = false;
+		group.latex = 'x^2';
+		const recognizeWithModel = vi.fn(() => Promise.resolve(makeOcrResult('\\alpha')));
 		const { runner, onPersistCaptures } = createRunner(group, {
-			recognizeWithModel: vi.fn(() => Promise.resolve(makeOcrResult('\\alpha'))),
+			recognizeWithModel,
 			getModelLabel: () => 'Custom Model'
 		});
 
 		runner.setCaptureModelOverride(group, { providerId: 'ollama' });
-		await vi.waitFor(() => {
-			expect(group.latex).toBe('\\alpha');
-		});
 
 		expect(onPersistCaptures).toHaveBeenCalledTimes(1);
+		expect(recognizeWithModel).not.toHaveBeenCalled();
 		expect(group.modelOverride).toEqual({ providerId: 'ollama' });
-		expect(group.modelLabel).toBe('Custom Model');
+		expect(group.isRecognizing).toBe(false);
+		expect(group.latex).toBe('x^2');
 	});
 
 	it('ignores stale group object and writes OCR results to the live capture looked up by ID', async () => {

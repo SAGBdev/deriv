@@ -110,7 +110,6 @@ export class CanvasOcrRunner {
 	setCaptureModelOverride(group: CaptureGroup, override: OcrModelSelection | null): void {
 		group.modelOverride = override;
 		this.deps.onPersistCaptures();
-		this.rerunCaptureGroup(group);
 	}
 
 	abortCapture(id: string): void {

@@ -7,6 +7,7 @@
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
+	import Icon from '#lib/components/ui/Icon.svelte';
 	import MathPreview from '#lib/components/ui/MathPreview.svelte';
 	import CaptureActionBar from './CaptureActionBar.svelte';
 	import type { CapturePopoverActions, CapturePopoverOcrContext } from './contracts.ts';
@@ -25,7 +26,14 @@
 	const statusId = `${uid}-status`;
 	const latexId = `${uid}-latex`;
 
-	const selectedModelValue = $derived(serializeModelSelection(group.modelOverride));
+	const committedModelValue = $derived(serializeModelSelection(group.modelOverride));
+	let pendingModelValue = $derived.by<string | null>(() => {
+		void group.id;
+		void committedModelValue;
+		return null;
+	});
+	const selectedModelValue = $derived(pendingModelValue ?? committedModelValue);
+	const hasPendingModel = $derived(pendingModelValue !== null);
 	const isOverridden = $derived(group.modelOverride !== null);
 	const captureTitle = $derived(captureIndex !== undefined ? `Capture ${captureIndex}` : 'Capture');
 	const actionsLabel = $derived(
@@ -44,12 +52,30 @@
 			? `OCR model for capture ${captureIndex}`
 			: 'OCR model for this capture'
 	);
+	const modelRerunAriaLabel = $derived(
+		captureIndex !== undefined
+			? `Re-run OCR for capture ${captureIndex} with selected model`
+			: 'Re-run OCR with selected model'
+	);
 	const progressMessage = $derived(
 		group.ocrProgress?.message ?? `Running ${ocr.activeProviderLabel}…`
 	);
 
 	let wasRecognizing = false;
 	let lastAnnouncedError: string | null = null;
+
+	function handleModelChange(nextValue: string) {
+		pendingModelValue = nextValue === committedModelValue ? null : nextValue;
+	}
+
+	function handleRerun() {
+		const nextModelValue = pendingModelValue;
+		pendingModelValue = null;
+		if (nextModelValue !== null) {
+			actions.onChangeModel(parseModelSelection(nextModelValue));
+		}
+		actions.onRerun();
+	}
 
 	$effect(() => {
 		const recognizing = group.isRecognizing;
@@ -85,7 +111,7 @@
 				canCopy={Boolean(group.latex.trim())}
 				{copied}
 				{captureIndex}
-				{actions}
+				actions={{ ...actions, onRerun: handleRerun }}
 			/>
 		</div>
 	</div>
@@ -139,8 +165,19 @@
 					options={ocr.modelOptions}
 					defaultLabel="Default ({ocr.globalModelSummary})"
 					ondblclick={(e: MouseEvent) => e.stopPropagation()}
-					onchange={(val: string) => actions.onChangeModel(parseModelSelection(val))}
+					onchange={handleModelChange}
 				/>
+				<button
+					type="button"
+					class={['ui-btn', 'ui-btn-sm', 'model-rerun-btn', { pending: hasPendingModel }]}
+					onclick={handleRerun}
+					disabled={group.isRecognizing}
+					aria-label={modelRerunAriaLabel}
+					title={hasPendingModel ? 'Apply selected model and re-run OCR' : 'Re-run OCR'}
+				>
+					<Icon name="refresh-cw" size={14} class={group.isRecognizing ? 'ui-spin' : ''} />
+					<span>Re-run</span>
+				</button>
 			</div>
 			{#if group.ocrNote}
 				<span class="popover-note" title={group.ocrNote}>
@@ -289,6 +326,23 @@
 	.model-picker-row :global(.model-select.overridden) {
 		border-color: color-mix(in oklch, var(--md-sys-color-primary) 45%, transparent);
 		background: var(--md-sys-color-surface-container);
+	}
+
+	.model-rerun-btn {
+		flex-shrink: 0;
+		min-block-size: 2rem;
+	}
+
+	.model-rerun-btn.pending {
+		background: var(--md-sys-color-primary);
+		border-color: var(--md-sys-color-primary);
+		color: var(--md-sys-color-on-primary);
+	}
+
+	.model-rerun-btn.pending:hover:not(:disabled) {
+		background: var(--md-sys-color-primary);
+		border-color: var(--md-sys-color-primary);
+		opacity: 0.9;
 	}
 
 	.popover-note {

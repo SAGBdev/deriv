@@ -70,41 +70,118 @@ describe('CapturePopover model selector', () => {
 		resetAnnouncer();
 	});
 
-	it('shows Global badge by default and calls onChangeModel with override when changed', async () => {
+	it('stages model selection locally without rerunning until Re-run OCR is clicked', async () => {
 		const onChangeModel = vi.fn();
+		const onRerun = vi.fn();
 
 		const { container } = await render(CapturePopover, {
 			group: makeGroup(),
 			ocr: makeOcr(),
-			actions: makeActions({ onChangeModel })
+			actions: makeActions({ onChangeModel, onRerun })
 		});
 
 		await expect.element(page.getByText('Global', { exact: true })).toBeVisible();
 		await expect.poll(() => container.querySelector('.katex-box .katex')).not.toBeNull();
 		const select = page.getByRole('combobox', { name: 'OCR model for this capture' });
+		const textarea = page.getByRole('textbox', { name: 'LaTeX source' });
+		const rerunBtn = page.getByRole('button', { name: 'Re-run OCR with selected model' });
 		await expect.element(select).toHaveValue('');
+		await expect.element(rerunBtn).not.toHaveClass('pending');
 
 		await select.selectOptions('ollama');
+		expect(onChangeModel).not.toHaveBeenCalled();
+		expect(onRerun).not.toHaveBeenCalled();
+		await expect.element(textarea).toBeVisible();
+		await expect.element(rerunBtn).toHaveClass('pending');
+
+		// Selecting back to committed value clears pending state without calling onChangeModel
+		await select.selectOptions('');
+		await expect.element(rerunBtn).not.toHaveClass('pending');
+		await rerunBtn.click();
+		expect(onChangeModel).not.toHaveBeenCalled();
+		expect(onRerun).toHaveBeenCalledTimes(1);
+
+		// Staging and clicking the adjacent button commits override and calls onRerun
+		onRerun.mockClear();
+		await select.selectOptions('ollama');
+		await expect.element(rerunBtn).toHaveClass('pending');
+		await rerunBtn.click();
+		expect(onChangeModel).toHaveBeenCalledTimes(1);
 		expect(onChangeModel).toHaveBeenCalledWith({ providerId: 'ollama' });
+		expect(onRerun).toHaveBeenCalledTimes(1);
+		await expect.element(rerunBtn).not.toHaveClass('pending');
 	});
 
-	it('shows This capture badge when overridden and resets to null when Default is selected', async () => {
+	it('shows This capture badge when overridden, resets to null on header Re-run OCR, and resets pending state on external updates', async () => {
 		const onChangeModel = vi.fn();
+		const onRerun = vi.fn();
 
-		await render(CapturePopover, {
+		const baseProps = {
 			group: makeGroup({
 				modelOverride: { providerId: 'onnx-worker', onnxPresetId: 'texify' }
 			}),
 			ocr: makeOcr(),
-			actions: makeActions({ onChangeModel })
-		});
+			actions: makeActions({ onChangeModel, onRerun })
+		};
+		const view = await render(CapturePopover, baseProps);
 
 		await expect.element(page.getByText('This capture', { exact: true })).toBeVisible();
 		const select = page.getByRole('combobox', { name: 'OCR model for this capture' });
+		const adjacentRerun = page.getByRole('button', { name: 'Re-run OCR with selected model' });
 		await expect.element(select).toHaveValue('onnx-worker:texify');
 
+		// Select Default ("") -> staged, not committed until Re-run OCR
 		await select.selectOptions('');
+		expect(onChangeModel).not.toHaveBeenCalled();
+		expect(onRerun).not.toHaveBeenCalled();
+		await expect.element(adjacentRerun).toHaveClass('pending');
+
+		// Header Re-run OCR commits null reset and calls onRerun
+		await page.getByRole('button', { name: 'Re-run OCR', exact: true }).click();
 		expect(onChangeModel).toHaveBeenCalledWith(null);
+		expect(onRerun).toHaveBeenCalledTimes(1);
+		await expect.element(adjacentRerun).not.toHaveClass('pending');
+
+		// Stage a model, then update group.modelOverride externally -> pending clears
+		await select.selectOptions('ollama');
+		await expect.element(adjacentRerun).toHaveClass('pending');
+		await view.rerender({
+			...baseProps,
+			group: makeGroup({ modelOverride: { providerId: 'byok' } })
+		});
+		await expect.element(select).toHaveValue('byok');
+		await expect.element(adjacentRerun).not.toHaveClass('pending');
+
+		// Stage a model, then change group.id externally -> pending clears
+		await select.selectOptions('ollama');
+		await expect.element(adjacentRerun).toHaveClass('pending');
+		await view.rerender({
+			...baseProps,
+			group: makeGroup({ id: 'cap-2', modelOverride: null })
+		});
+		await expect.element(select).toHaveValue('');
+		await expect.element(adjacentRerun).not.toHaveClass('pending');
+	});
+
+	it('disables the adjacent Re-run button while recognizing and stages selection without calling onChangeModel', async () => {
+		const onChangeModel = vi.fn();
+		const onRerun = vi.fn();
+
+		await render(CapturePopover, {
+			group: makeGroup({ isRecognizing: true }),
+			ocr: makeOcr(),
+			actions: makeActions({ onChangeModel, onRerun })
+		});
+
+		const select = page.getByRole('combobox', { name: 'OCR model for this capture' });
+		const rerunBtn = page.getByRole('button', { name: 'Re-run OCR with selected model' });
+		await expect.element(rerunBtn).toBeDisabled();
+
+		await select.selectOptions('ollama');
+		expect(onChangeModel).not.toHaveBeenCalled();
+		expect(onRerun).not.toHaveBeenCalled();
+		await expect.element(rerunBtn).toHaveClass('pending');
+		await expect.element(rerunBtn).toBeDisabled();
 	});
 
 	it('links progress element to status text and announces OCR errors assertively', async () => {
@@ -168,7 +245,10 @@ describe('CapturePopover model selector', () => {
 		await expect.element(page.getByText('Capture 2', { exact: true })).toBeVisible();
 		await expect.element(page.getByRole('group', { name: 'Capture 2 actions' })).toBeVisible();
 		await expect
-			.element(page.getByRole('button', { name: 'Re-run OCR for capture 2' }))
+			.element(page.getByRole('button', { name: 'Re-run OCR for capture 2', exact: true }))
+			.toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Re-run OCR for capture 2 with selected model' }))
 			.toBeVisible();
 		await expect
 			.element(page.getByRole('button', { name: 'Copy capture 2 for LLM' }))
