@@ -44,16 +44,6 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 		runner: 'pipeline',
 		dtype: 'q8',
 		sizeHint: '~240 MB'
-	},
-	{
-		id: 'nougat-latex',
-		modelId: 'onnx-community/nougat-latex-base-ONNX',
-		name: 'Nougat-LaTeX q8',
-		tagline: 'Apache-2.0',
-		label: 'Nougat-LaTeX q8 (~250 MB · Apache-2.0)',
-		runner: 'pipeline',
-		dtype: 'q8',
-		sizeHint: '~250 MB'
 	}
 ] as const;
 

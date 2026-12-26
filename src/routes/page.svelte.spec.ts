@@ -143,10 +143,10 @@ describe('+page.svelte', () => {
 		expect(document.activeElement).toBe(providerSelect.element());
 		await expect.element(providerSelect).toHaveValue('onnx-worker');
 		const pix2textRadio = page.getByRole('radio', { name: /Pix2Text MFR 1.5/ });
-		const nougatRadio = page.getByRole('radio', { name: /Nougat-LaTeX q8/ });
+		const texifyRadio = page.getByRole('radio', { name: /Texify q8/ });
 		await expect.element(pix2textRadio).toHaveAttribute('aria-checked', 'true');
-		await nougatRadio.click();
-		await expect.element(nougatRadio).toHaveAttribute('aria-checked', 'true');
+		await texifyRadio.click();
+		await expect.element(texifyRadio).toHaveAttribute('aria-checked', 'true');
 		await expect.element(page.getByRole('button', { name: 'Flush cache' })).toBeDisabled();
 		await page.getByRole('button', { name: 'Close settings' }).click();
 		expect(document.activeElement).toBe(settingsTrigger.element());

@@ -26,7 +26,7 @@ Mobile-first, ephemeral conversation-style UX for fast one-off math recognition:
 - **Svelte 5 Runes**: Compiler-enforced runes mode (`$state`, `$derived`, `$effect`, `$props`) with strict TypeScript (`strict: true`) and type-checked ESLint.
 - **Canvas2D Render Loop**: World/screen camera transforms, stroke smoothing, dirty-rect rendering, undo/redo history, and IndexedDB persistence (`deriv-scratchpad`) for strokes, images, and captures.
 - **Off-Main-Thread OCR**:
-  - **In-Browser ONNX (`onnx.worker.ts`)**: Runs small math OCR models (`Pix2Text MFR 1.5`, `Nougat LaTeX`) via `@huggingface/transformers` inside a dedicated Web Worker with browser cache persistence.
+  - **In-Browser ONNX (`onnx.worker.ts`)**: Runs small math OCR models (`Pix2Text MFR 1.5`, `FormulaNet`, `Texify q8`) via `@huggingface/transformers` inside a dedicated Web Worker with browser cache persistence.
   - **Local Ollama**: Direct browser-to-localhost requests against vision models (e.g., `qwen2.5vl`).
   - **BYOK (Gemini / OpenAI)**: Client-side API calls using keys stored strictly in `localStorage`.
 - **KaTeX Rendering**: Lazily loaded with bounded `maxSize`/`maxExpand` and `trust: false` for safe rendering of OCR output.
@@ -71,7 +71,6 @@ hf download strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage \
 # Other presets (optional):
 #   alephpi/FormulaNet
 #   Xenova/texify
-#   onnx-community/nougat-latex-base-ONNX
 ```
 
 To migrate an older `static/models/` folder without re-downloading:
