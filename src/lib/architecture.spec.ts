@@ -214,3 +214,41 @@ describe('KaTeX bundle isolation', () => {
 		}
 	});
 });
+
+describe('/simple isolation boundaries', () => {
+	const simpleDirs = [
+		path.join(SRC_DIR, 'routes/simple'),
+		path.join(SRC_LIB_DIR, 'simple'),
+		path.join(SRC_LIB_DIR, 'components/simple')
+	];
+	const forbiddenPrefixes = [
+		path.join(SRC_LIB_DIR, 'canvas') + path.sep,
+		path.join(SRC_LIB_DIR, 'workspace/storage.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-persistence-manager.ts')
+	];
+
+	it('keeps /simple free of Canvas2D and scratchpad persistence imports', () => {
+		const simpleFiles = simpleDirs.flatMap((dir) => collectSourceFiles(dir));
+		expect(simpleFiles.length).toBeGreaterThan(0);
+
+		const importRegex =
+			/(?:^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\))/gm;
+
+		for (const file of simpleFiles) {
+			const relPath = path.relative(REPO_ROOT, file);
+			const source = stripComments(readFileSync(file, 'utf8'));
+			for (const match of source.matchAll(importRegex)) {
+				const specifier = match[1] ?? match[2];
+				if (!specifier) continue;
+				const resolved = resolveInternalImport(file, specifier);
+				if (!resolved) continue;
+				for (const forbidden of forbiddenPrefixes) {
+					expect(
+						resolved.startsWith(forbidden) || resolved === forbidden,
+						`${relPath} must not import ${path.relative(REPO_ROOT, resolved)}`
+					).toBe(false);
+				}
+			}
+		}
+	});
+});
