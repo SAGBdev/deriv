@@ -461,6 +461,9 @@ export class CanvasController {
 		this.ui.removeImageFromSelection(id);
 		selectionModes.pruneActiveModes(this.runtime);
 		this.scheduleRender();
+		if (result.removedImageIds.length > 0) {
+			this.persistence.removeImages(result.removedImageIds);
+		}
 		this.persistence.schedulePersist();
 	};
 
@@ -480,11 +483,15 @@ export class CanvasController {
 			selectedImageIds: pasted.images.map((i) => i.id)
 		});
 		this.scheduleRender();
+		const imageEntries: Array<{ id: string; blob: Blob }> = [];
 		for (const img of pasted.images) {
 			const blob = this.doc.getImageBlob(img.id);
 			if (blob) {
-				this.persistence.persistImage(img.id, blob);
+				imageEntries.push({ id: img.id, blob });
 			}
+		}
+		if (imageEntries.length > 0) {
+			this.persistence.persistImages(imageEntries);
 		}
 		this.persistence.schedulePersist();
 	}
@@ -557,11 +564,15 @@ export class CanvasController {
 		this.ui.setSelection(result.prunedSelection);
 		selectionModes.pruneActiveModes(this.runtime);
 		this.scheduleRender();
+		const imageEntries: Array<{ id: string; blob: Blob }> = [];
 		for (const id of result.imageDiff.changedIds) {
 			const blob = this.doc.getImageBlob(id);
 			if (blob) {
-				this.persistence.persistImage(id, blob);
+				imageEntries.push({ id, blob });
 			}
+		}
+		if (imageEntries.length > 0) {
+			this.persistence.persistImages(imageEntries);
 		}
 		if (result.imageDiff.removedIds.length > 0) {
 			this.persistence.removeImages(result.imageDiff.removedIds);

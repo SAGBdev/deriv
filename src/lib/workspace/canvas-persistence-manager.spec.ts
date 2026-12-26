@@ -142,6 +142,34 @@ describe('CanvasPersistenceManager', () => {
 		]);
 	});
 
+	it('batches persistImages and removeImages into single queued tasks', async () => {
+		const saveImages = vi.fn(() => ['img-1', 'img-2']);
+		const deleteImages = vi.fn();
+		const manager = new CanvasPersistenceManager({
+			getState: () => makeSourceState(),
+			saveImages,
+			deleteImages
+		});
+
+		const blob1 = new Blob([new Uint8Array(8)], { type: 'image/webp' });
+		const blob2 = new Blob([new Uint8Array(16)], { type: 'image/webp' });
+		manager.persistImages([
+			{ id: 'img-1', blob: blob1 },
+			{ id: 'img-2', blob: blob2 }
+		]);
+		manager.removeImages(['img-3', 'img-4']);
+		await vi.waitFor(() => {
+			expect(deleteImages).toHaveBeenCalledTimes(1);
+		});
+
+		expect(saveImages).toHaveBeenCalledTimes(1);
+		expect(saveImages).toHaveBeenCalledWith([
+			{ id: 'img-1', blob: blob1 },
+			{ id: 'img-2', blob: blob2 }
+		]);
+		expect(deleteImages).toHaveBeenCalledWith(['img-3', 'img-4']);
+	});
+
 	it('cancels pending debounced saves on clearAllAndDeleteDatabase', async () => {
 		vi.useFakeTimers();
 		const saveState = vi.fn();

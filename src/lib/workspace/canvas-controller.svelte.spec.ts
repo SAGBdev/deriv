@@ -507,3 +507,25 @@ describe('CanvasController pointer cancellation (WCAG 2.5.2)', () => {
 		}
 	});
 });
+
+describe('CanvasController image persistence cleanup', () => {
+	it('deletes the image blob from storage on single-image deleteImage', async () => {
+		const deleteImagesSpy = vi.spyOn(storage, 'deleteCanvasImages').mockResolvedValue(undefined);
+		const controller = makeController();
+		const doc = getDoc(controller);
+		try {
+			doc.addImage({ id: 'img-del-1', rect: { x: 10, y: 10, width: 100, height: 80 } });
+			doc.setImageBlob('img-del-1', new Blob([new Uint8Array(64)], { type: 'image/webp' }));
+
+			controller.deleteImage('img-del-1');
+
+			await vi.waitFor(() => {
+				expect(deleteImagesSpy).toHaveBeenCalledWith(['img-del-1']);
+			});
+			expect(doc.images).toHaveLength(0);
+		} finally {
+			controller.dispose();
+			deleteImagesSpy.mockRestore();
+		}
+	});
+});

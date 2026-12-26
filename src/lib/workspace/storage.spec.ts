@@ -4,9 +4,11 @@ import {
 	clearCanvasState,
 	deleteCanvasDatabase,
 	deleteCanvasImage,
+	deleteCanvasImages,
 	loadCanvasState,
 	MAX_PERSISTED_SCREENSHOT_BYTES,
 	saveCanvasImage,
+	saveCanvasImages,
 	saveCanvasState,
 	type PersistedCaptureGroup
 } from './storage.ts';
@@ -54,6 +56,7 @@ function installMockIndexedDb(options?: { missingStores?: boolean }) {
 	]);
 	const txLog: TxLogEntry[] = [];
 	const deletedDbs: string[] = [];
+	const stats = { getAllCalls: 0, getAllKeysCalls: 0 };
 
 	const mockDb = {
 		objectStoreNames: {
@@ -69,33 +72,79 @@ function installMockIndexedDb(options?: { missingStores?: boolean }) {
 			const names = Array.isArray(storeNames) ? storeNames : [storeNames];
 			const entry: TxLogEntry = { storeNames: names, puts: [], deletes: [], clears: [] };
 			const ops: Array<() => void> = [];
+			let aborted = false;
+			let pendingReads = 0;
+			let finished = false;
+
+			const maybeComplete = () => {
+				if (finished || mode !== 'readwrite' || pendingReads > 0) return;
+				finished = true;
+				if (aborted) {
+					tx.onabort?.();
+					return;
+				}
+				txLog.push(entry);
+				for (const op of ops) op();
+				tx.oncomplete?.();
+			};
 
 			const tx = {
 				oncomplete: null as (() => void) | null,
 				onerror: null as (() => void) | null,
 				onabort: null as (() => void) | null,
+				abort() {
+					aborted = true;
+					maybeComplete();
+				},
 				objectStore(storeName: string) {
 					const map = stores.get(storeName);
 					if (!map) throw new Error(`Unknown store: ${storeName}`);
 					return {
 						get(key: string) {
+							pendingReads += 1;
 							const req = {
 								result: map.get(key),
 								error: null,
 								onsuccess: null as (() => void) | null,
 								onerror: null as (() => void) | null
 							};
-							queueMicrotask(() => req.onsuccess?.());
+							queueMicrotask(() => {
+								pendingReads -= 1;
+								req.onsuccess?.();
+								maybeComplete();
+							});
 							return req;
 						},
 						getAll() {
+							stats.getAllCalls += 1;
+							pendingReads += 1;
 							const req = {
 								result: [...map.values()],
 								error: null,
 								onsuccess: null as (() => void) | null,
 								onerror: null as (() => void) | null
 							};
-							queueMicrotask(() => req.onsuccess?.());
+							queueMicrotask(() => {
+								pendingReads -= 1;
+								req.onsuccess?.();
+								maybeComplete();
+							});
+							return req;
+						},
+						getAllKeys() {
+							stats.getAllKeysCalls += 1;
+							pendingReads += 1;
+							const req = {
+								result: [...map.keys()],
+								error: null,
+								onsuccess: null as (() => void) | null,
+								onerror: null as (() => void) | null
+							};
+							queueMicrotask(() => {
+								pendingReads -= 1;
+								req.onsuccess?.();
+								maybeComplete();
+							});
 							return req;
 						},
 						put(value: unknown, key?: string) {
@@ -116,11 +165,7 @@ function installMockIndexedDb(options?: { missingStores?: boolean }) {
 			};
 
 			if (mode === 'readwrite') {
-				queueMicrotask(() => {
-					txLog.push(entry);
-					for (const op of ops) op();
-					tx.oncomplete?.();
-				});
+				queueMicrotask(() => maybeComplete());
 			}
 
 			return tx;
@@ -158,7 +203,7 @@ function installMockIndexedDb(options?: { missingStores?: boolean }) {
 	};
 
 	vi.stubGlobal('indexedDB', mockIdb);
-	return { stores, txLog, deletedDbs, mockIdb, mockDb };
+	return { stores, txLog, stats, deletedDbs, mockIdb, mockDb };
 }
 
 describe('storage', () => {
@@ -333,5 +378,72 @@ describe('storage', () => {
 
 		await deleteCanvasDatabase();
 		expect(deletedDbs).toContain('deriv-scratchpad');
+	});
+
+	it('batches image saves and deletes in a single readwrite transaction with zero getAll scans after hydration', async () => {
+		const { stores, txLog, stats } = installMockIndexedDb();
+
+		// Pre-populate legacy image blob with no imageSizes metadata to verify one-time hydration
+		stores.get('images')?.set('legacy-1', makeBlob(1024));
+		expect(await saveCanvasImages([{ id: 'img-a', blob: makeBlob(2048) }])).toEqual(['img-a']);
+		expect(stats.getAllCalls).toBe(1);
+		expect(stores.get('state')?.get('imageSizes')).toEqual({
+			'legacy-1': 1024,
+			'img-a': 2048
+		});
+
+		// Subsequent batched save runs 1 readwrite tx and 0 getAll calls
+		txLog.length = 0;
+		stats.getAllCalls = 0;
+		const saved = await saveCanvasImages([
+			{ id: 'img-b', blob: makeBlob(4096) },
+			{ id: 'img-c', blob: makeBlob(8192) }
+		]);
+		expect(saved).toEqual(['img-b', 'img-c']);
+		expect(stats.getAllCalls).toBe(0);
+		expect(txLog).toHaveLength(1);
+		expect(txLog[0].storeNames).toEqual(['state', 'images']);
+		expect(stores.get('state')?.get('imageSizes')).toEqual({
+			'legacy-1': 1024,
+			'img-a': 2048,
+			'img-b': 4096,
+			'img-c': 8192
+		});
+
+		// Batched delete runs 1 readwrite tx and updates imageSizes
+		txLog.length = 0;
+		await deleteCanvasImages(['img-a', 'img-b']);
+		expect(txLog).toHaveLength(1);
+		expect(txLog[0].storeNames).toEqual(['state', 'images']);
+		expect(stores.get('images')?.has('img-a')).toBe(false);
+		expect(stores.get('images')?.has('img-b')).toBe(false);
+		expect(stores.get('state')?.get('imageSizes')).toEqual({
+			'legacy-1': 1024,
+			'img-c': 8192
+		});
+	});
+
+	it('sweeps orphaned blobs from IMAGES_STORE and reconciles imageSizes on loadCanvasState without getAll', async () => {
+		const { stores, stats } = installMockIndexedDb();
+		const liveBlob = makeBlob(256);
+		stores.get('images')?.set('img-live', liveBlob);
+		stores.get('images')?.set('img-orphan', makeBlob(512));
+		stores.get('state')?.set('imageSizes', { 'img-live': 256, 'img-orphan': 512 });
+		await saveCanvasState({
+			camera: { x: 0, y: 0, zoom: 1 },
+			strokes: [],
+			captures: [],
+			imageRefs: [{ id: 'img-live', rect: { x: 0, y: 0, width: 50, height: 50 } }]
+		});
+
+		stats.getAllCalls = 0;
+		const loaded = await loadCanvasState();
+		expect(stats.getAllCalls).toBe(0);
+		expect(stats.getAllKeysCalls).toBeGreaterThanOrEqual(1);
+		expect(loaded?.images).toEqual([
+			{ id: 'img-live', rect: { x: 0, y: 0, width: 50, height: 50 }, blob: liveBlob }
+		]);
+		expect(stores.get('images')?.has('img-orphan')).toBe(false);
+		expect(stores.get('state')?.get('imageSizes')).toEqual({ 'img-live': 256 });
 	});
 });

@@ -2,10 +2,11 @@ import { compressCanvasForStorage, decodeImageBlobToCanvas } from '#lib/canvas/e
 import type { Camera, Stroke } from '#lib/canvas/types.ts';
 import {
 	deleteCanvasDatabase,
-	deleteCanvasImage,
+	deleteCanvasImages,
 	loadCanvasState,
-	saveCanvasImage,
+	saveCanvasImages,
 	saveCanvasState,
+	type CanvasImageWriteEntry,
 	type PersistedCanvasState,
 	type PersistedCaptureGroup,
 	type SaveCanvasStateInput
@@ -32,7 +33,9 @@ export interface CanvasPersistenceDependencies {
 	debounceMs?: number;
 	saveState?: (snapshot: SaveCanvasStateInput) => Promise<void> | void;
 	saveImage?: (id: string, blob: Blob) => Promise<boolean> | boolean;
+	saveImages?: (entries: readonly CanvasImageWriteEntry[]) => Promise<string[]> | string[];
 	deleteImage?: (id: string) => Promise<void> | void;
+	deleteImages?: (ids: readonly string[]) => Promise<void> | void;
 	loadState?: () => Promise<PersistedCanvasState | null>;
 	deleteDatabase?: () => Promise<void>;
 	decodeImageBlob?: (blob: Blob) => Promise<HTMLCanvasElement>;
@@ -67,8 +70,10 @@ export class CanvasPersistenceManager {
 	private readonly getState: () => PersistenceSourceState;
 	private readonly debounceMs: number;
 	private readonly saveState: (snapshot: SaveCanvasStateInput) => Promise<void> | void;
-	private readonly saveImage: (id: string, blob: Blob) => Promise<boolean> | boolean;
-	private readonly deleteImage: (id: string) => Promise<void> | void;
+	private readonly saveImages: (
+		entries: readonly CanvasImageWriteEntry[]
+	) => Promise<string[]> | string[];
+	private readonly deleteImages: (ids: readonly string[]) => Promise<void> | void;
 	private readonly loadState: () => Promise<PersistedCanvasState | null>;
 	private readonly deleteDatabase: () => Promise<void>;
 	private readonly decodeImageBlob: (blob: Blob) => Promise<HTMLCanvasElement>;
@@ -77,8 +82,34 @@ export class CanvasPersistenceManager {
 		this.getState = deps.getState;
 		this.debounceMs = deps.debounceMs ?? DEFAULT_DEBOUNCE_MS;
 		this.saveState = deps.saveState ?? saveCanvasState;
-		this.saveImage = deps.saveImage ?? saveCanvasImage;
-		this.deleteImage = deps.deleteImage ?? deleteCanvasImage;
+		if (deps.saveImages) {
+			this.saveImages = deps.saveImages;
+		} else if (deps.saveImage) {
+			const saveOne = deps.saveImage;
+			this.saveImages = async (entries) => {
+				const saved: string[] = [];
+				for (const entry of entries) {
+					if (await saveOne(entry.id, entry.blob)) {
+						saved.push(entry.id);
+					}
+				}
+				return saved;
+			};
+		} else {
+			this.saveImages = saveCanvasImages;
+		}
+		if (deps.deleteImages) {
+			this.deleteImages = deps.deleteImages;
+		} else if (deps.deleteImage) {
+			const deleteOne = deps.deleteImage;
+			this.deleteImages = async (ids) => {
+				for (const id of ids) {
+					await deleteOne(id);
+				}
+			};
+		} else {
+			this.deleteImages = deleteCanvasImages;
+		}
 		this.loadState = deps.loadState ?? loadCanvasState;
 		this.deleteDatabase = deps.deleteDatabase ?? deleteCanvasDatabase;
 		this.decodeImageBlob = deps.decodeImageBlob ?? decodeImageBlobToCanvas;
@@ -116,8 +147,14 @@ export class CanvasPersistenceManager {
 	}
 
 	persistImage(id: string, blob: Blob): void {
+		this.persistImages([{ id, blob }]);
+	}
+
+	persistImages(entries: readonly CanvasImageWriteEntry[]): void {
+		if (entries.length === 0) return;
+		const copy = entries.map((entry) => ({ id: entry.id, blob: entry.blob }));
 		void this.enqueueWrite(async () => {
-			await this.saveImage(id, blob);
+			await this.saveImages(copy);
 		}).catch(() => {});
 	}
 
@@ -125,9 +162,7 @@ export class CanvasPersistenceManager {
 		if (ids.length === 0) return;
 		const copy = [...ids];
 		void this.enqueueWrite(async () => {
-			for (const id of copy) {
-				await this.deleteImage(id);
-			}
+			await this.deleteImages(copy);
 		}).catch(() => {});
 	}
 

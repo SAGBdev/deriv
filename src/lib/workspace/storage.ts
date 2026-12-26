@@ -7,9 +7,15 @@ const DB_VERSION = 1;
 const STATE_STORE = 'state';
 const IMAGES_STORE = 'images';
 const STATE_KEY = 'current';
+const IMAGE_SIZES_KEY = 'imageSizes';
 const SCHEMA_VERSION = 1;
 
 export const MAX_PERSISTED_SCREENSHOT_BYTES = 10 * 1024 * 1024;
+
+export interface CanvasImageWriteEntry {
+	id: string;
+	blob: Blob;
+}
 
 export interface PersistedCaptureGroup {
 	id: string;
@@ -243,12 +249,70 @@ function readReq(store: IDBObjectStore, key: IDBValidKey): Promise<unknown> {
 	});
 }
 
-function readAllReq(store: IDBObjectStore): Promise<unknown[]> {
+function readAllKeysReq(store: IDBObjectStore): Promise<IDBValidKey[]> {
 	return new Promise((resolve, reject) => {
-		const req = store.getAll();
+		const req = store.getAllKeys();
 		req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
-		req.onerror = () => reject(req.error ?? new Error('IndexedDB readAll failed'));
+		req.onerror = () => reject(req.error ?? new Error('IndexedDB getAllKeys failed'));
 	});
+}
+
+function parseImageSizes(value: unknown): Record<string, number> | null {
+	if (!isRecord(value) || Array.isArray(value)) return null;
+	const sizes: Record<string, number> = {};
+	for (const [key, size] of Object.entries(value)) {
+		if (!isFiniteNumber(size) || size < 0) return null;
+		sizes[key] = size;
+	}
+	return sizes;
+}
+
+function sumImageSizes(sizes: Readonly<Record<string, number>>): number {
+	let total = 0;
+	for (const size of Object.values(sizes)) {
+		total += size;
+	}
+	return total;
+}
+
+function sameImageSizes(
+	a: Readonly<Record<string, number>>,
+	b: Readonly<Record<string, number>>
+): boolean {
+	const aKeys = Object.keys(a);
+	const bKeys = Object.keys(b);
+	if (aKeys.length !== bKeys.length) return false;
+	for (const key of aKeys) {
+		if (a[key] !== b[key]) return false;
+	}
+	return true;
+}
+
+function hydrateImageSizesFromStore(
+	store: IDBObjectStore,
+	onReady: (sizes: Record<string, number>) => void,
+	onError: () => void
+): void {
+	const keysReq = store.getAllKeys();
+	keysReq.onerror = () => onError();
+	keysReq.onsuccess = () => {
+		const valuesReq = store.getAll();
+		valuesReq.onerror = () => onError();
+		valuesReq.onsuccess = () => {
+			const keys: unknown[] = Array.isArray(keysReq.result) ? keysReq.result : [];
+			const values: unknown[] = Array.isArray(valuesReq.result) ? valuesReq.result : [];
+			const hydrated: Record<string, number> = {};
+			const len = Math.min(keys.length, values.length);
+			for (let i = 0; i < len; i++) {
+				const key = keys[i];
+				const value = values[i];
+				if (typeof key === 'string' && typeof Blob !== 'undefined' && value instanceof Blob) {
+					hydrated[key] = value.size;
+				}
+			}
+			onReady(hydrated);
+		};
+	};
 }
 
 function runWriteTx(
@@ -287,15 +351,41 @@ export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 		}
 
 		const images: PersistedCanvasImage[] = [];
-		if (snapshot.imageRefs.length > 0) {
-			const imgStore = db.transaction(IMAGES_STORE, 'readonly').objectStore(IMAGES_STORE);
-			const blobs = await Promise.all(snapshot.imageRefs.map((ref) => readReq(imgStore, ref.id)));
-			for (let i = 0; i < snapshot.imageRefs.length; i++) {
-				const blob = blobs[i];
-				if (typeof Blob !== 'undefined' && blob instanceof Blob && blob.size > 0) {
-					images.push({ id: snapshot.imageRefs[i].id, rect: snapshot.imageRefs[i].rect, blob });
-				}
+		const referencedIds = new Set(snapshot.imageRefs.map((ref) => ref.id));
+		const liveSizes: Record<string, number> = {};
+		const stateReadStore = db.transaction(STATE_STORE, 'readonly').objectStore(STATE_STORE);
+		const imgReadStore = db.transaction(IMAGES_STORE, 'readonly').objectStore(IMAGES_STORE);
+
+		const [rawSizes, storedKeys, blobs] = await Promise.all([
+			readReq(stateReadStore, IMAGE_SIZES_KEY),
+			readAllKeysReq(imgReadStore),
+			snapshot.imageRefs.length > 0
+				? Promise.all(snapshot.imageRefs.map((ref) => readReq(imgReadStore, ref.id)))
+				: Promise.resolve<unknown[]>([])
+		]);
+
+		for (let i = 0; i < snapshot.imageRefs.length; i++) {
+			const blob = blobs[i];
+			const ref = snapshot.imageRefs[i];
+			if (typeof Blob !== 'undefined' && blob instanceof Blob && blob.size > 0) {
+				images.push({ id: ref.id, rect: ref.rect, blob });
+				liveSizes[ref.id] = blob.size;
 			}
+		}
+
+		const orphanKeys = storedKeys.filter(
+			(key): key is string => typeof key === 'string' && !referencedIds.has(key)
+		);
+		const parsedSizes = parseImageSizes(rawSizes);
+		const needsSizeReconcile = parsedSizes === null || !sameImageSizes(parsedSizes, liveSizes);
+		if (orphanKeys.length > 0 || needsSizeReconcile) {
+			await runWriteTx(db, [STATE_STORE, IMAGES_STORE], (tx) => {
+				const imgWriteStore = tx.objectStore(IMAGES_STORE);
+				for (const orphanKey of orphanKeys) {
+					imgWriteStore.delete(orphanKey);
+				}
+				tx.objectStore(STATE_STORE).put(liveSizes, IMAGE_SIZES_KEY);
+			});
 		}
 
 		return {
@@ -326,41 +416,127 @@ export async function saveCanvasState(snapshot: SaveCanvasStateInput): Promise<v
 	await runWriteTx(db, STATE_STORE, (tx) => tx.objectStore(STATE_STORE).put(record, STATE_KEY));
 }
 
-export async function saveCanvasImage(id: string, blob: Blob): Promise<boolean> {
-	if (
-		!id ||
-		typeof Blob === 'undefined' ||
-		!(blob instanceof Blob) ||
-		blob.size <= 0 ||
-		blob.size > MAX_PERSISTED_SCREENSHOT_BYTES
-	) {
-		return false;
-	}
-	const db = await openDb();
-	if (!db) return false;
+export async function saveCanvasImages(
+	entries: readonly CanvasImageWriteEntry[]
+): Promise<string[]> {
+	if (entries.length === 0 || typeof Blob === 'undefined') return [];
 
-	try {
-		const readStore = db.transaction(IMAGES_STORE, 'readonly').objectStore(IMAGES_STORE);
-		const [allEntries, existing] = await Promise.all([
-			readAllReq(readStore),
-			readReq(readStore, id)
-		]);
-		let totalBytes = 0;
-		for (const entry of allEntries) {
-			if (entry instanceof Blob) totalBytes += entry.size;
+	const deduped = new Map<string, Blob>();
+	for (const entry of entries) {
+		if (
+			!entry.id ||
+			!(entry.blob instanceof Blob) ||
+			entry.blob.size <= 0 ||
+			entry.blob.size > MAX_PERSISTED_SCREENSHOT_BYTES
+		) {
+			continue;
 		}
-		const existingBytes = existing instanceof Blob ? existing.size : 0;
-		if (totalBytes - existingBytes + blob.size > MAX_PERSISTED_SCREENSHOT_BYTES) return false;
-	} catch {
-		return false;
+		deduped.set(entry.id, entry.blob);
 	}
-	return runWriteTx(db, IMAGES_STORE, (tx) => tx.objectStore(IMAGES_STORE).put(blob, id));
+	if (deduped.size === 0) return [];
+
+	const db = await openDb();
+	if (!db) return [];
+
+	return new Promise<string[]>((resolve) => {
+		const savedIds: string[] = [];
+		try {
+			const tx = db.transaction([STATE_STORE, IMAGES_STORE], 'readwrite');
+			const stateStore = tx.objectStore(STATE_STORE);
+			const imgStore = tx.objectStore(IMAGES_STORE);
+
+			const applyBatch = (sizes: Record<string, number>, hydrated: boolean) => {
+				let totalBytes = sumImageSizes(sizes);
+				let dirty = hydrated;
+				for (const [id, blob] of deduped) {
+					const existingBytes = sizes[id] ?? 0;
+					if (totalBytes - existingBytes + blob.size > MAX_PERSISTED_SCREENSHOT_BYTES) {
+						continue;
+					}
+					totalBytes = totalBytes - existingBytes + blob.size;
+					sizes[id] = blob.size;
+					imgStore.put(blob, id);
+					savedIds.push(id);
+					dirty = true;
+				}
+				if (dirty) {
+					stateStore.put(sizes, IMAGE_SIZES_KEY);
+				}
+			};
+
+			const sizesReq = stateStore.get(IMAGE_SIZES_KEY);
+			sizesReq.onerror = () => {
+				try {
+					tx.abort();
+				} catch {
+					// Ignore abort errors
+				}
+			};
+			sizesReq.onsuccess = () => {
+				const parsed = parseImageSizes(sizesReq.result);
+				if (parsed !== null) {
+					applyBatch(parsed, false);
+				} else {
+					hydrateImageSizesFromStore(
+						imgStore,
+						(hydrated) => applyBatch(hydrated, true),
+						() => {
+							try {
+								tx.abort();
+							} catch {
+								// Ignore abort errors
+							}
+						}
+					);
+				}
+			};
+
+			tx.oncomplete = () => resolve(savedIds);
+			tx.onerror = () => resolve([]);
+			tx.onabort = () => resolve([]);
+		} catch {
+			resolve([]);
+		}
+	});
+}
+
+export async function saveCanvasImage(id: string, blob: Blob): Promise<boolean> {
+	const saved = await saveCanvasImages([{ id, blob }]);
+	return saved.includes(id);
+}
+
+export async function deleteCanvasImages(ids: readonly string[]): Promise<void> {
+	const uniqueIds = [...new Set(ids.filter(Boolean))];
+	if (uniqueIds.length === 0) return;
+	const db = await openDb();
+	if (!db) return;
+
+	await runWriteTx(db, [STATE_STORE, IMAGES_STORE], (tx) => {
+		const stateStore = tx.objectStore(STATE_STORE);
+		const imgStore = tx.objectStore(IMAGES_STORE);
+		for (const id of uniqueIds) {
+			imgStore.delete(id);
+		}
+		const sizesReq = stateStore.get(IMAGE_SIZES_KEY);
+		sizesReq.onsuccess = () => {
+			const parsed = parseImageSizes(sizesReq.result);
+			if (parsed === null) return;
+			let changed = false;
+			for (const id of uniqueIds) {
+				if (id in parsed) {
+					delete parsed[id];
+					changed = true;
+				}
+			}
+			if (changed) {
+				stateStore.put(parsed, IMAGE_SIZES_KEY);
+			}
+		};
+	});
 }
 
 export async function deleteCanvasImage(id: string): Promise<void> {
-	if (!id) return;
-	const db = await openDb();
-	if (db) await runWriteTx(db, IMAGES_STORE, (tx) => tx.objectStore(IMAGES_STORE).delete(id));
+	await deleteCanvasImages([id]);
 }
 
 export async function clearCanvasState(): Promise<void> {
