@@ -229,7 +229,9 @@ describe('storage', () => {
 		});
 
 		expect(mockIdb.open).toHaveBeenCalledWith('deriv-scratchpad', 1);
-		expect(stores.get('state')?.has('current')).toBe(true);
+		expect(stores.get('state')?.has('meta')).toBe(true);
+		expect(stores.get('state')?.has('strokes')).toBe(true);
+		expect(stores.get('state')?.has('current')).toBe(false);
 		expect(stores.get('images')?.get('img-1')).toBe(blob);
 
 		const loaded = await loadCanvasState();
@@ -266,25 +268,77 @@ describe('storage', () => {
 		]);
 	});
 
-	it('writes only state["current"] on saveCanvasState without touching image blobs', async () => {
+	it('writes meta and strokes atomically on full save and only meta when strokesDirty is false', async () => {
 		const { txLog, stores } = installMockIndexedDb();
 		const blob = makeBlob(128);
 		await saveCanvasImage('img-1', blob);
+		stores.get('state')?.set('current', { legacy: true });
 		txLog.length = 0;
 
-		await saveCanvasState({
-			camera: { x: 50, y: 60, zoom: 2 },
-			strokes: [makeStroke('s1')],
-			captures: [],
-			imageRefs: [{ id: 'img-1', rect: { x: 0, y: 0, width: 50, height: 50 } }]
-		});
+		await saveCanvasState(
+			{
+				camera: { x: 50, y: 60, zoom: 2 },
+				strokes: [makeStroke('s1')],
+				captures: [],
+				imageRefs: [{ id: 'img-1', rect: { x: 0, y: 0, width: 50, height: 50 } }]
+			},
+			{ strokesDirty: true }
+		);
 
 		expect(txLog).toHaveLength(1);
 		expect(txLog[0].storeNames).toEqual(['state']);
-		expect(txLog[0].puts).toEqual([{ store: 'state', key: 'current' }]);
-		expect(txLog[0].deletes).toEqual([]);
+		expect(txLog[0].puts).toEqual([
+			{ store: 'state', key: 'meta' },
+			{ store: 'state', key: 'strokes' }
+		]);
+		expect(txLog[0].deletes).toEqual([{ store: 'state', key: 'current' }]);
 		expect(txLog[0].clears).toEqual([]);
+		expect(stores.get('state')?.has('current')).toBe(false);
 		expect(stores.get('images')?.get('img-1')).toBe(blob);
+
+		// Metadata-only save does not touch state["strokes"] or IMAGES_STORE
+		txLog.length = 0;
+		await saveCanvasState(
+			{
+				camera: { x: 100, y: 120, zoom: 3 },
+				strokes: [],
+				captures: [],
+				imageRefs: [{ id: 'img-1', rect: { x: 0, y: 0, width: 50, height: 50 } }]
+			},
+			{ strokesDirty: false }
+		);
+		expect(txLog).toHaveLength(1);
+		expect(txLog[0].storeNames).toEqual(['state']);
+		expect(txLog[0].puts).toEqual([{ store: 'state', key: 'meta' }]);
+		expect(txLog[0].deletes).toEqual([]);
+		expect((stores.get('state')?.get('strokes') as { strokes: Stroke[] }).strokes).toEqual([
+			makeStroke('s1')
+		]);
+	});
+
+	it('falls back to loading legacy state["current"] when state["meta"] is absent', async () => {
+		const { stores } = installMockIndexedDb();
+		const blob = makeBlob(64);
+		const stroke = makeStroke('legacy-s1', 12);
+		const capture = makeCapture('legacy-c1');
+		stores.get('images')?.set('legacy-img', blob);
+		stores.get('state')?.set('current', {
+			schemaVersion: 1,
+			camera: { x: 4, y: 8, zoom: 1.25 },
+			strokes: [stroke],
+			captures: [capture],
+			imageRefs: [{ id: 'legacy-img', rect: { x: 1, y: 2, width: 30, height: 40 } }],
+			updatedAt: 999
+		});
+
+		const loaded = await loadCanvasState();
+		expect(loaded).toEqual({
+			camera: { x: 4, y: 8, zoom: 1.25 },
+			strokes: [stroke],
+			captures: [capture],
+			images: [{ id: 'legacy-img', rect: { x: 1, y: 2, width: 30, height: 40 }, blob }],
+			updatedAt: 999
+		});
 	});
 
 	it('saves and deletes individual images and enforces MAX_PERSISTED_SCREENSHOT_BYTES', async () => {

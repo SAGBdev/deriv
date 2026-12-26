@@ -6,7 +6,9 @@ const DB_NAME = 'deriv-scratchpad';
 const DB_VERSION = 1;
 const STATE_STORE = 'state';
 const IMAGES_STORE = 'images';
-const STATE_KEY = 'current';
+const LEGACY_STATE_KEY = 'current';
+const META_KEY = 'meta';
+const STROKES_KEY = 'strokes';
 const IMAGE_SIZES_KEY = 'imageSizes';
 const SCHEMA_VERSION = 1;
 
@@ -52,13 +54,21 @@ export interface SaveCanvasStateInput {
 	imageRefs: readonly PersistedImageRef[];
 }
 
-interface StoredWorkspaceSnapshot {
+export interface SaveCanvasStateOptions {
+	strokesDirty?: boolean;
+}
+
+interface StoredWorkspaceMeta {
 	schemaVersion: number;
 	camera: Camera;
-	strokes: Stroke[];
 	captures: PersistedCaptureGroup[];
 	imageRefs: PersistedImageRef[];
 	updatedAt: number;
+}
+
+interface StoredWorkspaceStrokes {
+	schemaVersion: number;
+	strokes: Stroke[];
 }
 
 let cachedDb: IDBDatabase | null = null;
@@ -84,13 +94,6 @@ function isValidRect(v: unknown): v is Rect {
 }
 
 const cloneRect = (r: Rect): Rect => ({ x: r.x, y: r.y, width: r.width, height: r.height });
-const cloneStroke = (s: Stroke): Stroke => ({
-	id: s.id,
-	color: s.color,
-	baseWidth: s.baseWidth,
-	bounds: cloneRect(s.bounds),
-	points: s.points.map((p) => ({ x: p.x, y: p.y, pressure: p.pressure }))
-});
 const cloneCapture = (g: PersistedCaptureGroup): PersistedCaptureGroup => ({
 	id: g.id,
 	rect: cloneRect(g.rect),
@@ -100,23 +103,8 @@ const cloneCapture = (g: PersistedCaptureGroup): PersistedCaptureGroup => ({
 	ocrNote: g.ocrNote
 });
 
-function parseSnapshot(value: unknown): StoredWorkspaceSnapshot | null {
-	if (!isRecord(value) || value.schemaVersion !== SCHEMA_VERSION) return null;
-	const { camera, strokes, captures, imageRefs, updatedAt } = value;
-	if (
-		!isRecord(camera) ||
-		!isFiniteNumber(camera.x) ||
-		!isFiniteNumber(camera.y) ||
-		!isFiniteNumber(camera.zoom) ||
-		camera.zoom <= 0 ||
-		!Array.isArray(strokes) ||
-		!Array.isArray(captures) ||
-		!Array.isArray(imageRefs)
-	) {
-		return null;
-	}
-
-	const validStrokes: Stroke[] = [];
+function parseStrokesArray(strokes: unknown): Stroke[] | null {
+	if (!Array.isArray(strokes)) return null;
 	for (const s of strokes) {
 		if (
 			!isRecord(s) ||
@@ -132,7 +120,23 @@ function parseSnapshot(value: unknown): StoredWorkspaceSnapshot | null {
 		) {
 			return null;
 		}
-		validStrokes.push(cloneStroke(s as unknown as Stroke));
+	}
+	return strokes as Stroke[];
+}
+
+function parseMeta(value: unknown): StoredWorkspaceMeta | null {
+	if (!isRecord(value) || value.schemaVersion !== SCHEMA_VERSION) return null;
+	const { camera, captures, imageRefs, updatedAt } = value;
+	if (
+		!isRecord(camera) ||
+		!isFiniteNumber(camera.x) ||
+		!isFiniteNumber(camera.y) ||
+		!isFiniteNumber(camera.zoom) ||
+		camera.zoom <= 0 ||
+		!Array.isArray(captures) ||
+		!Array.isArray(imageRefs)
+	) {
+		return null;
 	}
 
 	const validCaptures: PersistedCaptureGroup[] = [];
@@ -165,11 +169,24 @@ function parseSnapshot(value: unknown): StoredWorkspaceSnapshot | null {
 	return {
 		schemaVersion: SCHEMA_VERSION,
 		camera: { x: camera.x, y: camera.y, zoom: camera.zoom },
-		strokes: validStrokes,
 		captures: validCaptures,
 		imageRefs: validRefs,
 		updatedAt: isFiniteNumber(updatedAt) ? updatedAt : Date.now()
 	};
+}
+
+function parseStrokesRecord(value: unknown): Stroke[] | null {
+	if (value === undefined) return [];
+	if (!isRecord(value) || value.schemaVersion !== SCHEMA_VERSION) return null;
+	return parseStrokesArray(value.strokes);
+}
+
+function parseLegacySnapshot(value: unknown): (StoredWorkspaceMeta & { strokes: Stroke[] }) | null {
+	const meta = parseMeta(value);
+	if (!meta || !isRecord(value)) return null;
+	const strokes = parseStrokesArray(value.strokes);
+	if (!strokes) return null;
+	return { ...meta, strokes };
 }
 
 function closeQuietly(db: IDBDatabase): void {
@@ -338,26 +355,39 @@ export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 	if (!db) return null;
 
 	try {
-		const raw = await readReq(
-			db.transaction(STATE_STORE, 'readonly').objectStore(STATE_STORE),
-			STATE_KEY
-		);
-		if (raw === undefined) return null;
+		const stateReadStore = db.transaction(STATE_STORE, 'readonly').objectStore(STATE_STORE);
+		const [rawMeta, rawStrokes, rawLegacy, rawSizes] = await Promise.all([
+			readReq(stateReadStore, META_KEY),
+			readReq(stateReadStore, STROKES_KEY),
+			readReq(stateReadStore, LEGACY_STATE_KEY),
+			readReq(stateReadStore, IMAGE_SIZES_KEY)
+		]);
 
-		const snapshot = parseSnapshot(raw);
-		if (!snapshot) {
-			await clearCanvasState();
+		let snapshot: (StoredWorkspaceMeta & { strokes: Stroke[] }) | null = null;
+		if (rawMeta !== undefined) {
+			const meta = parseMeta(rawMeta);
+			const strokes = parseStrokesRecord(rawStrokes);
+			if (!meta || !strokes) {
+				await clearCanvasState();
+				return null;
+			}
+			snapshot = { ...meta, strokes };
+		} else if (rawLegacy !== undefined) {
+			snapshot = parseLegacySnapshot(rawLegacy);
+			if (!snapshot) {
+				await clearCanvasState();
+				return null;
+			}
+		} else {
 			return null;
 		}
 
 		const images: PersistedCanvasImage[] = [];
 		const referencedIds = new Set(snapshot.imageRefs.map((ref) => ref.id));
 		const liveSizes: Record<string, number> = {};
-		const stateReadStore = db.transaction(STATE_STORE, 'readonly').objectStore(STATE_STORE);
 		const imgReadStore = db.transaction(IMAGES_STORE, 'readonly').objectStore(IMAGES_STORE);
 
-		const [rawSizes, storedKeys, blobs] = await Promise.all([
-			readReq(stateReadStore, IMAGE_SIZES_KEY),
+		const [storedKeys, blobs] = await Promise.all([
 			readAllKeysReq(imgReadStore),
 			snapshot.imageRefs.length > 0
 				? Promise.all(snapshot.imageRefs.map((ref) => readReq(imgReadStore, ref.id)))
@@ -401,19 +431,36 @@ export async function loadCanvasState(): Promise<PersistedCanvasState | null> {
 	}
 }
 
-export async function saveCanvasState(snapshot: SaveCanvasStateInput): Promise<void> {
+export async function saveCanvasState(
+	snapshot: SaveCanvasStateInput,
+	options?: SaveCanvasStateOptions
+): Promise<void> {
 	const db = await openDb();
 	if (!db) return;
 
-	const record: StoredWorkspaceSnapshot = {
+	const strokesDirty = options?.strokesDirty ?? true;
+	const metaRecord: StoredWorkspaceMeta = {
 		schemaVersion: SCHEMA_VERSION,
 		camera: { x: snapshot.camera.x, y: snapshot.camera.y, zoom: snapshot.camera.zoom },
-		strokes: snapshot.strokes.map(cloneStroke),
 		captures: snapshot.captures.map(cloneCapture),
 		imageRefs: snapshot.imageRefs.map((ref) => ({ id: ref.id, rect: cloneRect(ref.rect) })),
 		updatedAt: Date.now()
 	};
-	await runWriteTx(db, STATE_STORE, (tx) => tx.objectStore(STATE_STORE).put(record, STATE_KEY));
+	const strokesRecord: StoredWorkspaceStrokes | null = strokesDirty
+		? {
+				schemaVersion: SCHEMA_VERSION,
+				strokes: snapshot.strokes as Stroke[]
+			}
+		: null;
+
+	await runWriteTx(db, STATE_STORE, (tx) => {
+		const stateStore = tx.objectStore(STATE_STORE);
+		stateStore.put(metaRecord, META_KEY);
+		if (strokesRecord !== null) {
+			stateStore.put(strokesRecord, STROKES_KEY);
+			stateStore.delete(LEGACY_STATE_KEY);
+		}
+	});
 }
 
 export async function saveCanvasImages(

@@ -138,6 +138,7 @@ export class CanvasController {
 			getState: () => ({
 				camera: this.ui.camera,
 				strokes: this.doc.strokes,
+				strokesVersion: this.doc.strokesVersion,
 				images: this.doc.images,
 				captureGroups: this.doc.captureGroups
 			})

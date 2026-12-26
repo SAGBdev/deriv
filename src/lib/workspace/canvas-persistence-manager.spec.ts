@@ -170,6 +170,66 @@ describe('CanvasPersistenceManager', () => {
 		expect(deleteImages).toHaveBeenCalledWith(['img-3', 'img-4']);
 	});
 
+	it('sends strokesDirty: false for metadata-only saves and coalesces overlapping queued state writes', async () => {
+		const calls: Array<{ cameraX: number; strokesDirty?: boolean; strokeCount: number }> = [];
+		let releaseFirst!: () => void;
+		const firstGate = new Promise<void>((resolve) => {
+			releaseFirst = resolve;
+		});
+		const state = makeSourceState({ strokesVersion: 1 });
+		const manager = new CanvasPersistenceManager({
+			getState: () => state,
+			saveState: async (snapshot, options) => {
+				calls.push({
+					cameraX: snapshot.camera.x,
+					strokesDirty: options?.strokesDirty,
+					strokeCount: snapshot.strokes.length
+				});
+				if (calls.length === 1) {
+					await firstGate;
+				}
+			}
+		});
+
+		// First write (in-flight): always dirty
+		manager.schedulePersist();
+		manager.flush();
+
+		// Overlapping dirty stroke write followed by two metadata-only pans coalesce into 1 follow-up
+		state.strokes = [makeStroke('s1'), makeStroke('s2')];
+		state.strokesVersion = 2;
+		state.camera = { x: 20, y: 0, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+
+		state.camera = { x: 30, y: 0, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+
+		state.camera = { x: 40, y: 0, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+
+		releaseFirst();
+		await vi.waitFor(() => {
+			expect(calls).toHaveLength(2);
+		});
+
+		expect(calls).toEqual([
+			{ cameraX: 10, strokesDirty: true, strokeCount: 1 },
+			{ cameraX: 40, strokesDirty: true, strokeCount: 2 }
+		]);
+
+		// Next save with unchanged strokesVersion marks strokesDirty: false and sends empty strokes
+		state.camera = { x: 99, y: 0, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+		await vi.waitFor(() => {
+			expect(calls).toHaveLength(3);
+		});
+		expect(calls[2]).toEqual({ cameraX: 99, strokesDirty: false, strokeCount: 0 });
+	});
+
 	it('cancels pending debounced saves on clearAllAndDeleteDatabase', async () => {
 		vi.useFakeTimers();
 		const saveState = vi.fn();

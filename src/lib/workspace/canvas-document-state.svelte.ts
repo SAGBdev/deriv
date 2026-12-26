@@ -132,6 +132,7 @@ export class CanvasDocumentState {
 	private copiedCaptures: CopiedCaptureBundle | null = null;
 	private readonly imageBlobs: Record<string, Blob | undefined> = {};
 	baseSceneVersion = 0;
+	strokesVersion = 0;
 
 	readonly captureById = $derived(new SvelteMap(this.captureGroups.map((g) => [g.id, g])));
 	readonly hasContent = $derived(
@@ -145,6 +146,7 @@ export class CanvasDocumentState {
 	setStrokes(nextStrokes: Stroke[], bumpScene = true): void {
 		this._strokes = nextStrokes;
 		this.strokeCount = nextStrokes.length;
+		this.strokesVersion += 1;
 		if (bumpScene) {
 			this.baseSceneVersion += 1;
 		}
@@ -153,20 +155,25 @@ export class CanvasDocumentState {
 	addStroke(stroke: Stroke): void {
 		this._strokes.push(stroke);
 		this.strokeCount = this._strokes.length;
+		this.strokesVersion += 1;
 	}
 
 	appendStrokes(strokes: readonly Stroke[]): void {
 		if (strokes.length === 0) return;
 		this._strokes.push(...strokes);
 		this.strokeCount = this._strokes.length;
+		this.strokesVersion += 1;
 	}
 
 	removeStrokesByIds(ids: Readonly<Record<string, true>>, bumpScene = true): void {
 		const prevLen = this._strokes.length;
 		this._strokes = this._strokes.filter((s) => !ids[s.id]);
 		this.strokeCount = this._strokes.length;
-		if (bumpScene && this._strokes.length !== prevLen) {
-			this.baseSceneVersion += 1;
+		if (this._strokes.length !== prevLen) {
+			this.strokesVersion += 1;
+			if (bumpScene) {
+				this.baseSceneVersion += 1;
+			}
 		}
 	}
 
@@ -180,6 +187,7 @@ export class CanvasDocumentState {
 			}
 		}
 		if (changed) {
+			this.strokesVersion += 1;
 			this.baseSceneVersion += 1;
 		}
 	}
@@ -188,8 +196,11 @@ export class CanvasDocumentState {
 		const removedIds = this._strokes.map((s) => s.id);
 		this._strokes = [];
 		this.strokeCount = 0;
-		if (bumpScene && removedIds.length > 0) {
-			this.baseSceneVersion += 1;
+		if (removedIds.length > 0) {
+			this.strokesVersion += 1;
+			if (bumpScene) {
+				this.baseSceneVersion += 1;
+			}
 		}
 		return removedIds;
 	}
