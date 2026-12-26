@@ -367,6 +367,8 @@
 	}
 
 	.pan-btn {
+		inline-size: 100%;
+		block-size: 100%;
 		border-radius: var(--md-sys-shape-corner-extra-small);
 	}
 

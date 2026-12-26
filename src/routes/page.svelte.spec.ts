@@ -513,6 +513,18 @@ describe('+page.svelte', () => {
 		});
 		await expect.element(reopenOne).toBeVisible();
 		expect(reopenOne.element().textContent?.trim()).toBe('2');
+		const panPadRect = document.querySelector('.pan-controls')!.getBoundingClientRect();
+		const panUpRect = document.querySelector('.pan-up')!.getBoundingClientRect();
+		const panDownRect = document.querySelector('.pan-down')!.getBoundingClientRect();
+		const panLeftRect = document.querySelector('.pan-left')!.getBoundingClientRect();
+		const panRightRect = document.querySelector('.pan-right')!.getBoundingClientRect();
+		expect(Math.round(panUpRect.top - panPadRect.top)).toBe(
+			Math.round(panPadRect.bottom - panDownRect.bottom)
+		);
+		expect(Math.round(panLeftRect.left - panPadRect.left)).toBe(
+			Math.round(panPadRect.right - panRightRect.right)
+		);
+
 		const reopenStageRect = document.querySelector('.canvas-stage')!.getBoundingClientRect();
 		const reopenRect = reopenOne.element().getBoundingClientRect();
 		expect(reopenRect.top - reopenStageRect.top).toBeGreaterThanOrEqual(10);
