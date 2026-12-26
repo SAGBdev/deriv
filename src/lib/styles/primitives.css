@@ -134,6 +134,42 @@
 		color: var(--md-sys-color-error);
 	}
 
+	/* --- Compact inline floating-toolbar controls ------------------------- */
+	.ui-inline-panel {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--md-sys-space-1);
+		padding: var(--md-sys-space-2);
+		font-size: var(--text-xs);
+		color: var(--md-sys-color-on-surface);
+	}
+
+	.ui-inline-btn {
+		inline-size: 1.625rem;
+		block-size: 1.625rem;
+		border-color: var(--md-sys-color-outline);
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-surface);
+	}
+
+	.ui-inline-btn:hover:not(:disabled, [aria-disabled='true']) {
+		background: var(--md-sys-color-surface-container-high);
+		border-color: var(--md-sys-color-outline-strong);
+	}
+
+	.ui-inline-done-btn {
+		min-block-size: 1.625rem;
+		border-radius: var(--md-sys-shape-corner-extra-small);
+		background: var(--md-sys-color-surface-container-high);
+		padding-block: var(--md-sys-space-0-5);
+		padding-inline: var(--md-sys-space-2);
+	}
+
+	.ui-inline-done-btn:hover:not(:disabled, [aria-disabled='true']) {
+		background: var(--md-sys-color-surface);
+		border-color: var(--md-sys-color-outline-strong);
+	}
+
 	/* --- Joined icon-button bars & segmented controls --------------------- */
 	.ui-btn-group {
 		display: inline-flex;

@@ -115,13 +115,16 @@ describe('SimpleTurnCard model selection and rerun', () => {
 		await page.getByLabelText('Model for recognition 1').selectOptions('ollama');
 		expect(onRerun).not.toHaveBeenCalled();
 
-		await page.getByRole('button', { name: 'Rerun recognition 1' }).click();
+		const rerunBtn = page.getByRole('button', { name: 'Rerun recognition 1' });
+		await expect.element(rerunBtn).toHaveClass('pending');
+		await rerunBtn.click();
 		expect(onRerun).toHaveBeenCalledTimes(1);
 		expect(onRerun).toHaveBeenCalledWith('turn-1', { providerId: 'ollama' });
+		await expect.element(rerunBtn).not.toHaveClass('pending');
 
 		// Clicking Rerun again with no new pending selection calls onRerun(turn.id) only
 		onRerun.mockClear();
-		await page.getByRole('button', { name: 'Rerun recognition 1' }).click();
+		await rerunBtn.click();
 		expect(onRerun).toHaveBeenCalledTimes(1);
 		expect(onRerun).toHaveBeenCalledWith('turn-1');
 	});

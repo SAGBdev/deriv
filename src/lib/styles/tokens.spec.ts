@@ -312,6 +312,15 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 		checkRules('styles/primitives.css', PRIMITIVES_CSS, [
 			['.ui-btn', '--md-sys-color-outline'],
 			['.ui-btn:hover:not(:disabled)', '--md-sys-color-outline-strong'],
+			['.ui-inline-btn', '--md-sys-color-outline'],
+			[
+				".ui-inline-btn:hover:not(:disabled, [aria-disabled='true'])",
+				'--md-sys-color-outline-strong'
+			],
+			[
+				".ui-inline-done-btn:hover:not(:disabled, [aria-disabled='true'])",
+				'--md-sys-color-outline-strong'
+			],
 			['.ui-input', '--md-sys-color-outline'],
 			['.ui-input:hover', '--md-sys-color-outline-strong'],
 			['.ui-segmented', '--md-sys-color-outline'],
@@ -351,9 +360,14 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			],
 			'components/workspace/CaptureTabBar.svelte': [
 				['.capture-tab', '--md-sys-color-outline'],
-				['.capture-tab:hover:not(.selected, .error)', '--md-sys-color-outline-strong'],
-				['.inline-btn', '--md-sys-color-outline'],
-				['.inline-btn:hover', '--md-sys-color-outline-strong']
+				['.capture-tab:hover:not(.selected, .error)', '--md-sys-color-outline-strong']
+			],
+			'components/workspace/ImageTabBar.svelte': [
+				['.image-tab', '--md-sys-color-outline'],
+				['.image-tab:hover:not(.selected)', '--md-sys-color-outline-strong']
+			],
+			'components/workspace/DraftCaptureControls.svelte': [
+				['.inline-primary-btn', '--md-sys-color-secondary']
 			],
 			'components/workspace/InspectorPanel.svelte': [
 				['.outline-item', '--md-sys-color-outline'],
@@ -404,7 +418,10 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			'components/ocr/OcrSettingsPanel.svelte': ['flush-cache-btn'],
 			'components/ui/ConfirmDialog.svelte': ['confirm-cancel-btn'],
 			'components/workspace/CanvasStage.svelte': ['sample-dock-btn'],
+			'components/workspace/CapturePopover.svelte': ['model-rerun-btn'],
 			'components/workspace/CaptureTabBar.svelte': ['inline-done-btn'],
+			'components/workspace/DraftCaptureControls.svelte': ['inline-done-btn', 'inline-primary-btn'],
+			'components/workspace/ImageTabBar.svelte': ['inline-done-btn'],
 			'components/workspace/InspectorPanel.svelte': ['inspector-reopen'],
 			'components/simple/SimpleHeader.svelte': ['canvas-link', 'model-pill'],
 			'components/simple/SimpleComposer.svelte': ['composer-btn'],

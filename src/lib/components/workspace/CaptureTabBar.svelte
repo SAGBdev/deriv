@@ -175,13 +175,13 @@
 
 				{#if isMoving}
 					<div
-						class="ui-panel inline-panel move-panel"
+						class="ui-panel ui-inline-panel inline-panel move-panel"
 						role="group"
 						aria-label={`Move capture ${index} controls`}
 					>
 						<button
 							type="button"
-							class="ui-btn-icon inline-btn"
+							class="ui-btn-icon ui-inline-btn inline-btn"
 							onclick={() => actions.onNudgeCapture?.(group.id, 0, -24)}
 							aria-label={`Move capture ${index} up`}
 							title="Move up (ArrowUp)"
@@ -190,7 +190,7 @@
 						</button>
 						<button
 							type="button"
-							class="ui-btn-icon inline-btn"
+							class="ui-btn-icon ui-inline-btn inline-btn"
 							onclick={() => actions.onNudgeCapture?.(group.id, 0, 24)}
 							aria-label={`Move capture ${index} down`}
 							title="Move down (ArrowDown)"
@@ -199,7 +199,7 @@
 						</button>
 						<button
 							type="button"
-							class="ui-btn-icon inline-btn"
+							class="ui-btn-icon ui-inline-btn inline-btn"
 							onclick={() => actions.onNudgeCapture?.(group.id, -24, 0)}
 							aria-label={`Move capture ${index} left`}
 							title="Move left (ArrowLeft)"
@@ -208,7 +208,7 @@
 						</button>
 						<button
 							type="button"
-							class="ui-btn-icon inline-btn"
+							class="ui-btn-icon ui-inline-btn inline-btn"
 							onclick={() => actions.onNudgeCapture?.(group.id, 24, 0)}
 							aria-label={`Move capture ${index} right`}
 							title="Move right (ArrowRight)"
@@ -217,7 +217,7 @@
 						</button>
 						<button
 							type="button"
-							class="ui-btn ui-btn-sm inline-done-btn"
+							class="ui-btn ui-btn-sm ui-inline-done-btn inline-done-btn"
 							onclick={() => handleExitMoveMode(group.id)}
 							aria-label={`Done moving capture ${index}`}
 						>
@@ -308,38 +308,5 @@
 
 	.capture-tab.error :global(.toggle-capture-btn) {
 		color: var(--md-sys-color-error);
-	}
-
-	.inline-panel {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--md-sys-space-1);
-		padding: var(--md-sys-space-2);
-		font-size: var(--text-xs);
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.inline-btn {
-		inline-size: 1.625rem;
-		block-size: 1.625rem;
-		border-color: var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-extra-small);
-		background: var(--md-sys-color-surface);
-	}
-
-	.inline-btn:hover {
-		background: var(--md-sys-color-surface-container-high);
-		border-color: var(--md-sys-color-outline-strong);
-	}
-
-	.inline-done-btn {
-		border-radius: var(--md-sys-shape-corner-extra-small);
-		background: var(--md-sys-color-surface-container-high);
-		padding-block: var(--md-sys-space-0-5);
-		padding-inline: var(--md-sys-space-2);
-	}
-
-	.inline-done-btn:hover {
-		background: var(--md-sys-color-surface);
 	}
 </style>

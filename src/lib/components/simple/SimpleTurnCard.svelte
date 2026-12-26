@@ -51,14 +51,13 @@
 	const committedModelValue = $derived(
 		turn.modelOverride ? serializeModelSelection(turn.modelOverride) : activeModelValue
 	);
-	let pendingModelValue = $state<string | null>(null);
-	const selectedModelValue = $derived(pendingModelValue ?? committedModelValue);
-
-	$effect(() => {
+	let pendingModelValue = $derived.by<string | null>(() => {
 		void turn.id;
 		void committedModelValue;
-		pendingModelValue = null;
+		return null;
 	});
+	const selectedModelValue = $derived(pendingModelValue ?? committedModelValue);
+	const hasPendingModel = $derived(pendingModelValue !== null);
 
 	const progressPercent = $derived.by(() => {
 		const raw = turn.progress?.progress;
@@ -386,11 +385,17 @@
 						/>
 						<button
 							type="button"
-							class="ui-btn ui-btn-sm action-btn icon-only"
+							class={[
+								'ui-btn',
+								'ui-btn-sm',
+								'action-btn',
+								'icon-only',
+								{ pending: hasPendingModel }
+							]}
 							{@attach focusRegistry?.attach('simple-turn-action', turn.id)}
 							onclick={handleRerun}
 							aria-label="Rerun recognition {index}"
-							title="Rerun"
+							title={hasPendingModel ? 'Apply selected model and rerun' : 'Rerun'}
 						>
 							<Icon name="refresh-cw" size={14} />
 						</button>
@@ -654,6 +659,18 @@
 	.action-btn.active {
 		background: var(--md-sys-color-primary-container);
 		border-color: var(--md-sys-color-outline);
+	}
+
+	.action-btn.pending {
+		background: var(--md-sys-color-primary);
+		border-color: var(--md-sys-color-primary);
+		color: var(--md-sys-color-on-primary);
+	}
+
+	.action-btn.pending:hover:not(:disabled) {
+		background: var(--md-sys-color-primary);
+		border-color: var(--md-sys-color-primary);
+		opacity: 0.9;
 	}
 
 	.action-btn.danger:hover:not(:disabled) {

@@ -53,14 +53,14 @@
 	onpointerdown={(e) => e.stopPropagation()}
 >
 	<div
-		class="ui-panel inline-panel draft-panel"
+		class="ui-panel ui-inline-panel inline-panel draft-panel"
 		role="group"
 		aria-label="Draft capture box controls"
 	>
 		<div class="control-cluster" role="group" aria-label="Move capture box">
 			<button
 				type="button"
-				class="ui-btn-icon inline-btn"
+				class="ui-btn-icon ui-inline-btn inline-btn"
 				onclick={() => onNudge(0, -STEP_PX)}
 				aria-label="Move capture box up"
 				title="Move up (ArrowUp)"
@@ -69,7 +69,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon inline-btn"
+				class="ui-btn-icon ui-inline-btn inline-btn"
 				onclick={() => onNudge(0, STEP_PX)}
 				aria-label="Move capture box down"
 				title="Move down (ArrowDown)"
@@ -78,7 +78,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon inline-btn"
+				class="ui-btn-icon ui-inline-btn inline-btn"
 				onclick={() => onNudge(-STEP_PX, 0)}
 				aria-label="Move capture box left"
 				title="Move left (ArrowLeft)"
@@ -87,7 +87,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon inline-btn"
+				class="ui-btn-icon ui-inline-btn inline-btn"
 				onclick={() => onNudge(STEP_PX, 0)}
 				aria-label="Move capture box right"
 				title="Move right (ArrowRight)"
@@ -101,7 +101,7 @@
 		<div class="control-cluster" role="group" aria-label="Resize capture box">
 			<button
 				type="button"
-				class="ui-btn-icon inline-btn resize-btn"
+				class="ui-btn-icon ui-inline-btn inline-btn resize-btn"
 				onclick={() => onResize(-STEP_PX, 0)}
 				aria-label="Narrower capture box"
 				title="Narrower (Shift+ArrowLeft)"
@@ -110,7 +110,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon inline-btn resize-btn"
+				class="ui-btn-icon ui-inline-btn inline-btn resize-btn"
 				onclick={() => onResize(STEP_PX, 0)}
 				aria-label="Wider capture box"
 				title="Wider (Shift+ArrowRight)"
@@ -119,7 +119,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon inline-btn resize-btn"
+				class="ui-btn-icon ui-inline-btn inline-btn resize-btn"
 				onclick={() => onResize(0, -STEP_PX)}
 				aria-label="Shorter capture box"
 				title="Shorter (Shift+ArrowUp)"
@@ -128,7 +128,7 @@
 			</button>
 			<button
 				type="button"
-				class="ui-btn-icon inline-btn resize-btn"
+				class="ui-btn-icon ui-inline-btn inline-btn resize-btn"
 				onclick={() => onResize(0, STEP_PX)}
 				aria-label="Taller capture box"
 				title="Taller (Shift+ArrowDown)"
@@ -151,7 +151,7 @@
 		</button>
 		<button
 			type="button"
-			class="ui-btn ui-btn-sm inline-done-btn"
+			class="ui-btn ui-btn-sm ui-inline-done-btn inline-done-btn"
 			onclick={onCancel}
 			aria-label="Cancel draft capture box"
 			title="Cancel (Escape)"
@@ -172,13 +172,7 @@
 	}
 
 	.inline-panel {
-		display: inline-flex;
 		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--md-sys-space-1);
-		padding: var(--md-sys-space-2);
-		font-size: var(--text-xs);
-		color: var(--md-sys-color-on-surface);
 		max-inline-size: calc(100vw - var(--md-sys-space-4));
 	}
 
@@ -197,41 +191,29 @@
 	}
 
 	.inline-btn {
-		min-inline-size: 1.625rem;
-		min-block-size: 1.625rem;
 		padding-inline: var(--md-sys-space-1);
-		border-color: var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-extra-small);
-		background: var(--md-sys-color-surface);
 		font-size: var(--text-xs);
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 		line-height: var(--leading-tight);
 	}
 
-	.inline-btn:hover {
-		background: var(--md-sys-color-surface-container-high);
-		border-color: var(--md-sys-color-outline-strong);
-	}
-
 	.resize-btn {
 		inline-size: auto;
 		block-size: auto;
+		min-inline-size: 1.625rem;
+		min-block-size: 1.625rem;
 		padding-block: var(--md-sys-space-0-5);
 		padding-inline: var(--md-sys-space-1-5);
 		white-space: nowrap;
 	}
 
-	.inline-primary-btn,
-	.inline-done-btn {
+	.inline-primary-btn {
 		min-inline-size: 24px;
 		min-block-size: 1.625rem;
 		border-radius: var(--md-sys-shape-corner-extra-small);
 		padding-block: var(--md-sys-space-0-5);
 		padding-inline: var(--md-sys-space-2);
-	}
-
-	.inline-primary-btn {
 		border-color: var(--md-sys-color-secondary);
 		background: var(--md-sys-color-secondary);
 		color: var(--md-sys-color-on-secondary);
@@ -242,14 +224,5 @@
 		background: var(--md-sys-color-secondary);
 		border-color: var(--md-sys-color-secondary);
 		opacity: 0.9;
-	}
-
-	.inline-done-btn {
-		background: var(--md-sys-color-surface-container-high);
-	}
-
-	.inline-done-btn:hover {
-		background: var(--md-sys-color-surface);
-		border-color: var(--md-sys-color-outline-strong);
 	}
 </style>
