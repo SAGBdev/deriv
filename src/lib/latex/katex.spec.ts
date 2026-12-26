@@ -6,12 +6,11 @@ import {
 	KATEX_MAX_SIZE,
 	KATEX_RENDER_OPTIONS,
 	loadKatex,
-	renderKatexResultSync,
-	renderKatexSync
+	renderKatexResultSync
 } from './katex.ts';
 
-describe('renderKatexSync', () => {
-	it('configures bounded maxSize, maxExpand, and trust: false', () => {
+describe('renderKatexResultSync', () => {
+	it('configures bounded maxSize, maxExpand, errorColor, and trust: false', () => {
 		expect(KATEX_RENDER_OPTIONS.errorColor).toBe('var(--md-sys-color-error)');
 		expect(KATEX_RENDER_OPTIONS.trust).toBe(false);
 		expect(KATEX_RENDER_OPTIONS.maxSize).toBe(KATEX_MAX_SIZE);
@@ -21,21 +20,22 @@ describe('renderKatexSync', () => {
 		expect(KATEX_RENDER_OPTIONS.maxExpand).toBeGreaterThan(0);
 	});
 
-	it('returns empty string for empty or whitespace input', () => {
-		expect(renderKatexSync('')).toBe('');
-		expect(renderKatexSync('   \n  ')).toBe('');
+	it('returns empty result for empty or whitespace input', () => {
+		expect(renderKatexResultSync('')).toEqual({ html: '', error: null });
+		expect(renderKatexResultSync('   \n  ')).toEqual({ html: '', error: null });
 	});
 
 	it('lazily loads KaTeX and supports sync rendering', async () => {
 		await loadKatex();
 		expect(isKatexLoaded()).toBe(true);
-		const syncHtml = renderKatexSync('\\int_0^1 x^2 dx');
-		expect(syncHtml).toContain('katex');
+		const syncResult = renderKatexResultSync('\\int_0^1 x^2 dx');
+		expect(syncResult?.error).toBeNull();
+		expect(syncResult?.html).toContain('katex');
 	});
 
 	it('clamps oversized \\rule dimensions to maxSize', async () => {
 		await loadKatex();
-		const rawHtml = renderKatexSync('\\rule{100000em}{100000em}') ?? '';
+		const rawHtml = renderKatexResultSync('\\rule{100000em}{100000em}')?.html ?? '';
 		const rawWidthEm = Number(rawHtml.match(/width:([0-9.]+)em/)?.[1] ?? 0);
 		const rawHeightEm = Number(rawHtml.match(/height:([0-9.]+)em/)?.[1] ?? 0);
 		expect(rawWidthEm).toBeGreaterThan(0);
@@ -43,7 +43,8 @@ describe('renderKatexSync', () => {
 		expect(rawWidthEm).toBeLessThanOrEqual(KATEX_MAX_SIZE);
 		expect(rawHeightEm).toBeLessThanOrEqual(KATEX_MAX_SIZE);
 
-		const ocrHtml = renderKatexSync(cleanLatexOutput('$$\\rule{100000em}{100000em}$$')) ?? '';
+		const ocrHtml =
+			renderKatexResultSync(cleanLatexOutput('$$\\rule{100000em}{100000em}$$'))?.html ?? '';
 		const ocrWidthEm = Number(ocrHtml.match(/width:([0-9.]+)em/)?.[1] ?? 0);
 		const ocrHeightEm = Number(ocrHtml.match(/height:([0-9.]+)em/)?.[1] ?? 0);
 		expect(ocrWidthEm).toBeGreaterThan(0);
@@ -54,25 +55,18 @@ describe('renderKatexSync', () => {
 
 	it('blocks untrusted commands such as \\href and \\htmlClass', async () => {
 		await loadKatex();
-		const hrefHtml = renderKatexSync('\\href{javascript:alert(1)}{click}') ?? '';
+		const hrefHtml = renderKatexResultSync('\\href{javascript:alert(1)}{click}')?.html ?? '';
 		expect(hrefHtml).not.toContain('<a ');
 		expect(hrefHtml).not.toContain('href=');
 		expect(hrefHtml).toContain('color:var(--md-sys-color-error)');
 
-		const htmlClassHtml = renderKatexSync('\\htmlClass{evil-class}{x}') ?? '';
+		const htmlClassHtml = renderKatexResultSync('\\htmlClass{evil-class}{x}')?.html ?? '';
 		expect(htmlClassHtml).not.toContain('class="evil-class"');
 		expect(htmlClassHtml).toContain('color:var(--md-sys-color-error)');
 	});
 
-	it('returns structured parse error info from renderKatexResultSync', async () => {
+	it('returns structured parse error info for invalid LaTeX', async () => {
 		await loadKatex();
-
-		expect(renderKatexResultSync('')).toEqual({ html: '', error: null });
-		expect(renderKatexResultSync('   \n  ')).toEqual({ html: '', error: null });
-
-		const valid = renderKatexResultSync('x^2 + 1');
-		expect(valid?.error).toBeNull();
-		expect(valid?.html).toContain('katex');
 
 		const invalid = renderKatexResultSync('\\frac{1}{');
 		expect(invalid).not.toBeNull();

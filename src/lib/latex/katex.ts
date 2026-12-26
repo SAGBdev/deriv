@@ -48,17 +48,6 @@ export async function loadKatex(): Promise<KatexModule> {
 }
 
 /**
- * Renders a LaTeX string synchronously when KaTeX is already cached.
- * Returns '' for empty input or null if KaTeX has not finished loading yet.
- */
-export function renderKatexSync(source: string): string | null {
-	const trimmed = source.trim();
-	if (!trimmed) return '';
-	if (!cachedKatex) return null;
-	return cachedKatex.renderToString(trimmed, KATEX_RENDER_OPTIONS);
-}
-
-/**
  * Renders a LaTeX string synchronously and reports structured parse errors without
  * relying on mouse-only KaTeX title tooltips.
  * Returns { html: '', error: null } for empty input or null if KaTeX is not loaded yet.

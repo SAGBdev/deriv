@@ -191,7 +191,6 @@
 						<button
 							type="button"
 							class="ui-btn-icon inline-btn"
-							data-move-nudge
 							onclick={() => actions.onNudgeImage?.(image.id, 0, -24)}
 							aria-label={`Move image ${index} up`}
 							title="Move up (ArrowUp)"
@@ -201,7 +200,6 @@
 						<button
 							type="button"
 							class="ui-btn-icon inline-btn"
-							data-move-nudge
 							onclick={() => actions.onNudgeImage?.(image.id, 0, 24)}
 							aria-label={`Move image ${index} down`}
 							title="Move down (ArrowDown)"
@@ -211,7 +209,6 @@
 						<button
 							type="button"
 							class="ui-btn-icon inline-btn"
-							data-move-nudge
 							onclick={() => actions.onNudgeImage?.(image.id, -24, 0)}
 							aria-label={`Move image ${index} left`}
 							title="Move left (ArrowLeft)"
@@ -221,7 +218,6 @@
 						<button
 							type="button"
 							class="ui-btn-icon inline-btn"
-							data-move-nudge
 							onclick={() => actions.onNudgeImage?.(image.id, 24, 0)}
 							aria-label={`Move image ${index} right`}
 							title="Move right (ArrowRight)"
