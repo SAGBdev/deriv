@@ -14,11 +14,19 @@ Infinite math scratchpad for desktop, tablet, and stylus: smooth pressure-sensit
 
 ### Simplified Mode (`/simple`)
 
-Mobile-first, ephemeral conversation-style UX for fast one-off math recognition: native camera capture or upload, quick preview with optional drag-to-crop, live OCR progress with cancellation, KaTeX preview, inline LaTeX editing, and one-tap `$$…$$` copy. Installable as a standalone PWA.
+Mobile-first, ephemeral conversation-style UX for fast one-off math recognition: native camera capture or upload, quick preview with optional drag-to-crop, live OCR progress with cancellation, KaTeX preview, inline LaTeX editing, and one-tap `$$…$$` copy.
 
 <p align="center">
   <img src="./docs/screenshots/simple-mode.png" alt="Deriv Simplified Mode on mobile" width="320" />
 </p>
+
+## Install as a PWA (Offline Support)
+
+Deriv is installable as a standalone Progressive Web App on Chromium browsers (desktop & Android) and Safari (iOS _Share → Add to Home Screen_ / macOS _File → Add to Dock_):
+
+- **Opens to Canvas (`/`)** by default, with app shortcuts to both **Canvas** (`/`) and **Quick OCR** (`/simple`).
+- **Offline-capable:** A built-in SvelteKit Service Worker precaches the app shell and static assets in a versioned cache (`deriv-shell-*`), leaving ONNX model caches, IndexedDB, and `localStorage` untouched across routine updates. Once an in-browser ONNX model has been downloaded, OCR continues working offline.
+- **Scratchpad storage note:** IndexedDB (`deriv-scratchpad`) is meant for tab-close and crash recovery, not permanent storage. Copy finished LaTeX to your notes app (e.g., Obsidian) — routine app updates preserve your canvas, but breaking schema updates may reset the scratchpad.
 
 ## Architecture
 

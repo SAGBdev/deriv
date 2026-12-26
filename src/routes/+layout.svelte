@@ -10,13 +10,23 @@
 
 	const INTER_FONT_STYLESHEET =
 		'https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap';
+	const THEME_COLORS = {
+		light: '#ece9e3',
+		dark: '#181715'
+	} as const;
 
 	let { children }: LayoutProps = $props();
 
 	provideFocusRegistry();
 
 	$effect(() => {
-		document.documentElement.dataset.theme = themeStore.resolvedTheme;
+		const resolved = themeStore.resolvedTheme;
+		document.documentElement.dataset.theme = resolved;
+		const color = THEME_COLORS[resolved];
+		const themeMetas = document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+		for (const meta of themeMetas) {
+			meta.content = color;
+		}
 	});
 
 	$effect(() => themeStore.subscribeSystemPreference());
