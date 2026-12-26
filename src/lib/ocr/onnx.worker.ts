@@ -18,6 +18,80 @@ import type { OcrProgress } from './types';
 
 export type OnnxRunnerMode = 'formulanet' | 'pipeline';
 export type OnnxDtype = 'fp32' | 'fp16' | 'q8' | 'q4';
+export type OnnxDevice = 'webgpu' | 'wasm';
+export type OnnxDevicePreference = 'auto' | OnnxDevice;
+
+export interface WebGpuCapabilities {
+	available: boolean;
+	hasFp16: boolean;
+}
+
+interface NavigatorGpuLike {
+	gpu?: {
+		requestAdapter?: () => Promise<{ features?: { has(name: string): boolean } } | null>;
+	};
+}
+
+export async function probeWebGpuCapabilities(
+	navigatorLike: NavigatorGpuLike | undefined = typeof navigator !== 'undefined'
+		? navigator
+		: undefined
+): Promise<WebGpuCapabilities> {
+	const gpu = navigatorLike?.gpu;
+	const requestAdapter = gpu?.requestAdapter;
+	if (!gpu || typeof requestAdapter !== 'function') {
+		return { available: false, hasFp16: false };
+	}
+
+	try {
+		const adapter = await requestAdapter.call(gpu);
+		if (!adapter) {
+			return { available: false, hasFp16: false };
+		}
+		return {
+			available: true,
+			hasFp16: Boolean(adapter.features?.has('shader-f16'))
+		};
+	} catch {
+		return { available: false, hasFp16: false };
+	}
+}
+
+export function resolveCandidateDevices(options: {
+	preferredDevices?: readonly OnnxDevice[];
+	devicePreference?: OnnxDevicePreference;
+	dtype: OnnxDtype;
+	webgpu: WebGpuCapabilities;
+}): OnnxDevice[] {
+	const preference = options.devicePreference ?? 'auto';
+	if (preference === 'wasm') {
+		return ['wasm'];
+	}
+
+	const webgpuUsable =
+		options.webgpu.available && (options.dtype !== 'fp16' || options.webgpu.hasFp16);
+
+	if (preference === 'webgpu') {
+		return webgpuUsable ? ['webgpu', 'wasm'] : ['wasm'];
+	}
+
+	const preferred = options.preferredDevices ?? ['wasm'];
+	const resolved: OnnxDevice[] = [];
+	for (const device of preferred) {
+		if (device === 'webgpu' && !webgpuUsable) continue;
+		if (!resolved.includes(device)) {
+			resolved.push(device);
+		}
+	}
+	if (!resolved.includes('wasm')) {
+		resolved.push('wasm');
+	}
+	return resolved;
+}
+
+function formatDeviceLabel(device: OnnxDevice): string {
+	return device === 'webgpu' ? 'WebGPU' : 'WASM';
+}
 
 export interface OnnxRecognizeRequest {
 	type: 'recognize';
@@ -25,6 +99,8 @@ export interface OnnxRecognizeRequest {
 	modelId: string;
 	runner: OnnxRunnerMode;
 	dtype: OnnxDtype;
+	preferredDevices?: readonly OnnxDevice[];
+	devicePreference?: OnnxDevicePreference;
 	subfolder?: string;
 	grayscale?: boolean;
 	blob: Blob;
@@ -47,7 +123,7 @@ export type OnnxWorkerResponse =
 			type: 'result';
 			id: number;
 			rawText: string;
-			device: 'webgpu' | 'wasm';
+			device: OnnxDevice;
 	  }
 	| {
 			type: 'error';
@@ -66,13 +142,17 @@ type LoadedRunner =
 			kind: 'formulanet';
 			model: VisionEncoderDecoderModel;
 			tokenizer: PreTrainedTokenizer;
-			device: 'wasm';
+			device: OnnxDevice;
 	  }
 	| {
 			kind: 'pipeline';
 			pipe: ImageToTextPipeline;
-			device: 'wasm';
+			device: OnnxDevice;
 	  };
+
+export interface OnnxWorkerControllerOptions {
+	probeWebGpu?: () => Promise<WebGpuCapabilities>;
+}
 
 export interface OnnxWorkerController {
 	handleMessage(data: OnnxWorkerRequest | null | undefined): void;
@@ -143,10 +223,19 @@ function attachStepYield(model: ForwardableModel | undefined): void {
 }
 
 export function createOnnxWorkerController(
-	postMessage: (msg: OnnxWorkerResponse) => void
+	postMessage: (msg: OnnxWorkerResponse) => void,
+	options: OnnxWorkerControllerOptions = {}
 ): OnnxWorkerController {
 	let cachedKey: string | null = null;
 	let cachedRunnerPromise: Promise<LoadedRunner> | null = null;
+	let webgpuProbePromise: Promise<WebGpuCapabilities> | null = null;
+
+	function getWebGpuCapabilities(): Promise<WebGpuCapabilities> {
+		if (!webgpuProbePromise) {
+			webgpuProbePromise = (options.probeWebGpu ?? probeWebGpuCapabilities)();
+		}
+		return webgpuProbePromise;
+	}
 
 	const queue: OnnxRecognizeRequest[] = [];
 	const cancelledIds = new Set<number>();
@@ -214,10 +303,13 @@ export function createOnnxWorkerController(
 		modelId: string,
 		runner: OnnxRunnerMode,
 		dtype: OnnxDtype,
+		preferredDevices: readonly OnnxDevice[] | undefined,
+		devicePreference: OnnxDevicePreference | undefined,
 		subfolder: string | undefined,
 		requestId: number
 	): Promise<LoadedRunner | null> {
-		const key = `${runner}:${modelId}:${dtype}:${subfolder ?? 'onnx'}`;
+		const effectivePreference: OnnxDevicePreference = devicePreference ?? 'auto';
+		const key = `${runner}:${modelId}:${dtype}:${subfolder ?? 'onnx'}:${effectivePreference}`;
 		if (cachedRunnerPromise && cachedKey === key) {
 			return cachedRunnerPromise;
 		}
@@ -235,41 +327,69 @@ export function createOnnxWorkerController(
 		}
 
 		const nextRunnerPromise = (async (): Promise<LoadedRunner> => {
-			postIfNotCancelled({
-				type: 'progress',
-				id: requestId,
-				progress: {
-					status: 'loading',
-					message: `Loading ${modelId} (WASM)…`
-				}
+			const webgpu =
+				effectivePreference === 'wasm'
+					? { available: false, hasFp16: false }
+					: await getWebGpuCapabilities();
+			const candidates = resolveCandidateDevices({
+				preferredDevices,
+				devicePreference: effectivePreference,
+				dtype,
+				webgpu
 			});
 
 			const progress_callback = createProgressCallback(requestId);
+			const subfolderOpt = subfolder !== undefined ? { subfolder } : {};
+			let lastError: unknown;
 
 			try {
-				const subfolderOpt = subfolder !== undefined ? { subfolder } : {};
+				for (let i = 0; i < candidates.length; i++) {
+					const device = candidates[i];
+					const hasFallback = i < candidates.length - 1;
 
-				if (runner === 'formulanet') {
-					const [model, tokenizer] = await Promise.all([
-						VisionEncoderDecoderModel.from_pretrained(modelId, {
+					postIfNotCancelled({
+						type: 'progress',
+						id: requestId,
+						progress: {
+							status: 'loading',
+							message: `Loading ${modelId} (${formatDeviceLabel(device)})…`
+						}
+					});
+
+					try {
+						if (runner === 'formulanet') {
+							const [model, tokenizer] = await Promise.all([
+								VisionEncoderDecoderModel.from_pretrained(modelId, {
+									device,
+									dtype,
+									...subfolderOpt,
+									progress_callback
+								}),
+								PreTrainedTokenizer.from_pretrained(modelId)
+							]);
+							attachStepYield(model);
+							return { kind: 'formulanet' as const, model, tokenizer, device };
+						}
+
+						const pipe = await pipeline('image-to-text', modelId, {
+							device,
 							dtype,
 							...subfolderOpt,
 							progress_callback
-						}),
-						PreTrainedTokenizer.from_pretrained(modelId)
-					]);
-					attachStepYield(model);
-					return { kind: 'formulanet' as const, model, tokenizer, device: 'wasm' as const };
+						});
+						attachStepYield(pipe.model);
+						return { kind: 'pipeline' as const, pipe, device };
+					} catch (err) {
+						lastError = err;
+						if (cancelledIds.has(requestId) || !hasFallback) {
+							throw err;
+						}
+					}
 				}
 
-				const pipe = await pipeline('image-to-text', modelId, {
-					device: 'wasm',
-					dtype,
-					...subfolderOpt,
-					progress_callback
-				});
-				attachStepYield(pipe.model);
-				return { kind: 'pipeline' as const, pipe, device: 'wasm' as const };
+				throw lastError instanceof Error
+					? lastError
+					: new Error('No ONNX execution device available.');
 			} catch (err) {
 				if (cachedKey === key) {
 					cachedRunnerPromise = null;
@@ -292,6 +412,8 @@ export function createOnnxWorkerController(
 				data.modelId,
 				data.runner,
 				data.dtype,
+				data.preferredDevices,
+				data.devicePreference,
 				data.subfolder,
 				data.id
 			);
@@ -302,7 +424,7 @@ export function createOnnxWorkerController(
 				id: data.id,
 				progress: {
 					status: 'recognizing',
-					message: `Recognizing formula (${loaded.device.toUpperCase()})…`
+					message: `Recognizing formula (${formatDeviceLabel(loaded.device)})…`
 				}
 			});
 

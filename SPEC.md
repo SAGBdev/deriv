@@ -80,7 +80,7 @@ Static import checks across `src/lib/` (`src/lib/architecture.spec.ts`) enforce 
 
 ### OCR Providers & Worker Boundary
 
-- **In-Browser ONNX:** Runs off the main thread in `onnx.worker.ts` (FormulaNet and TexTeller custom preprocessing and Hugging Face image-to-text pipelines). Shipped presets in `src/lib/ocr/metadata.ts`: `Pix2Text MFR 1.5` (default), `FormulaNet`, `Texify 2 q8`, and `TexTeller 3 fp16` (marked heavy in the model hub). One runner is cached per model/dtype/subfolder tuple. Model weights live in browser Cache Storage and can be flushed independently of canvas data.
+- **In-Browser ONNX:** Runs off the main thread in `onnx.worker.ts` (FormulaNet and TexTeller custom preprocessing and Hugging Face image-to-text pipelines). Shipped presets in `src/lib/ocr/metadata.ts`: `Pix2Text MFR 1.5` (default), `FormulaNet`, `Texify 2 q8`, and `TexTeller 3 fp16` (marked heavy in the model hub). Each preset declares `preferredDevices` (`['webgpu', 'wasm']` for `fp16`/`fp32`, `['wasm']` for `q8`), combined with a runtime WebGPU (`shader-f16`) probe, an `Auto / WebGPU / WASM` backend toggle in `OcrSettingsPanel`, and automatic fallback to WASM on init failure. One runner is cached per model/dtype/subfolder/device-preference tuple. Model weights live in browser Cache Storage and can be flushed independently of canvas data.
 - **Ollama (Local):** Direct browser HTTP request to a user-configured endpoint (requires CORS configured on Ollama).
 - **BYOK (Gemini / OpenAI):** API key stays strictly in `localStorage` and is sent directly from the browser to the chosen vendor endpoint.
 - Rerunning aborts any prior in-flight request for that capture. Switching providers closes open capture panels without auto-rerunning existing captures.

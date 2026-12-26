@@ -1,5 +1,7 @@
-import type { OnnxDtype, OnnxRunnerMode } from './onnx.worker';
+import type { OnnxDevice, OnnxDtype, OnnxRunnerMode } from './onnx.worker';
 import type { OcrProviderId } from './types';
+
+export type { OnnxDevice, OnnxDevicePreference } from './onnx.worker';
 
 export interface OnnxModelPreset {
 	id: string;
@@ -9,6 +11,7 @@ export interface OnnxModelPreset {
 	label: string;
 	runner: OnnxRunnerMode;
 	dtype: OnnxDtype;
+	preferredDevices: readonly OnnxDevice[];
 	subfolder?: string;
 	grayscale?: boolean;
 	sizeHint: string;
@@ -24,6 +27,7 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 		label: 'Pix2Text MFR 1.5 (~73 MB · Handwritten)',
 		runner: 'pipeline',
 		dtype: 'fp32',
+		preferredDevices: ['webgpu', 'wasm'],
 		subfolder: '',
 		sizeHint: '~73 MB'
 	},
@@ -35,6 +39,7 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 		label: 'FormulaNet (~80 MB · Fast)',
 		runner: 'formulanet',
 		dtype: 'fp32',
+		preferredDevices: ['webgpu', 'wasm'],
 		sizeHint: '~80 MB'
 	},
 	{
@@ -45,6 +50,7 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 		label: 'Texify 2 q8 (~320 MB · Multi-line)',
 		runner: 'pipeline',
 		dtype: 'q8',
+		preferredDevices: ['wasm'],
 		sizeHint: '~320 MB'
 	},
 	{
@@ -55,10 +61,11 @@ export const ONNX_MODEL_PRESETS: readonly OnnxModelPreset[] = [
 		label: 'TexTeller 3 fp16 (~630 MB · Highest accuracy)',
 		runner: 'pipeline',
 		dtype: 'fp16',
+		preferredDevices: ['webgpu', 'wasm'],
 		grayscale: true,
 		sizeHint: '~630 MB',
 		warning:
-			'Heavy download (~630 MB fp16) and slower in WASM, but highest accuracy — best on desktop.'
+			'Heavy download (~630 MB fp16), but highest accuracy — uses WebGPU when available, slower on WASM.'
 	}
 ] as const;
 

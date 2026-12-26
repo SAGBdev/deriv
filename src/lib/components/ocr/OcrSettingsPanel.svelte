@@ -5,7 +5,8 @@
 		getOllamaOriginExample,
 		OCR_PROVIDER_LABELS,
 		ONNX_MODEL_PRESETS,
-		type ByokVendor
+		type ByokVendor,
+		type OnnxDevicePreference
 	} from '#lib/ocr/metadata.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrProviderId } from '#lib/ocr/types.ts';
@@ -37,11 +38,31 @@
 		{ id: 'openai', label: 'OpenAI' }
 	];
 
+	const ONNX_DEVICE_OPTIONS: { id: OnnxDevicePreference; label: string }[] = [
+		{ id: 'auto', label: 'Auto' },
+		{ id: 'webgpu', label: 'WebGPU' },
+		{ id: 'wasm', label: 'WASM' }
+	];
+
 	const ollamaOrigin = getOllamaOriginExample();
 
 	const selectedOnnxPreset = $derived(
 		ONNX_MODEL_PRESETS.find((preset) => preset.id === settings.onnxPresetId)
 	);
+
+	const hasWebGpuApi = typeof navigator !== 'undefined' && 'gpu' in navigator;
+
+	const deviceHint = $derived.by(() => {
+		if (settings.onnxDevicePreference === 'wasm') {
+			return 'Forces CPU execution via WebAssembly.';
+		}
+		if (settings.onnxDevicePreference === 'webgpu') {
+			return hasWebGpuApi
+				? 'Prefers WebGPU acceleration with automatic WASM fallback.'
+				: 'WebGPU is unavailable in this browser; falls back to WASM.';
+		}
+		return 'Uses WebGPU for fp16/fp32 models when supported, with automatic WASM fallback.';
+	});
 
 	const cacheSummaryNote = $derived.by(() => {
 		if (!settings.cacheSupported) {
@@ -175,6 +196,37 @@
 					<span>{selectedOnnxPreset.warning}</span>
 				</p>
 			{/if}
+			<div class="ui-field field">
+				<span id="onnx-device-label">Execution Backend</span>
+				<div
+					class="ui-segmented segmented-grid-3"
+					role="radiogroup"
+					aria-labelledby="onnx-device-label"
+				>
+					{#each ONNX_DEVICE_OPTIONS as option, index (option.id)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={settings.onnxDevicePreference === option.id}
+							tabindex={settings.onnxDevicePreference === option.id ? 0 : -1}
+							class={['ui-segmented-btn', { active: settings.onnxDevicePreference === option.id }]}
+							onclick={() => settings.setOnnxDevicePreference(option.id)}
+							onkeydown={(e) =>
+								handleRovingKeydown(e, {
+									currentIndex: index,
+									count: ONNX_DEVICE_OPTIONS.length,
+									orientation: 'horizontal',
+									onSelect: (next) => {
+										settings.setOnnxDevicePreference(ONNX_DEVICE_OPTIONS[next].id);
+									}
+								})}
+						>
+							{option.label}
+						</button>
+					{/each}
+				</div>
+				<p class="ui-hint">{deviceHint}</p>
+			</div>
 			<div class="ui-row">
 				<p class={['note', { 'note-cached': settings.cachedModelCount > 0 }]}>
 					{cacheSummaryNote}
@@ -396,6 +448,11 @@
 	.segmented-grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.segmented-grid-3 {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 
 	.settings-footer {

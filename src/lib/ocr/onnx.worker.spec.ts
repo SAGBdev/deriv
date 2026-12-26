@@ -77,7 +77,12 @@ vi.mock('./preprocess', () => ({
 }));
 
 import { InterruptableStoppingCriteria } from '@huggingface/transformers';
-import { createOnnxWorkerController, yieldToMacrotask } from './onnx.worker';
+import {
+	createOnnxWorkerController,
+	probeWebGpuCapabilities,
+	resolveCandidateDevices,
+	yieldToMacrotask
+} from './onnx.worker';
 
 function makeRecognizeRequest(
 	id: number,
@@ -538,6 +543,167 @@ describe('createOnnxWorkerController', () => {
 		});
 
 		expect(grayscaleCalls).toEqual(['img-2']);
+	});
+
+	it('uses WebGPU when preferred and available, falls back to WASM on init failure, and reloads when devicePreference changes', async () => {
+		const webgpuPipeDispose = vi.fn().mockResolvedValue(undefined);
+		const webgpuPipe = Object.assign(
+			vi.fn(() => Promise.resolve([{ generated_text: 'gpu-ok' }])),
+			{ dispose: webgpuPipeDispose }
+		);
+		const wasmPipe = Object.assign(
+			vi.fn(() => Promise.resolve([{ generated_text: 'wasm-ok' }])),
+			{ dispose: vi.fn().mockResolvedValue(undefined) }
+		);
+
+		mocks.pipeline
+			.mockResolvedValueOnce(webgpuPipe)
+			.mockRejectedValueOnce(new Error('WebGPU adapter lost'))
+			.mockResolvedValueOnce(wasmPipe);
+
+		const messages: OnnxWorkerResponse[] = [];
+		const controller = createOnnxWorkerController((msg) => messages.push(msg), {
+			probeWebGpu: () => Promise.resolve({ available: true, hasFp16: true })
+		});
+
+		// 1. Auto + fp16 + shader-f16 -> runs on WebGPU
+		controller.handleMessage(
+			makeRecognizeRequest(1, {
+				modelId: 'onnx-community/TexTeller3-ONNX',
+				dtype: 'fp16',
+				preferredDevices: ['webgpu', 'wasm'],
+				devicePreference: 'auto'
+			})
+		);
+
+		// 2. Switching devicePreference to 'webgpu' invalidates cache, WebGPU init fails -> falls back to WASM
+		controller.handleMessage(
+			makeRecognizeRequest(2, {
+				modelId: 'onnx-community/TexTeller3-ONNX',
+				dtype: 'fp16',
+				preferredDevices: ['webgpu', 'wasm'],
+				devicePreference: 'webgpu'
+			})
+		);
+
+		await vi.waitFor(() => {
+			expect(messages.filter((m) => m.type === 'result')).toHaveLength(2);
+		});
+
+		const results = messages.filter((m) => m.type === 'result');
+		expect(results[0]).toMatchObject({ id: 1, rawText: 'gpu-ok', device: 'webgpu' });
+		expect(results[1]).toMatchObject({ id: 2, rawText: 'wasm-ok', device: 'wasm' });
+		expect(webgpuPipeDispose).toHaveBeenCalledTimes(1);
+		expect(mocks.pipeline).toHaveBeenNthCalledWith(
+			1,
+			'image-to-text',
+			'onnx-community/TexTeller3-ONNX',
+			expect.objectContaining({ device: 'webgpu', dtype: 'fp16' })
+		);
+		expect(mocks.pipeline).toHaveBeenNthCalledWith(
+			3,
+			'image-to-text',
+			'onnx-community/TexTeller3-ONNX',
+			expect.objectContaining({ device: 'wasm', dtype: 'fp16' })
+		);
+	});
+});
+
+describe('WebGPU capability probing and device resolution', () => {
+	it('probes navigator.gpu safely across missing, null, rejected, and shader-f16 adapters', async () => {
+		await expect(probeWebGpuCapabilities(undefined)).resolves.toEqual({
+			available: false,
+			hasFp16: false
+		});
+		await expect(
+			probeWebGpuCapabilities({ gpu: { requestAdapter: () => Promise.resolve(null) } })
+		).resolves.toEqual({ available: false, hasFp16: false });
+		await expect(
+			probeWebGpuCapabilities({
+				gpu: { requestAdapter: () => Promise.reject(new Error('denied')) }
+			})
+		).resolves.toEqual({ available: false, hasFp16: false });
+		await expect(
+			probeWebGpuCapabilities({
+				gpu: {
+					requestAdapter: () =>
+						Promise.resolve({ features: { has: (name: string) => name === 'shader-f16' } })
+				}
+			})
+		).resolves.toEqual({ available: true, hasFp16: true });
+		await expect(
+			probeWebGpuCapabilities({
+				gpu: {
+					requestAdapter: () => Promise.resolve({ features: { has: () => false } })
+				}
+			})
+		).resolves.toEqual({ available: true, hasFp16: false });
+	});
+
+	it('resolves ordered candidate devices from preset metadata, user preference, dtype, and capabilities', () => {
+		const fullGpu = { available: true, hasFp16: true };
+		const fp32OnlyGpu = { available: true, hasFp16: false };
+		const noGpu = { available: false, hasFp16: false };
+
+		// Auto respects preset preferredDevices and shader-f16 requirement for fp16
+		expect(
+			resolveCandidateDevices({
+				preferredDevices: ['webgpu', 'wasm'],
+				devicePreference: 'auto',
+				dtype: 'fp16',
+				webgpu: fullGpu
+			})
+		).toEqual(['webgpu', 'wasm']);
+		expect(
+			resolveCandidateDevices({
+				preferredDevices: ['webgpu', 'wasm'],
+				devicePreference: 'auto',
+				dtype: 'fp16',
+				webgpu: fp32OnlyGpu
+			})
+		).toEqual(['wasm']);
+		expect(
+			resolveCandidateDevices({
+				preferredDevices: ['webgpu', 'wasm'],
+				devicePreference: 'auto',
+				dtype: 'fp32',
+				webgpu: fp32OnlyGpu
+			})
+		).toEqual(['webgpu', 'wasm']);
+		expect(
+			resolveCandidateDevices({
+				preferredDevices: ['wasm'],
+				devicePreference: 'auto',
+				dtype: 'q8',
+				webgpu: fullGpu
+			})
+		).toEqual(['wasm']);
+
+		// Explicit user overrides
+		expect(
+			resolveCandidateDevices({
+				preferredDevices: ['wasm'],
+				devicePreference: 'webgpu',
+				dtype: 'q8',
+				webgpu: fullGpu
+			})
+		).toEqual(['webgpu', 'wasm']);
+		expect(
+			resolveCandidateDevices({
+				preferredDevices: ['webgpu', 'wasm'],
+				devicePreference: 'webgpu',
+				dtype: 'fp32',
+				webgpu: noGpu
+			})
+		).toEqual(['wasm']);
+		expect(
+			resolveCandidateDevices({
+				preferredDevices: ['webgpu', 'wasm'],
+				devicePreference: 'wasm',
+				dtype: 'fp16',
+				webgpu: fullGpu
+			})
+		).toEqual(['wasm']);
 	});
 });
 

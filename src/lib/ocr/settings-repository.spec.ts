@@ -40,6 +40,7 @@ describe('OcrSettingsRepository', () => {
 			[SETTINGS_STORAGE_KEY]: JSON.stringify({
 				providerId: 'unknown-provider',
 				onnxPresetId: 'non-existent-preset',
+				onnxDevicePreference: 'cuda',
 				byokVendor: 'anthropic',
 				ollamaUrl: 12345,
 				ollamaModel: null,
@@ -79,6 +80,7 @@ describe('OcrSettingsRepository', () => {
 		expect(repo.load()).toEqual({
 			providerId: 'byok',
 			onnxPresetId: validPresetId,
+			onnxDevicePreference: 'auto',
 			ollamaUrl: 'http://127.0.0.1:11434',
 			ollamaModel: DEFAULT_OLLAMA_MODEL,
 			byokVendor: 'openai',
@@ -93,6 +95,7 @@ describe('OcrSettingsRepository', () => {
 		const settings = {
 			providerId: 'ollama' as const,
 			onnxPresetId: ONNX_MODEL_PRESETS[2].id,
+			onnxDevicePreference: 'wasm' as const,
 			ollamaUrl: DEFAULT_OLLAMA_URL,
 			ollamaModel: 'llava',
 			byokVendor: 'gemini' as const,

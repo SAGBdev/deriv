@@ -122,11 +122,15 @@ describe('createOnnxOcrProvider', () => {
 		expect(result.note).toContain(secondPreset.modelId);
 	});
 
-	it('forwards fp16 dtype and grayscale flag for texteller3', async () => {
+	it('forwards fp16 dtype, preferredDevices, devicePreference, and grayscale flag for texteller3', async () => {
 		const fakeWorker = new FakeWorker();
-		const provider = createOnnxOcrProvider({ workerFactory: () => fakeWorker });
+		const provider = createOnnxOcrProvider({
+			workerFactory: () => fakeWorker,
+			getDevicePreference: () => 'webgpu'
+		});
 		const texteller = ONNX_MODEL_PRESETS.find((p) => p.id === 'texteller3');
 		expect(texteller?.dtype).toBe('fp16');
+		expect(texteller?.preferredDevices).toEqual(['webgpu', 'wasm']);
 		expect(texteller?.grayscale).toBe(true);
 
 		const promise = provider.recognize(dummyInput, {
@@ -137,9 +141,11 @@ describe('createOnnxOcrProvider', () => {
 		if (req.type !== 'recognize') throw new Error('Expected recognize request');
 		expect(req.modelId).toBe('onnx-community/TexTeller3-ONNX');
 		expect(req.dtype).toBe('fp16');
+		expect(req.preferredDevices).toEqual(['webgpu', 'wasm']);
+		expect(req.devicePreference).toBe('webgpu');
 		expect(req.grayscale).toBe(true);
 
-		fakeWorker.emitMessage({ type: 'result', id: req.id, rawText: 'x', device: 'wasm' });
+		fakeWorker.emitMessage({ type: 'result', id: req.id, rawText: 'x', device: 'webgpu' });
 		await expect(promise).resolves.toMatchObject({ latex: 'x' });
 	});
 

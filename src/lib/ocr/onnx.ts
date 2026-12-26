@@ -6,6 +6,8 @@ import {
 } from './metadata';
 import { runOcrProvider } from './provider-runner';
 import type {
+	OnnxDevice,
+	OnnxDevicePreference,
 	OnnxDtype,
 	OnnxRunnerMode,
 	OnnxWorkerRequest,
@@ -14,6 +16,7 @@ import type {
 import type { OcrInput, OcrProgress, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
 export { DEFAULT_ONNX_MODEL_ID, ONNX_MODEL_PRESETS, type OnnxModelPreset } from './metadata';
+export type { OnnxDevice, OnnxDevicePreference } from './onnx.worker';
 
 export interface WorkerLike {
 	postMessage(message: OnnxWorkerRequest): void;
@@ -34,24 +37,28 @@ export interface OnnxOcrOptions {
 	modelId?: string;
 	runner?: OnnxRunnerMode;
 	dtype?: OnnxDtype;
+	preferredDevices?: readonly OnnxDevice[];
+	devicePreference?: OnnxDevicePreference;
 	subfolder?: string;
 	grayscale?: boolean;
 	label?: string;
 	getPreset?: () => Pick<
 		OnnxModelPreset,
-		'modelId' | 'runner' | 'dtype' | 'subfolder' | 'grayscale'
+		'modelId' | 'runner' | 'dtype' | 'preferredDevices' | 'subfolder' | 'grayscale'
 	>;
+	getDevicePreference?: () => OnnxDevicePreference;
 	workerFactory?: () => WorkerLike;
 }
 
 export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider {
 	const fallbackPreset: Pick<
 		OnnxModelPreset,
-		'modelId' | 'runner' | 'dtype' | 'subfolder' | 'grayscale'
+		'modelId' | 'runner' | 'dtype' | 'preferredDevices' | 'subfolder' | 'grayscale'
 	> = {
 		modelId: options.modelId ?? DEFAULT_ONNX_MODEL_ID,
 		runner: options.runner ?? ONNX_MODEL_PRESETS[0].runner,
 		dtype: options.dtype ?? ONNX_MODEL_PRESETS[0].dtype,
+		preferredDevices: options.preferredDevices ?? ONNX_MODEL_PRESETS[0].preferredDevices,
 		subfolder: options.subfolder ?? ONNX_MODEL_PRESETS[0].subfolder,
 		grayscale: options.grayscale ?? ONNX_MODEL_PRESETS[0].grayscale
 	};
@@ -154,12 +161,18 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 					activeWorker.addEventListener('error', onError);
 					signal?.addEventListener('abort', onAbort, { once: true });
 
+					const devicePreference: OnnxDevicePreference = options.getDevicePreference
+						? options.getDevicePreference()
+						: (options.devicePreference ?? 'auto');
+
 					activeWorker.postMessage({
 						type: 'recognize',
 						id: requestId,
 						modelId: preset.modelId,
 						runner: preset.runner,
 						dtype: preset.dtype,
+						preferredDevices: preset.preferredDevices,
+						devicePreference,
 						subfolder: preset.subfolder,
 						grayscale: preset.grayscale,
 						blob: input.blob

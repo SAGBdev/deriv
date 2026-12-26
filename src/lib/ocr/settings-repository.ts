@@ -4,7 +4,8 @@ import {
 	DEFAULT_OLLAMA_MODEL,
 	DEFAULT_OLLAMA_URL,
 	ONNX_MODEL_PRESETS,
-	type ByokVendor
+	type ByokVendor,
+	type OnnxDevicePreference
 } from '#lib/ocr/metadata.ts';
 import { isOcrProviderId, isValidOnnxPresetId } from '#lib/ocr/selection.ts';
 import type { OcrProviderId } from '#lib/ocr/types.ts';
@@ -14,6 +15,7 @@ export const SETTINGS_STORAGE_KEY = 'deriv:ocr-settings:v1';
 export interface StoredOcrSettings {
 	providerId: OcrProviderId;
 	onnxPresetId: string;
+	onnxDevicePreference: OnnxDevicePreference;
 	ollamaUrl: string;
 	ollamaModel: string;
 	byokVendor: ByokVendor;
@@ -27,10 +29,15 @@ export function isByokVendor(value: unknown): value is ByokVendor {
 	return value === 'gemini' || value === 'openai';
 }
 
+export function isOnnxDevicePreference(value: unknown): value is OnnxDevicePreference {
+	return value === 'auto' || value === 'webgpu' || value === 'wasm';
+}
+
 export function createDefaultOcrSettings(): StoredOcrSettings {
 	return {
 		providerId: 'onnx-worker',
 		onnxPresetId: ONNX_MODEL_PRESETS[0].id,
+		onnxDevicePreference: 'auto',
 		ollamaUrl: DEFAULT_OLLAMA_URL,
 		ollamaModel: DEFAULT_OLLAMA_MODEL,
 		byokVendor: 'gemini',
@@ -48,6 +55,9 @@ export function parseStoredOcrSettings(raw: unknown): Partial<StoredOcrSettings>
 	}
 	if (isValidOnnxPresetId(raw.onnxPresetId)) {
 		parsed.onnxPresetId = raw.onnxPresetId;
+	}
+	if (isOnnxDevicePreference(raw.onnxDevicePreference)) {
+		parsed.onnxDevicePreference = raw.onnxDevicePreference;
 	}
 	if (typeof raw.ollamaUrl === 'string') {
 		parsed.ollamaUrl = raw.ollamaUrl;
@@ -103,6 +113,7 @@ export class OcrSettingsRepository {
 		return {
 			providerId: initial.providerId ?? defaults.providerId,
 			onnxPresetId: initial.onnxPresetId ?? defaults.onnxPresetId,
+			onnxDevicePreference: initial.onnxDevicePreference ?? defaults.onnxDevicePreference,
 			ollamaUrl: initial.ollamaUrl ?? defaults.ollamaUrl,
 			ollamaModel: initial.ollamaModel ?? defaults.ollamaModel,
 			byokVendor,

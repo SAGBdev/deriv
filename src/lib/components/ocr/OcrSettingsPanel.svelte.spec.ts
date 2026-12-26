@@ -66,7 +66,9 @@ describe('OcrSettingsPanel', () => {
 			onClose: vi.fn()
 		});
 
-		const radios = document.querySelectorAll('#ocr-settings-panel [role="radio"]');
+		const radios = document.querySelectorAll(
+			'#ocr-settings-panel .model-radio-list [role="radio"]'
+		);
 		expect(radios.length).toBe(ONNX_MODEL_PRESETS.length);
 		expect(radios[0]?.textContent).toContain('Cached');
 		expect(radios[0]?.textContent).toContain('73 MB');
@@ -113,7 +115,9 @@ describe('OcrSettingsPanel', () => {
 			onClose: vi.fn()
 		});
 
-		const firstRadio = document.querySelector('#ocr-settings-panel [role="radio"]');
+		const firstRadio = document.querySelector(
+			'#ocr-settings-panel .model-radio-list [role="radio"]'
+		);
 		expect(firstRadio?.textContent).toContain('Cached');
 		expect(firstRadio?.textContent).toContain(cachedPreset.sizeHint);
 	});
@@ -132,11 +136,35 @@ describe('OcrSettingsPanel', () => {
 		expect(warning?.textContent).toContain('highest accuracy');
 
 		const defaultRadio = document.querySelector<HTMLButtonElement>(
-			'#ocr-settings-panel [role="radio"]'
+			'#ocr-settings-panel .model-radio-list [role="radio"]'
 		);
 		defaultRadio?.click();
 		await vi.waitFor(() => {
 			expect(document.querySelector('#ocr-settings-panel p.note-warning')).toBeNull();
 		});
+	});
+
+	it('renders the execution backend toggle and persists selection changes', async () => {
+		const settings = new OcrSettingsStore();
+
+		await render(OcrSettingsPanel, {
+			settings,
+			onClose: vi.fn()
+		});
+
+		const deviceRadios = document.querySelectorAll<HTMLButtonElement>(
+			'#ocr-settings-panel [aria-labelledby="onnx-device-label"] [role="radio"]'
+		);
+		expect(deviceRadios.length).toBe(3);
+		expect(deviceRadios[0]?.getAttribute('aria-checked')).toBe('true');
+
+		deviceRadios[2]?.click();
+		await vi.waitFor(() => {
+			expect(settings.onnxDevicePreference).toBe('wasm');
+			expect(deviceRadios[2]?.getAttribute('aria-checked')).toBe('true');
+		});
+
+		const reloaded = new OcrSettingsStore();
+		expect(reloaded.onnxDevicePreference).toBe('wasm');
 	});
 });

@@ -5,7 +5,8 @@ import {
 	DEFAULT_BYOK_MODELS,
 	OCR_PROVIDER_LABELS,
 	ONNX_MODEL_PRESETS,
-	type ByokVendor
+	type ByokVendor,
+	type OnnxDevicePreference
 } from '#lib/ocr/metadata.ts';
 import type { WorkerLike } from '#lib/ocr/onnx.ts';
 import * as modelSelection from '#lib/ocr/selection.ts';
@@ -31,6 +32,7 @@ export interface OcrSettingsStoreOptions {
 export class OcrSettingsStore {
 	activeProviderId = $state<ocr.OcrProviderId>('onnx-worker');
 	onnxPresetId = $state<string>(ONNX_MODEL_PRESETS[0].id);
+	onnxDevicePreference = $state<OnnxDevicePreference>('auto');
 	ollamaUrl = $state<string>('');
 	ollamaModel = $state<string>('');
 	byokVendor = $state<ByokVendor>('gemini');
@@ -104,6 +106,7 @@ export class OcrSettingsStore {
 						const { createOnnxOcrProvider } = await import('#lib/ocr/onnx.ts');
 						return createOnnxOcrProvider({
 							getPreset: () => this.selectedOnnxPreset,
+							getDevicePreference: () => this.onnxDevicePreference,
 							workerFactory: this.workerFactory
 						});
 					}
@@ -183,6 +186,7 @@ export class OcrSettingsStore {
 	private applySettings(s: StoredOcrSettings): void {
 		this.activeProviderId = s.providerId;
 		this.onnxPresetId = s.onnxPresetId;
+		this.onnxDevicePreference = s.onnxDevicePreference;
 		this.ollamaUrl = s.ollamaUrl;
 		this.ollamaModel = s.ollamaModel;
 		this.byokVendor = s.byokVendor;
@@ -207,6 +211,7 @@ export class OcrSettingsStore {
 		this.repository.save({
 			providerId: this.activeProviderId,
 			onnxPresetId: this.onnxPresetId,
+			onnxDevicePreference: this.onnxDevicePreference,
 			ollamaUrl: this.ollamaUrl,
 			ollamaModel: this.ollamaModel,
 			byokVendor: this.byokVendor,
@@ -222,6 +227,8 @@ export class OcrSettingsStore {
 	}
 
 	setOnnxPresetId = (id: string): void => this.update(() => (this.onnxPresetId = id));
+	setOnnxDevicePreference = (pref: OnnxDevicePreference): void =>
+		this.update(() => (this.onnxDevicePreference = pref));
 	setOllamaUrl = (url: string): void => this.update(() => (this.ollamaUrl = url));
 	setOllamaModel = (model: string): void => this.update(() => (this.ollamaModel = model));
 	setByokVendor = (vendor: ByokVendor): void =>
