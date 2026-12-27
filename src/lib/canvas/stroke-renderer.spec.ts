@@ -293,4 +293,97 @@ describe('drawStroke', () => {
 			vi.unstubAllGlobals();
 		}
 	});
+
+	it('invalidates cached batch Path2D on interior point coordinate and pressure mutations', () => {
+		const pathInstances: MockPath2D[] = [];
+		MockPath2D.instances = pathInstances;
+
+		vi.stubGlobal('Path2D', MockPath2D);
+		try {
+			const points = [
+				{ x: 0, y: 0, pressure: 0.5 },
+				{ x: 20, y: 10, pressure: 0.5 },
+				{ x: 40, y: 20, pressure: 0.5 },
+				{ x: 60, y: 15, pressure: 0.5 },
+				{ x: 80, y: 10, pressure: 0.5 }
+			];
+			const stroke = {
+				id: 's-interior-mutation',
+				points,
+				bounds: computeBounds(points, 4),
+				color: '#171614',
+				baseWidth: 4
+			};
+
+			const { ctx } = createRecordingContext();
+			drawStroke(ctx, stroke);
+			expect(pathInstances).toHaveLength(1);
+
+			// Mutating interior (middle) coordinate invalidates the cache
+			stroke.points[2].y += 12;
+			drawStroke(ctx, stroke);
+			expect(pathInstances).toHaveLength(2);
+
+			// Mutating interior (middle) pressure invalidates the cache
+			stroke.points[2].pressure = 0.95;
+			drawStroke(ctx, stroke);
+			expect(pathInstances).toHaveLength(3);
+
+			// Repeated draw without mutation reuses the cached Path2D
+			drawStroke(ctx, stroke);
+			expect(pathInstances).toHaveLength(3);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('transitions cleanly from incremental cache to cached batch rendering and releases incremental state', () => {
+		const pathInstances: MockPath2D[] = [];
+		MockPath2D.instances = pathInstances;
+
+		vi.stubGlobal('Path2D', MockPath2D);
+		try {
+			const points = Array.from({ length: 18 }, (_, i) => ({
+				x: i * 10,
+				y: Math.sin(i * 0.3) * 14,
+				pressure: 0.5
+			}));
+			const stroke = {
+				id: 's-transition',
+				points,
+				bounds: computeBounds(points, 4),
+				color: '#171614',
+				baseWidth: 4
+			};
+
+			const { ctx, fill: fillFn, lineTo: lineToFn } = createRecordingContext();
+
+			// Live drawing builds incremental Path2D[0]
+			drawStroke(ctx, stroke, undefined, { incremental: true });
+			expect(pathInstances).toHaveLength(1);
+			expect(fillFn).toHaveBeenCalledWith(pathInstances[0]);
+
+			// Commit switches to cached batch mode -> builds Path2D[1] and drops incremental state
+			fillFn.mockClear();
+			lineToFn.mockClear();
+			drawStroke(ctx, stroke);
+			expect(pathInstances).toHaveLength(2);
+			expect(fillFn).toHaveBeenCalledTimes(1);
+			expect(fillFn).toHaveBeenLastCalledWith(pathInstances[1]);
+			expect(lineToFn).not.toHaveBeenCalled();
+
+			// Subsequent cached batch draw reuses Path2D[1]
+			fillFn.mockClear();
+			drawStroke(ctx, stroke);
+			expect(pathInstances).toHaveLength(2);
+			expect(fillFn).toHaveBeenCalledWith(pathInstances[1]);
+
+			// Re-entering incremental mode starts fresh (proving prior incremental state was released)
+			drawStroke(ctx, stroke, undefined, { incremental: true });
+			expect(pathInstances).toHaveLength(3);
+			expect(fillFn).toHaveBeenCalledWith(pathInstances[2]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 });

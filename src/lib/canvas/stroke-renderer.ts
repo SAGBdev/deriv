@@ -22,13 +22,25 @@ interface RibbonEdges {
 	rightY: Float64Array;
 }
 
+interface CurveCursor {
+	prevX: number;
+	prevY: number;
+	prevR: number;
+}
+
 interface CachedStrokeGeometry extends RibbonEdges {
 	pointCount: number;
 	baseWidth: number;
 	firstX: number;
 	firstY: number;
+	firstPressure: number;
+	midIndex: number;
+	midX: number;
+	midY: number;
+	midPressure: number;
 	lastX: number;
 	lastY: number;
+	lastPressure: number;
 	path: Path2D | null;
 	startX: number;
 	startY: number;
@@ -38,8 +50,6 @@ interface CachedStrokeGeometry extends RibbonEdges {
 	endR: number;
 	singleDot: boolean;
 }
-
-const strokeGeometryCache = new WeakMap<Stroke, CachedStrokeGeometry>();
 
 interface IncrementalStrokeState {
 	baseWidth: number;
@@ -66,9 +76,27 @@ interface IncrementalStrokeState {
 	startCapBaked: boolean;
 }
 
-const incrementalStrokeCache = new WeakMap<Stroke, IncrementalStrokeState>();
+interface StrokeCacheEntry {
+	geometry?: CachedStrokeGeometry;
+	incremental?: IncrementalStrokeState;
+}
+
+const strokeCache = new WeakMap<Stroke, StrokeCacheEntry>();
 
 const RIBBON_CURVE_STEPS = 4;
+const PRESSURE_DIVERGENCE_THRESHOLD = 0.005;
+const VELOCITY_DENOM_MIN = 1.5;
+const VELOCITY_DENOM_FACTOR = 1.4;
+const VELOCITY_FACTOR_MIN = 0.84;
+const VELOCITY_FACTOR_MAX = 1.04;
+const VELOCITY_FACTOR_SLOPE = 0.08;
+const VELOCITY_SMOOTHING = 0.35;
+const MIN_TAPER_TOTAL_MIN = 12;
+const MIN_TAPER_TOTAL_FACTOR = 3;
+const MAX_TAPER_LEN_MIN = 8;
+const MAX_TAPER_LEN_FACTOR = 2.5;
+const TAPER_RATIO = 0.22;
+const MIN_POINT_RADIUS = 0.35;
 
 export function strokeWidthForPressure(baseWidth: number, pressure: number): number {
 	const clamped = Math.min(1, Math.max(0.05, pressure));
@@ -80,14 +108,113 @@ function smoothstep(t: number): number {
 	return c * c * (3 - 2 * c);
 }
 
+function pressureDiverges(pressure: number, referencePressure: number): boolean {
+	return Math.abs(pressure - referencePressure) > PRESSURE_DIVERGENCE_THRESHOLD;
+}
+
 function hasUniformPressure(points: readonly Point[]): boolean {
 	const firstPressure = points[0].pressure;
 	for (let i = 1; i < points.length; i++) {
-		if (Math.abs(points[i].pressure - firstPressure) > 0.005) {
+		if (pressureDiverges(points[i].pressure, firstPressure)) {
 			return false;
 		}
 	}
 	return true;
+}
+
+function advanceVelocityFactor(prevFactor: number, segLen: number, baseWidth: number): number {
+	// Smoother emits points proportional to speed; fast strokes thin subtly.
+	const normalizedDist = segLen / Math.max(VELOCITY_DENOM_MIN, baseWidth * VELOCITY_DENOM_FACTOR);
+	const targetFactor = Math.max(
+		VELOCITY_FACTOR_MIN,
+		Math.min(VELOCITY_FACTOR_MAX, VELOCITY_FACTOR_MAX - normalizedDist * VELOCITY_FACTOR_SLOPE)
+	);
+	return prevFactor + (targetFactor - prevFactor) * VELOCITY_SMOOTHING;
+}
+
+function computeTaperMetrics(
+	totalLen: number,
+	baseWidth: number
+): {
+	applyTaper: boolean;
+	taperLen: number;
+	maxTaperLen: number;
+	isStabilized: boolean;
+} {
+	const minTaperTotal = Math.max(MIN_TAPER_TOTAL_MIN, baseWidth * MIN_TAPER_TOTAL_FACTOR);
+	const maxTaperLen = Math.max(MAX_TAPER_LEN_MIN, baseWidth * MAX_TAPER_LEN_FACTOR);
+	const applyTaper = totalLen >= minTaperTotal;
+	const rawTaper = totalLen * TAPER_RATIO;
+	return {
+		applyTaper,
+		taperLen: Math.min(rawTaper, maxTaperLen),
+		maxTaperLen,
+		isStabilized: applyTaper && rawTaper >= maxTaperLen
+	};
+}
+
+function computePointRadius(
+	baseWidth: number,
+	pressure: number,
+	uniformPressure: boolean,
+	velocityFactor: number,
+	cumLen: number,
+	totalLen: number,
+	applyTaper: boolean,
+	taperLen: number
+): number {
+	let width = strokeWidthForPressure(baseWidth, pressure);
+	if (uniformPressure && velocityFactor !== 1) {
+		width *= velocityFactor;
+	}
+	if (applyTaper && taperLen > 0) {
+		const startFactor = 0.72 + 0.28 * smoothstep(cumLen / taperLen);
+		const endFactor = 0.66 + 0.34 * smoothstep((totalLen - cumLen) / taperLen);
+		width *= Math.min(startFactor, endFactor);
+	}
+	return Math.max(MIN_POINT_RADIUS, width / 2);
+}
+
+function isBatchGeometryFresh(
+	geom: CachedStrokeGeometry | undefined,
+	points: readonly Point[],
+	baseWidth: number
+): geom is CachedStrokeGeometry {
+	if (!geom || geom.pointCount !== points.length || geom.baseWidth !== baseWidth) {
+		return false;
+	}
+	const firstPt = points[0];
+	const midIndex = Math.floor(points.length / 2);
+	const midPt = points[midIndex];
+	const lastPt = points[points.length - 1];
+	return (
+		geom.firstX === firstPt.x &&
+		geom.firstY === firstPt.y &&
+		geom.firstPressure === firstPt.pressure &&
+		geom.midIndex === midIndex &&
+		geom.midX === midPt.x &&
+		geom.midY === midPt.y &&
+		geom.midPressure === midPt.pressure &&
+		geom.lastX === lastPt.x &&
+		geom.lastY === lastPt.y &&
+		geom.lastPressure === lastPt.pressure
+	);
+}
+
+function isIncrementalStateFresh(
+	state: IncrementalStrokeState | undefined,
+	points: readonly Point[],
+	baseWidth: number
+): state is IncrementalStrokeState {
+	if (!state) return false;
+	const firstPt = points[0];
+	return (
+		points.length >= state.processedPoints &&
+		state.baseWidth === baseWidth &&
+		state.firstX === firstPt.x &&
+		state.firstY === firstPt.y &&
+		state.firstPressure === firstPt.pressure
+	);
 }
 
 function appendSampleIfMoved(samples: RibbonSample[], x: number, y: number, r: number): void {
@@ -116,6 +243,43 @@ function appendQuadraticRibbonSamples(
 		const r = prevR + (midR - prevR) * t;
 		appendSampleIfMoved(samples, x, y, r);
 	}
+}
+
+function sampleQuadraticMidpointRange(
+	samples: RibbonSample[],
+	points: readonly Point[],
+	cursor: CurveCursor,
+	startIndex: number,
+	endExclusive: number,
+	radiusAt: (index: number) => number,
+	shouldContinue?: (index: number) => boolean
+): number {
+	let i = startIndex;
+	while (i < endExclusive && (!shouldContinue || shouldContinue(i))) {
+		const curr = points[i];
+		const next = points[i + 1];
+		const midX = (curr.x + next.x) / 2;
+		const midY = (curr.y + next.y) / 2;
+		const midR = (radiusAt(i) + radiusAt(i + 1)) / 2;
+
+		appendQuadraticRibbonSamples(
+			samples,
+			cursor.prevX,
+			cursor.prevY,
+			cursor.prevR,
+			curr.x,
+			curr.y,
+			midX,
+			midY,
+			midR
+		);
+
+		cursor.prevX = midX;
+		cursor.prevY = midY;
+		cursor.prevR = midR;
+		i += 1;
+	}
+	return i;
 }
 
 function computeRibbonNormal(prev: RibbonSample, next: RibbonSample): [number, number] {
@@ -203,29 +367,24 @@ function computePointRadii(
 		cumLen[i] = totalLen;
 	}
 
-	const applyTaper = totalLen >= Math.max(12, baseWidth * 3);
-	const taperLen = Math.min(totalLen * 0.22, Math.max(8, baseWidth * 2.5));
+	const { applyTaper, taperLen } = computeTaperMetrics(totalLen, baseWidth);
 	const radii = new Array<number>(n);
 
-	let prevVelocityFactor = 1;
+	let velocityFactor = 1;
 	for (let i = 0; i < n; i++) {
-		let width = strokeWidthForPressure(baseWidth, points[i].pressure);
-
 		if (uniformPressure && i > 0) {
-			// Smoother emits points proportional to speed; fast strokes thin subtly.
-			const normalizedDist = segLens[i] / Math.max(1.5, baseWidth * 1.4);
-			const targetFactor = Math.max(0.84, Math.min(1.04, 1.04 - normalizedDist * 0.08));
-			prevVelocityFactor += (targetFactor - prevVelocityFactor) * 0.35;
-			width *= prevVelocityFactor;
+			velocityFactor = advanceVelocityFactor(velocityFactor, segLens[i], baseWidth);
 		}
-
-		if (applyTaper && taperLen > 0) {
-			const startFactor = 0.72 + 0.28 * smoothstep(cumLen[i] / taperLen);
-			const endFactor = 0.66 + 0.34 * smoothstep((totalLen - cumLen[i]) / taperLen);
-			width *= Math.min(startFactor, endFactor);
-		}
-
-		radii[i] = Math.max(0.35, width / 2);
+		radii[i] = computePointRadius(
+			baseWidth,
+			points[i].pressure,
+			uniformPressure,
+			i > 0 ? velocityFactor : 1,
+			cumLen[i],
+			totalLen,
+			applyTaper,
+			taperLen
+		);
 	}
 
 	return radii;
@@ -233,23 +392,13 @@ function computePointRadii(
 
 function buildRibbonSamples(points: readonly Point[], radii: readonly number[]): RibbonSample[] {
 	const samples: RibbonSample[] = [{ x: points[0].x, y: points[0].y, r: radii[0] }];
-	let prevX = points[0].x;
-	let prevY = points[0].y;
-	let prevR = radii[0];
+	const cursor: CurveCursor = {
+		prevX: points[0].x,
+		prevY: points[0].y,
+		prevR: radii[0]
+	};
 
-	for (let i = 1; i < points.length - 1; i++) {
-		const curr = points[i];
-		const next = points[i + 1];
-		const midX = (curr.x + next.x) / 2;
-		const midY = (curr.y + next.y) / 2;
-		const midR = (radii[i] + radii[i + 1]) / 2;
-
-		appendQuadraticRibbonSamples(samples, prevX, prevY, prevR, curr.x, curr.y, midX, midY, midR);
-
-		prevX = midX;
-		prevY = midY;
-		prevR = midR;
-	}
+	sampleQuadraticMidpointRange(samples, points, cursor, 1, points.length - 1, (idx) => radii[idx]);
 
 	const endPt = points[points.length - 1];
 	appendSampleIfMoved(samples, endPt.x, endPt.y, radii[points.length - 1]);
@@ -280,16 +429,28 @@ function buildStrokeGeometry(points: readonly Point[], baseWidth: number): Cache
 	const samples = buildRibbonSamples(points, radii);
 	const count = samples.length;
 	const firstPt = points[0];
+	const midIndex = Math.floor(points.length / 2);
+	const midPt = points[midIndex];
 	const lastPt = points[points.length - 1];
+
+	const keyMeta = {
+		pointCount: points.length,
+		baseWidth,
+		firstX: firstPt.x,
+		firstY: firstPt.y,
+		firstPressure: firstPt.pressure,
+		midIndex,
+		midX: midPt.x,
+		midY: midPt.y,
+		midPressure: midPt.pressure,
+		lastX: lastPt.x,
+		lastY: lastPt.y,
+		lastPressure: lastPt.pressure
+	};
 
 	if (count === 0) {
 		return {
-			pointCount: points.length,
-			baseWidth,
-			firstX: firstPt.x,
-			firstY: firstPt.y,
-			lastX: lastPt.x,
-			lastY: lastPt.y,
+			...keyMeta,
 			path: null,
 			leftX: new Float64Array(0),
 			leftY: new Float64Array(0),
@@ -313,12 +474,7 @@ function buildStrokeGeometry(points: readonly Point[], baseWidth: number): Cache
 			path.arc(s.x, s.y, s.r, 0, Math.PI * 2);
 		}
 		return {
-			pointCount: points.length,
-			baseWidth,
-			firstX: firstPt.x,
-			firstY: firstPt.y,
-			lastX: lastPt.x,
-			lastY: lastPt.y,
+			...keyMeta,
 			path,
 			leftX: new Float64Array(0),
 			leftY: new Float64Array(0),
@@ -352,12 +508,7 @@ function buildStrokeGeometry(points: readonly Point[], baseWidth: number): Cache
 	}
 
 	return {
-		pointCount: points.length,
-		baseWidth,
-		firstX: firstPt.x,
-		firstY: firstPt.y,
-		lastX: lastPt.x,
-		lastY: lastPt.y,
+		...keyMeta,
 		path,
 		leftX,
 		leftY,
@@ -387,8 +538,6 @@ function drawCachedStrokeGeometry(ctx: CanvasRenderingContext2D, geom: CachedStr
 	if (geom.leftX.length === 0) return;
 
 	fillRibbonPolygon(ctx, geom.leftX, geom.leftY, geom.rightX, geom.rightY);
-
-	// Round start and end caps for seamless gel-pen ends
 	fillRoundCap(ctx, geom.startX, geom.startY, geom.startR);
 	fillRoundCap(ctx, geom.endX, geom.endY, geom.endR);
 }
@@ -435,23 +584,13 @@ function resetFrozenGeometry(state: IncrementalStrokeState): void {
 	state.startCapBaked = false;
 }
 
-function radiusForIncrementalPoint(
-	state: IncrementalStrokeState,
-	points: readonly Point[],
-	index: number,
-	applyTaper: boolean,
-	taperLen: number
-): number {
-	let width = strokeWidthForPressure(state.baseWidth, points[index].pressure);
-	if (state.uniformPressure && index > 0) {
-		width *= state.velocityFactors[index];
+function getOrCreateCacheEntry(stroke: Stroke): StrokeCacheEntry {
+	let entry = strokeCache.get(stroke);
+	if (!entry) {
+		entry = {};
+		strokeCache.set(stroke, entry);
 	}
-	if (applyTaper && taperLen > 0) {
-		const startFactor = 0.72 + 0.28 * smoothstep(state.cumLen[index] / taperLen);
-		const endFactor = 0.66 + 0.34 * smoothstep((state.totalLen - state.cumLen[index]) / taperLen);
-		width *= Math.min(startFactor, endFactor);
-	}
-	return Math.max(0.35, width / 2);
+	return entry;
 }
 
 function drawIncrementalStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
@@ -459,57 +598,55 @@ function drawIncrementalStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): v
 	const n = points.length;
 	const firstPt = points[0];
 
-	let state = incrementalStrokeCache.get(stroke);
-	if (
-		!state ||
-		n < state.processedPoints ||
-		state.baseWidth !== baseWidth ||
-		state.firstX !== firstPt.x ||
-		state.firstY !== firstPt.y ||
-		state.firstPressure !== firstPt.pressure
-	) {
+	const entry = getOrCreateCacheEntry(stroke);
+	let state = entry.incremental;
+	if (!isIncrementalStateFresh(state, points, baseWidth)) {
 		state = createIncrementalStrokeState(firstPt, baseWidth);
-		incrementalStrokeCache.set(stroke, state);
+		entry.incremental = state;
 	}
 
-	const velDenom = Math.max(1.5, baseWidth * 1.4);
 	for (let i = state.processedPoints; i < n; i++) {
 		const seg = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
 		state.segLens.push(seg);
 		state.totalLen += seg;
 		state.cumLen.push(state.totalLen);
+		state.velocityFactors.push(advanceVelocityFactor(state.velocityFactors[i - 1], seg, baseWidth));
 
-		const normalizedDist = seg / velDenom;
-		const targetFactor = Math.max(0.84, Math.min(1.04, 1.04 - normalizedDist * 0.08));
-		const prevVf = state.velocityFactors[i - 1];
-		state.velocityFactors.push(prevVf + (targetFactor - prevVf) * 0.35);
-
-		if (state.uniformPressure && Math.abs(points[i].pressure - state.firstPressure) > 0.005) {
+		if (state.uniformPressure && pressureDiverges(points[i].pressure, state.firstPressure)) {
 			state.uniformPressure = false;
 			resetFrozenGeometry(state);
 		}
 	}
 	state.processedPoints = n;
 
-	const minTaperTotal = Math.max(12, baseWidth * 3);
-	const maxTaperLen = Math.max(8, baseWidth * 2.5);
-	const applyTaper = state.totalLen >= minTaperTotal;
-	const taperLen = Math.min(state.totalLen * 0.22, maxTaperLen);
-	const isStabilized = applyTaper && state.totalLen * 0.22 >= maxTaperLen;
+	const { applyTaper, taperLen, maxTaperLen, isStabilized } = computeTaperMetrics(
+		state.totalLen,
+		baseWidth
+	);
+	const radiusAt = (index: number) =>
+		computePointRadius(
+			state.baseWidth,
+			points[index].pressure,
+			state.uniformPressure,
+			index > 0 ? state.velocityFactors[index] : 1,
+			state.cumLen[index],
+			state.totalLen,
+			applyTaper,
+			isStabilized ? maxTaperLen : taperLen
+		);
 
 	if (!isStabilized) {
 		const radii = new Array<number>(n);
 		for (let i = 0; i < n; i++) {
-			radii[i] = radiusForIncrementalPoint(state, points, i, applyTaper, taperLen);
+			radii[i] = radiusAt(i);
 		}
-		const samples = buildRibbonSamples(points, radii);
-		drawVariableRibbon(ctx, samples);
+		drawVariableRibbon(ctx, buildRibbonSamples(points, radii));
 		return;
 	}
 
 	// Initialize frozen prefix at point 0 once start taper has stabilized
 	if (state.frozenSamples.length === 0) {
-		const r0 = radiusForIncrementalPoint(state, points, 0, true, maxTaperLen);
+		const r0 = radiusAt(0);
 		state.frozenSamples.push({ x: firstPt.x, y: firstPt.y, r: r0 });
 		state.prevMidX = firstPt.x;
 		state.prevMidY = firstPt.y;
@@ -518,36 +655,23 @@ function drawIncrementalStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): v
 	}
 
 	// Advance frozen curve segments whose control & midpoint radii are behind the trailing taper window
-	while (
-		state.frozenPointCursor < n - 1 &&
-		state.totalLen - state.cumLen[state.frozenPointCursor + 1] >= maxTaperLen
-	) {
-		const i = state.frozenPointCursor;
-		const curr = points[i];
-		const next = points[i + 1];
-		const ri = radiusForIncrementalPoint(state, points, i, true, maxTaperLen);
-		const rNext = radiusForIncrementalPoint(state, points, i + 1, true, maxTaperLen);
-		const midX = (curr.x + next.x) / 2;
-		const midY = (curr.y + next.y) / 2;
-		const midR = (ri + rNext) / 2;
-
-		appendQuadraticRibbonSamples(
-			state.frozenSamples,
-			state.prevMidX,
-			state.prevMidY,
-			state.prevMidR,
-			curr.x,
-			curr.y,
-			midX,
-			midY,
-			midR
-		);
-
-		state.prevMidX = midX;
-		state.prevMidY = midY;
-		state.prevMidR = midR;
-		state.frozenPointCursor = i + 1;
-	}
+	const frozenCursor: CurveCursor = {
+		prevX: state.prevMidX,
+		prevY: state.prevMidY,
+		prevR: state.prevMidR
+	};
+	state.frozenPointCursor = sampleQuadraticMidpointRange(
+		state.frozenSamples,
+		points,
+		frozenCursor,
+		state.frozenPointCursor,
+		n - 1,
+		radiusAt,
+		(idx) => state.totalLen - state.cumLen[idx + 1] >= maxTaperLen
+	);
+	state.prevMidX = frozenCursor.prevX;
+	state.prevMidY = frozenCursor.prevY;
+	state.prevMidR = frozenCursor.prevR;
 
 	// Bake finalized sample normals (samples 0 .. M - 2 have both neighbors finalized)
 	const frozenSampleCount = state.frozenSamples.length;
@@ -599,38 +723,22 @@ function drawIncrementalStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): v
 		tailSamples.push(state.frozenSamples[k]);
 	}
 
-	let prevX = state.prevMidX;
-	let prevY = state.prevMidY;
-	let prevR = state.prevMidR;
-	for (let i = state.frozenPointCursor; i < n - 1; i++) {
-		const curr = points[i];
-		const next = points[i + 1];
-		const ri = radiusForIncrementalPoint(state, points, i, true, maxTaperLen);
-		const rNext = radiusForIncrementalPoint(state, points, i + 1, true, maxTaperLen);
-		const midX = (curr.x + next.x) / 2;
-		const midY = (curr.y + next.y) / 2;
-		const midR = (ri + rNext) / 2;
-
-		appendQuadraticRibbonSamples(
-			tailSamples,
-			prevX,
-			prevY,
-			prevR,
-			curr.x,
-			curr.y,
-			midX,
-			midY,
-			midR
-		);
-
-		prevX = midX;
-		prevY = midY;
-		prevR = midR;
-	}
+	const tailCursor: CurveCursor = {
+		prevX: state.prevMidX,
+		prevY: state.prevMidY,
+		prevR: state.prevMidR
+	};
+	sampleQuadraticMidpointRange(
+		tailSamples,
+		points,
+		tailCursor,
+		state.frozenPointCursor,
+		n - 1,
+		radiusAt
+	);
 
 	const endPt = points[n - 1];
-	const endR = radiusForIncrementalPoint(state, points, n - 1, true, maxTaperLen);
-	appendSampleIfMoved(tailSamples, endPt.x, endPt.y, endR);
+	appendSampleIfMoved(tailSamples, endPt.x, endPt.y, radiusAt(n - 1));
 
 	if (frozenNormalCount === 0) {
 		drawVariableRibbon(ctx, tailSamples);
@@ -754,23 +862,15 @@ export function drawStroke(
 		return;
 	}
 
-	const firstPt = points[0];
-	const lastPt = points[points.length - 1];
-	let geom = strokeGeometryCache.get(stroke);
-	if (
-		!geom ||
-		geom.pointCount !== points.length ||
-		geom.baseWidth !== baseWidth ||
-		geom.firstX !== firstPt.x ||
-		geom.firstY !== firstPt.y ||
-		geom.lastX !== lastPt.x ||
-		geom.lastY !== lastPt.y
-	) {
-		geom = buildStrokeGeometry(points, baseWidth);
-		strokeGeometryCache.set(stroke, geom);
+	const entry = getOrCreateCacheEntry(stroke);
+	// Release incremental live-drawing state once a stroke transitions to cached batch rendering
+	if (entry.incremental !== undefined) {
+		entry.incremental = undefined;
+	}
+	if (!isBatchGeometryFresh(entry.geometry, points, baseWidth)) {
+		entry.geometry = buildStrokeGeometry(points, baseWidth);
 	}
 
-	drawCachedStrokeGeometry(ctx, geom);
-
+	drawCachedStrokeGeometry(ctx, entry.geometry);
 	ctx.restore();
 }
