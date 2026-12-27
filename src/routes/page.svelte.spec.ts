@@ -300,6 +300,7 @@ describe('+page.svelte', () => {
 				bubbles: true
 			})
 		);
+		flushSync();
 		expect(tabs[0].classList.contains('selected')).toBe(true);
 		expect(tabs[1].classList.contains('selected')).toBe(false);
 		await page.getByRole('button', { name: 'Write' }).click();
@@ -368,6 +369,7 @@ describe('+page.svelte', () => {
 				bubbles: true
 			})
 		);
+		flushSync();
 		expect(tabs[0].classList.contains('selected')).toBe(true);
 		expect(tabs[1].classList.contains('selected')).toBe(true);
 
