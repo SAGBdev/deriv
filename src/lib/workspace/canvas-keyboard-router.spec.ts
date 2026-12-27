@@ -212,7 +212,15 @@ describe('canvas-keyboard-router', () => {
 		expect(spies.handleEscapeOverlayOrSelection).toHaveBeenLastCalledWith({ dismissOnly: true });
 		expect(toastPreventDefault).not.toHaveBeenCalled();
 
-		// 6. Already prevented Escape event is ignored
+		// 6. Omitted hasVisibleToast defaults to false without global UI state
+		const rtWithoutToast = {
+			...rt,
+			host: { ...rt.host, hasVisibleToast: undefined }
+		};
+		handleKeyDown(rtWithoutToast, makeKeyEvent('Escape', { preventDefault: vi.fn() }));
+		expect(spies.handleEscapeOverlayOrSelection).toHaveBeenLastCalledWith({ dismissOnly: false });
+
+		// 7. Already prevented Escape event is ignored
 		const preventedEsc = makeKeyEvent('Escape', { defaultPrevented: true });
 		const callsBefore = vi.mocked(rt.selection.handleEscapeOverlayOrSelection).mock.calls.length;
 		handleKeyDown(rt, preventedEsc);

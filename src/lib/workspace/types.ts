@@ -31,6 +31,7 @@ export interface CanvasControllerHost {
 	) => void;
 	hasOpenNativeDialog?: () => boolean;
 	hasVisibleToast?: () => boolean;
+	notify?: (message: string, tone?: 'status' | 'error') => void;
 	prefersReducedMotion?: () => boolean;
 	hasTextSelection?: () => boolean;
 	writeClipboardText?: (text: string) => Promise<void>;

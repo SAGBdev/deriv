@@ -1,4 +1,3 @@
-import { toastStore } from '#lib/ui/toast.svelte.ts';
 import { browserHasOpenNativeDialog, browserHasTextSelection } from './browser-env.ts';
 import { DRAFT_CAPTURE_STEP_PX } from './canvas-draft-capture.ts';
 import { isInteractiveControlTarget, isTypingTarget, resolveWorkspaceCommand } from './keyboard.ts';
@@ -147,7 +146,7 @@ export function handleKeyDown(rt: KeyboardRouterRuntime, e: KeyboardEvent): void
 			e.preventDefault();
 			return;
 		}
-		const hasVisibleToast = (rt.host.hasVisibleToast ?? (() => toastStore.message !== null))();
+		const hasVisibleToast = rt.host.hasVisibleToast?.() ?? false;
 		if (rt.selection.handleEscapeOverlayOrSelection({ dismissOnly: hasVisibleToast })) {
 			e.preventDefault();
 		}

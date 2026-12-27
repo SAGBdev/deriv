@@ -223,11 +223,10 @@ describe('/simple isolation boundaries', () => {
 	];
 	const forbiddenPrefixes = [
 		path.join(SRC_LIB_DIR, 'canvas') + path.sep,
-		path.join(SRC_LIB_DIR, 'workspace/storage.ts'),
-		path.join(SRC_LIB_DIR, 'workspace/canvas-persistence-manager.ts')
+		path.join(SRC_LIB_DIR, 'workspace') + path.sep
 	];
 
-	it('keeps /simple free of Canvas2D and scratchpad persistence imports', () => {
+	it('keeps /simple free of Canvas2D and workspace imports', () => {
 		const simpleFiles = simpleDirs.flatMap((dir) => collectSourceFiles(dir));
 		expect(simpleFiles.length).toBeGreaterThan(0);
 
@@ -248,6 +247,75 @@ describe('/simple isolation boundaries', () => {
 						`${relPath} must not import ${path.relative(REPO_ROOT, resolved)}`
 					).toBe(false);
 				}
+			}
+		}
+	});
+});
+
+describe('media layer boundaries', () => {
+	const mediaDir = path.join(SRC_LIB_DIR, 'media');
+	const forbiddenPrefixes = [
+		path.join(SRC_LIB_DIR, 'workspace') + path.sep,
+		path.join(SRC_LIB_DIR, 'simple') + path.sep,
+		path.join(SRC_LIB_DIR, 'ocr') + path.sep
+	];
+
+	it('keeps src/lib/media/ free of feature modules and Svelte components', () => {
+		const mediaFiles = collectSourceFiles(mediaDir);
+		expect(mediaFiles.length).toBeGreaterThan(0);
+
+		const importRegex =
+			/(?:^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\))/gm;
+
+		for (const file of mediaFiles) {
+			const relPath = path.relative(REPO_ROOT, file);
+			const source = stripComments(readFileSync(file, 'utf8'));
+			for (const match of source.matchAll(importRegex)) {
+				const specifier = match[1] ?? match[2];
+				if (!specifier) continue;
+				const resolved = resolveInternalImport(file, specifier);
+				if (!resolved) continue;
+				expect(resolved.endsWith('.svelte'), `${relPath} must not import Svelte component`).toBe(
+					false
+				);
+				for (const forbidden of forbiddenPrefixes) {
+					expect(
+						resolved.startsWith(forbidden) || resolved === forbidden,
+						`${relPath} must not import ${path.relative(REPO_ROOT, resolved)}`
+					).toBe(false);
+				}
+			}
+		}
+	});
+});
+
+describe('domain toast isolation boundaries', () => {
+	const domainDirs = [
+		path.join(SRC_LIB_DIR, 'ocr'),
+		path.join(SRC_LIB_DIR, 'simple'),
+		path.join(SRC_LIB_DIR, 'workspace')
+	];
+	const toastFile = path.join(SRC_LIB_DIR, 'ui/toast.svelte.ts');
+
+	it('forbids value and type imports of #lib/ui/toast.svelte.ts from ocr, simple, and workspace modules', () => {
+		const domainFiles = domainDirs.flatMap((dir) => collectSourceFiles(dir));
+		expect(domainFiles.length).toBeGreaterThan(0);
+
+		const importRegex =
+			/(?:^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\))/gm;
+
+		for (const file of domainFiles) {
+			const relPath = path.relative(REPO_ROOT, file);
+			const source = stripComments(readFileSync(file, 'utf8'));
+			for (const match of source.matchAll(importRegex)) {
+				const specifier = match[1] ?? match[2];
+				if (!specifier) continue;
+				const resolved = resolveInternalImport(file, specifier);
+				if (!resolved) continue;
+				expect(
+					resolved === toastFile,
+					`${relPath} must not import ${path.relative(REPO_ROOT, toastFile)}`
+				).toBe(false);
 			}
 		}
 	});

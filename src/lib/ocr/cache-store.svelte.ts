@@ -7,7 +7,6 @@ import {
 } from '#lib/ocr/cache.ts';
 import { ONNX_MODEL_PRESETS, type OnnxModelPreset } from '#lib/ocr/metadata.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
-import type { ToastTone } from '#lib/ui/toast.svelte.ts';
 
 export interface ActiveOnnxCacheStatus {
 	presetId: string;
@@ -40,24 +39,6 @@ function createEmptyCacheEntries(
 		entries[preset.id] = { cached: false, bytes: 0, fileCount: 0 };
 	}
 	return entries;
-}
-
-export interface FlushCacheToast {
-	message: string;
-	tone: ToastTone;
-}
-
-export function formatFlushCacheToast(result: ClearCacheResult): FlushCacheToast {
-	if (!result.supported) {
-		return { message: 'Cache API unavailable on this origin', tone: 'error' };
-	}
-	if (result.deletedCaches.length === 0) {
-		return { message: 'Model cache is already empty', tone: 'status' };
-	}
-	return {
-		message: `Flushed ${result.deletedCaches.length} model cache${result.deletedCaches.length > 1 ? 's' : ''}`,
-		tone: 'status'
-	};
 }
 
 export class OnnxModelCacheStore {

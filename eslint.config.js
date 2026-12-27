@@ -41,6 +41,29 @@ const UI_BOUNDARY_PATTERNS = [
 	}
 ];
 
+const SIMPLE_TO_WORKSPACE_BOUNDARY_PATTERNS = [
+	{
+		regex: '^(?:#|\\$)lib/workspace(?:/|$)',
+		message: 'Quick OCR (/simple) modules must not import from workspace internals.'
+	},
+	{
+		regex: '^(?:\\.\\./)+workspace(?:/|$)',
+		message: 'Quick OCR (/simple) modules must not import from workspace internals.'
+	}
+];
+const DOMAIN_TO_TOAST_BOUNDARY_PATTERNS = [
+	{
+		regex: '^(?:#|\\$)lib/ui/toast(?:\\.svelte(?:\\.ts)?)?$',
+		message:
+			'Domain modules must not import toastStore directly; return results or inject notify callbacks.'
+	},
+	{
+		regex: '^(?:\\.\\./)+ui/toast(?:\\.svelte(?:\\.ts)?)?$',
+		message:
+			'Domain modules must not import toastStore directly; return results or inject notify callbacks.'
+	}
+];
+
 /** @typedef {{ group: string[]; message: string } | { regex: string; message: string }} ImportRestrictionPattern */
 
 /**
@@ -98,6 +121,35 @@ export default defineConfig(
 	{
 		files: ['src/lib/components/ui/**'],
 		rules: restrictImports(SERVER_ONLY_PATTERN, DEEP_RELATIVE_PATTERN, ...UI_BOUNDARY_PATTERNS)
+	},
+	{
+		files: ['src/lib/ocr/**', 'src/lib/workspace/**'],
+		rules: restrictImports(
+			SERVER_ONLY_PATTERN,
+			DEEP_RELATIVE_PATTERN,
+			...DOMAIN_TO_TOAST_BOUNDARY_PATTERNS
+		)
+	},
+	{
+		files: ['src/lib/simple/**'],
+		rules: restrictImports(
+			SERVER_ONLY_PATTERN,
+			DEEP_RELATIVE_PATTERN,
+			...SIMPLE_TO_WORKSPACE_BOUNDARY_PATTERNS,
+			...DOMAIN_TO_TOAST_BOUNDARY_PATTERNS
+		)
+	},
+	{
+		files: ['src/lib/components/simple/**'],
+		rules: restrictImports(
+			SERVER_ONLY_PATTERN,
+			DEEP_RELATIVE_PATTERN,
+			...SIMPLE_TO_WORKSPACE_BOUNDARY_PATTERNS
+		)
+	},
+	{
+		files: ['src/routes/simple/**'],
+		rules: restrictImports(SERVER_ONLY_PATTERN, ...SIMPLE_TO_WORKSPACE_BOUNDARY_PATTERNS)
 	},
 	{
 		// Override or add rule settings here, such as:

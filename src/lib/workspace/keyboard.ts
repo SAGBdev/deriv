@@ -18,11 +18,7 @@ export interface ResolveWorkspaceCommandOptions {
 const INTERACTIVE_CONTROL_SELECTOR =
 	'button, a[href], summary, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"]';
 
-export function isTypingTarget(target: EventTarget | null): boolean {
-	if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
-	const tag = target.tagName;
-	return tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || target.isContentEditable;
-}
+export { isTypingTarget } from '#lib/media/dom-input.ts';
 
 export function isInteractiveControlTarget(target: EventTarget | null): boolean {
 	if (typeof Element === 'undefined' || !(target instanceof Element)) return false;

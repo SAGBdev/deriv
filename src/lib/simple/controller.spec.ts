@@ -6,7 +6,6 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
-import { resetToast, toastStore } from '#lib/ui/toast.svelte.ts';
 import { SimpleOcrController } from './controller.svelte.ts';
 
 function makeBlob(label = 'img'): Blob {
@@ -223,6 +222,7 @@ describe('SimpleOcrController', () => {
 		const revokedUrls: string[] = [];
 		let urlCounter = 0;
 
+		const notify = vi.fn();
 		const controller = new SimpleOcrController({
 			recognizeWithModel: () =>
 				Promise.resolve({
@@ -235,7 +235,8 @@ describe('SimpleOcrController', () => {
 			prepareImage,
 			createObjectUrl: () => `blob:lazy-${++urlCounter}`,
 			revokeObjectUrl: (url) => revokedUrls.push(url),
-			createId: () => 'turn-lazy'
+			createId: () => 'turn-lazy',
+			notify
 		});
 
 		try {
@@ -255,11 +256,11 @@ describe('SimpleOcrController', () => {
 				height: 600
 			});
 
-			// Also verify failStagedImage cancels staged image and shows error toast
+			// Also verify failStagedImage cancels staged image and reports error via notify
 			controller.stageBlob(makeBlob('bad'));
 			controller.failStagedImage();
 			expect(controller.staged).toBeNull();
-			expect(controller.toastMessage).toBe('Could not read that image');
+			expect(notify).toHaveBeenCalledWith('Could not read that image', 'error');
 			expect(revokedUrls).toContain('blob:lazy-3');
 		} finally {
 			controller.dispose();
@@ -323,9 +324,9 @@ describe('SimpleOcrController', () => {
 		expect(recognizeWithModel).not.toHaveBeenCalled();
 	});
 
-	it('classifies image and clipboard errors as error toasts and copy feedback as status toasts', async () => {
-		resetToast();
+	it('classifies image and clipboard errors as error notifications and copy feedback as status notifications', async () => {
 		let failClipboard = false;
+		const notify = vi.fn();
 		const controller = new SimpleOcrController({
 			recognizeWithModel: () =>
 				Promise.resolve({
@@ -340,19 +341,18 @@ describe('SimpleOcrController', () => {
 			revokeObjectUrl: () => {},
 			writeClipboard: () =>
 				failClipboard ? Promise.reject(new Error('denied')) : Promise.resolve(),
-			createId: () => 'turn-toast'
+			createId: () => 'turn-toast',
+			notify
 		});
 
 		try {
 			controller.stageBlob(makeBlob('bad'));
 			controller.failStagedImage();
-			expect(toastStore.message).toBe('Could not read that image');
-			expect(toastStore.tone).toBe('error');
+			expect(notify).toHaveBeenLastCalledWith('Could not read that image', 'error');
 
 			controller.stageBlob(makeBlob('bad-prep'));
 			await controller.confirmStaged(null, null);
-			expect(toastStore.message).toBe('Image decode failed');
-			expect(toastStore.tone).toBe('error');
+			expect(notify).toHaveBeenLastCalledWith('Image decode failed', 'error');
 
 			controller.turns.push({
 				id: 'turn-toast',
@@ -370,16 +370,13 @@ describe('SimpleOcrController', () => {
 			});
 
 			await controller.copyTurn('turn-toast', 'raw');
-			expect(toastStore.message).toBe('Copied raw LaTeX');
-			expect(toastStore.tone).toBe('status');
+			expect(notify).toHaveBeenLastCalledWith('Copied raw LaTeX', 'status');
 
 			failClipboard = true;
 			await controller.copyTurn('turn-toast', 'raw');
-			expect(toastStore.message).toBe('Clipboard access blocked');
-			expect(toastStore.tone).toBe('error');
+			expect(notify).toHaveBeenLastCalledWith('Clipboard access blocked', 'error');
 		} finally {
 			controller.dispose();
-			resetToast();
 		}
 	});
 

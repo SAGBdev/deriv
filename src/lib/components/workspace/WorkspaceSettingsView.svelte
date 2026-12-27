@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type OcrSettingsPanelComponent from '#lib/components/ocr/OcrSettingsPanel.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import type { ClearCacheResult } from '#lib/ocr/cache.ts';
 	import type { OnnxModelCacheStore } from '#lib/ocr/cache-store.svelte.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 
@@ -9,7 +10,7 @@
 		panel: typeof OcrSettingsPanelComponent;
 		ocrSettings: OcrSettingsStore;
 		ocrCache: OnnxModelCacheStore;
-		onFlushCache: () => Promise<void> | void;
+		onFlushCache: () => Promise<ClearCacheResult | void> | ClearCacheResult | void;
 		singleKeyShortcuts: boolean;
 		headerActions?: Snippet;
 		onClose: () => void;

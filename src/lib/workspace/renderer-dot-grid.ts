@@ -34,18 +34,19 @@ export class DotGridRenderer {
 		}
 
 		let tileCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
+		let tileCtx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = null;
 		if (typeof OffscreenCanvas !== 'undefined') {
-			tileCanvas = new OffscreenCanvas(tilePx, tilePx);
+			const el = new OffscreenCanvas(tilePx, tilePx);
+			tileCanvas = el;
+			tileCtx = el.getContext('2d');
 		} else if (typeof document !== 'undefined') {
 			const el = document.createElement('canvas');
 			el.width = tilePx;
 			el.height = tilePx;
 			tileCanvas = el;
+			tileCtx = el.getContext('2d');
 		}
-		if (!tileCanvas) return null;
-
-		const tileCtx = tileCanvas.getContext('2d');
-		if (!tileCtx) return null;
+		if (!tileCanvas || !tileCtx) return null;
 
 		tileCtx.clearRect(0, 0, tilePx, tilePx);
 		tileCtx.fillStyle = dotColor;

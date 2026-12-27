@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resetToast, toastStore } from '#lib/ui/toast.svelte.ts';
 import { OnnxModelCacheStore } from './cache-store.svelte';
 import { ONNX_MODEL_PRESETS } from './onnx';
 import { getSharedOcrContext, OcrContext, resetSharedOcrContext } from './runtime.svelte';
@@ -580,8 +579,7 @@ describe('OcrRuntime lazy provider loading', () => {
 		ctx.dispose();
 	});
 
-	it('emits an error toast when Cache API is unavailable and status toasts otherwise', async () => {
-		resetToast();
+	it('returns structured ClearCacheResult from flushCache and resets settings without global toast state', async () => {
 		Object.defineProperty(globalThis, 'caches', {
 			value: undefined,
 			configurable: true,
@@ -589,9 +587,8 @@ describe('OcrRuntime lazy provider loading', () => {
 		});
 
 		const ctx = new OcrContext();
-		await ctx.runtime.flushCache();
-		expect(toastStore.message).toBe('Cache API unavailable on this origin');
-		expect(toastStore.tone).toBe('error');
+		const unavailableResult = await ctx.runtime.flushCache();
+		expect(unavailableResult).toEqual({ supported: false, deletedCaches: [] });
 
 		Object.defineProperty(globalThis, 'caches', {
 			value: {
@@ -603,14 +600,12 @@ describe('OcrRuntime lazy provider loading', () => {
 			writable: true
 		});
 
-		await ctx.runtime.flushCache();
-		expect(toastStore.message).toBe('Model cache is already empty');
-		expect(toastStore.tone).toBe('status');
+		const emptyResult = await ctx.runtime.flushCache();
+		expect(emptyResult).toEqual({ supported: true, deletedCaches: [] });
 
+		ctx.settings.setProviderId('ollama');
 		await ctx.runtime.resetAll();
-		expect(toastStore.message).toBe('Cleared all saved browser data');
-		expect(toastStore.tone).toBe('status');
-		resetToast();
+		expect(ctx.settings.activeProviderId).toBe('onnx-worker');
 		ctx.dispose();
 	});
 });

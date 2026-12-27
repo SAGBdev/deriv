@@ -4,7 +4,6 @@ import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 import { computeOcrStrokeWidth, exportRegionToPng } from '#lib/canvas/export.ts';
 import { formatAllForLlm, formatForLlm } from '#lib/latex/format.ts';
 import type { OcrModelSelection } from '#lib/ocr/types.ts';
-import { toastStore } from '#lib/ui/toast.svelte.ts';
 import { browserOpenImageFilePicker, browserWriteClipboardText } from './browser-env.ts';
 import * as cameraActions from './canvas-camera-controller.ts';
 import { CanvasDocumentState } from './canvas-document-state.svelte.ts';
@@ -142,14 +141,14 @@ export class CanvasController {
 			}),
 			onSaveError: () => {
 				if (!this.disposed) {
-					toastStore.show('Could not save canvas changes to browser storage.', { tone: 'error' });
+					this.host.notify?.('Could not save canvas changes to browser storage.', 'error');
 				}
 			},
 			onImageSaveError: () => {
 				if (!this.disposed) {
-					toastStore.show(
+					this.host.notify?.(
 						'Could not save screenshot — browser storage limit (10 MB) may be full.',
-						{ tone: 'error' }
+						'error'
 					);
 				}
 			}

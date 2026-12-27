@@ -1,6 +1,6 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import type { ClearCacheResult } from '#lib/ocr/cache.ts';
 import {
-	formatFlushCacheToast,
 	OnnxModelCacheStore,
 	type ActiveModelCacheState,
 	type ActiveOnnxCacheStatus
@@ -10,7 +10,6 @@ import { buildModelOptions } from '#lib/ocr/selection.ts';
 import type { OcrSettingsRepository } from '#lib/ocr/settings-repository.ts';
 import { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 import type * as ocr from '#lib/ocr/types.ts';
-import { toastStore } from '#lib/ui/toast.svelte.ts';
 
 export type OcrProviderLoader = () => Promise<ocr.OcrProvider>;
 
@@ -221,17 +220,15 @@ export class OcrRuntime {
 		this.dispose();
 	}
 
-	async flushCache(): Promise<void> {
+	async flushCache(): Promise<ClearCacheResult> {
 		this.dispose();
-		const toast = formatFlushCacheToast(await this.cache.flushCache());
-		toastStore.show(toast.message, { tone: toast.tone });
+		return this.cache.flushCache();
 	}
 
 	async resetAll(): Promise<void> {
 		this.dispose();
 		await this.cache.flushCache();
 		this.settings.resetSettings();
-		toastStore.show('Cleared all saved browser data', { tone: 'status' });
 	}
 }
 

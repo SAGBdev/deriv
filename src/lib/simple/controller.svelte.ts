@@ -5,9 +5,10 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
-import { toastStore, type ToastTone } from '#lib/ui/toast.svelte.ts';
 import { cropAndResizeForOcr, type ImageDimensions } from './image.ts';
 import type { NormalizedRect, SimpleCopyMode, SimpleTurn, StagedImage } from './types.ts';
+
+export type NotificationTone = 'status' | 'error';
 
 export interface SimpleOcrControllerDeps {
 	recognizeWithModel: (
@@ -25,6 +26,7 @@ export interface SimpleOcrControllerDeps {
 	revokeObjectUrl?: (url: string) => void;
 	writeClipboard?: (text: string) => Promise<void>;
 	createId?: () => string;
+	notify?: (message: string, tone?: NotificationTone) => void;
 }
 
 const COPY_FEEDBACK_MS = 1600;
@@ -37,6 +39,7 @@ interface ResolvedControllerDeps {
 	revokeObjectUrl: NonNullable<SimpleOcrControllerDeps['revokeObjectUrl']>;
 	writeClipboard: NonNullable<SimpleOcrControllerDeps['writeClipboard']>;
 	createId: NonNullable<SimpleOcrControllerDeps['createId']>;
+	notify?: SimpleOcrControllerDeps['notify'];
 }
 
 export class SimpleOcrController {
@@ -49,10 +52,6 @@ export class SimpleOcrController {
 	private readonly copyTimers: Record<string, ReturnType<typeof setTimeout> | undefined> = {};
 	private stageSeq = 0;
 	private disposed = false;
-
-	get toastMessage(): string | null {
-		return toastStore.message;
-	}
 
 	constructor(deps: SimpleOcrControllerDeps) {
 		this.deps = {
@@ -69,12 +68,13 @@ export class SimpleOcrController {
 				(async (text) => {
 					await navigator.clipboard.writeText(text);
 				}),
-			createId: deps.createId ?? (() => crypto.randomUUID())
+			createId: deps.createId ?? (() => crypto.randomUUID()),
+			notify: deps.notify
 		};
 	}
 
-	private showToast(message: string, tone: ToastTone = 'status'): void {
-		toastStore.show(message, { tone });
+	private showToast(message: string, tone: NotificationTone = 'status'): void {
+		this.deps.notify?.(message, tone);
 	}
 
 	stageBlob = (blob: Blob): void => {

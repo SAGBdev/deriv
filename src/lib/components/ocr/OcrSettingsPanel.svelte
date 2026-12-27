@@ -1,9 +1,11 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import type { ClearCacheResult } from '#lib/ocr/cache.ts';
 	import type { OnnxModelCacheStore } from '#lib/ocr/cache-store.svelte.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import type { OcrProviderId } from '#lib/ocr/types.ts';
+	import { toastStore } from '#lib/ui/toast.svelte.ts';
 	import ByokSettingsForm from './ByokSettingsForm.svelte';
 	import OllamaSettingsForm from './OllamaSettingsForm.svelte';
 	import OnnxSettingsForm from './OnnxSettingsForm.svelte';
@@ -11,7 +13,7 @@
 	interface Props {
 		settings: OcrSettingsStore;
 		cache: OnnxModelCacheStore;
-		onFlushCache: () => Promise<void> | void;
+		onFlushCache: () => Promise<ClearCacheResult | void> | ClearCacheResult | void;
 		scopeHint?: string;
 		onClose: () => void;
 		onProviderChange?: () => void;
@@ -31,6 +33,21 @@
 		extraSections,
 		footer
 	}: Props = $props();
+
+	async function handleFlushCache(): Promise<void> {
+		const result = await onFlushCache();
+		if (!result) return;
+		if (!result.supported) {
+			toastStore.show('Cache API unavailable on this origin', { tone: 'error' });
+			return;
+		}
+		if (result.deletedCaches.length === 0) {
+			toastStore.show('Model cache is already empty', { tone: 'status' });
+			return;
+		}
+		const count = result.deletedCaches.length;
+		toastStore.show(`Flushed ${count} model cache${count > 1 ? 's' : ''}`, { tone: 'status' });
+	}
 
 	function attachPanel(panel: HTMLElement) {
 		const previousFocus =
@@ -89,7 +106,7 @@
 		</label>
 
 		{#if settings.activeProviderId === 'onnx-worker'}
-			<OnnxSettingsForm {settings} {cache} {onFlushCache} />
+			<OnnxSettingsForm {settings} {cache} onFlushCache={handleFlushCache} />
 		{:else if settings.activeProviderId === 'ollama'}
 			<OllamaSettingsForm {settings} />
 		{:else if settings.activeProviderId === 'byok'}

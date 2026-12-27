@@ -41,6 +41,8 @@
 			settingsOpen = false;
 		},
 		isModalOpen: () => clearConfirmOpen || clearAllConfirmOpen,
+		hasVisibleToast: () => toastStore.message !== null,
+		notify: (message, tone) => toastStore.show(message, { tone }),
 		areSingleKeyShortcutsEnabled: () => workspacePreferences.singleKeyShortcuts,
 		requestClear: () => {
 			if (controller.hasContent) {
@@ -75,6 +77,8 @@
 			toastStore.show('Cleared settings, but browser storage could not be fully wiped.', {
 				tone: 'error'
 			});
+		} else {
+			toastStore.show('Cleared all saved browser data', { tone: 'status' });
 		}
 	}
 

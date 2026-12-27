@@ -1,3 +1,4 @@
+import { canvasToBlob, decodeImage, isImageBitmap } from '#lib/media/codec.ts';
 import { rectsIntersect } from './geometry';
 import { drawStroke } from './stroke-renderer';
 import type { ExportOptions, ExportedRegion, Rect, Stroke } from './types';
@@ -12,26 +13,6 @@ export function computeOcrStrokeWidth(worldRectHeight: number, fallbackWidth = 3
 		return fallbackWidth;
 	}
 	return Math.min(6, Math.max(2, worldRectHeight * 0.035));
-}
-
-function canvasToBlob(
-	canvas: HTMLCanvasElement,
-	type = 'image/png',
-	quality?: number
-): Promise<Blob> {
-	return new Promise((resolve, reject) => {
-		canvas.toBlob(
-			(blob) => {
-				if (blob) {
-					resolve(blob);
-				} else {
-					reject(new Error(`Failed to encode canvas as ${type} blob.`));
-				}
-			},
-			type,
-			quality
-		);
-	});
 }
 
 export interface CompressOptions {
@@ -100,12 +81,8 @@ export function isImageSurfaceReady(
 	return surface !== undefined && surface.width !== 0 && surface.height !== 0;
 }
 
-function isImageBitmapSurface(surface: DecodedImageSurface): surface is ImageBitmap {
-	return 'close' in surface && typeof surface.close === 'function';
-}
-
 export function closeImageSurfaceIfBitmap(surface: DecodedImageSurface | undefined): void {
-	if (surface && isImageBitmapSurface(surface)) {
+	if (surface && isImageBitmap(surface)) {
 		surface.close();
 	}
 }
@@ -241,70 +218,43 @@ export async function exportRegionToPng(
 	}
 }
 
-async function decodeImageBlobViaElement(sourceBlob: Blob): Promise<HTMLCanvasElement> {
-	const objectUrl = URL.createObjectURL(sourceBlob);
-	try {
-		const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-			const img = new Image();
-			img.onload = () => resolve(img);
-			img.onerror = () => reject(new Error('Failed to decode screenshot image.'));
-			img.src = objectUrl;
-		});
+function drawSourceToCanvas(
+	source: ImageBitmap | HTMLImageElement,
+	width: number,
+	height: number
+): HTMLCanvasElement {
+	const canvas = document.createElement('canvas');
+	canvas.width = width;
+	canvas.height = height;
 
-		const width = image.naturalWidth || image.width;
-		const height = image.naturalHeight || image.height;
-		if (width <= 0 || height <= 0) {
-			throw new Error('Decoded screenshot image has invalid dimensions.');
-		}
-
-		const canvas = document.createElement('canvas');
-		canvas.width = width;
-		canvas.height = height;
-
-		const ctx = canvas.getContext('2d');
-		if (!ctx) {
-			throw new Error('Could not acquire 2D canvas context for screenshot import.');
-		}
-
-		ctx.drawImage(image, 0, 0, width, height);
-		return canvas;
-	} finally {
-		URL.revokeObjectURL(objectUrl);
+	const ctx = canvas.getContext('2d');
+	if (!ctx) {
+		throw new Error('Could not acquire 2D canvas context for screenshot import.');
 	}
+
+	ctx.drawImage(source, 0, 0, width, height);
+	return canvas;
 }
 
 export async function decodeImageBlob(sourceBlob: Blob): Promise<DecodedImageSurface> {
-	if (typeof createImageBitmap === 'function') {
-		try {
-			const bitmap = await createImageBitmap(sourceBlob, { imageOrientation: 'from-image' });
-			if (bitmap.width > 0 && bitmap.height > 0) {
-				return bitmap;
-			}
-			bitmap.close();
-		} catch {
-			// Fall back to HTMLCanvasElement decoding (e.g. SVG or unsupported createImageBitmap option)
-		}
+	const decoded = await decodeImage(sourceBlob);
+	if (isImageBitmap(decoded.source)) {
+		return decoded.source;
 	}
-	return decodeImageBlobViaElement(sourceBlob);
+	try {
+		return drawSourceToCanvas(decoded.source, decoded.width, decoded.height);
+	} finally {
+		decoded.cleanup();
+	}
 }
 
 export async function decodeImageBlobToCanvas(sourceBlob: Blob): Promise<HTMLCanvasElement> {
 	const surface = await decodeImageBlob(sourceBlob);
-	if (!isImageBitmapSurface(surface)) {
+	if (!isImageBitmap(surface)) {
 		return surface;
 	}
 	try {
-		const canvas = document.createElement('canvas');
-		canvas.width = surface.width;
-		canvas.height = surface.height;
-
-		const ctx = canvas.getContext('2d');
-		if (!ctx) {
-			throw new Error('Could not acquire 2D canvas context for screenshot import.');
-		}
-
-		ctx.drawImage(surface, 0, 0, surface.width, surface.height);
-		return canvas;
+		return drawSourceToCanvas(surface, surface.width, surface.height);
 	} finally {
 		closeImageSurfaceIfBitmap(surface);
 	}

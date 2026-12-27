@@ -1,3 +1,4 @@
+import { decodeImage, encodeSourceToBlob } from '#lib/media/codec.ts';
 import type { OcrInput } from '#lib/ocr/types.ts';
 import type { NormalizedRect } from './types.ts';
 
@@ -88,86 +89,6 @@ export function computeCropGeometry(
 	return { sx, sy, sw, sh, dw, dh, isFullImage, needsResize };
 }
 
-async function decodeWithImageElement(
-	blob: Blob
-): Promise<{ source: HTMLImageElement; width: number; height: number; cleanup: () => void }> {
-	const url = URL.createObjectURL(blob);
-	try {
-		const img = new Image();
-		img.decoding = 'async';
-		await new Promise<void>((resolve, reject) => {
-			img.onload = () => resolve();
-			img.onerror = () => reject(new Error('Failed to decode image'));
-			img.src = url;
-		});
-		const width = img.naturalWidth || img.width;
-		const height = img.naturalHeight || img.height;
-		if (!width || !height) {
-			throw new Error('Image has zero dimensions');
-		}
-		return {
-			source: img,
-			width,
-			height,
-			cleanup: () => URL.revokeObjectURL(url)
-		};
-	} catch (err) {
-		URL.revokeObjectURL(url);
-		throw err;
-	}
-}
-
-async function decodeDrawable(
-	blob: Blob
-): Promise<{ source: CanvasImageSource; width: number; height: number; cleanup: () => void }> {
-	if (typeof createImageBitmap === 'function') {
-		try {
-			const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-			if (bitmap.width > 0 && bitmap.height > 0) {
-				return {
-					source: bitmap,
-					width: bitmap.width,
-					height: bitmap.height,
-					cleanup: () => bitmap.close()
-				};
-			}
-			bitmap.close();
-		} catch {
-			// Fall back to HTMLImageElement decoding (e.g., SVG or unsupported createImageBitmap option)
-		}
-	}
-	return decodeWithImageElement(blob);
-}
-
-async function renderToPngBlob(source: CanvasImageSource, geom: CropGeometry): Promise<Blob> {
-	if (typeof OffscreenCanvas !== 'undefined') {
-		const canvas = new OffscreenCanvas(geom.dw, geom.dh);
-		const ctx = canvas.getContext('2d');
-		if (!ctx) throw new Error('Could not acquire 2D canvas context');
-		ctx.imageSmoothingEnabled = true;
-		ctx.imageSmoothingQuality = 'high';
-		ctx.drawImage(source, geom.sx, geom.sy, geom.sw, geom.sh, 0, 0, geom.dw, geom.dh);
-		return canvas.convertToBlob({ type: 'image/png' });
-	}
-
-	const canvas = document.createElement('canvas');
-	canvas.width = geom.dw;
-	canvas.height = geom.dh;
-	const ctx = canvas.getContext('2d');
-	if (!ctx) throw new Error('Could not acquire 2D canvas context');
-	ctx.imageSmoothingEnabled = true;
-	ctx.imageSmoothingQuality = 'high';
-	ctx.drawImage(source, geom.sx, geom.sy, geom.sw, geom.sh, 0, 0, geom.dw, geom.dh);
-
-	const outBlob = await new Promise<Blob | null>((resolve) =>
-		canvas.toBlob((result) => resolve(result), 'image/png')
-	);
-	if (!outBlob) {
-		throw new Error('Failed to encode cropped image');
-	}
-	return outBlob;
-}
-
 /**
  * Prepares an image for OCR:
  * - Passes through the original blob untouched (without decoding or canvas
@@ -203,7 +124,7 @@ export async function cropAndResizeForOcr(
 		}
 	}
 
-	const decoded = await decodeDrawable(blob);
+	const decoded = await decodeImage(blob);
 	try {
 		const geom = computeCropGeometry(decoded.width, decoded.height, crop, maxEdge);
 		if (geom.isFullImage && !geom.needsResize && canPassthrough) {
@@ -217,7 +138,11 @@ export async function cropAndResizeForOcr(
 			};
 		}
 
-		const outBlob = await renderToPngBlob(decoded.source, geom);
+		const outBlob = await encodeSourceToBlob(decoded.source, geom, {
+			type: 'image/png',
+			imageSmoothingEnabled: true,
+			imageSmoothingQuality: 'high'
+		});
 		return {
 			input: {
 				blob: outBlob,

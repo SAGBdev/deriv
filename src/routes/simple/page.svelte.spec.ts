@@ -11,7 +11,7 @@ import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
 import '#lib/styles/index.css';
 import { themeStore } from '#lib/theme.svelte.ts';
 import { resetToast, showToast, toastStore } from '#lib/ui/toast.svelte.ts';
-import { pasteTestImage } from '#lib/workspace/test-helpers.ts';
+import { pasteTestImage } from '#lib/media/test-helpers.ts';
 import SimplePage from './+page.svelte';
 
 describe('simple +page.svelte', () => {

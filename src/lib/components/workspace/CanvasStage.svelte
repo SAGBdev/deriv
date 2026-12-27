@@ -8,7 +8,8 @@
 	} from '#lib/a11y/focus.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
-	import { SAMPLE_MATH_IMAGES } from '#lib/ocr/samples.ts';
+	import { SAMPLE_MATH_IMAGES, type SampleMathImage } from '#lib/ocr/samples.ts';
+	import { toastStore } from '#lib/ui/toast.svelte.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
 	import CaptureTabBar from './CaptureTabBar.svelte';
 	import { createCaptureTabBarActions, createCaptureTabBarState } from './contracts.ts';
@@ -40,6 +41,15 @@
 	});
 
 	const sampleLoader = new SampleLoader();
+
+	async function handleTrySample(sample: SampleMathImage): Promise<void> {
+		const wasBusy = sampleLoader.loadingSampleId !== null;
+		const loaded = await sampleLoader.load(sample, (blob) => controller.importImageBlob(blob));
+		if (!loaded && !wasBusy) {
+			toastStore.show('Could not load sample image', { tone: 'error' });
+		}
+	}
+
 	const focusRegistry = useFocusRegistry();
 	let mainEl = $state<HTMLElement | null>(null);
 	let canvasEl = $state<HTMLCanvasElement | null>(null);
@@ -175,7 +185,7 @@
 					type="button"
 					class="ui-btn ui-btn-sm sample-dock-btn"
 					disabled={sampleLoader.loadingSampleId !== null}
-					onclick={() => void sampleLoader.load(sample, (blob) => controller.importImageBlob(blob))}
+					onclick={() => void handleTrySample(sample)}
 					aria-label="{sample.caption} — insert {sample.label} sample"
 				>
 					<Icon name="image-plus" size={13} />

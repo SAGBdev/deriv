@@ -28,9 +28,9 @@
 	import type { OcrModelSelection } from '#lib/ocr/types.ts';
 	import { SimpleOcrController } from '#lib/simple/controller.svelte.ts';
 	import type { NormalizedRect, SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
+	import { createMediaIngestionHandlers } from '#lib/media/dom-input.ts';
 	import { themeStore } from '#lib/theme.svelte.ts';
-	import { extractImageFile, hasImageTransfer } from '#lib/workspace/canvas-media-ingestion.ts';
-	import { isTypingTarget } from '#lib/workspace/keyboard.ts';
+	import { toastStore } from '#lib/ui/toast.svelte.ts';
 
 	const focusRegistry = useFocusRegistry() ?? provideFocusRegistry();
 	const ocr = getSharedOcrContext();
@@ -39,12 +39,22 @@
 	const controller = new SimpleOcrController({
 		recognizeWithModel: (input, override, options) =>
 			ocr.runtime.recognize(input, override, options),
-		getModelLabel: (override) => ocr.settings.getSelectionLabel(override)
+		getModelLabel: (override) => ocr.settings.getSelectionLabel(override),
+		notify: (message, tone) => toastStore.show(message, { tone })
 	});
 
 	let settingsOpen = $state(false);
 	let inspectedTurn = $state<SimpleTurn | null>(null);
-	let dragDepth = $state(0);
+	let isDragging = $state(false);
+
+	const mediaIngestion = createMediaIngestionHandlers({
+		trackDragDepth: true,
+		preventDefaultOnEmptyDrop: true,
+		onImage: (file) => controller.stageBlob(file),
+		onDragStateChange: (active) => {
+			isDragging = active;
+		}
+	});
 
 	const activeModelValue = $derived(serializeModelSelection(ocr.settings.activeModelSelection));
 
@@ -67,42 +77,6 @@
 		controller.dispose();
 	});
 
-	function handlePaste(event: ClipboardEvent) {
-		if (isTypingTarget(event.target)) return;
-		const file = extractImageFile(event.clipboardData);
-		if (!file) return;
-		event.preventDefault();
-		controller.stageBlob(file);
-	}
-
-	function handleDragEnter(event: DragEvent) {
-		if (hasImageTransfer(event.dataTransfer)) {
-			event.preventDefault();
-			dragDepth += 1;
-		}
-	}
-
-	function handleDragOver(event: DragEvent) {
-		if (hasImageTransfer(event.dataTransfer)) {
-			event.preventDefault();
-			if (event.dataTransfer) {
-				event.dataTransfer.dropEffect = 'copy';
-			}
-		}
-	}
-
-	function handleDragLeave() {
-		dragDepth = Math.max(0, dragDepth - 1);
-	}
-
-	function handleDrop(event: DragEvent) {
-		event.preventDefault();
-		dragDepth = 0;
-		const file = extractImageFile(event.dataTransfer);
-		if (!file) return;
-		controller.stageBlob(file);
-	}
-
 	function handleDeleteTurn(turnId: string) {
 		if (inspectedTurn?.id === turnId) {
 			inspectedTurn = null;
@@ -115,17 +89,21 @@
 		controller.clear();
 	}
 
-	function handleTrySample(sample: SampleMathImage) {
-		void sampleLoader.load(sample, (blob) => controller.stageBlob(blob));
+	async function handleTrySample(sample: SampleMathImage) {
+		const wasBusy = sampleLoader.loadingSampleId !== null;
+		const loaded = await sampleLoader.load(sample, (blob) => controller.stageBlob(blob));
+		if (!loaded && !wasBusy) {
+			toastStore.show('Could not load sample image', { tone: 'error' });
+		}
 	}
 </script>
 
 <svelte:window
-	onpaste={handlePaste}
-	ondragenter={handleDragEnter}
-	ondragover={handleDragOver}
-	ondragleave={handleDragLeave}
-	ondrop={handleDrop}
+	onpaste={mediaIngestion.handlePaste}
+	ondragenter={mediaIngestion.handleDragEnter}
+	ondragover={mediaIngestion.handleDragOver}
+	ondragleave={mediaIngestion.handleDragLeave}
+	ondrop={mediaIngestion.handleDrop}
 />
 
 <svelte:head>
@@ -172,7 +150,7 @@
 		onPickFile={(file: File) => controller.stageBlob(file)}
 	/>
 
-	{#if dragDepth > 0}
+	{#if isDragging}
 		<div class="drop-overlay" aria-hidden="true">
 			<div class="drop-card">
 				<Icon name="image-plus" size={28} />
