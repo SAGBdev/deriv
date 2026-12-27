@@ -6,6 +6,7 @@ import {
 	resetSharedOcrSettingsStore
 } from '#lib/ocr/settings.svelte.ts';
 import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
+import { workspacePreferences } from '#lib/workspace/preferences.svelte.ts';
 import { clearCanvasState } from '#lib/workspace/storage.ts';
 import { dragCaptureBox as dispatchCaptureBox } from './test-helpers.ts';
 import '#lib/styles/index.css';
@@ -50,6 +51,7 @@ async function dragCaptureBox(x1: number, y1: number, x2: number, y2: number, po
 describe('Workspace keyboard accessibility', () => {
 	beforeEach(async () => {
 		localStorage.clear();
+		workspacePreferences.clear();
 		await clearCanvasState();
 		resetSharedOcrSettingsStore();
 		getSharedOcrSettingsStore({

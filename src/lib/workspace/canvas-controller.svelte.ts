@@ -395,8 +395,14 @@ export class CanvasController {
 	updateCaptureLatex = (id: string, latex: string) => {
 		if (this.doc.updateCaptureLatex(id, latex)) this.persistence.schedulePersist();
 	};
-	toggleMoveMode = (id: string) => selectionModes.toggleMoveMode(this.runtime, id);
-	toggleImageMoveMode = (id: string) => selectionModes.toggleImageMoveMode(this.runtime, id);
+	toggleMoveMode = (id: string) => {
+		if (this.input.consumeLastHandleDragMoved()) return;
+		selectionModes.toggleMoveMode(this.runtime, id);
+	};
+	toggleImageMoveMode = (id: string) => {
+		if (this.input.consumeLastHandleDragMoved()) return;
+		selectionModes.toggleImageMoveMode(this.runtime, id);
+	};
 	exitMoveMode = (announceExit = true) => selectionModes.exitMoveMode(this.runtime, announceExit);
 	nudgeCapture = (id: string, dx: number, dy: number) => {
 		const res = this.doc.nudgeCapture(id, dx / this.ui.camera.zoom, dy / this.ui.camera.zoom);
@@ -617,7 +623,6 @@ export class CanvasController {
 	focusImage = (id: string) => cameraActions.focusImage(this.runtime, id);
 	closePopover = (id?: string) => selectionModes.closePopover(this.runtime, id);
 
-	consumeLastHandleDragMoved = () => this.input.consumeLastHandleDragMoved();
 	startHandleDrag = (e: PointerEvent, g: CaptureGroup) => this.input.startHandleDrag(e, g);
 	startImageHandleDrag = (e: PointerEvent, img: CanvasImage) =>
 		this.input.startImageHandleDrag(e, img);

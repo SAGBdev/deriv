@@ -21,8 +21,10 @@
 	import { cleanLatexOutput } from '#lib/latex/format.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 	import { toastStore } from '#lib/ui/toast.svelte.ts';
-	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import { createCapturePopoverActions, type InspectorController } from './contracts.ts';
+	import InspectorOutline from './InspectorOutline.svelte';
+	import InspectorResizeHandle from './InspectorResizeHandle.svelte';
+	import WorkspaceSettingsView from './WorkspaceSettingsView.svelte';
 
 	interface Props {
 		controller: InspectorController;
@@ -35,10 +37,6 @@
 		onCloseSettings: () => void;
 		onRequestClearAllData: () => void;
 	}
-
-	const MIN_WIDTH = 280;
-	const MAX_WIDTH = 560;
-	const STEP_WIDTH = 40;
 
 	let {
 		controller,
@@ -62,8 +60,6 @@
 	let resizing = $state(false);
 	let allCopied = $state(false);
 	let allCopiedTimer: ReturnType<typeof setTimeout> | null = null;
-	let dragStartX = 0;
-	let dragStartWidth = 0;
 
 	const ocrContext = $derived({
 		activeProviderLabel: ocrSettings.activeProviderLabel,
@@ -93,9 +89,6 @@
 			: `Copy all (${readyOpenCount})`
 	);
 	const hasActiveContent = $derived(settingsOpen || hasInspectorTarget || outlineExpanded);
-
-	const canWiden = $derived(width < MAX_WIDTH);
-	const canNarrow = $derived(width > MIN_WIDTH);
 
 	loadLazyWhen(
 		ocrSettingsPanel,
@@ -167,67 +160,6 @@
 		void restoreFocusAfterTick(candidates, { registry: focusRegistry });
 	}
 
-	function clampWidth(value: number): number {
-		return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(value)));
-	}
-
-	function stepResize(delta: number): void {
-		const next = clampWidth(width + delta);
-		if (next !== width) {
-			onResize(next);
-		}
-	}
-
-	function startResize(e: PointerEvent) {
-		if (e.button !== 0) return;
-		resizing = true;
-		dragStartX = e.clientX;
-		dragStartWidth = width;
-		const target = e.currentTarget as HTMLElement;
-		try {
-			target.setPointerCapture(e.pointerId);
-		} catch {
-			// Ignore synthetic pointer events without active capture
-		}
-	}
-
-	function moveResize(e: PointerEvent) {
-		if (!resizing) return;
-		const delta = dragStartX - e.clientX;
-		onResize(clampWidth(dragStartWidth + delta));
-	}
-
-	function endResize(e: PointerEvent) {
-		if (!resizing) return;
-		resizing = false;
-		const target = e.currentTarget as HTMLElement;
-		try {
-			target.releasePointerCapture(e.pointerId);
-		} catch {
-			// Ignore synthetic pointer events without active capture
-		}
-	}
-
-	function handleResizeKeydown(e: KeyboardEvent) {
-		if (e.key === 'ArrowLeft') {
-			e.preventDefault();
-			onResize(clampWidth(width + 16));
-		} else if (e.key === 'ArrowRight') {
-			e.preventDefault();
-			onResize(clampWidth(width - 16));
-		}
-	}
-
-	function formatSnippet(group: CaptureGroup, index: number): string {
-		const raw = group.latex.trim();
-		if (raw) {
-			return raw.length > 36 ? `${raw.slice(0, 36)}…` : raw;
-		}
-		if (group.isRecognizing) return 'Recognizing…';
-		if (group.ocrError) return 'OCR error';
-		return `Capture ${index + 1}`;
-	}
-
 	function closeAllInspector() {
 		outlineExpanded = false;
 		if (settingsOpen) {
@@ -274,6 +206,11 @@
 		restoreAfterDockedClose();
 	}
 
+	function handleFocusCapture(id: string) {
+		outlineExpanded = false;
+		controller.focusCapture(id);
+	}
+
 	function handleFocusImage(id: string) {
 		outlineExpanded = false;
 		controller.focusImage(id);
@@ -302,26 +239,7 @@
 </script>
 
 {#snippet resizeButtons()}
-	<button
-		type="button"
-		class="ui-btn-icon ui-btn-icon-sm inspector-resize-btn"
-		onclick={() => canWiden && stepResize(STEP_WIDTH)}
-		aria-label="Widen inspector"
-		aria-disabled={!canWiden}
-		title="Widen inspector"
-	>
-		<Icon name="arrow-left" size={14} />
-	</button>
-	<button
-		type="button"
-		class="ui-btn-icon ui-btn-icon-sm inspector-resize-btn"
-		onclick={() => canNarrow && stepResize(-STEP_WIDTH)}
-		aria-label="Narrow inspector"
-		aria-disabled={!canNarrow}
-		title="Narrow inspector"
-	>
-		<Icon name="arrow-right" size={14} />
-	</button>
+	<InspectorResizeHandle mode="buttons" {width} {onResize} />
 {/snippet}
 
 {#if hasActiveContent}
@@ -330,80 +248,21 @@
 		style:--inspector-width="{width}px"
 		aria-label="Workspace inspector"
 	>
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<div
-			class="resize-handle"
-			role="separator"
-			aria-orientation="vertical"
-			aria-label="Resize inspector panel"
-			aria-valuenow={width}
-			aria-valuemin={MIN_WIDTH}
-			aria-valuemax={MAX_WIDTH}
-			tabindex="0"
-			onpointerdown={startResize}
-			onpointermove={moveResize}
-			onpointerup={endResize}
-			onpointercancel={endResize}
-			onkeydown={handleResizeKeydown}
-		></div>
+		<InspectorResizeHandle {width} bind:resizing {onResize} />
 
 		<div class="inspector-surface">
 			{#if settingsOpen}
 				{#if ocrSettingsPanel.Component}
-					{@const OcrSettingsPanel = ocrSettingsPanel.Component}
-					<OcrSettingsPanel
-						settings={ocrSettings}
-						scopeHint="Global default for new captures. You can override individual captures from the inspector."
+					<WorkspaceSettingsView
+						panel={ocrSettingsPanel.Component}
+						{ocrSettings}
+						{singleKeyShortcuts}
 						headerActions={resizeButtons}
 						onClose={onCloseSettings}
 						onProviderChange={() => controller.closePopover()}
-					>
-						{#snippet extraSections()}
-							{#if onToggleSingleKeyShortcuts}
-								<section class="shortcuts-section" aria-labelledby="keyboard-shortcuts-heading">
-									<div class="shortcut-row">
-										<div class="shortcut-copy">
-											<span id="keyboard-shortcuts-heading" class="shortcut-label">
-												Single-key shortcuts
-											</span>
-											<p class="ui-hint">
-												Allow unmodified keys (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>C</kbd>,
-												<kbd>S</kbd>,
-												<kbd>X</kbd>) on the canvas. <kbd>Ctrl+Z</kbd> and <kbd>Del</kbd> stay enabled.
-											</p>
-										</div>
-										<button
-											type="button"
-											role="switch"
-											aria-checked={singleKeyShortcuts}
-											aria-labelledby="keyboard-shortcuts-heading"
-											class={['toggle-switch', { on: singleKeyShortcuts }]}
-											onclick={onToggleSingleKeyShortcuts}
-										>
-											<span class="toggle-thumb" aria-hidden="true"></span>
-										</button>
-									</div>
-								</section>
-							{/if}
-						{/snippet}
-						{#snippet footer()}
-							<div class="ui-row">
-								<p class="ui-note settings-note">
-									All canvas data, screenshots (10 MB cap), and settings stay in this browser.
-								</p>
-								<button
-									type="button"
-									class="ui-btn ui-btn-sm ui-btn-danger clear-all-btn"
-									onclick={onRequestClearAllData}
-									aria-label="Clear all data"
-								>
-									<Icon name="trash-2" size={14} />
-									<span>Clear all data</span>
-								</button>
-							</div>
-						{/snippet}
-					</OcrSettingsPanel>
+						{onToggleSingleKeyShortcuts}
+						{onRequestClearAllData}
+					/>
 				{/if}
 			{:else}
 				<header class="ui-panel-header inspector-header">
@@ -504,73 +363,14 @@
 					aria-labelledby={outlineExpanded ? outlineTabId : inspectorTabId}
 				>
 					{#if outlineExpanded}
-						{#if captureGroups.length === 0 && images.length === 0}
-							<p class="empty-outline">
-								No captures or images yet. Use Capture mode (<kbd>C</kbd>) or paste an image to
-								start.
-							</p>
-						{:else}
-							{#if captureGroups.length > 0}
-								<section class="outline-section" aria-label="Captures">
-									<h2 class="ui-label outline-heading">Captures</h2>
-									<ul class="outline-list">
-										{#each captureGroups as group, idx (group.id)}
-											<li>
-												<button
-													type="button"
-													class={[
-														'outline-item',
-														{ active: controller.selectedCaptureSet.has(group.id) }
-													]}
-													aria-current={controller.selectedCaptureSet.has(group.id)
-														? 'true'
-														: undefined}
-													onclick={() => {
-														outlineExpanded = false;
-														controller.focusCapture(group.id);
-													}}
-												>
-													<Icon name="sigma" size={13} />
-													<span class="outline-label">{formatSnippet(group, idx)}</span>
-													<Icon name="crosshair" size={12} class="jump-icon" />
-												</button>
-											</li>
-										{/each}
-									</ul>
-								</section>
-							{/if}
-
-							{#if images.length > 0}
-								<section class="outline-section" aria-label="Images">
-									<h2 class="ui-label outline-heading">Images</h2>
-									<ul class="outline-list">
-										{#each images as image, idx (image.id)}
-											<li>
-												<button
-													type="button"
-													class={[
-														'outline-item',
-														{ active: controller.selectedImageSet.has(image.id) }
-													]}
-													aria-current={controller.selectedImageSet.has(image.id)
-														? 'true'
-														: undefined}
-													onclick={() => handleFocusImage(image.id)}
-												>
-													<Icon name="image-plus" size={13} />
-													<span class="outline-label">
-														Image {idx + 1} · {Math.round(image.rect.width)}×{Math.round(
-															image.rect.height
-														)}
-													</span>
-													<Icon name="crosshair" size={12} class="jump-icon" />
-												</button>
-											</li>
-										{/each}
-									</ul>
-								</section>
-							{/if}
-						{/if}
+						<InspectorOutline
+							{captureGroups}
+							{images}
+							selectedCaptureSet={controller.selectedCaptureSet}
+							selectedImageSet={controller.selectedImageSet}
+							onFocusCapture={handleFocusCapture}
+							onFocusImage={handleFocusImage}
+						/>
 					{:else if openCaptures.length > 0}
 						{#if capturePopover.Component}
 							{@const CapturePopover = capturePopover.Component}
@@ -650,10 +450,6 @@
 		user-select: text;
 	}
 
-	.resize-handle {
-		display: none;
-	}
-
 	.inspector-surface {
 		flex: 1;
 		min-block-size: 0;
@@ -727,15 +523,6 @@
 		line-height: 1;
 	}
 
-	.inspector-resize-btn {
-		display: none;
-		border: 0;
-	}
-
-	.inspector-resize-btn:hover:not([aria-disabled='true']) {
-		background: var(--md-sys-color-primary-container);
-	}
-
 	.inspector-close {
 		border: 0;
 	}
@@ -758,81 +545,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--md-sys-space-2-5);
-	}
-
-	.outline-section {
-		display: flex;
-		flex-direction: column;
-		gap: var(--md-sys-space-1-5);
-	}
-
-	.outline-heading {
-		margin: 0;
-	}
-
-	.outline-list {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		display: flex;
-		flex-direction: column;
-		gap: var(--md-sys-space-1);
-	}
-
-	.outline-item {
-		inline-size: 100%;
-		display: flex;
-		align-items: center;
-		gap: var(--md-sys-space-2);
-		padding-block: var(--md-sys-space-1-5);
-		padding-inline: var(--md-sys-space-2);
-		border-radius: var(--md-sys-shape-corner-small);
-		border: 1px solid var(--md-sys-color-outline);
-		background: var(--md-sys-color-surface);
-		color: var(--md-sys-color-on-surface);
-		font-size: var(--text-xs);
-		text-align: start;
-		cursor: pointer;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease;
-	}
-
-	.outline-item:hover {
-		background: var(--md-sys-color-primary-container);
-		border-color: var(--md-sys-color-outline-strong);
-	}
-
-	.outline-item.active {
-		border-color: var(--md-sys-color-secondary);
-		background: var(--md-sys-color-secondary-container);
-		color: var(--md-sys-color-secondary);
-	}
-
-	.outline-label {
-		flex: 1;
-		min-inline-size: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-family: var(--font-mono);
-	}
-
-	.outline-item :global(.jump-icon) {
-		opacity: 0.5;
-		flex-shrink: 0;
-	}
-
-	.outline-item:hover :global(.jump-icon) {
-		opacity: 1;
-	}
-
-	.empty-outline {
-		margin: 0;
-		font-size: var(--text-xs);
-		color: var(--md-sys-color-on-surface-variant);
-		text-align: center;
-		padding: var(--md-sys-space-4) var(--md-sys-space-2);
 	}
 
 	.inspector-footer {
@@ -888,85 +600,6 @@
 		background: var(--md-sys-color-primary-container);
 	}
 
-	.shortcuts-section {
-		border-block-start: 1px solid var(--md-sys-color-outline-variant);
-		padding-block-start: var(--md-sys-space-3);
-	}
-
-	.shortcut-row {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--md-sys-space-3);
-	}
-
-	.shortcut-copy {
-		display: flex;
-		flex-direction: column;
-		gap: var(--md-sys-space-1);
-		min-inline-size: 0;
-	}
-
-	.shortcut-label {
-		font-size: var(--text-sm);
-		font-weight: 500;
-		color: var(--md-sys-color-on-surface);
-	}
-
-	.toggle-switch {
-		position: relative;
-		flex-shrink: 0;
-		inline-size: max(2.25rem, 36px);
-		block-size: max(1.5rem, 24px);
-		padding: 2px;
-		border: 1px solid var(--md-sys-color-outline);
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--md-sys-color-surface-container-high);
-		cursor: pointer;
-		display: inline-flex;
-		align-items: center;
-		transition:
-			background-color var(--motion) ease,
-			border-color var(--motion) ease;
-	}
-
-	.toggle-switch:hover:not(.on) {
-		border-color: var(--md-sys-color-outline-strong);
-	}
-
-	.toggle-switch.on {
-		background: var(--md-sys-color-primary);
-		border-color: var(--md-sys-color-primary);
-	}
-
-	.toggle-thumb {
-		inline-size: 0.9375rem;
-		block-size: 0.9375rem;
-		border-radius: var(--md-sys-shape-corner-full);
-		background: var(--md-sys-color-on-surface-subtle);
-		transform: translateX(0);
-		transition: transform var(--motion) ease;
-	}
-
-	.toggle-switch.on .toggle-thumb {
-		background: var(--md-sys-color-on-primary);
-		transform: translateX(0.875rem);
-	}
-
-	.settings-note {
-		flex: 1;
-	}
-
-	.clear-all-btn {
-		padding-block: var(--md-sys-space-1-5);
-		flex-shrink: 0;
-	}
-
-	.clear-all-btn:not(:hover:not(:disabled)) {
-		color: var(--md-sys-color-on-surface-variant);
-		background: var(--md-sys-color-surface-container-high);
-	}
-
 	@media (min-width: 48rem) {
 		.inspector-shell {
 			position: relative;
@@ -987,51 +620,6 @@
 
 		.inspector-surface {
 			border-radius: var(--md-sys-shape-corner-large);
-		}
-
-		.resize-handle {
-			display: block;
-			position: absolute;
-			inset-block: 14px;
-			inset-inline-start: -12px;
-			inline-size: 24px;
-			cursor: col-resize;
-			touch-action: none;
-			z-index: var(--z-chrome);
-			border-radius: var(--md-sys-shape-corner-full);
-			background: transparent;
-			transition: background-color var(--motion) ease;
-		}
-
-		.resize-handle::before {
-			content: '';
-			position: absolute;
-			inset-block: 0;
-			inset-inline-start: 50%;
-			transform: translateX(-50%);
-			inline-size: 3px;
-			border-radius: var(--md-sys-shape-corner-full);
-			background: transparent;
-			transition: background-color var(--motion) ease;
-		}
-
-		.resize-handle:hover::before {
-			background: var(--md-sys-color-outline);
-		}
-
-		.resize-handle:focus-visible::before,
-		.inspector-shell.resizing .resize-handle::before {
-			background: var(--md-sys-color-primary);
-		}
-
-		.resize-handle:focus-visible {
-			outline: 2px solid var(--md-sys-color-primary);
-			outline-offset: -2px;
-			box-shadow: 0 0 0 2px var(--md-sys-color-surface);
-		}
-
-		.inspector-resize-btn {
-			display: inline-flex;
 		}
 
 		.inspector-reopen {

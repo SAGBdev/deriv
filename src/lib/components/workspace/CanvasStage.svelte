@@ -10,8 +10,8 @@
 	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
 	import { SAMPLE_MATH_IMAGES } from '#lib/ocr/samples.ts';
 	import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
-	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import CaptureTabBar from './CaptureTabBar.svelte';
+	import { createCaptureTabBarActions, createCaptureTabBarState } from './contracts.ts';
 	import DraftCaptureControls from './DraftCaptureControls.svelte';
 	import ImageTabBar from './ImageTabBar.svelte';
 	import ModeGuide from './ModeGuide.svelte';
@@ -25,6 +25,7 @@
 
 	const images = $derived(controller.images);
 	const captureGroups = $derived(controller.captureGroups);
+	const captureTabBarActions = $derived(createCaptureTabBarActions(controller));
 	const canvasLabel = $derived(
 		`Math scratchpad canvas, ${controller.effectiveMode} mode, ${controller.strokeCount} ${controller.strokeCount === 1 ? 'stroke' : 'strokes'}, ${images.length} ${images.length === 1 ? 'image' : 'images'}, ${captureGroups.length} ${captureGroups.length === 1 ? 'capture' : 'captures'}. Use arrow keys to pan, plus or minus to zoom, 0 to reset view, and Enter in capture mode to capture.`
 	);
@@ -251,11 +252,7 @@
 			onStartDrag: controller.startImageHandleDrag,
 			onMoveDrag: controller.moveHandleDrag,
 			onFinishDrag: controller.finishHandleDrag,
-			onToggleMoveMode: (id: string) => {
-				if (!controller.consumeLastHandleDragMoved()) {
-					controller.toggleImageMoveMode(id);
-				}
-			},
+			onToggleMoveMode: controller.toggleImageMoveMode,
 			onNudgeImage: controller.nudgeImage,
 			onExitMoveMode: () => controller.exitMoveMode(),
 			onDelete: controller.deleteImage
@@ -265,31 +262,8 @@
 	<CaptureTabBar
 		groups={captureGroups}
 		camera={controller.camera}
-		state={{
-			selectedIds: controller.selectedCaptureSet,
-			openIds: controller.openCaptureSet,
-			copiedCaptureId: controller.copiedCaptureId,
-			movingCaptureId: controller.movingCaptureId,
-			viewportWidth: controller.viewportWidth,
-			viewportHeight: controller.viewportHeight
-		}}
-		actions={{
-			onSelect: controller.selectCapture,
-			onStartDrag: controller.startHandleDrag,
-			onMoveDrag: controller.moveHandleDrag,
-			onFinishDrag: controller.finishHandleDrag,
-			onToggleMoveMode: (id: string) => {
-				if (!controller.consumeLastHandleDragMoved()) {
-					controller.toggleMoveMode(id);
-				}
-			},
-			onNudgeCapture: controller.nudgeCapture,
-			onExitMoveMode: () => controller.exitMoveMode(),
-			onRerun: controller.rerunCaptureGroup,
-			onCopy: (group: CaptureGroup) => void controller.copyForLlm(group),
-			onDelete: controller.deleteCaptureGroup,
-			onToggleOpen: controller.toggleCapturePopover
-		}}
+		state={createCaptureTabBarState(controller)}
+		actions={captureTabBarActions}
 	/>
 </main>
 

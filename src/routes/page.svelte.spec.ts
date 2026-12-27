@@ -16,11 +16,13 @@ import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
 import '#lib/styles/index.css';
 import { themeStore } from '#lib/theme.svelte.ts';
 import { resetToast, showToast, toastStore } from '#lib/ui/toast.svelte.ts';
+import { workspacePreferences } from '#lib/workspace/preferences.svelte.ts';
 import Page from './+page.svelte';
 
 describe('+page.svelte', () => {
 	beforeEach(async () => {
 		localStorage.clear();
+		workspacePreferences.clear();
 		await clearCanvasState();
 		resetAnnouncer();
 		resetToast();
@@ -596,9 +598,13 @@ describe('+page.svelte', () => {
 		await render(Toast);
 		const first = await render(Page);
 
-		// Populate settings, theme, sidebar width, and a persisted screenshot capture
+		// Populate settings, theme, sidebar width, mode guide, and a persisted screenshot capture
 		await page.getByRole('button', { name: 'Collapse sidebar' }).click();
 		await page.getByRole('button', { name: 'Theme: System' }).click();
+		await page.getByRole('button', { name: 'Capture' }).click();
+		await page.getByRole('button', { name: 'Hide mode shortcuts' }).click();
+		expect(document.querySelector('.mode-guide')!.classList.contains('collapsed')).toBe(true);
+		expect(localStorage.getItem('deriv:mode-guide-collapsed:v1')).toBe('1');
 
 		await pasteTestImage(140, 90, 'wipe.png');
 		await expect.element(page.getByRole('button', { name: 'Clear' })).toBeEnabled();
@@ -629,7 +635,9 @@ describe('+page.svelte', () => {
 		expect(localStorage.getItem('deriv:ocr-settings:v1')).toBeNull();
 		expect(localStorage.getItem('deriv:theme:v1')).toBeNull();
 		expect(localStorage.getItem('deriv:sidebar-thin:v1')).toBeNull();
+		expect(localStorage.getItem('deriv:mode-guide-collapsed:v1')).toBeNull();
 		expect(document.querySelector('.workspace')!.classList.contains('sidebar-thin')).toBe(false);
+		expect(document.querySelector('.mode-guide')!.classList.contains('collapsed')).toBe(false);
 
 		// Remounting confirms IndexedDB was wiped
 		await first.unmount();

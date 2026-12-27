@@ -2,6 +2,7 @@
 	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import { focusTarget, useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
+	import { workspacePreferences } from '#lib/workspace/preferences.svelte.ts';
 	import type { WorkspaceMode } from '#lib/workspace/types.ts';
 	import Tooltip from '#lib/components/ui/Tooltip.svelte';
 
@@ -11,17 +12,6 @@
 		hasDraftCapture?: boolean;
 		onCaptureAction?: () => void;
 		onCommitDraft?: () => void;
-	}
-
-	const STORAGE_KEY = 'deriv:mode-guide-collapsed:v1';
-
-	function loadCollapsed(): boolean {
-		if (typeof localStorage === 'undefined') return false;
-		try {
-			return localStorage.getItem(STORAGE_KEY) === '1';
-		} catch {
-			return false;
-		}
 	}
 
 	let {
@@ -34,7 +24,7 @@
 	const guideItemsId = $props.id();
 	const focusRegistry = useFocusRegistry();
 
-	let collapsed = $state(loadCollapsed());
+	const collapsed = $derived(workspacePreferences.modeGuideCollapsed);
 
 	const showGuide = $derived(mode === 'capture');
 
@@ -52,13 +42,7 @@
 	}
 
 	function toggleCollapsed() {
-		collapsed = !collapsed;
-		if (typeof localStorage === 'undefined') return;
-		try {
-			localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0');
-		} catch {
-			// Ignore storage quota errors
-		}
+		workspacePreferences.toggleModeGuideCollapsed();
 	}
 
 	const MODE_LABELS: Record<WorkspaceMode, string> = {

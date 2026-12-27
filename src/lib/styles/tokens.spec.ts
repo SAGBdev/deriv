@@ -363,9 +363,11 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 				['.canvas-item-tab', '--md-sys-color-outline'],
 				['.canvas-item-tab:hover:not(.selected, .error)', '--md-sys-color-outline-strong']
 			],
-			'components/workspace/InspectorPanel.svelte': [
+			'components/workspace/InspectorOutline.svelte': [
 				['.outline-item', '--md-sys-color-outline'],
-				['.outline-item:hover', '--md-sys-color-outline-strong'],
+				['.outline-item:hover', '--md-sys-color-outline-strong']
+			],
+			'components/workspace/WorkspaceSettingsView.svelte': [
 				['.toggle-switch', '--md-sys-color-outline'],
 				['.toggle-switch:hover:not(.on)', '--md-sys-color-outline-strong'],
 				['.toggle-thumb', '--md-sys-color-on-surface-subtle']

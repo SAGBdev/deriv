@@ -133,6 +133,62 @@ export type InspectorController = Pick<
 	| 'copyAllForLlm'
 >;
 
+export type CaptureTabBarStateController = Pick<
+	CanvasController,
+	| 'selectedCaptureSet'
+	| 'openCaptureSet'
+	| 'copiedCaptureId'
+	| 'movingCaptureId'
+	| 'viewportWidth'
+	| 'viewportHeight'
+>;
+
+export type CaptureTabBarActionsController = Pick<
+	CanvasController,
+	| 'selectCapture'
+	| 'startHandleDrag'
+	| 'moveHandleDrag'
+	| 'finishHandleDrag'
+	| 'toggleMoveMode'
+	| 'nudgeCapture'
+	| 'exitMoveMode'
+	| 'rerunCaptureGroup'
+	| 'copyForLlm'
+	| 'deleteCaptureGroup'
+	| 'toggleCapturePopover'
+>;
+
+export function createCaptureTabBarState(
+	controller: CaptureTabBarStateController
+): CaptureTabBarState {
+	return {
+		selectedIds: controller.selectedCaptureSet,
+		openIds: controller.openCaptureSet,
+		copiedCaptureId: controller.copiedCaptureId,
+		movingCaptureId: controller.movingCaptureId,
+		viewportWidth: controller.viewportWidth,
+		viewportHeight: controller.viewportHeight
+	};
+}
+
+export function createCaptureTabBarActions(
+	controller: CaptureTabBarActionsController
+): CaptureTabBarActions {
+	return {
+		onSelect: controller.selectCapture,
+		onStartDrag: controller.startHandleDrag,
+		onMoveDrag: controller.moveHandleDrag,
+		onFinishDrag: controller.finishHandleDrag,
+		onToggleMoveMode: controller.toggleMoveMode,
+		onNudgeCapture: controller.nudgeCapture,
+		onExitMoveMode: () => controller.exitMoveMode(),
+		onRerun: controller.rerunCaptureGroup,
+		onCopy: (group: CaptureGroup) => void controller.copyForLlm(group),
+		onDelete: controller.deleteCaptureGroup,
+		onToggleOpen: controller.toggleCapturePopover
+	};
+}
+
 export function createCapturePopoverActions(
 	controller: CapturePopoverController,
 	group: CaptureGroup

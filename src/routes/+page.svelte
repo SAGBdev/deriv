@@ -19,85 +19,16 @@
 	import { themeStore } from '#lib/theme.svelte.ts';
 	import { toastStore } from '#lib/ui/toast.svelte.ts';
 	import { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
-
-	const SIDEBAR_STORAGE_KEY = 'deriv:sidebar-thin:v1';
-	const INSPECTOR_WIDTH_KEY = 'deriv:inspector-width:v1';
-	const MODE_GUIDE_KEY = 'deriv:mode-guide-collapsed:v1';
-	const SINGLE_KEY_SHORTCUTS_KEY = 'deriv:single-key-shortcuts:v1';
-	const DEFAULT_INSPECTOR_WIDTH = 352;
-
-	function loadSingleKeyShortcuts(): boolean {
-		if (typeof localStorage === 'undefined') return true;
-		try {
-			return localStorage.getItem(SINGLE_KEY_SHORTCUTS_KEY) !== '0';
-		} catch {
-			return true;
-		}
-	}
-
-	function loadSidebarThin(): boolean {
-		if (typeof localStorage === 'undefined') return false;
-		try {
-			return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
-		} catch {
-			return false;
-		}
-	}
-
-	function loadInspectorWidth(): number {
-		if (typeof localStorage === 'undefined') return DEFAULT_INSPECTOR_WIDTH;
-		try {
-			const raw = Number(localStorage.getItem(INSPECTOR_WIDTH_KEY));
-			if (Number.isFinite(raw) && raw >= 280 && raw <= 560) {
-				return Math.round(raw);
-			}
-		} catch {
-			// Ignore storage errors
-		}
-		return DEFAULT_INSPECTOR_WIDTH;
-	}
+	import { workspacePreferences } from '#lib/workspace/preferences.svelte.ts';
 
 	if (!useFocusRegistry()) {
 		provideFocusRegistry();
 	}
 	const ocrSettings = getSharedOcrSettingsStore();
 
-	let sidebarThin = $state<boolean>(loadSidebarThin());
-	let inspectorWidth = $state<number>(loadInspectorWidth());
-	let singleKeyShortcuts = $state<boolean>(loadSingleKeyShortcuts());
 	let settingsOpen = $state(false);
 	let clearConfirmOpen = $state(false);
 	let clearAllConfirmOpen = $state(false);
-
-	function toggleSidebar() {
-		sidebarThin = !sidebarThin;
-		if (typeof localStorage === 'undefined') return;
-		try {
-			localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarThin ? '1' : '0');
-		} catch {
-			// Ignore storage quota errors
-		}
-	}
-
-	function setInspectorWidth(nextWidth: number) {
-		inspectorWidth = nextWidth;
-		if (typeof localStorage === 'undefined') return;
-		try {
-			localStorage.setItem(INSPECTOR_WIDTH_KEY, String(nextWidth));
-		} catch {
-			// Ignore storage quota errors
-		}
-	}
-
-	function toggleSingleKeyShortcuts() {
-		singleKeyShortcuts = !singleKeyShortcuts;
-		if (typeof localStorage === 'undefined') return;
-		try {
-			localStorage.setItem(SINGLE_KEY_SHORTCUTS_KEY, singleKeyShortcuts ? '1' : '0');
-		} catch {
-			// Ignore storage quota errors
-		}
-	}
 
 	const controller = new CanvasController({
 		recognizeWithModel: (input, override, options) =>
@@ -110,13 +41,13 @@
 			settingsOpen = false;
 		},
 		isModalOpen: () => clearConfirmOpen || clearAllConfirmOpen,
-		areSingleKeyShortcutsEnabled: () => singleKeyShortcuts,
+		areSingleKeyShortcutsEnabled: () => workspacePreferences.singleKeyShortcuts,
 		requestClear: () => {
 			if (controller.hasContent) {
 				clearConfirmOpen = true;
 			}
 		},
-		toggleSidebar
+		toggleSidebar: workspacePreferences.toggleSidebar
 	});
 
 	$effect(() => {
@@ -138,19 +69,7 @@
 		settingsOpen = false;
 		const results = await Promise.allSettled([controller.clearAllData(), ocrSettings.resetAll()]);
 		themeStore.clear();
-		sidebarThin = false;
-		inspectorWidth = DEFAULT_INSPECTOR_WIDTH;
-		singleKeyShortcuts = true;
-		if (typeof localStorage !== 'undefined') {
-			try {
-				localStorage.removeItem(SIDEBAR_STORAGE_KEY);
-				localStorage.removeItem(INSPECTOR_WIDTH_KEY);
-				localStorage.removeItem(MODE_GUIDE_KEY);
-				localStorage.removeItem(SINGLE_KEY_SHORTCUTS_KEY);
-			} catch {
-				// Ignore storage errors
-			}
-		}
+		workspacePreferences.clear();
 		controller.scheduleRender();
 		if (results.some((r) => r.status === 'rejected')) {
 			toastStore.show('Cleared settings, but browser storage could not be fully wiped.', {
@@ -187,7 +106,7 @@
 	/>
 </svelte:head>
 
-<WorkspaceShell {sidebarThin} theme={themeStore.resolvedTheme}>
+<WorkspaceShell sidebarThin={workspacePreferences.sidebarThin} theme={themeStore.resolvedTheme}>
 	{#snippet rail()}
 		<ToolRail
 			state={{
@@ -205,8 +124,8 @@
 				activeModelCacheState: ocrSettings.activeModelCacheState,
 				themePref: themeStore.themePref,
 				themeLabel: themeStore.themeLabel,
-				sidebarThin,
-				singleKeyShortcuts
+				sidebarThin: workspacePreferences.sidebarThin,
+				singleKeyShortcuts: workspacePreferences.singleKeyShortcuts
 			}}
 			actions={{
 				onSetMode: controller.setMode,
@@ -225,7 +144,7 @@
 				onResetView: controller.resetView,
 				onToggleSettings: () => (settingsOpen = !settingsOpen),
 				onCycleTheme: () => themeStore.cycle(),
-				onToggleSidebar: toggleSidebar
+				onToggleSidebar: workspacePreferences.toggleSidebar
 			}}
 		/>
 	{/snippet}
@@ -239,10 +158,10 @@
 			{controller}
 			{ocrSettings}
 			{settingsOpen}
-			{singleKeyShortcuts}
-			width={inspectorWidth}
-			onResize={setInspectorWidth}
-			onToggleSingleKeyShortcuts={toggleSingleKeyShortcuts}
+			singleKeyShortcuts={workspacePreferences.singleKeyShortcuts}
+			width={workspacePreferences.inspectorWidth}
+			onResize={workspacePreferences.setInspectorWidth}
+			onToggleSingleKeyShortcuts={workspacePreferences.toggleSingleKeyShortcuts}
 			onCloseSettings={() => (settingsOpen = false)}
 			onRequestClearAllData={() => (clearAllConfirmOpen = true)}
 		/>
