@@ -1,4 +1,5 @@
 import { screenToWorld } from '#lib/canvas/camera.ts';
+import { compressCanvasForStorage, decodeImageBlobToCanvas } from '#lib/canvas/export.ts';
 import {
 	createMediaIngestionHandlers,
 	extractImageFile,
@@ -10,18 +11,36 @@ import type { WorkspaceRuntime } from './workspace-runtime.ts';
 
 export { extractImageFile, hasImageTransfer };
 
+export function decodeImage(blob: Blob): Promise<HTMLCanvasElement> {
+	return decodeImageBlobToCanvas(blob);
+}
+
+export function compressImageInBackground(
+	canvas: HTMLCanvasElement,
+	sourceBlob: Blob | undefined,
+	onReady: (blob: Blob) => void
+): void {
+	void compressCanvasForStorage(canvas)
+		.then((blob) => onReady(blob))
+		.catch(() => {
+			if (sourceBlob) onReady(sourceBlob);
+		});
+}
+
 export interface MediaIngestionRuntime extends Pick<
 	WorkspaceRuntime,
 	'doc' | 'state' | 'viewport' | 'announce'
 > {
 	readonly persistence: Pick<
 		CanvasPersistenceManager,
-		| 'schedulePersist'
-		| 'persistImage'
-		| 'persistImages'
-		| 'decodeImage'
-		| 'compressImageInBackground'
+		'schedulePersist' | 'persistImage' | 'persistImages'
 	>;
+	readonly decodeImage?: (blob: Blob) => Promise<HTMLCanvasElement>;
+	readonly compressImageInBackground?: (
+		canvas: HTMLCanvasElement,
+		sourceBlob: Blob | undefined,
+		onReady: (blob: Blob) => void
+	) => void;
 	readonly isDisposed?: () => boolean;
 	readonly getClearGeneration?: () => number;
 }
@@ -77,7 +96,8 @@ export function placeCanvasImage(
 	rt.state.selectSingleImage(image.id);
 	rt.viewport.scheduleRender();
 	const generation = rt.getClearGeneration?.() ?? 0;
-	rt.persistence.compressImageInBackground(canvas, sourceBlob, (blob) => {
+	const compress = rt.compressImageInBackground ?? compressImageInBackground;
+	compress(canvas, sourceBlob, (blob) => {
 		if (rt.isDisposed?.() || (rt.getClearGeneration?.() ?? 0) !== generation) return;
 		if (rt.doc.setImageBlobIfReferenced(image.id, blob) === 'live') {
 			rt.persistence.persistImage(image.id, blob);
@@ -93,7 +113,8 @@ export async function addCanvasImage(
 ): Promise<void> {
 	const generation = rt.getClearGeneration?.() ?? 0;
 	try {
-		const canvas = await rt.persistence.decodeImage(sourceBlob);
+		const decode = rt.decodeImage ?? decodeImage;
+		const canvas = await decode(sourceBlob);
 		if (rt.isDisposed?.() || (rt.getClearGeneration?.() ?? 0) !== generation) return;
 		placeCanvasImage(rt, canvas, sourceBlob, anchorWorld);
 	} catch {

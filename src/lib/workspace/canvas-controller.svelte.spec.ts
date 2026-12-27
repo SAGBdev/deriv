@@ -590,12 +590,12 @@ describe('CanvasController image persistence cleanup', () => {
 		const decodePromise = new Promise<HTMLCanvasElement>((resolve) => {
 			resolveDecode = resolve;
 		});
-		const persistence = (
+		const mediaRuntime = (
 			controller as unknown as {
-				persistence: { decodeImage: (blob: Blob) => Promise<HTMLCanvasElement> };
+				mediaRuntime: { decodeImage: (blob: Blob) => Promise<HTMLCanvasElement> };
 			}
-		).persistence;
-		vi.spyOn(persistence, 'decodeImage').mockReturnValue(decodePromise);
+		).mediaRuntime;
+		vi.spyOn(mediaRuntime, 'decodeImage').mockReturnValue(decodePromise);
 
 		try {
 			const importPromise = controller.importImageBlob(new Blob(['img'], { type: 'image/png' }));

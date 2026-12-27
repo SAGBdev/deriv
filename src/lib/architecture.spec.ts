@@ -223,7 +223,11 @@ describe('/simple isolation boundaries', () => {
 	];
 	const forbiddenPrefixes = [
 		path.join(SRC_LIB_DIR, 'canvas') + path.sep,
-		path.join(SRC_LIB_DIR, 'workspace') + path.sep
+		path.join(SRC_LIB_DIR, 'workspace') + path.sep,
+		path.join(SRC_LIB_DIR, 'workspace/storage') + path.sep,
+		path.join(SRC_LIB_DIR, 'workspace/storage.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-persistence-manager.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/persistence-write-queue.ts')
 	];
 
 	it('keeps /simple free of Canvas2D and workspace imports', () => {

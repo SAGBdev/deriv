@@ -439,4 +439,66 @@ describe('CanvasPersistenceManager', () => {
 			expect(onImageSaveError).toHaveBeenCalledTimes(2);
 		});
 	});
+
+	it('encapsulates legacy migration so markStrokesPersisted skips until a dirty write succeeds', async () => {
+		const calls: Array<{ strokesDirty?: boolean; strokeCount: number }> = [];
+		const state = makeSourceState({ strokesVersion: 3 });
+		let shouldFail = true;
+
+		const manager = new CanvasPersistenceManager({
+			getState: () => state,
+			loadState: () =>
+				Promise.resolve({
+					camera: { x: 1, y: 2, zoom: 1 },
+					strokes: [makeStroke('legacy-1')],
+					captures: [],
+					images: [],
+					updatedAt: 100,
+					loadedFromLegacy: true
+				}),
+			saveState: (snapshot, options) => {
+				calls.push({
+					strokesDirty: options?.strokesDirty,
+					strokeCount: snapshot.strokes.length
+				});
+				if (shouldFail) {
+					shouldFail = false;
+					return Promise.resolve(false);
+				}
+				return Promise.resolve(true);
+			}
+		});
+
+		const hydrated = await manager.loadHydratedState();
+		expect(hydrated).not.toBeNull();
+		expect('loadedFromLegacy' in hydrated!).toBe(false);
+
+		// Calling markStrokesPersisted after a legacy load must not suppress migration write
+		manager.markStrokesPersisted();
+		state.camera = { x: 10, y: 20, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+		await vi.waitFor(() => {
+			expect(calls).toHaveLength(1);
+		});
+		expect(calls[0]).toEqual({ strokesDirty: true, strokeCount: 1 });
+
+		// Failed migration write keeps migration pending for next metadata edit
+		state.camera = { x: 15, y: 25, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+		await vi.waitFor(() => {
+			expect(calls).toHaveLength(2);
+		});
+		expect(calls[1]).toEqual({ strokesDirty: true, strokeCount: 1 });
+
+		// Once migration write succeeds, subsequent metadata-only edit skips strokes
+		state.camera = { x: 20, y: 30, zoom: 1 };
+		manager.schedulePersist();
+		manager.flush();
+		await vi.waitFor(() => {
+			expect(calls).toHaveLength(3);
+		});
+		expect(calls[2]).toEqual({ strokesDirty: false, strokeCount: 0 });
+	});
 });

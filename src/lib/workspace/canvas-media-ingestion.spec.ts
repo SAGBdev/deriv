@@ -27,10 +27,10 @@ function createHarness(hasCopiedCaptures = false) {
 		persistence: {
 			schedulePersist: base.spies.schedulePersist,
 			persistImage,
-			persistImages,
-			decodeImage,
-			compressImageInBackground
-		}
+			persistImages
+		},
+		decodeImage,
+		compressImageInBackground
 	};
 
 	return {

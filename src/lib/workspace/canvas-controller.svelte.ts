@@ -262,6 +262,8 @@ export class CanvasController {
 		this.mediaRuntime = {
 			...this.runtime,
 			persistence: this.persistence,
+			decodeImage: mediaIngestion.decodeImage,
+			compressImageInBackground: mediaIngestion.compressImageInBackground,
 			isDisposed: () => this.disposed,
 			getClearGeneration: () => this.clearGeneration
 		};
@@ -335,9 +337,7 @@ export class CanvasController {
 						return;
 					}
 					this.doc.applyRestoredState(restored);
-					if (!restored.loadedFromLegacy) {
-						this.persistence.markStrokesPersisted();
-					}
+					this.persistence.markStrokesPersisted();
 					this.ui.setCamera(restored.camera);
 					this.scheduleRender();
 					this.imageDecoder.syncViewport(
