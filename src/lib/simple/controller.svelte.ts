@@ -5,7 +5,7 @@ import type {
 	OcrRecognizeOptions,
 	OcrResult
 } from '#lib/ocr/types.ts';
-import { cropAndResizeForOcr, type ImageDimensions } from './image.ts';
+import type { ImageDimensions } from './image.ts';
 import type { NormalizedRect, SimpleCopyMode, SimpleTurn, StagedImage } from './types.ts';
 
 export type NotificationTone = 'status' | 'error';
@@ -59,8 +59,12 @@ export class SimpleOcrController {
 			getModelLabel: deps.getModelLabel,
 			prepareImage:
 				deps.prepareImage ??
-				((blob, crop, knownDimensions) =>
-					cropAndResizeForOcr(blob, crop, undefined, knownDimensions)),
+				(async (blob, crop, knownDimensions) => {
+					const { cropAndResizeForOcr } = await (!import.meta.env.SSR
+						? import('./image.ts')
+						: Promise.reject(new Error('cropAndResizeForOcr is client-only')));
+					return cropAndResizeForOcr(blob, crop, undefined, knownDimensions);
+				}),
 			createObjectUrl: deps.createObjectUrl ?? ((blob) => URL.createObjectURL(blob)),
 			revokeObjectUrl: deps.revokeObjectUrl ?? ((url) => URL.revokeObjectURL(url)),
 			writeClipboard:

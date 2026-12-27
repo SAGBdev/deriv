@@ -11,6 +11,11 @@
 			? import('#lib/components/simple/SimpleCropModal.svelte')
 			: Promise.reject(new Error('SimpleCropModal is client-only'))
 	);
+	const modalDialog = createLazyComponent(() =>
+		!import.meta.env.SSR
+			? import('#lib/components/ui/ModalDialog.svelte')
+			: Promise.reject(new Error('ModalDialog is client-only'))
+	);
 </script>
 
 <script lang="ts">
@@ -20,7 +25,6 @@
 	import SimpleFeed from '#lib/components/simple/SimpleFeed.svelte';
 	import SimpleHeader from '#lib/components/simple/SimpleHeader.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
 	import type { SampleMathImage } from '#lib/ocr/samples.ts';
 	import { getSharedOcrContext } from '#lib/ocr/runtime.svelte.ts';
@@ -71,6 +75,15 @@
 		() => controller.staged !== null,
 		() => controller.cancelStaged(),
 		'Could not load image preview. Check your connection and try again.'
+	);
+	loadLazyWhen(
+		modalDialog,
+		() => settingsOpen || inspectedTurn !== null,
+		() => {
+			settingsOpen = false;
+			inspectedTurn = null;
+		},
+		'Could not load dialog. Check your connection and try again.'
 	);
 
 	onDestroy(() => {
@@ -135,6 +148,7 @@
 		modelOptions={ocr.modelOptions}
 		activeModelCacheStatus={ocr.activeOnnxCacheStatus}
 		loadingSampleId={sampleLoader.loadingSampleId}
+		preloadTurnCard={controller.staged !== null}
 		onInspectImage={(turn: SimpleTurn) => (inspectedTurn = turn)}
 		onCancel={controller.cancelTurn}
 		onUpdateLatex={controller.updateLatex}
@@ -189,58 +203,61 @@
 		/>
 	{/if}
 
-	<ModalDialog
-		open={settingsOpen && ocrSettingsPanel.Component !== null}
-		onClose={() => (settingsOpen = false)}
-		ariaLabel="OCR Settings"
-		sheet
-		class="simple-settings-dialog"
-	>
-		{#if settingsOpen && ocrSettingsPanel.Component}
-			{@const OcrSettingsPanel = ocrSettingsPanel.Component}
-			<OcrSettingsPanel
-				settings={ocr.settings}
-				cache={ocr.cache}
-				onFlushCache={() => ocr.runtime.flushCache()}
-				onClose={() => (settingsOpen = false)}
-			/>
-		{/if}
-	</ModalDialog>
+	{#if modalDialog.Component}
+		{@const ModalDialog = modalDialog.Component}
+		<ModalDialog
+			open={settingsOpen && ocrSettingsPanel.Component !== null}
+			onClose={() => (settingsOpen = false)}
+			ariaLabel="OCR Settings"
+			sheet
+			class="simple-settings-dialog"
+		>
+			{#if settingsOpen && ocrSettingsPanel.Component}
+				{@const OcrSettingsPanel = ocrSettingsPanel.Component}
+				<OcrSettingsPanel
+					settings={ocr.settings}
+					cache={ocr.cache}
+					onFlushCache={() => ocr.runtime.flushCache()}
+					onClose={() => (settingsOpen = false)}
+				/>
+			{/if}
+		</ModalDialog>
 
-	<ModalDialog
-		open={inspectedTurn !== null}
-		onClose={() => (inspectedTurn = null)}
-		ariaLabel="Full-size math image"
-		class="lightbox-dialog"
-	>
-		{#if inspectedTurn}
-			<div class="lightbox-body">
-				<header class="ui-panel-header">
-					<span class="lightbox-meta">
-						{inspectedTurn.input.width}×{inspectedTurn.input.height}
-						{inspectedTurn.wasCropped ? '· Cropped' : ''}
-					</span>
-					<button
-						type="button"
-						class="ui-btn-icon lightbox-close"
-						onclick={() => (inspectedTurn = null)}
-						aria-label="Close image preview"
-					>
-						<Icon name="x" size={16} />
-					</button>
-				</header>
-				<div class="lightbox-stage">
-					<img
-						class="lightbox-img"
-						src={inspectedTurn.imageUrl}
-						alt="Full-size math formula"
-						width={inspectedTurn.input.width}
-						height={inspectedTurn.input.height}
-					/>
+		<ModalDialog
+			open={inspectedTurn !== null}
+			onClose={() => (inspectedTurn = null)}
+			ariaLabel="Full-size math image"
+			class="lightbox-dialog"
+		>
+			{#if inspectedTurn}
+				<div class="lightbox-body">
+					<header class="ui-panel-header">
+						<span class="lightbox-meta">
+							{inspectedTurn.input.width}×{inspectedTurn.input.height}
+							{inspectedTurn.wasCropped ? '· Cropped' : ''}
+						</span>
+						<button
+							type="button"
+							class="ui-btn-icon lightbox-close"
+							onclick={() => (inspectedTurn = null)}
+							aria-label="Close image preview"
+						>
+							<Icon name="x" size={16} />
+						</button>
+					</header>
+					<div class="lightbox-stage">
+						<img
+							class="lightbox-img"
+							src={inspectedTurn.imageUrl}
+							alt="Full-size math formula"
+							width={inspectedTurn.input.width}
+							height={inspectedTurn.input.height}
+						/>
+					</div>
 				</div>
-			</div>
-		{/if}
-	</ModalDialog>
+			{/if}
+		</ModalDialog>
+	{/if}
 </div>
 
 <style>

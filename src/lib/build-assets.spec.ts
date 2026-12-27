@@ -15,6 +15,7 @@ const HAS_BUILD_OUTPUT =
 	existsSync(SERVER_MANIFEST_PATH);
 
 interface ManifestEntry {
+	file?: string;
 	css?: string[];
 	dynamicImports?: string[];
 }
@@ -27,6 +28,15 @@ function readActiveStylesheetHrefs(html: string): string[] {
 		.filter((tag) => !/\bdisabled\b/.test(tag))
 		.map((tag) => tag.match(/href="([^"]+)"/)?.[1] ?? '')
 		.filter(Boolean);
+}
+
+function readModulePreloadHrefs(html: string): string[] {
+	const links = Array.from(html.matchAll(/<link[^>]+rel="modulepreload"[^>]*>/g), (m) => m[0]);
+	return links.map((tag) => tag.match(/href="([^"]+)"/)?.[1] ?? '').filter(Boolean);
+}
+
+function basenameOf(assetPath: string): string {
+	return assetPath.split('/').pop() ?? assetPath;
 }
 
 describe.skipIf(!HAS_BUILD_OUTPUT)('prerendered build asset hygiene', () => {
@@ -44,12 +54,15 @@ describe.skipIf(!HAS_BUILD_OUTPUT)('prerendered build asset hygiene', () => {
 		// Server manifest page entries must not reference client-only lazy modules
 		expect(serverManifest['src/routes/+page.svelte']?.dynamicImports ?? []).toEqual([]);
 		expect(serverManifest['src/routes/simple/+page.svelte']?.dynamicImports ?? []).toEqual([]);
+		expect(
+			serverManifest['src/lib/components/simple/SimpleFeed.svelte']?.dynamicImports ?? []
+		).toEqual([]);
 
 		// Client manifest must keep lazy CSS entries for on-demand loading
 		const lazyCssBasenames = lazyModules.flatMap((mod) => {
 			const cssList = clientManifest[mod]?.css ?? [];
 			expect(cssList.length, `${mod} client manifest CSS`).toBeGreaterThan(0);
-			return cssList.map((p) => p.split('/').pop() ?? p);
+			return cssList.map(basenameOf);
 		});
 
 		const indexHrefs = readActiveStylesheetHrefs(readFileSync(INDEX_HTML_PATH, 'utf-8'));
@@ -64,6 +77,67 @@ describe.skipIf(!HAS_BUILD_OUTPUT)('prerendered build asset hygiene', () => {
 				simpleHrefs.some((href) => href.includes(file)),
 				`build/simple.html must not eagerly load ${file}`
 			).toBe(false);
+		}
+	});
+
+	it('omits post-capture turn card, math preview, modal, and image modules from build/simple.html', () => {
+		const clientManifest = JSON.parse(readFileSync(CLIENT_MANIFEST_PATH, 'utf-8')) as ViteManifest;
+		const simpleHtml = readFileSync(SIMPLE_HTML_PATH, 'utf-8');
+		const simpleStyles = readActiveStylesheetHrefs(simpleHtml);
+		const simplePreloads = readModulePreloadHrefs(simpleHtml);
+
+		const simpleLazyEntries = [
+			{ key: 'src/lib/components/simple/SimpleTurnCard.svelte', expectCss: true },
+			{ key: 'src/lib/components/ui/ModalDialog.svelte', expectCss: true },
+			{ key: 'src/lib/simple/image.ts', expectCss: false }
+		];
+
+		for (const { key, expectCss } of simpleLazyEntries) {
+			const entry = clientManifest[key];
+			expect(entry, `${key} client manifest entry`).toBeDefined();
+			const chunkPath = entry?.file;
+			expect(chunkPath, `${key} client manifest chunk`).toBeTruthy();
+
+			const chunkFile = basenameOf(chunkPath ?? '');
+			expect(
+				simplePreloads.some((href) => href.includes(chunkFile)),
+				`build/simple.html must not modulepreload ${key} (${chunkFile})`
+			).toBe(false);
+
+			const cssList = entry?.css ?? [];
+			if (expectCss) {
+				expect(cssList.length, `${key} client manifest CSS`).toBeGreaterThan(0);
+			}
+			for (const cssPath of cssList) {
+				const cssFile = basenameOf(cssPath);
+				expect(
+					simpleStyles.some((href) => href.includes(cssFile)),
+					`build/simple.html must not eagerly load ${cssFile}`
+				).toBe(false);
+			}
+		}
+
+		// MathPreview.svelte may be emitted as a shared chunk keyed by hash rather than source path.
+		const mathPreviewEntries = Object.values(clientManifest).filter((entry) =>
+			entry.css?.some((cssPath) => cssPath.includes('/MathPreview.'))
+		);
+		expect(mathPreviewEntries.length, 'MathPreview client manifest entries').toBeGreaterThan(0);
+		for (const entry of mathPreviewEntries) {
+			if (entry.file) {
+				const chunkFile = basenameOf(entry.file);
+				expect(
+					simplePreloads.some((href) => href.includes(chunkFile)),
+					`build/simple.html must not modulepreload MathPreview chunk (${chunkFile})`
+				).toBe(false);
+			}
+			for (const cssPath of entry.css ?? []) {
+				if (!cssPath.includes('/MathPreview.')) continue;
+				const cssFile = basenameOf(cssPath);
+				expect(
+					simpleStyles.some((href) => href.includes(cssFile)),
+					`build/simple.html must not eagerly load ${cssFile}`
+				).toBe(false);
+			}
 		}
 	});
 

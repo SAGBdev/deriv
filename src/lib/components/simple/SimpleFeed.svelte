@@ -1,3 +1,13 @@
+<script module lang="ts">
+	import { createLazyComponent, loadLazyWhen } from '#lib/ui/lazy-component.svelte.ts';
+
+	const simpleTurnCard = createLazyComponent(() =>
+		!import.meta.env.SSR
+			? import('./SimpleTurnCard.svelte')
+			: Promise.reject(new Error('SimpleTurnCard is client-only'))
+	);
+</script>
+
 <script lang="ts">
 	import { focusTarget, useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import { restoreFocusAfterTick, type FocusCandidate } from '#lib/a11y/focus.ts';
@@ -6,7 +16,6 @@
 	import type { ActiveOnnxCacheStatus } from '#lib/ocr/cache-store.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
-	import SimpleTurnCard from './SimpleTurnCard.svelte';
 
 	interface Props {
 		turns: readonly SimpleTurn[];
@@ -14,6 +23,7 @@
 		modelOptions: readonly OcrModelOption[];
 		activeModelCacheStatus?: ActiveOnnxCacheStatus | null;
 		loadingSampleId?: string | null;
+		preloadTurnCard?: boolean;
 		onInspectImage: (turn: SimpleTurn) => void;
 		onCancel: (turnId: string) => void;
 		onUpdateLatex: (turnId: string, latex: string) => void;
@@ -30,6 +40,7 @@
 		modelOptions,
 		activeModelCacheStatus = null,
 		loadingSampleId = null,
+		preloadTurnCard = false,
 		onInspectImage,
 		onCancel,
 		onUpdateLatex,
@@ -45,16 +56,35 @@
 
 	let feedEl = $state<HTMLElement | null>(null);
 	let previousCount = 0;
+	let previousCardLoaded = false;
+
+	loadLazyWhen(
+		simpleTurnCard,
+		() => turns.length > 0,
+		() => {},
+		'Could not load result card. Check your connection and try again.'
+	);
+
+	$effect(() => {
+		if (preloadTurnCard && !simpleTurnCard.Component) {
+			void simpleTurnCard.load().catch(() => {
+				// Swallowed during preload; loadLazyWhen retries and shows an error toast if a turn renders.
+			});
+		}
+	});
 
 	$effect(() => {
 		const count = turns.length;
-		if (count > previousCount && feedEl) {
+		const cardLoaded = simpleTurnCard.Component !== null;
+		const shouldScroll = count > previousCount || (count > 0 && cardLoaded && !previousCardLoaded);
+		if (shouldScroll && feedEl) {
 			feedEl.scrollTo({
 				top: feedEl.scrollHeight,
 				behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 			});
 		}
 		previousCount = count;
+		previousCardLoaded = cardLoaded;
 	});
 
 	function handleDeleteTurn(turnId: string) {
@@ -149,21 +179,24 @@
 	{:else}
 		<h1 class="sr-only">Quick math OCR</h1>
 		<div class="feed-list">
-			{#each turns as turn, idx (turn.id)}
-				<SimpleTurnCard
-					{turn}
-					index={idx + 1}
-					{activeModelValue}
-					{modelOptions}
-					{onInspectImage}
-					{onCancel}
-					{onUpdateLatex}
-					{onCopy}
-					{onRerun}
-					onDelete={handleDeleteTurn}
-					{onOpenSettings}
-				/>
-			{/each}
+			{#if simpleTurnCard.Component}
+				{@const SimpleTurnCard = simpleTurnCard.Component}
+				{#each turns as turn, idx (turn.id)}
+					<SimpleTurnCard
+						{turn}
+						index={idx + 1}
+						{activeModelValue}
+						{modelOptions}
+						{onInspectImage}
+						{onCancel}
+						{onUpdateLatex}
+						{onCopy}
+						{onRerun}
+						onDelete={handleDeleteTurn}
+						{onOpenSettings}
+					/>
+				{/each}
+			{/if}
 		</div>
 	{/if}
 </main>
