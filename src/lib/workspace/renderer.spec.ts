@@ -1,13 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { drawDotGrid, renderWorkspaceCanvas, type RenderWorkspaceParams } from './renderer.ts';
+import { DotGridRenderer } from './renderer-dot-grid.ts';
+import {
+	WorkspaceRenderer,
+	type WorkspaceOverlayFrame,
+	type WorkspaceSceneFrame,
+	type WorkspaceSelectionFrame,
+	type WorkspaceViewportFrame
+} from './renderer.ts';
 import { createTestCaptureGroup, createTestImage, createTestStroke } from './test-helpers.ts';
 import type { CanvasImage, CaptureGroup, ShrinkAnim } from './types.ts';
 
 let testCanvas: HTMLCanvasElement;
+let renderer: WorkspaceRenderer;
+let dotGrid: DotGridRenderer;
 
 beforeEach(() => {
 	testCanvas = { width: 800, height: 600 } as unknown as HTMLCanvasElement;
+	renderer = new WorkspaceRenderer();
+	dotGrid = new DotGridRenderer();
 });
+
+type FlatRenderOverrides = Partial<
+	WorkspaceViewportFrame & WorkspaceSceneFrame & WorkspaceSelectionFrame & WorkspaceOverlayFrame
+>;
 
 function makeCapture(id: string, x: number, y: number, width = 120, height = 60): CaptureGroup {
 	return createTestCaptureGroup(id, x, y, { width, height });
@@ -21,6 +36,7 @@ function makeStroke(id: string, x: number, y: number) {
 }
 
 function installMockOffscreenCanvas() {
+	const createdCanvases: MockOffscreenCanvas[] = [];
 	const backdropContexts: ReturnType<typeof makeMockCtx>[] = [];
 	class MockOffscreenCanvas {
 		width: number;
@@ -30,6 +46,7 @@ function installMockOffscreenCanvas() {
 			this.width = w;
 			this.height = h;
 			this.ctx = makeMockCtx();
+			createdCanvases.push(this);
 			backdropContexts.push(this.ctx);
 		}
 		getContext() {
@@ -37,18 +54,19 @@ function installMockOffscreenCanvas() {
 		}
 	}
 	vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
-	return backdropContexts;
+	return Object.assign(backdropContexts, { createdCanvases });
 }
 
 function renderScene(
 	ctx: ReturnType<typeof makeMockCtx>,
-	overrides: Partial<RenderWorkspaceParams> = {},
-	canvasEl: HTMLCanvasElement = testCanvas
+	overrides: FlatRenderOverrides = {},
+	canvasEl: HTMLCanvasElement = testCanvas,
+	targetRenderer: WorkspaceRenderer = renderer
 ): boolean {
-	return renderWorkspaceCanvas(
+	return targetRenderer.render(
 		ctx as unknown as CanvasRenderingContext2D,
 		canvasEl,
-		makeParams(overrides)
+		makeFrame(overrides)
 	);
 }
 
@@ -57,6 +75,7 @@ function stubCanvasTheme(overrides: Record<string, string> = {}) {
 		'--canvas-dot-color': 'rgba(0,0,0,0.2)',
 		'--canvas-selection-stroke': '#0b6884',
 		'--canvas-selection-fill': 'rgba(11,104,132,0.12)',
+		'--canvas-image-border': 'rgba(23, 22, 20, 0.14)',
 		'--md-sys-shape-corner-medium': '12px',
 		...overrides
 	};
@@ -104,35 +123,49 @@ function makeMockCtx() {
 	};
 }
 
-function makeParams(overrides: Partial<RenderWorkspaceParams> = {}): RenderWorkspaceParams {
+function makeFrame(overrides: FlatRenderOverrides = {}) {
 	return {
-		camera: { x: 0, y: 0, zoom: 1 },
-		dpr: 1,
-		viewportWidth: 800,
-		viewportHeight: 600,
-		resolvedTheme: 'light',
-		strokes: [],
-		activeStroke: null,
-		images: [],
-		selectedImageSet: new Set(),
-		hoveredImageId: null,
-		captureGroups: [],
-		selectedCaptureSet: new Set(),
-		hoveredCaptureId: null,
-		shrinkAnims: {},
-		selectionRect: null,
-		...overrides
+		viewport: {
+			camera: overrides.camera ?? { x: 0, y: 0, zoom: 1 },
+			dpr: overrides.dpr ?? 1,
+			viewportWidth: overrides.viewportWidth ?? 800,
+			viewportHeight: overrides.viewportHeight ?? 600,
+			resolvedTheme: overrides.resolvedTheme ?? 'light'
+		},
+		scene: {
+			strokes: overrides.strokes ?? [],
+			images: overrides.images ?? [],
+			captureGroups: overrides.captureGroups ?? [],
+			baseSceneVersion: overrides.baseSceneVersion
+		},
+		selection: {
+			selectedImageSet: overrides.selectedImageSet ?? new Set(),
+			hoveredImageId: overrides.hoveredImageId ?? null,
+			selectedCaptureSet: overrides.selectedCaptureSet ?? new Set(),
+			openCaptureSet: overrides.openCaptureSet,
+			hoveredCaptureId: overrides.hoveredCaptureId ?? null
+		},
+		overlays: {
+			activeStroke: overrides.activeStroke ?? null,
+			shrinkAnims: overrides.shrinkAnims ?? {},
+			selectionRect: overrides.selectionRect ?? null,
+			draggedStrokeOffset: overrides.draggedStrokeOffset,
+			draggedImageOffset: overrides.draggedImageOffset,
+			now: overrides.now
+		}
 	};
 }
 
 afterEach(() => {
+	renderer.dispose();
+	dotGrid.dispose();
 	vi.unstubAllGlobals();
 });
 
-describe('drawDotGrid', () => {
+describe('DotGridRenderer', () => {
 	it('returns early when zoom is below the 10px scaled spacing threshold', () => {
 		const ctx = makeMockCtx();
-		drawDotGrid(
+		dotGrid.draw(
 			ctx as unknown as CanvasRenderingContext2D,
 			{ x: 0, y: 0, zoom: 0.35 },
 			1920,
@@ -185,7 +218,7 @@ describe('drawDotGrid', () => {
 		ctx.createPattern = createPattern;
 
 		// Zoom 1.0 on 1920x1080: 1 fillRect, 0 per-dot fills
-		drawDotGrid(
+		dotGrid.draw(
 			ctx as unknown as CanvasRenderingContext2D,
 			{ x: 0, y: 0, zoom: 1 },
 			1920,
@@ -198,7 +231,7 @@ describe('drawDotGrid', () => {
 		expect(createPattern).toHaveBeenCalledTimes(1);
 
 		// Repeated frame with same zoom and color reuses cached pattern
-		drawDotGrid(
+		dotGrid.draw(
 			ctx as unknown as CanvasRenderingContext2D,
 			{ x: 100, y: 50, zoom: 1 },
 			1920,
@@ -210,7 +243,7 @@ describe('drawDotGrid', () => {
 		expect(createPattern).toHaveBeenCalledTimes(1);
 
 		// Color change invalidates tile & pattern
-		drawDotGrid(
+		dotGrid.draw(
 			ctx as unknown as CanvasRenderingContext2D,
 			{ x: 100, y: 50, zoom: 1 },
 			1920,
@@ -222,7 +255,7 @@ describe('drawDotGrid', () => {
 
 		// Zoom 0.36 invalidates tile & pattern and still issues only 1 fillRect
 		ctx.fillRect.mockClear();
-		drawDotGrid(
+		dotGrid.draw(
 			ctx as unknown as CanvasRenderingContext2D,
 			{ x: 0, y: 0, zoom: 0.36 },
 			1920,
@@ -236,7 +269,7 @@ describe('drawDotGrid', () => {
 
 	it('falls back to a single batched path fill when pattern APIs are unavailable', () => {
 		const ctx = makeMockCtx();
-		drawDotGrid(
+		dotGrid.draw(
 			ctx as unknown as CanvasRenderingContext2D,
 			{ x: 0, y: 0, zoom: 1 },
 			1920,
@@ -439,7 +472,7 @@ describe('renderWorkspaceCanvas', () => {
 		const active = makeStroke('s-active', 200, 200);
 		const sharedEmptySet = new Set<string>();
 
-		const baseParams: Partial<RenderWorkspaceParams> = {
+		const baseParams: FlatRenderOverrides = {
 			strokes: committed,
 			activeStroke: active,
 			selectedImageSet: sharedEmptySet,
@@ -780,5 +813,43 @@ describe('renderWorkspaceCanvas', () => {
 		renderScene(ctx, { images: [hydratedImage], activeStroke, baseSceneVersion: 1 });
 		expect(backdropContexts[0].drawImage).toHaveBeenCalledTimes(1);
 		expect(backdropContexts[0].drawImage).toHaveBeenCalledWith(decodedSurface, 60, 60, 140, 90);
+	});
+
+	it('resolves --canvas-image-border through theme cache and releases offscreen canvases on reset/dispose', () => {
+		const getComputedStyleMock = stubCanvasTheme({
+			'--canvas-image-border': 'rgba(12, 34, 56, 0.7)'
+		});
+		const backdropContexts = installMockOffscreenCanvas();
+
+		const ctx = makeMockCtx();
+		const img = createTestImage('img-border', 20, 20, { width: 100, height: 80 });
+		const strokeStyles: string[] = [];
+		const r = new WorkspaceRenderer();
+
+		renderScene(ctx, { images: [img], baseSceneVersion: 0 }, testCanvas, r);
+		const backdropCanvas = backdropContexts.createdCanvases[0];
+		expect(backdropCanvas.width).toBe(800);
+		expect(backdropCanvas.height).toBe(600);
+		backdropContexts[0].stroke.mockImplementation(() => {
+			strokeStyles.push(backdropContexts[0].strokeStyle);
+		});
+		renderScene(ctx, { images: [img], baseSceneVersion: 1 }, testCanvas, r);
+		expect(strokeStyles).toContain('rgba(12, 34, 56, 0.7)');
+
+		// reset() clears theme cache and zeroes offscreen backdrop dimensions
+		r.reset();
+		expect(backdropCanvas.width).toBe(0);
+		expect(backdropCanvas.height).toBe(0);
+		expect(getComputedStyleMock).toHaveBeenCalledTimes(1);
+
+		renderScene(ctx, { images: [img], baseSceneVersion: 2 }, testCanvas, r);
+		expect(getComputedStyleMock).toHaveBeenCalledTimes(2);
+		const nextBackdrop = backdropContexts.createdCanvases[1];
+		expect(nextBackdrop.width).toBe(800);
+
+		// dispose() zeroes the newly created offscreen canvas too
+		r.dispose();
+		expect(nextBackdrop.width).toBe(0);
+		expect(nextBackdrop.height).toBe(0);
 	});
 });

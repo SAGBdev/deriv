@@ -168,6 +168,7 @@
 		oklch(0.374 0.005 var(--neutral-hue) / 0.24),
 		oklch(0.807 0.005 var(--neutral-hue) / 0.2)
 	);
+	--color-canvas-image-border: light-dark(rgba(23, 22, 20, 0.14), rgba(232, 230, 226, 0.16));
 	--color-selection-fill: color-mix(in oklch, var(--md-sys-color-secondary) 12%, transparent);
 	--grain-opacity: 0.04;
 
@@ -223,6 +224,12 @@
 }
 
 @property --canvas-selection-fill {
+	syntax: '<color>';
+	inherits: false;
+	initial-value: transparent;
+}
+
+@property --canvas-image-border {
 	syntax: '<color>';
 	inherits: false;
 	initial-value: transparent;

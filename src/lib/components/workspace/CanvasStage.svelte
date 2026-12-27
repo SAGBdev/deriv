@@ -337,6 +337,7 @@
 		--canvas-dot-color: var(--color-canvas-dot);
 		--canvas-selection-stroke: var(--md-sys-color-secondary);
 		--canvas-selection-fill: var(--color-selection-fill);
+		--canvas-image-border: var(--color-canvas-image-border);
 	}
 
 	.canvas:focus {

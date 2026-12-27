@@ -17,7 +17,7 @@ import { CanvasPersistenceManager } from './canvas-persistence-manager.ts';
 import * as selectionModes from './canvas-selection-modes.ts';
 import { CanvasUiState } from './canvas-ui-state.svelte.ts';
 import { CanvasViewportAdapter } from './canvas-viewport-adapter.ts';
-import { renderWorkspaceCanvas } from './renderer.ts';
+import { WorkspaceRenderer } from './renderer.ts';
 import type { CanvasControllerHost, CanvasImage, CaptureGroup, WorkspaceMode } from './types.ts';
 import { ViewportImageDecoder } from './viewport-image-decoder.ts';
 import type { WorkspaceRuntime } from './workspace-runtime.ts';
@@ -37,6 +37,7 @@ export class CanvasController {
 	private readonly input: CanvasInputStateMachine;
 	private readonly keyboardRuntime: keyboardRouter.KeyboardRouterRuntime;
 	private readonly imageDecoder: ViewportImageDecoder;
+	private readonly renderer = new WorkspaceRenderer();
 	private readonly host: CanvasControllerHost;
 	private disposed = false;
 	private clearGeneration = 0;
@@ -204,27 +205,35 @@ export class CanvasController {
 				const now = performance.now();
 				this.draftCapture.pruneExpiredShrinkAnims(now);
 				const pointerOverlay = this.input.getRenderOverlayState();
-				return renderWorkspaceCanvas(ctx, canvas, {
-					camera: this.ui.camera,
-					dpr: m.dpr,
-					viewportWidth: m.viewportWidth,
-					viewportHeight: m.viewportHeight,
-					resolvedTheme: this.host.getResolvedTheme(),
-					strokes: this.doc.strokes,
-					images: this.doc.images,
-					selectedImageSet: this.ui.selectedImageSet,
-					hoveredImageId: this.ui.hoveredImageId,
-					captureGroups: this.doc.captureGroups,
-					selectedCaptureSet: this.ui.selectedCaptureSet,
-					openCaptureSet: this.ui.openCaptureSet,
-					hoveredCaptureId: this.ui.hoveredCaptureId,
-					baseSceneVersion: this.doc.baseSceneVersion,
-					activeStroke: pointerOverlay.activeStroke,
-					draggedStrokeOffset: pointerOverlay.draggedStrokeOffset,
-					draggedImageOffset: pointerOverlay.draggedImageOffset,
-					shrinkAnims: this.draftCapture.getShrinkAnims(),
-					selectionRect: pointerOverlay.selectionRect ?? this.ui.draftCaptureRect,
-					now
+				return this.renderer.render(ctx, canvas, {
+					viewport: {
+						camera: this.ui.camera,
+						dpr: m.dpr,
+						viewportWidth: m.viewportWidth,
+						viewportHeight: m.viewportHeight,
+						resolvedTheme: this.host.getResolvedTheme()
+					},
+					scene: {
+						strokes: this.doc.strokes,
+						images: this.doc.images,
+						captureGroups: this.doc.captureGroups,
+						baseSceneVersion: this.doc.baseSceneVersion
+					},
+					selection: {
+						selectedImageSet: this.ui.selectedImageSet,
+						hoveredImageId: this.ui.hoveredImageId,
+						selectedCaptureSet: this.ui.selectedCaptureSet,
+						openCaptureSet: this.ui.openCaptureSet,
+						hoveredCaptureId: this.ui.hoveredCaptureId
+					},
+					overlays: {
+						activeStroke: pointerOverlay.activeStroke,
+						draggedStrokeOffset: pointerOverlay.draggedStrokeOffset,
+						draggedImageOffset: pointerOverlay.draggedImageOffset,
+						shrinkAnims: this.draftCapture.getShrinkAnims(),
+						selectionRect: pointerOverlay.selectionRect ?? this.ui.draftCaptureRect,
+						now
+					}
 				});
 			},
 			onViewportResize: (w, h) => {
@@ -345,6 +354,7 @@ export class CanvasController {
 				if (typeof window !== 'undefined') {
 					window.removeEventListener('pagehide', onPageHide);
 				}
+				this.renderer.reset();
 				this.imageDecoder.reset();
 				this.persistence.flush();
 			}
@@ -630,6 +640,7 @@ export class CanvasController {
 
 	dispose = () => {
 		this.disposed = true;
+		this.renderer.dispose();
 		this.imageDecoder.dispose();
 		this.doc.disposeBitmaps();
 		cameraActions.clearZoomAnnounceTimer(this.zoomTimer);
