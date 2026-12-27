@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
+import { resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
+import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import OcrSettingsPanel from './OcrSettingsPanel.svelte';
 import { OnnxModelCacheStore } from '#lib/ocr/cache-store.svelte.ts';
 import { ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
@@ -10,6 +13,7 @@ describe('OcrSettingsPanel', () => {
 
 	beforeEach(() => {
 		localStorage.clear();
+		resetAnnouncer();
 	});
 
 	afterEach(() => {
@@ -135,11 +139,13 @@ describe('OcrSettingsPanel', () => {
 		expect(firstRadio?.textContent).toContain(cachedPreset.sizeHint);
 	});
 
-	it('shows a heavy-model warning when TexTeller 3 fp16 is selected and hides it for lighter presets', async () => {
+	it('shows a heavy-model warning when TexTeller 3 fp16 is selected, links it via aria-describedby, and announces changes', async () => {
 		const settings = new OcrSettingsStore();
 		const cache = new OnnxModelCacheStore();
 		settings.setOnnxPresetId('texteller3');
+		const textellerWarning = ONNX_MODEL_PRESETS.find((p) => p.id === 'texteller3')?.warning ?? '';
 
+		await render(LiveAnnouncer);
 		await render(OcrSettingsPanel, {
 			settings,
 			cache,
@@ -147,44 +153,121 @@ describe('OcrSettingsPanel', () => {
 			onClose: vi.fn()
 		});
 
-		const warning = document.querySelector('#ocr-settings-panel p.note-warning');
+		const modelGroup = document.querySelector<HTMLElement>(
+			'#ocr-settings-panel .model-radio-list[role="radiogroup"]'
+		);
+		const warning = document.querySelector('#ocr-settings-panel #onnx-model-warning');
+		expect(modelGroup?.getAttribute('aria-describedby')).toBe('onnx-model-warning');
+		expect(warning?.getAttribute('role')).toBe('note');
 		expect(warning?.textContent).toContain('630 MB');
 		expect(warning?.textContent).toContain('highest accuracy');
+		// Persisted selection on mount must not trigger an unsolicited announcement
+		await expect.element(page.getByRole('status')).toHaveTextContent('');
 
-		const defaultRadio = document.querySelector<HTMLButtonElement>(
+		const modelRadios = document.querySelectorAll<HTMLButtonElement>(
 			'#ocr-settings-panel .model-radio-list [role="radio"]'
 		);
-		defaultRadio?.click();
+		modelRadios[0]?.click();
 		await vi.waitFor(() => {
-			expect(document.querySelector('#ocr-settings-panel p.note-warning')).toBeNull();
+			expect(document.querySelector('#ocr-settings-panel #onnx-model-warning')).toBeNull();
+			expect(modelGroup?.hasAttribute('aria-describedby')).toBe(false);
 		});
+
+		// Clicking the already-selected lighter preset stays quiet
+		modelRadios[0]?.click();
+		await expect.element(page.getByRole('status')).toHaveTextContent('');
+
+		// Selecting TexTeller 3 fp16 via roving ArrowUp restores aria-describedby and announces warning
+		modelRadios[0]?.focus();
+		await userEvent.keyboard('{ArrowUp}');
+		await vi.waitFor(() => {
+			expect(settings.onnxPresetId).toBe('texteller3');
+			expect(modelGroup?.getAttribute('aria-describedby')).toBe('onnx-model-warning');
+		});
+		await expect.element(page.getByRole('status')).toHaveTextContent(textellerWarning);
 	});
 
-	it('renders the execution backend toggle and persists selection changes', async () => {
+	it('renders the execution backend toggle with aria-describedby, persists changes, and announces hint updates', async () => {
 		const settings = new OcrSettingsStore();
 		const cache = new OnnxModelCacheStore();
 
-		await render(OcrSettingsPanel, {
-			settings,
-			cache,
-			onFlushCache: vi.fn(),
-			onClose: vi.fn()
-		});
+		const protoGpuDesc = Object.getOwnPropertyDescriptor(Navigator.prototype, 'gpu');
+		const ownGpuDesc = Object.getOwnPropertyDescriptor(navigator, 'gpu');
+		const restoreGpu = () => {
+			if (ownGpuDesc) {
+				Object.defineProperty(navigator, 'gpu', ownGpuDesc);
+			}
+			if (protoGpuDesc) {
+				Object.defineProperty(Navigator.prototype, 'gpu', protoGpuDesc);
+			}
+		};
 
-		const deviceRadios = document.querySelectorAll<HTMLButtonElement>(
-			'#ocr-settings-panel [aria-labelledby="onnx-device-label"] [role="radio"]'
-		);
-		expect(deviceRadios.length).toBe(3);
-		expect(deviceRadios[0]?.getAttribute('aria-checked')).toBe('true');
+		try {
+			if (ownGpuDesc?.configurable) {
+				Reflect.deleteProperty(navigator, 'gpu');
+			}
+			if (protoGpuDesc?.configurable) {
+				Reflect.deleteProperty(Navigator.prototype, 'gpu');
+			}
 
-		deviceRadios[2]?.click();
-		await vi.waitFor(() => {
-			expect(settings.onnxDevicePreference).toBe('wasm');
-			expect(deviceRadios[2]?.getAttribute('aria-checked')).toBe('true');
-		});
+			await render(LiveAnnouncer);
+			await render(OcrSettingsPanel, {
+				settings,
+				cache,
+				onFlushCache: vi.fn(),
+				onClose: vi.fn()
+			});
 
-		const reloaded = new OcrSettingsStore();
-		expect(reloaded.onnxDevicePreference).toBe('wasm');
+			const deviceGroup = document.querySelector<HTMLElement>(
+				'#ocr-settings-panel [aria-labelledby="onnx-device-label"][role="radiogroup"]'
+			);
+			const deviceHint = document.querySelector<HTMLElement>(
+				'#ocr-settings-panel #onnx-device-hint'
+			);
+			expect(deviceGroup?.getAttribute('aria-describedby')).toBe('onnx-device-hint');
+			expect(deviceHint?.textContent).toBe(
+				'Uses WebGPU for fp16/fp32 models when supported, with automatic WASM fallback.'
+			);
+			await expect.element(page.getByRole('status')).toHaveTextContent('');
+
+			const deviceRadios = document.querySelectorAll<HTMLButtonElement>(
+				'#ocr-settings-panel [aria-labelledby="onnx-device-label"] [role="radio"]'
+			);
+			expect(deviceRadios.length).toBe(3);
+			expect(deviceRadios[0]?.getAttribute('aria-checked')).toBe('true');
+
+			deviceRadios[2]?.click();
+			await vi.waitFor(() => {
+				expect(settings.onnxDevicePreference).toBe('wasm');
+				expect(deviceRadios[2]?.getAttribute('aria-checked')).toBe('true');
+			});
+			await expect
+				.element(page.getByRole('status'))
+				.toHaveTextContent('Forces CPU execution via WebAssembly.');
+
+			const reloaded = new OcrSettingsStore();
+			expect(reloaded.onnxDevicePreference).toBe('wasm');
+
+			// Roving ArrowLeft from WASM selects WebGPU and announces fallback when navigator.gpu is absent
+			deviceRadios[2]?.focus();
+			await userEvent.keyboard('{ArrowLeft}');
+			await vi.waitFor(() => {
+				expect(settings.onnxDevicePreference).toBe('webgpu');
+			});
+			const expectedWebGpuHint =
+				'gpu' in navigator
+					? 'Prefers WebGPU acceleration with automatic WASM fallback.'
+					: 'WebGPU is unavailable in this browser; falls back to WASM.';
+			expect(deviceHint?.textContent).toBe(expectedWebGpuHint);
+			await expect.element(page.getByRole('status')).toHaveTextContent(expectedWebGpuHint);
+
+			// Selecting WebGPU again does not re-announce
+			resetAnnouncer();
+			deviceRadios[1]?.click();
+			await expect.element(page.getByRole('status')).toHaveTextContent('');
+		} finally {
+			restoreGpu();
+		}
 	});
 
 	it('switches BYOK vendors, updates API key placeholder, and clears the previous key', async () => {

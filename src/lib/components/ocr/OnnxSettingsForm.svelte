@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 	import type { OnnxModelCacheStore } from '#lib/ocr/cache-store.svelte.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
+	import type { OnnxDevicePreference } from '#lib/ocr/onnx-protocol.ts';
 
 	interface Props {
 		settings: OcrSettingsStore;
@@ -12,19 +14,35 @@
 
 	let { settings, cache, onFlushCache }: Props = $props();
 
-	const hasWebGpuApi = typeof navigator !== 'undefined' && 'gpu' in navigator;
-
-	const deviceHint = $derived.by(() => {
-		if (settings.onnxDevicePreference === 'wasm') {
+	function getDeviceHint(preference: OnnxDevicePreference): string {
+		if (preference === 'wasm') {
 			return 'Forces CPU execution via WebAssembly.';
 		}
-		if (settings.onnxDevicePreference === 'webgpu') {
+		if (preference === 'webgpu') {
+			const hasWebGpuApi = typeof navigator !== 'undefined' && 'gpu' in navigator;
 			return hasWebGpuApi
 				? 'Prefers WebGPU acceleration with automatic WASM fallback.'
 				: 'WebGPU is unavailable in this browser; falls back to WASM.';
 		}
 		return 'Uses WebGPU for fp16/fp32 models when supported, with automatic WASM fallback.';
-	});
+	}
+
+	const deviceHint = $derived(getDeviceHint(settings.onnxDevicePreference));
+
+	function selectOnnxPreset(presetId: string): void {
+		if (settings.onnxPresetId === presetId) return;
+		settings.setOnnxPresetId(presetId);
+		const warning = settings.selectedOnnxPreset.warning;
+		if (warning) {
+			announcePolite(warning);
+		}
+	}
+
+	function selectOnnxDevicePreference(preference: OnnxDevicePreference): void {
+		if (settings.onnxDevicePreference === preference) return;
+		settings.setOnnxDevicePreference(preference);
+		announcePolite(getDeviceHint(preference));
+	}
 
 	$effect(() => {
 		void cache.refreshCacheStatus();
@@ -33,7 +51,12 @@
 
 <div class="ui-field field">
 	<span id="onnx-model-label">In-Browser ONNX Model</span>
-	<div class="model-radio-list" role="radiogroup" aria-labelledby="onnx-model-label">
+	<div
+		class="model-radio-list"
+		role="radiogroup"
+		aria-labelledby="onnx-model-label"
+		aria-describedby={settings.selectedOnnxPreset.warning ? 'onnx-model-warning' : undefined}
+	>
 		{#each cache.presetItems as preset, index (preset.id)}
 			{@const isSelected = settings.onnxPresetId === preset.id}
 			<button
@@ -42,14 +65,14 @@
 				aria-checked={isSelected}
 				tabindex={isSelected ? 0 : -1}
 				class={['model-radio-option', { active: isSelected, cached: preset.cached }]}
-				onclick={() => settings.setOnnxPresetId(preset.id)}
+				onclick={() => selectOnnxPreset(preset.id)}
 				onkeydown={(e) =>
 					handleRovingKeydown(e, {
 						currentIndex: index,
 						count: cache.presetItems.length,
 						orientation: 'vertical',
 						onSelect: (next) => {
-							settings.setOnnxPresetId(cache.presetItems[next].id);
+							selectOnnxPreset(cache.presetItems[next].id);
 						}
 					})}
 			>
@@ -73,14 +96,19 @@
 	</div>
 </div>
 {#if settings.selectedOnnxPreset.warning}
-	<p class="ui-note note note-warning" role="note">
+	<p id="onnx-model-warning" class="ui-note note note-warning" role="note">
 		<Icon name="alert-circle" size={14} class="note-icon" />
 		<span>{settings.selectedOnnxPreset.warning}</span>
 	</p>
 {/if}
 <div class="ui-field field">
 	<span id="onnx-device-label">Execution Backend</span>
-	<div class="ui-segmented segmented-grid-3" role="radiogroup" aria-labelledby="onnx-device-label">
+	<div
+		class="ui-segmented segmented-grid-3"
+		role="radiogroup"
+		aria-labelledby="onnx-device-label"
+		aria-describedby="onnx-device-hint"
+	>
 		{#each settings.onnxDeviceOptions as option, index (option.id)}
 			<button
 				type="button"
@@ -88,14 +116,14 @@
 				aria-checked={settings.onnxDevicePreference === option.id}
 				tabindex={settings.onnxDevicePreference === option.id ? 0 : -1}
 				class={['ui-segmented-btn', { active: settings.onnxDevicePreference === option.id }]}
-				onclick={() => settings.setOnnxDevicePreference(option.id)}
+				onclick={() => selectOnnxDevicePreference(option.id)}
 				onkeydown={(e) =>
 					handleRovingKeydown(e, {
 						currentIndex: index,
 						count: settings.onnxDeviceOptions.length,
 						orientation: 'horizontal',
 						onSelect: (next) => {
-							settings.setOnnxDevicePreference(settings.onnxDeviceOptions[next].id);
+							selectOnnxDevicePreference(settings.onnxDeviceOptions[next].id);
 						}
 					})}
 			>
@@ -103,7 +131,7 @@
 			</button>
 		{/each}
 	</div>
-	<p class="ui-hint">{deviceHint}</p>
+	<p id="onnx-device-hint" class="ui-hint">{deviceHint}</p>
 </div>
 <div class="ui-row">
 	<p class={['ui-note', 'note', { 'note-cached': cache.cachedModelCount > 0 }]}>
