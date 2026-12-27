@@ -61,13 +61,11 @@ function createHarness(
 	const base = createMockWorkspaceRuntime(options);
 	const createCaptureFromRect = vi.fn(() => null);
 	const toggleCapturePopover = vi.fn();
-	const flushSync = vi.fn((fn: () => void) => fn());
 
 	const input = new CanvasInputStateMachine({
 		...base.runtime,
 		createCaptureFromRect,
-		toggleCapturePopover,
-		flushSync
+		toggleCapturePopover
 	});
 
 	return {
@@ -79,8 +77,7 @@ function createHarness(
 			schedulePersist: base.spies.schedulePersist,
 			createCaptureFromRect,
 			toggleCapturePopover,
-			announce: base.spies.announce,
-			flushSync
+			announce: base.spies.announce
 		}
 	};
 }
@@ -118,8 +115,8 @@ describe('CanvasInputStateMachine', () => {
 		expect(spies.schedulePersist).toHaveBeenCalledTimes(2);
 	});
 
-	it('selects and drags capture groups and images through the shared drag setup with flushSync', () => {
-		const { doc, state, input, spies } = createHarness();
+	it('selects and drags capture groups and images synchronously through the shared drag setup', () => {
+		const { doc, state, input } = createHarness();
 		const g1 = makeGroup('g1', 50, 50);
 		doc.addCaptureGroup(g1);
 		doc.addImage({
@@ -130,7 +127,6 @@ describe('CanvasInputStateMachine', () => {
 		state.setMode('select');
 
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 80, clientY: 80 }));
-		expect(spies.flushSync).toHaveBeenCalledTimes(1);
 		expect(state.selectedCaptureIds).toEqual(['g1']);
 		input.handlePointerMove(makePointerEvent('pointermove', { clientX: 110, clientY: 100 }));
 		input.finishPointer(makePointerEvent('pointerup', { clientX: 110, clientY: 100 }));

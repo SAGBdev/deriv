@@ -1,4 +1,4 @@
-import { flushSync, untrack } from 'svelte';
+import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { announcePolite } from '#lib/a11y/announcer.svelte.ts';
 import { computeOcrStrokeWidth, exportRegionToPng } from '#lib/canvas/export.ts';
@@ -261,8 +261,7 @@ export class CanvasController {
 			...this.runtime,
 			createCaptureFromRect: (rect, options) =>
 				this.draftCapture.createCaptureFromRect(rect, options),
-			toggleCapturePopover: this.toggleCapturePopover,
-			flushSync
+			toggleCapturePopover: this.toggleCapturePopover
 		});
 		this.keyboardRuntime = {
 			...this.runtime,

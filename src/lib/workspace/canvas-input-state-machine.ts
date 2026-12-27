@@ -1,137 +1,42 @@
-import { screenToWorld } from '#lib/canvas/camera.ts';
-import { computeBounds, normalizeRect, pointNearStroke } from '#lib/canvas/geometry.ts';
-import { StrokeSmoother } from '#lib/canvas/smoother.ts';
-import type { Point, Rect, Stroke } from '#lib/canvas/types.ts';
-import type { DocumentDragSession } from './canvas-document-state.svelte.ts';
 import { findCaptureGroupAt, findImageAt } from './canvas-hit-testing.ts';
+import { drawGestureHandler } from './gestures/draw.ts';
+import { eraseGestureHandler } from './gestures/erase.ts';
+import { groupDragGestureHandler } from './gestures/group-drag.ts';
+import { marqueeGestureHandler } from './gestures/marquee.ts';
+import { panGestureHandler } from './gestures/pan.ts';
+import { selectionPressGestureHandler } from './gestures/selection-press.ts';
 import {
-	MIN_CAPTURE_SIZE,
-	type CanvasImage,
-	type CaptureGroup,
-	type SelectionSnapshot
-} from './types.ts';
-import type { WorkspaceRuntime } from './workspace-runtime.ts';
+	EMPTY_OVERLAY_STATE,
+	getCanvasPoint,
+	tryReleasePointerCapture,
+	trySetPointerCapture,
+	type CanvasPoint,
+	type CanvasPointerGestureContext,
+	type GestureHandler,
+	type GestureSource,
+	type PointerRenderOverlayState
+} from './gestures/types.ts';
+import type { CanvasImage, CaptureGroup } from './types.ts';
 
-const STROKE_COLOR = '#171614';
-const ERASER_SCREEN_RADIUS = 12;
-const MIN_STROKE_SCREEN_SPACING = 1.5;
-const CLICK_MOVE_THRESHOLD_PX = MIN_CAPTURE_SIZE;
+export type { CanvasPointerGestureContext, PointerRenderOverlayState } from './gestures/types.ts';
 
-type GestureSource = 'canvas' | 'handle';
+type GestureKind = 'pan' | 'draw' | 'erase' | 'marquee' | 'group-drag' | 'selection-press';
 
-interface BaseActiveGesture {
-	pointerId: number;
-	captureTarget: Element | null;
-}
-
-type PanGesture = BaseActiveGesture & {
-	kind: 'pan';
-	lastScreen: { x: number; y: number };
-};
-
-type DrawGesture = BaseActiveGesture & {
-	kind: 'draw';
-	stroke: Stroke;
-	smoother: StrokeSmoother;
-};
-
-type EraseGesture = BaseActiveGesture & {
-	kind: 'erase';
-	snapshotTaken: boolean;
-};
-
-type MarqueeGesture = BaseActiveGesture & {
-	kind: 'marquee';
-	start: { x: number; y: number };
-	rect: Rect;
-};
-
-interface GroupDragState {
-	startWorld: { x: number; y: number };
-	session: DocumentDragSession;
-	toggleOnClick: { kind: 'capture' | 'image'; id: string } | null;
-	priorSelection: SelectionSnapshot;
-	moved: boolean;
-}
-
-type GroupDragGesture = BaseActiveGesture & {
-	kind: 'group-drag';
-	drag: GroupDragState;
-	source: GestureSource;
-};
-
-type SelectionPressGesture = BaseActiveGesture & {
-	kind: 'selection-press';
-	startScreen: { x: number; y: number };
-};
-
-type ActiveGesture =
-	| { kind: 'idle' }
-	| PanGesture
-	| DrawGesture
-	| EraseGesture
-	| MarqueeGesture
-	| GroupDragGesture
-	| SelectionPressGesture;
-
-export interface PointerRenderOverlayState {
-	activeStroke: Stroke | null;
-	selectionRect: Rect | null;
-	draggedStrokeOffset: { strokeIds: ReadonlySet<string>; dx: number; dy: number } | null;
-	draggedImageOffset: { imageIds: ReadonlySet<string>; dx: number; dy: number } | null;
-}
-
-export interface CanvasPointerGestureContext extends Pick<
-	WorkspaceRuntime,
-	'doc' | 'state' | 'viewport' | 'persistence' | 'announce'
-> {
-	createCaptureFromRect: (
-		rect: Rect,
-		options?: { animateFrom?: Rect | null; announceMessage?: string }
-	) => CaptureGroup | null;
-	toggleCapturePopover: (id: string) => void;
-	flushSync?: (fn: () => void) => void;
-}
-
-function getElementCaptureTarget(target: EventTarget | null): Element | null {
-	return typeof HTMLElement !== 'undefined' && target instanceof HTMLElement ? target : null;
-}
-
-function trySetPointerCapture(target: Element | null, pointerId: number): void {
-	try {
-		if (target && typeof target.setPointerCapture === 'function') {
-			target.setPointerCapture(pointerId);
-		}
-	} catch {
-		// Ignore synthetic PointerEvents without an active pointer
-	}
-}
-
-function tryReleasePointerCapture(target: Element | null, pointerId: number): void {
-	try {
-		if (
-			target &&
-			typeof target.hasPointerCapture === 'function' &&
-			target.hasPointerCapture(pointerId)
-		) {
-			target.releasePointerCapture(pointerId);
-		}
-	} catch {
-		// Ignore synthetic PointerEvents without an active pointer
-	}
-}
-
-function getPressure(e: { pointerType?: string; pressure?: number }): number {
-	if (e.pointerType === 'pen' && e.pressure !== undefined && e.pressure > 0) {
-		return e.pressure;
-	}
-	return 0.5;
+interface BoundGesture {
+	readonly kind: GestureKind;
+	readonly pointerId: number;
+	readonly captureTarget: Element | null;
+	readonly source?: GestureSource;
+	readonly move: (e: PointerEvent, point: CanvasPoint) => void;
+	readonly finish: (e: PointerEvent, point: CanvasPoint) => void;
+	readonly cancel: () => void;
+	readonly getOverlayState: () => PointerRenderOverlayState;
+	readonly didMove?: () => boolean;
 }
 
 export class CanvasInputStateMachine {
-	private activeGesture: ActiveGesture = { kind: 'idle' };
+	private activeGesture: BoundGesture | null = null;
 	private lastHandleDragMoved = false;
-
 	private readonly ctx: CanvasPointerGestureContext;
 
 	constructor(ctx: CanvasPointerGestureContext) {
@@ -143,95 +48,27 @@ export class CanvasInputStateMachine {
 	}
 
 	getRenderOverlayState(): PointerRenderOverlayState {
-		switch (this.activeGesture.kind) {
-			case 'draw':
-				return {
-					activeStroke: this.activeGesture.stroke,
-					selectionRect: null,
-					draggedStrokeOffset: null,
-					draggedImageOffset: null
-				};
-			case 'marquee':
-				return {
-					activeStroke: null,
-					selectionRect: this.activeGesture.rect,
-					draggedStrokeOffset: null,
-					draggedImageOffset: null
-				};
-			case 'group-drag': {
-				const { drag } = this.activeGesture;
-				const { session } = drag;
-				const hasOffset = drag.moved && (session.offsetX !== 0 || session.offsetY !== 0);
-				return {
-					activeStroke: null,
-					selectionRect: null,
-					draggedStrokeOffset:
-						hasOffset && session.origStrokes.length > 0
-							? {
-									strokeIds: session.draggedStrokeIds,
-									dx: session.offsetX,
-									dy: session.offsetY
-								}
-							: null,
-					draggedImageOffset:
-						hasOffset && session.imageItems.length > 0
-							? {
-									imageIds: session.draggedImageIds,
-									dx: session.offsetX,
-									dy: session.offsetY
-								}
-							: null
-				};
-			}
-			case 'idle':
-			case 'pan':
-			case 'erase':
-			case 'selection-press':
-				return {
-					activeStroke: null,
-					selectionRect: null,
-					draggedStrokeOffset: null,
-					draggedImageOffset: null
-				};
-		}
+		return this.activeGesture?.getOverlayState() ?? EMPTY_OVERLAY_STATE;
 	}
 
 	resetTransientState(): void {
 		const gesture = this.releaseActiveGesture();
-		if (gesture.kind === 'pan' || this.state.isPanning) {
-			this.state.setPanning(false);
-		}
+		if (gesture?.kind === 'pan' || this.state.isPanning) this.state.setPanning(false);
 		this.lastHandleDragMoved = false;
 	}
 
 	hasActiveGesture(): boolean {
-		return this.activeGesture.kind !== 'idle';
+		return this.activeGesture !== null;
 	}
 
 	cancelActiveGesture(): boolean {
 		const gesture = this.releaseActiveGesture();
-		switch (gesture.kind) {
-			case 'idle':
-				return false;
-			case 'group-drag':
-				if (gesture.source === 'handle') {
-					this.lastHandleDragMoved = false;
-				}
-				this.cancelGroupDragState(gesture.drag);
-				return true;
-			case 'marquee':
-			case 'draw':
-				this.ctx.viewport.scheduleRender();
-				return true;
-			case 'pan':
-				this.state.setPanning(false);
-				return true;
-			case 'erase':
-				// Keep already-applied undo snapshot so erased strokes remain undoable.
-				return true;
-			case 'selection-press':
-				return true;
+		if (!gesture) return false;
+		if (gesture.kind === 'group-drag' && gesture.source === 'handle') {
+			this.lastHandleDragMoved = false;
 		}
+		gesture.cancel();
+		return true;
 	}
 
 	consumeLastHandleDragMoved = (): boolean => {
@@ -240,268 +77,98 @@ export class CanvasInputStateMachine {
 		return moved;
 	};
 
-	private beginGesture(gesture: Exclude<ActiveGesture, { kind: 'idle' }>): void {
-		this.activeGesture = gesture;
-		trySetPointerCapture(gesture.captureTarget, gesture.pointerId);
+	private beginGesture<TState, TInput>(
+		kind: GestureKind,
+		pointerId: number,
+		captureTarget: Element | null,
+		handler: GestureHandler<TState, TInput>,
+		input: TInput,
+		meta?: { source?: GestureSource; didMove?: (s: TState) => boolean }
+	): void {
+		const gs = handler.start(this.ctx, input);
+		this.activeGesture = {
+			kind,
+			pointerId,
+			captureTarget,
+			source: meta?.source,
+			move: (e, pt) => handler.move(this.ctx, gs, e, pt),
+			finish: (e, pt) => handler.finish(this.ctx, gs, e, pt),
+			cancel: () => handler.cancel(this.ctx, gs),
+			getOverlayState: () => handler.getOverlayState(gs),
+			didMove: meta?.didMove ? () => meta.didMove!(gs) : undefined
+		};
+		trySetPointerCapture(captureTarget, pointerId);
 	}
 
-	private releaseActiveGesture(): ActiveGesture {
+	private releaseActiveGesture(): BoundGesture | null {
 		const gesture = this.activeGesture;
-		this.activeGesture = { kind: 'idle' };
-		if (gesture.kind !== 'idle') {
-			tryReleasePointerCapture(gesture.captureTarget, gesture.pointerId);
-		}
+		this.activeGesture = null;
+		if (gesture) tryReleasePointerCapture(gesture.captureTarget, gesture.pointerId);
 		return gesture;
 	}
 
-	private getCanvasPoint(e: { clientX: number; clientY: number }): {
-		sx: number;
-		sy: number;
-		wx: number;
-		wy: number;
-	} {
-		const rect = this.ctx.viewport.getCanvasRect();
-		const sx = e.clientX - rect.left;
-		const sy = e.clientY - rect.top;
-		const world = screenToWorld(sx, sy, this.state.camera);
-		return { sx, sy, wx: world.x, wy: world.y };
-	}
-
-	private eraseAt(gesture: EraseGesture, wx: number, wy: number): void {
-		const worldRadius = ERASER_SCREEN_RADIUS / this.state.camera.zoom;
-		const remaining: Stroke[] = [];
-		const erasedIds: string[] = [];
-		for (const s of this.ctx.doc.strokes) {
-			if (pointNearStroke(wx, wy, s, worldRadius)) {
-				erasedIds.push(s.id);
-			} else {
-				remaining.push(s);
-			}
-		}
-		if (erasedIds.length === 0) return;
-
-		if (!gesture.snapshotTaken) {
-			this.ctx.doc.pushUndoSnapshot();
-			gesture.snapshotTaken = true;
-		}
-		this.ctx.doc.setStrokes(remaining, true);
-		this.ctx.viewport.scheduleRender();
-		this.ctx.persistence.schedulePersist();
-	}
-
-	private commitActiveStroke(gesture: DrawGesture): void {
-		const tail = gesture.smoother.finish(MIN_STROKE_SCREEN_SPACING / this.state.camera.zoom);
-		if (tail.length > 0) {
-			gesture.stroke.points.push(...tail);
-		}
-		this.ctx.doc.pushUndoSnapshot();
-		gesture.stroke.bounds = computeBounds(gesture.stroke.points, gesture.stroke.baseWidth);
-		this.ctx.doc.addStroke(gesture.stroke);
-		this.ctx.viewport.scheduleRender();
-		this.ctx.persistence.schedulePersist();
+	private findHit(wx: number, wy: number): { kind: 'capture' | 'image'; id: string } | null {
+		const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
+		if (captureHit) return { kind: 'capture', id: captureHit.id };
+		const imageHit = findImageAt(this.ctx.doc.images, wx, wy);
+		return imageHit ? { kind: 'image', id: imageHit.id } : null;
 	}
 
 	private updateHoverTargets(e: PointerEvent): void {
 		if (this.state.effectiveMode !== 'select') {
-			if (this.state.clearHoverTargets()) {
-				this.ctx.viewport.scheduleRender();
-			}
+			if (this.state.clearHoverTargets()) this.ctx.viewport.scheduleRender();
 			return;
 		}
-		const { wx, wy } = this.getCanvasPoint(e);
-		const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
-		const imageHit = captureHit ? undefined : findImageAt(this.ctx.doc.images, wx, wy);
-		if (
-			this.state.setHoverTargets({
-				captureId: captureHit ? captureHit.id : null,
-				imageId: imageHit ? imageHit.id : null
-			})
-		) {
-			this.ctx.viewport.scheduleRender();
-		}
-	}
-
-	private captureSelectionSnapshot(): SelectionSnapshot {
-		return {
-			selectedCaptureIds: [...this.state.selectedCaptureIds],
-			selectedImageIds: [...this.state.selectedImageIds]
-		};
-	}
-
-	private createGroupDragState(
-		groups: readonly CaptureGroup[],
-		images: readonly CanvasImage[],
-		startWorld: { x: number; y: number },
-		priorSelection: SelectionSnapshot,
-		toggleOnClick: { kind: 'capture' | 'image'; id: string } | null = null
-	): GroupDragState {
-		const session = this.ctx.doc.createDragSession({ groups, images });
-		return {
-			startWorld,
-			session,
-			toggleOnClick,
-			priorSelection,
-			moved: false
-		};
-	}
-
-	private selectAndCreateGroupDrag(
-		hit: { kind: 'capture' | 'image'; id: string },
-		startWorld: { x: number; y: number },
-		isMultiModifier: boolean
-	): GroupDragState {
-		const priorSelection = this.captureSelectionSnapshot();
-		const runSync = this.ctx.flushSync ?? ((fn: () => void) => fn());
-		let toggleOnClick: { kind: 'capture' | 'image'; id: string } | null = null;
-		runSync(() => {
-			const isSelected =
-				hit.kind === 'capture'
-					? this.state.selectedCaptureSet.has(hit.id)
-					: this.state.selectedImageSet.has(hit.id);
-			if (isMultiModifier) {
-				if (isSelected) {
-					toggleOnClick = hit;
-				} else if (hit.kind === 'capture') {
-					this.state.addCaptureToSelection(hit.id);
-				} else {
-					this.state.addImageToSelection(hit.id);
-				}
-			} else if (!isSelected) {
-				if (hit.kind === 'capture') {
-					this.state.selectSingleCapture(hit.id);
-				} else {
-					this.state.selectSingleImage(hit.id);
-				}
-			}
+		const { wx, wy } = getCanvasPoint(this.ctx, e);
+		const hit = this.findHit(wx, wy);
+		const changed = this.state.setHoverTargets({
+			captureId: hit?.kind === 'capture' ? hit.id : null,
+			imageId: hit?.kind === 'image' ? hit.id : null
 		});
-		const activeCaptureSet = new Set(this.state.selectedCaptureIds);
-		const activeImageSet = new Set(this.state.selectedImageIds);
-		const groupsToMove = this.ctx.doc.captureGroups.filter((g) => activeCaptureSet.has(g.id));
-		const imagesToMove = this.ctx.doc.images.filter((img) => activeImageSet.has(img.id));
-		return this.createGroupDragState(
-			groupsToMove,
-			imagesToMove,
-			startWorld,
-			priorSelection,
-			toggleOnClick
+		if (changed) this.ctx.viewport.scheduleRender();
+	}
+
+	private startEntityHandleDrag(e: PointerEvent, hit: { kind: 'capture' | 'image'; id: string }) {
+		if (e.button !== 0 || this.activeGesture !== null) return;
+		e.stopPropagation();
+		this.lastHandleDragMoved = false;
+		this.ctx.viewport.refreshCanvasRect();
+		const { wx, wy } = getCanvasPoint(this.ctx, e);
+		const target =
+			typeof HTMLElement !== 'undefined' && e.currentTarget instanceof HTMLElement
+				? e.currentTarget
+				: null;
+		this.beginGesture(
+			'group-drag',
+			e.pointerId,
+			target,
+			groupDragGestureHandler,
+			{ source: 'handle', hit, startWorld: { x: wx, y: wy }, isMultiModifier: false },
+			{ source: 'handle', didMove: (s) => s.moved }
 		);
 	}
 
-	private applyGroupDrag(drag: GroupDragState, wx: number, wy: number): void {
-		const dx = wx - drag.startWorld.x;
-		const dy = wy - drag.startWorld.y;
-		if (!drag.moved && Math.hypot(dx, dy) > 2 / this.state.camera.zoom) {
-			drag.moved = true;
-		}
-		if (!drag.moved) return;
-		this.ctx.doc.previewGroupDrag(drag.session, dx, dy);
-		this.ctx.viewport.scheduleRender();
-	}
-
-	private updateGroupDrag(gesture: GroupDragGesture, e: PointerEvent): void {
-		const { wx, wy } = this.getCanvasPoint(e);
-		this.applyGroupDrag(gesture.drag, wx, wy);
-	}
-
-	private finishGroupDragState(drag: GroupDragState): void {
-		if (!drag.moved && drag.toggleOnClick) {
-			const { kind, id: removeId } = drag.toggleOnClick;
-			if (kind === 'capture') {
-				this.state.removeCaptureFromSelection(removeId);
-			} else {
-				this.state.removeImageFromSelection(removeId);
-			}
-			this.ctx.viewport.scheduleRender();
-		} else if (drag.moved) {
-			if (this.ctx.doc.commitGroupDrag(drag.session)) {
-				this.ctx.persistence.schedulePersist();
-			}
-			this.ctx.viewport.scheduleRender();
-		}
-	}
-
-	private cancelGroupDragState(drag: GroupDragState): void {
-		this.ctx.doc.cancelGroupDrag(drag.session);
-		this.state.setSelection(drag.priorSelection);
-		this.ctx.viewport.scheduleRender();
+	private isActiveHandleDrag(pointerId: number): BoundGesture | null {
+		const g = this.activeGesture;
+		return g && g.kind === 'group-drag' && g.source === 'handle' && g.pointerId === pointerId
+			? g
+			: null;
 	}
 
 	startHandleDrag = (e: PointerEvent, group: CaptureGroup): void => {
-		if (e.button !== 0 || this.activeGesture.kind !== 'idle') {
-			return;
-		}
-		e.stopPropagation();
-		const priorSelection = this.captureSelectionSnapshot();
-		if (!this.state.selectedCaptureSet.has(group.id)) {
-			this.state.selectSingleCapture(group.id);
-		}
-		this.lastHandleDragMoved = false;
-		this.ctx.viewport.refreshCanvasRect();
-		const { wx, wy } = this.getCanvasPoint(e);
-		const groupsToMove = this.ctx.doc.captureGroups.filter((g) =>
-			this.state.selectedCaptureSet.has(g.id)
-		);
-		const imagesToMove = this.ctx.doc.images.filter((img) =>
-			this.state.selectedImageSet.has(img.id)
-		);
-		this.beginGesture({
-			kind: 'group-drag',
-			pointerId: e.pointerId,
-			captureTarget: getElementCaptureTarget(e.currentTarget),
-			source: 'handle',
-			drag: this.createGroupDragState(groupsToMove, imagesToMove, { x: wx, y: wy }, priorSelection)
-		});
-		this.ctx.viewport.scheduleRender();
+		this.startEntityHandleDrag(e, { kind: 'capture', id: group.id });
 	};
 
 	startImageHandleDrag = (e: PointerEvent, image: CanvasImage): void => {
-		if (e.button !== 0 || this.activeGesture.kind !== 'idle') {
-			return;
-		}
-		e.stopPropagation();
-		const priorSelection = this.captureSelectionSnapshot();
-		if (!this.state.selectedImageSet.has(image.id)) {
-			this.state.selectSingleImage(image.id);
-		}
-		this.lastHandleDragMoved = false;
-		this.ctx.viewport.refreshCanvasRect();
-		const { wx, wy } = this.getCanvasPoint(e);
-		const groupsToMove = this.ctx.doc.captureGroups.filter((g) =>
-			this.state.selectedCaptureSet.has(g.id)
-		);
-		const imagesToMove = this.ctx.doc.images.filter((img) =>
-			this.state.selectedImageSet.has(img.id)
-		);
-		this.beginGesture({
-			kind: 'group-drag',
-			pointerId: e.pointerId,
-			captureTarget: getElementCaptureTarget(e.currentTarget),
-			source: 'handle',
-			drag: this.createGroupDragState(groupsToMove, imagesToMove, { x: wx, y: wy }, priorSelection)
-		});
-		this.ctx.viewport.scheduleRender();
+		this.startEntityHandleDrag(e, { kind: 'image', id: image.id });
 	};
 
 	moveHandleDrag = (e: PointerEvent): void => {
-		if (
-			this.activeGesture.kind !== 'group-drag' ||
-			this.activeGesture.source !== 'handle' ||
-			this.activeGesture.pointerId !== e.pointerId
-		) {
-			return;
-		}
-		this.updateGroupDrag(this.activeGesture, e);
+		this.isActiveHandleDrag(e.pointerId)?.move(e, getCanvasPoint(this.ctx, e));
 	};
 
 	finishHandleDrag = (e: PointerEvent): void => {
-		if (
-			this.activeGesture.kind !== 'group-drag' ||
-			this.activeGesture.source !== 'handle' ||
-			this.activeGesture.pointerId !== e.pointerId
-		) {
-			return;
-		}
-		this.finishPointer(e);
+		if (this.isActiveHandleDrag(e.pointerId)) this.finishPointer(e);
 	};
 
 	handleCanvasDblClick = (e: MouseEvent): void => {
@@ -510,11 +177,9 @@ export class CanvasInputStateMachine {
 		if (effectiveMode !== 'select' && effectiveMode !== 'capture' && !e.ctrlKey && !e.metaKey) {
 			return;
 		}
-		const { wx, wy } = this.getCanvasPoint(e);
+		const { wx, wy } = getCanvasPoint(this.ctx, e);
 		const hit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
-		if (hit) {
-			this.ctx.toggleCapturePopover(hit.id);
-		}
+		if (hit) this.ctx.toggleCapturePopover(hit.id);
 	};
 
 	handlePopoverDblClick = (e: MouseEvent, group: CaptureGroup): void => {
@@ -529,232 +194,62 @@ export class CanvasInputStateMachine {
 	};
 
 	handlePointerDown = (e: PointerEvent): void => {
-		if (!this.ctx.viewport.hasCanvas() || this.activeGesture.kind !== 'idle') return;
-
+		if (!this.ctx.viewport.hasCanvas() || this.activeGesture !== null) return;
 		const shouldPan = e.button === 1 || this.state.spacePressed;
 		if (!shouldPan && e.button !== 0) return;
 
 		this.ctx.viewport.refreshCanvasRect();
-		const { sx, sy, wx, wy } = this.getCanvasPoint(e);
+		const { sx, sy, wx, wy } = getCanvasPoint(this.ctx, e);
+		const target = this.ctx.viewport.canvas;
 
 		if (shouldPan) {
-			this.beginGesture({
-				kind: 'pan',
-				pointerId: e.pointerId,
-				captureTarget: this.ctx.viewport.canvas,
-				lastScreen: { x: sx, y: sy }
-			});
-			this.state.setPanning(true);
-			return;
-		}
-
-		const mode = this.state.mode;
-
-		if (mode === 'select' || e.ctrlKey || e.metaKey) {
-			const captureHit = findCaptureGroupAt(this.ctx.doc.captureGroups, wx, wy);
-			const imageHit = captureHit ? undefined : findImageAt(this.ctx.doc.images, wx, wy);
+			this.beginGesture('pan', e.pointerId, target, panGestureHandler, { sx, sy });
+		} else if (this.state.mode === 'select' || e.ctrlKey || e.metaKey) {
 			const isMultiModifier = e.ctrlKey || e.metaKey || e.shiftKey;
-			const hit = captureHit
-				? { kind: 'capture' as const, id: captureHit.id }
-				: imageHit
-					? { kind: 'image' as const, id: imageHit.id }
-					: null;
+			const hit = this.findHit(wx, wy);
 			if (hit) {
-				this.beginGesture({
-					kind: 'group-drag',
-					pointerId: e.pointerId,
-					captureTarget: this.ctx.viewport.canvas,
-					source: 'canvas',
-					drag: this.selectAndCreateGroupDrag(hit, { x: wx, y: wy }, isMultiModifier)
-				});
-				this.ctx.viewport.scheduleRender();
+				this.beginGesture(
+					'group-drag',
+					e.pointerId,
+					target,
+					groupDragGestureHandler,
+					{ source: 'canvas', hit, startWorld: { x: wx, y: wy }, isMultiModifier },
+					{ source: 'canvas', didMove: (s) => s.moved }
+				);
 			} else if (!isMultiModifier) {
-				this.beginGesture({
-					kind: 'selection-press',
-					pointerId: e.pointerId,
-					captureTarget: this.ctx.viewport.canvas,
-					startScreen: { x: sx, y: sy }
+				this.beginGesture('selection-press', e.pointerId, target, selectionPressGestureHandler, {
+					sx,
+					sy
 				});
 			}
-		} else if (mode === 'write') {
-			const pt: Point = { x: wx, y: wy, pressure: getPressure(e) };
-			const smoother = new StrokeSmoother();
-			const initialPoints = smoother.start(pt, e.timeStamp);
-			const penWidth = this.state.penWidth;
-			this.beginGesture({
-				kind: 'draw',
-				pointerId: e.pointerId,
-				captureTarget: this.ctx.viewport.canvas,
-				smoother,
-				stroke: {
-					id: crypto.randomUUID(),
-					points: initialPoints,
-					bounds: computeBounds(initialPoints, penWidth),
-					color: STROKE_COLOR,
-					baseWidth: penWidth
-				}
-			});
-			this.ctx.viewport.scheduleRender();
-		} else if (mode === 'erase') {
-			const gesture: EraseGesture = {
-				kind: 'erase',
-				pointerId: e.pointerId,
-				captureTarget: this.ctx.viewport.canvas,
-				snapshotTaken: false
-			};
-			this.beginGesture(gesture);
-			this.eraseAt(gesture, wx, wy);
+		} else if (this.state.mode === 'write') {
+			this.beginGesture('draw', e.pointerId, target, drawGestureHandler, { wx, wy, event: e });
+		} else if (this.state.mode === 'erase') {
+			this.beginGesture('erase', e.pointerId, target, eraseGestureHandler, { wx, wy });
 		} else {
-			this.state.setDraftCaptureRect(null);
-			this.beginGesture({
-				kind: 'marquee',
-				pointerId: e.pointerId,
-				captureTarget: this.ctx.viewport.canvas,
-				start: { x: wx, y: wy },
-				rect: { x: wx, y: wy, width: 0, height: 0 }
-			});
-			this.ctx.viewport.scheduleRender();
+			this.beginGesture('marquee', e.pointerId, target, marqueeGestureHandler, { wx, wy });
 		}
 	};
 
 	handlePointerMove = (e: PointerEvent): void => {
 		if (!this.ctx.viewport.hasCanvas()) return;
-
-		if (this.activeGesture.kind === 'idle') {
-			this.updateHoverTargets(e);
-			return;
-		}
-
+		if (!this.activeGesture) return this.updateHoverTargets(e);
 		if (this.activeGesture.pointerId !== e.pointerId) return;
-
-		switch (this.activeGesture.kind) {
-			case 'group-drag':
-				this.updateGroupDrag(this.activeGesture, e);
-				return;
-			case 'pan': {
-				const { sx, sy } = this.getCanvasPoint(e);
-				const dx = sx - this.activeGesture.lastScreen.x;
-				const dy = sy - this.activeGesture.lastScreen.y;
-				const camera = this.state.camera;
-				this.state.setCamera({
-					...camera,
-					x: camera.x - dx / camera.zoom,
-					y: camera.y - dy / camera.zoom
-				});
-				this.activeGesture.lastScreen = { x: sx, y: sy };
-				this.ctx.viewport.scheduleRender();
-				return;
-			}
-			case 'draw': {
-				const { wx, wy } = this.getCanvasPoint(e);
-				const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
-				const samples = coalesced.length > 0 ? coalesced : [e];
-				const minSpacing = MIN_STROKE_SCREEN_SPACING / this.state.camera.zoom;
-				let added = false;
-
-				for (const sample of samples) {
-					const pos = sample === e ? { wx, wy } : this.getCanvasPoint(sample);
-					const modeled = this.activeGesture.smoother.update(
-						{ x: pos.wx, y: pos.wy, pressure: getPressure(sample) },
-						sample.timeStamp,
-						minSpacing
-					);
-					if (modeled.length > 0) {
-						this.activeGesture.stroke.points.push(...modeled);
-						added = true;
-					}
-				}
-
-				if (added) {
-					this.ctx.viewport.scheduleRender();
-				}
-				return;
-			}
-			case 'erase': {
-				const { wx, wy } = this.getCanvasPoint(e);
-				this.eraseAt(this.activeGesture, wx, wy);
-				return;
-			}
-			case 'marquee': {
-				const { wx, wy } = this.getCanvasPoint(e);
-				this.activeGesture.rect = normalizeRect(
-					this.activeGesture.start.x,
-					this.activeGesture.start.y,
-					wx,
-					wy
-				);
-				this.ctx.viewport.scheduleRender();
-				return;
-			}
-			case 'selection-press':
-				return;
-		}
+		this.activeGesture.move(e, getCanvasPoint(this.ctx, e));
 	};
 
 	finishPointer = (e: PointerEvent): void => {
-		if (this.activeGesture.kind === 'idle' || this.activeGesture.pointerId !== e.pointerId) {
-			return;
-		}
-		const isPendingDiscretePress = this.activeGesture.kind === 'selection-press';
-		if (e.type === 'pointercancel' || (isPendingDiscretePress && e.type === 'lostpointercapture')) {
+		if (!this.activeGesture || this.activeGesture.pointerId !== e.pointerId) return;
+		const isDiscretePress = this.activeGesture.kind === 'selection-press';
+		if (e.type === 'pointercancel' || (isDiscretePress && e.type === 'lostpointercapture')) {
 			this.cancelActiveGesture();
 			return;
 		}
-
 		const gesture = this.releaseActiveGesture();
-		switch (gesture.kind) {
-			case 'idle':
-				return;
-			case 'selection-press': {
-				const { sx, sy } = this.getCanvasPoint(e);
-				const movedDistance = Math.hypot(sx - gesture.startScreen.x, sy - gesture.startScreen.y);
-				if (movedDistance <= CLICK_MOVE_THRESHOLD_PX) {
-					this.state.clearSelection();
-					this.ctx.viewport.scheduleRender();
-				}
-				return;
-			}
-			case 'group-drag':
-				if (gesture.source === 'handle') {
-					this.lastHandleDragMoved = gesture.drag.moved;
-				}
-				this.finishGroupDragState(gesture.drag);
-				return;
-			case 'pan':
-				this.state.setPanning(false);
-				this.ctx.persistence.schedulePersist();
-				return;
-			case 'erase':
-				return;
-			case 'draw':
-				this.commitActiveStroke(gesture);
-				return;
-			case 'marquee': {
-				const finalRect = gesture.rect;
-				this.ctx.viewport.scheduleRender();
-
-				if (finalRect.width >= MIN_CAPTURE_SIZE && finalRect.height >= MIN_CAPTURE_SIZE) {
-					this.ctx.createCaptureFromRect(finalRect, { animateFrom: finalRect });
-				} else {
-					const captureHit = findCaptureGroupAt(
-						this.ctx.doc.captureGroups,
-						finalRect.x,
-						finalRect.y
-					);
-					if (captureHit) {
-						this.state.selectSingleCapture(captureHit.id);
-					} else {
-						const imageHit = findImageAt(this.ctx.doc.images, finalRect.x, finalRect.y);
-						if (imageHit) {
-							this.state.selectSingleImage(imageHit.id);
-						} else {
-							this.state.clearSelection();
-						}
-					}
-					this.ctx.viewport.scheduleRender();
-				}
-				return;
-			}
+		if (!gesture) return;
+		if (gesture.kind === 'group-drag' && gesture.source === 'handle') {
+			this.lastHandleDragMoved = gesture.didMove?.() ?? false;
 		}
+		gesture.finish(e, getCanvasPoint(this.ctx, e));
 	};
 }
