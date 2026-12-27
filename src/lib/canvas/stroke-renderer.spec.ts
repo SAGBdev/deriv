@@ -117,6 +117,7 @@ describe('drawStroke', () => {
 		moveToCalls = 0;
 		lineToCalls = 0;
 		arcCalls = 0;
+		arcAnticlockwiseArgs: Array<boolean | undefined> = [];
 		closePathCalls = 0;
 		constructor() {
 			MockPath2D.instances.push(this);
@@ -127,8 +128,16 @@ describe('drawStroke', () => {
 		lineTo() {
 			this.lineToCalls++;
 		}
-		arc() {
+		arc(
+			_x: number,
+			_y: number,
+			_r: number,
+			_startAngle: number,
+			_endAngle: number,
+			anticlockwise?: boolean
+		) {
 			this.arcCalls++;
+			this.arcAnticlockwiseArgs.push(anticlockwise);
 		}
 		closePath() {
 			this.closePathCalls++;
@@ -160,6 +169,7 @@ describe('drawStroke', () => {
 			// Frame 1: builds Path2D and fills once
 			drawStroke(ctx, stroke);
 			expect(pathInstances).toHaveLength(1);
+			expect(pathInstances[0].arcAnticlockwiseArgs).toEqual([true, true]);
 			expect(fillFn).toHaveBeenCalledTimes(1);
 			expect(fillFn).toHaveBeenLastCalledWith(pathInstances[0]);
 			expect(lineToFn).not.toHaveBeenCalled();
@@ -266,6 +276,7 @@ describe('drawStroke', () => {
 			// First stabilized draw freezes prefix into Path2D[0]
 			drawStroke(ctx, stroke, undefined, { incremental: true });
 			expect(pathInstances).toHaveLength(1);
+			expect(pathInstances[0].arcAnticlockwiseArgs).toEqual([true]);
 			expect(fillFn).toHaveBeenCalledWith(pathInstances[0]);
 			const firstPathLineTo = pathInstances[0].lineToCalls;
 

@@ -499,12 +499,12 @@ function buildStrokeGeometry(points: readonly Point[], baseWidth: number): Cache
 		path = new Path2D();
 		traceRibbonPolygon(path, leftX, leftY, rightX, rightY);
 
-		// Round start and end caps for seamless gel-pen ends
+		// Round start and end caps wound CCW to match traceRibbonPolygon under nonzero fill
 		path.moveTo(first.x + first.r, first.y);
-		path.arc(first.x, first.y, first.r, 0, Math.PI * 2);
+		path.arc(first.x, first.y, first.r, 0, Math.PI * 2, true);
 
 		path.moveTo(last.x + last.r, last.y);
-		path.arc(last.x, last.y, last.r, 0, Math.PI * 2);
+		path.arc(last.x, last.y, last.r, 0, Math.PI * 2, true);
 	}
 
 	return {
@@ -707,7 +707,7 @@ function drawIncrementalStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): v
 			if (!state.startCapBaked) {
 				const first = state.frozenSamples[0];
 				state.frozenPath.moveTo(first.x + first.r, first.y);
-				state.frozenPath.arc(first.x, first.y, first.r, 0, Math.PI * 2);
+				state.frozenPath.arc(first.x, first.y, first.r, 0, Math.PI * 2, true);
 				state.startCapBaked = true;
 			}
 		}
