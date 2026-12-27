@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { CanvasController } from './canvas-controller.svelte.ts';
 import type { CanvasDocumentState } from './canvas-document-state.svelte.ts';
 import type { CanvasDraftCaptureController } from './canvas-draft-capture.ts';
@@ -483,15 +484,27 @@ describe('CanvasController state-drift regressions', () => {
 			expect(await controller.copyAllForLlm()).toBe(true);
 			expect(writeClipboardText).toHaveBeenLastCalledWith('$$\na = 1\n$$\n\n$$\nb = 2\n$$');
 
+			resetAnnouncer();
 			expect(controller.reorderCapture('g1', 'up')).toBe(false);
+			expect(announcer.politeMessage).toBe('');
 			expect(controller.reorderCapture('g2', 'up')).toBe(true);
 			expect(doc.captureGroups.map((g) => g.id)).toEqual(['g2', 'hidden', 'g1', 'err', 'busy']);
+			expect(announcer.politeMessage).toBe('Moved capture up to position 1 of 4.');
 
 			expect(await controller.copyAllForLlm()).toBe(true);
 			expect(writeClipboardText).toHaveBeenLastCalledWith('$$\nb = 2\n$$\n\n$$\na = 1\n$$');
 
 			controller.undo();
 			expect(doc.captureGroups.map((g) => g.id)).toEqual(['g1', 'hidden', 'g2', 'err', 'busy']);
+
+			resetAnnouncer();
+			expect(controller.reorderCapture('g1', 'down')).toBe(true);
+			expect(doc.captureGroups.map((g) => g.id)).toEqual(['g2', 'hidden', 'g1', 'err', 'busy']);
+			expect(announcer.politeMessage).toBe('Moved capture down to position 2 of 4.');
+
+			resetAnnouncer();
+			expect(controller.reorderCapture('busy', 'down')).toBe(false);
+			expect(announcer.politeMessage).toBe('');
 
 			writeClipboardText.mockRejectedValueOnce(new Error('Denied'));
 			expect(await controller.copyAllForLlm()).toBe(false);

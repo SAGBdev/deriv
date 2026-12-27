@@ -449,6 +449,13 @@ export class CanvasController {
 		if (!moved) return false;
 		this.scheduleRender();
 		this.persistence.schedulePersist();
+		const openCaptures = this.doc.captureGroups.filter((g) => this.ui.openCaptureSet.has(g.id));
+		const newIndex = openCaptures.findIndex((g) => g.id === captureId);
+		if (newIndex !== -1) {
+			this.announce(
+				`Moved capture ${direction} to position ${newIndex + 1} of ${openCaptures.length}.`
+			);
+		}
 		return true;
 	};
 

@@ -463,7 +463,7 @@ describe('InspectorPanel', () => {
 		await expect.poll(() => document.activeElement).toBe(movedCardMoveDown.element());
 	});
 
-	it('handles Alt+ArrowUp/Alt+ArrowDown scoped to capture cards, blocks leakage, and preserves textarea focus', async () => {
+	it('handles Alt+ArrowUp/Alt+ArrowDown on non-typing card controls without intercepting textarea or select', async () => {
 		await page.viewport(1280, 800);
 		const state = $state({
 			captureGroups: [
@@ -474,21 +474,22 @@ describe('InspectorPanel', () => {
 		});
 		const openIds = new Set(['c1', 'c2', 'c3']);
 		const baseController = createMockController();
+		const reorderCapture = vi.fn((captureId: string, direction: 'up' | 'down') => {
+			const idx = state.captureGroups.findIndex((g) => g.id === captureId);
+			const target = idx + (direction === 'up' ? -1 : 1);
+			if (idx === -1 || target < 0 || target >= state.captureGroups.length) return false;
+			const next = [...state.captureGroups];
+			[next[idx], next[target]] = [next[target], next[idx]];
+			state.captureGroups = next;
+			return true;
+		});
 		const controller: InspectorController = {
 			...baseController,
 			get captureGroups() {
 				return state.captureGroups;
 			},
 			openCaptureSet: openIds,
-			reorderCapture: vi.fn((captureId: string, direction: 'up' | 'down') => {
-				const idx = state.captureGroups.findIndex((g) => g.id === captureId);
-				const target = idx + (direction === 'up' ? -1 : 1);
-				if (idx === -1 || target < 0 || target >= state.captureGroups.length) return false;
-				const next = [...state.captureGroups];
-				[next[idx], next[target]] = [next[target], next[idx]];
-				state.captureGroups = next;
-				return true;
-			})
+			reorderCapture
 		};
 
 		const windowKeySpy = vi.fn();
@@ -512,17 +513,49 @@ describe('InspectorPanel', () => {
 				context: new Map([[FOCUS_REGISTRY_CONTEXT_KEY, createFocusRegistry()]])
 			});
 
+			// Typing targets (<textarea> and <select>) must keep native Alt+Arrow behavior
 			const secondTextarea = page.getByRole('textbox', { name: 'LaTeX source for capture 2' });
 			await expect.element(secondTextarea).toBeVisible();
-			const movedTextareaEl = secondTextarea.element() as HTMLTextAreaElement;
-			movedTextareaEl.focus();
+			const textareaEl = secondTextarea.element() as HTMLTextAreaElement;
+			textareaEl.focus();
+			const textareaUp = new KeyboardEvent('keydown', {
+				key: 'ArrowUp',
+				altKey: true,
+				bubbles: true,
+				cancelable: true
+			});
+			textareaEl.dispatchEvent(textareaUp);
+			expect(textareaUp.defaultPrevented).toBe(false);
+			expect(reorderCapture).not.toHaveBeenCalled();
+
+			const secondSelect = page.getByRole('combobox', { name: 'OCR model for capture 2' });
+			await expect.element(secondSelect).toBeVisible();
+			const selectEl = secondSelect.element() as HTMLSelectElement;
+			selectEl.focus();
+			const selectDown = new KeyboardEvent('keydown', {
+				key: 'ArrowDown',
+				altKey: true,
+				bubbles: true,
+				cancelable: true
+			});
+			selectEl.dispatchEvent(selectDown);
+			expect(selectDown.defaultPrevented).toBe(false);
+			expect(reorderCapture).not.toHaveBeenCalled();
+
+			expect(windowKeySpy).toHaveBeenCalledTimes(2);
+			windowKeySpy.mockClear();
+
+			// Non-typing card button triggers reorder and blocks leakage to window shortcuts
+			const moveUpBtn = page.getByRole('button', { name: 'Move capture 2 up' });
+			(moveUpBtn.element() as HTMLButtonElement).focus();
 
 			await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
 			expect(state.captureGroups.map((g) => g.id)).toEqual(['c2', 'c1', 'c3']);
 			expect(windowKeySpy).not.toHaveBeenCalled();
 
-			// Focus remains on the moved card's textarea (now Capture 1)
-			await expect.poll(() => document.activeElement).toBe(movedTextareaEl);
+			// At top boundary, focus shifts to the opposite reorder button (now Capture 1)
+			const movedCardMoveDown = page.getByRole('button', { name: 'Move capture 1 down' });
+			await expect.poll(() => document.activeElement).toBe(movedCardMoveDown.element());
 
 			// At top boundary, Alt+ArrowUp is still intercepted so it does not leak to canvas shortcuts
 			await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');

@@ -297,4 +297,21 @@ describe('CapturePopover model selector', () => {
 			.element(page.getByText('LaTeX source for capture 2', { exact: true }))
 			.toBeVisible();
 	});
+
+	it('exposes Alt+ArrowUp and Alt+ArrowDown via aria-keyshortcuts on reorder buttons', async () => {
+		await render(CapturePopover, {
+			group: makeGroup(),
+			captureIndex: 2,
+			reorder: { isFirst: false, isLast: false, onMove: vi.fn() },
+			ocr: makeOcr(),
+			actions: makeActions()
+		});
+
+		await expect
+			.element(page.getByRole('button', { name: 'Move capture 2 up' }))
+			.toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowUp');
+		await expect
+			.element(page.getByRole('button', { name: 'Move capture 2 down' }))
+			.toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowDown');
+	});
 });

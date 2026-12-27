@@ -6,6 +6,7 @@
 	} from '#lib/a11y/announcer.svelte.ts';
 	import { useFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/selection.ts';
+	import { isTypingTarget } from '#lib/workspace/keyboard.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -95,6 +96,7 @@
 
 	function handleReorderKeydown(e: KeyboardEvent) {
 		if (!reorder) return;
+		if (isTypingTarget(e.target)) return;
 		if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
 		if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
 		e.preventDefault();
@@ -141,6 +143,7 @@
 					onclick={() => reorder.onMove('up', 'button')}
 					disabled={reorder.isFirst}
 					aria-label={moveUpAriaLabel}
+					aria-keyshortcuts="Alt+ArrowUp"
 					title="Move up (Alt+↑)"
 				>
 					<Icon name="arrow-up" size={13} />
@@ -152,6 +155,7 @@
 					onclick={() => reorder.onMove('down', 'button')}
 					disabled={reorder.isLast}
 					aria-label={moveDownAriaLabel}
+					aria-keyshortcuts="Alt+ArrowDown"
 					title="Move down (Alt+↓)"
 				>
 					<Icon name="arrow-down" size={13} />
