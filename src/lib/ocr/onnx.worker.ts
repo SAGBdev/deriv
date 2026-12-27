@@ -1,13 +1,15 @@
 import {
+	AutoProcessor,
+	AutoTokenizer,
 	cat,
 	env,
+	ImageToTextPipeline,
 	InterruptableStoppingCriteria,
 	pipeline,
 	PreTrainedTokenizer,
 	RawImage,
 	Tensor,
-	VisionEncoderDecoderModel,
-	type ImageToTextPipeline
+	VisionEncoderDecoderModel
 } from '@huggingface/transformers';
 import {
 	FORMULANET_SIZE,
@@ -369,6 +371,30 @@ export function createOnnxWorkerController(
 							]);
 							attachStepYield(model);
 							return { kind: 'formulanet' as const, model, tokenizer, device };
+						}
+
+						// Bypass pipeline() and omit progress_callback on model.from_pretrained when loading from a
+						// non-'onnx' subfolder (e.g. root '') because transformers.js get_pipeline_files() and
+						// get_model_files() both hardcode 'onnx/' and emit doomed 404 HEAD probes.
+						if (subfolder !== undefined && subfolder !== 'onnx') {
+							const [model, tokenizer, processor] = await Promise.all([
+								VisionEncoderDecoderModel.from_pretrained(modelId, {
+									device,
+									dtype,
+									...subfolderOpt
+								}),
+								AutoTokenizer.from_pretrained(modelId, { ...subfolderOpt, progress_callback }),
+								AutoProcessor.from_pretrained(modelId, { ...subfolderOpt, progress_callback })
+							]);
+							progress_callback({ status: 'ready' });
+							const pipe = new ImageToTextPipeline({
+								task: 'image-to-text',
+								model,
+								tokenizer,
+								processor
+							});
+							attachStepYield(pipe.model);
+							return { kind: 'pipeline' as const, pipe, device };
 						}
 
 						const pipe = await pipeline('image-to-text', modelId, {

@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
 	pipeline: vi.fn(),
 	modelFromPretrained: vi.fn(),
 	tokenizerFromPretrained: vi.fn(),
+	autoTokenizerFromPretrained: vi.fn(),
+	autoProcessorFromPretrained: vi.fn(),
+	imageToTextPipelineCtor: vi.fn(),
 	rawImageFromBlob: vi.fn(),
 	preprocessBlobForFormulaNet: vi.fn(),
 	preprocessBlobForTexTeller: vi.fn(),
@@ -52,10 +55,26 @@ vi.mock('@huggingface/transformers', () => {
 		}
 	}
 
+	class MockImageToTextPipeline {
+		model: unknown;
+		dispose = vi.fn().mockResolvedValue(undefined);
+		constructor(args: { model: unknown }) {
+			this.model = args.model;
+			return mocks.imageToTextPipelineCtor(args) as MockImageToTextPipeline;
+		}
+	}
+
 	return {
 		env: { allowLocalModels: false, localModelPath: '' },
 		InterruptableStoppingCriteria: MockInterruptableStoppingCriteria,
 		pipeline: mocks.pipeline,
+		ImageToTextPipeline: MockImageToTextPipeline,
+		AutoTokenizer: {
+			from_pretrained: mocks.autoTokenizerFromPretrained
+		},
+		AutoProcessor: {
+			from_pretrained: mocks.autoProcessorFromPretrained
+		},
 		VisionEncoderDecoderModel: {
 			from_pretrained: mocks.modelFromPretrained
 		},
@@ -749,5 +768,60 @@ describe('yieldToMacrotask', () => {
 			setTimeoutSpy.mockRestore();
 			vi.unstubAllGlobals();
 		}
+	});
+});
+
+describe('createOnnxWorkerController root subfolder loading', () => {
+	it('bypasses pipeline() for subfolder "" to avoid hardcoded onnx/ 404 metadata probes', async () => {
+		const fakeModel = { forward: vi.fn(), dispose: vi.fn().mockResolvedValue(undefined) };
+		const fakeTokenizer = { kind: 'tokenizer' };
+		const fakeProcessor = { kind: 'processor' };
+		const fakePipe = Object.assign(vi.fn().mockResolvedValue([{ generated_text: 'x^2 + 1' }]), {
+			model: fakeModel,
+			dispose: vi.fn().mockResolvedValue(undefined)
+		});
+
+		mocks.modelFromPretrained.mockResolvedValueOnce(fakeModel);
+		mocks.autoTokenizerFromPretrained.mockResolvedValueOnce(fakeTokenizer);
+		mocks.autoProcessorFromPretrained.mockResolvedValueOnce(fakeProcessor);
+		mocks.imageToTextPipelineCtor.mockReturnValueOnce(fakePipe);
+
+		const messages: OnnxWorkerResponse[] = [];
+		const controller = createOnnxWorkerController((msg) => messages.push(msg), {
+			probeWebGpu: () => Promise.resolve({ available: false, hasFp16: false })
+		});
+
+		controller.handleMessage(
+			makeRecognizeRequest(1, {
+				modelId: 'strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage',
+				runner: 'pipeline',
+				dtype: 'fp32',
+				subfolder: ''
+			})
+		);
+
+		await vi.waitFor(() => {
+			expect(messages.some((m) => m.type === 'result')).toBe(true);
+		});
+
+		expect(mocks.pipeline).not.toHaveBeenCalled();
+		expect(mocks.modelFromPretrained).toHaveBeenCalledWith(
+			'strangelab/pix2text-mfr-1.5-onnx-cache-fp16-storage',
+			{ device: 'wasm', dtype: 'fp32', subfolder: '' }
+		);
+		expect(mocks.autoTokenizerFromPretrained).toHaveBeenCalledTimes(1);
+		expect(mocks.autoProcessorFromPretrained).toHaveBeenCalledTimes(1);
+		expect(mocks.imageToTextPipelineCtor).toHaveBeenCalledWith({
+			task: 'image-to-text',
+			model: fakeModel,
+			tokenizer: fakeTokenizer,
+			processor: fakeProcessor
+		});
+		expect(messages.find((m) => m.type === 'result')).toEqual({
+			type: 'result',
+			id: 1,
+			rawText: 'x^2 + 1',
+			device: 'wasm'
+		});
 	});
 });
