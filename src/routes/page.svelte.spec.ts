@@ -8,10 +8,7 @@ import { clearCanvasState } from '#lib/workspace/storage.ts';
 import { dragCaptureBox, pasteTestImage } from '#lib/workspace/test-helpers.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import Toast from '#lib/components/ui/Toast.svelte';
-import {
-	getSharedOcrSettingsStore,
-	resetSharedOcrSettingsStore
-} from '#lib/ocr/settings.svelte.ts';
+import { getSharedOcrContext, resetSharedOcrContext } from '#lib/ocr/runtime.svelte.ts';
 import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
 import '#lib/styles/index.css';
 import { themeStore } from '#lib/theme.svelte.ts';
@@ -27,8 +24,8 @@ describe('+page.svelte', () => {
 		resetAnnouncer();
 		resetToast();
 		themeStore.reset();
-		resetSharedOcrSettingsStore();
-		getSharedOcrSettingsStore({
+		resetSharedOcrContext();
+		getSharedOcrContext({
 			providerLoaders: {
 				'onnx-worker': () => Promise.resolve(createFakeOcrProvider())
 			}

@@ -1,14 +1,19 @@
 import { SvelteSet } from 'svelte/reactivity';
-import type { ModelCacheEntry } from '#lib/ocr/cache.ts';
-import { formatFlushCacheToast, OnnxModelCacheStore } from '#lib/ocr/cache-store.svelte.ts';
 import {
+	BYOK_VENDOR_OPTIONS,
 	DEFAULT_BYOK_MODELS,
+	DEFAULT_OLLAMA_MODEL,
+	DEFAULT_OLLAMA_URL,
+	getOllamaOriginExample,
 	OCR_PROVIDER_LABELS,
+	OCR_PROVIDER_ORDER,
+	ONNX_DEVICE_OPTIONS,
 	ONNX_MODEL_PRESETS,
 	type ByokVendor,
+	type ByokVendorOption,
+	type OnnxDeviceOption,
 	type OnnxDevicePreference
 } from '#lib/ocr/metadata.ts';
-import type { WorkerLike } from '#lib/ocr/onnx.ts';
 import * as modelSelection from '#lib/ocr/selection.ts';
 import {
 	createDefaultOcrSettings,
@@ -16,17 +21,24 @@ import {
 	type StoredOcrSettings
 } from '#lib/ocr/settings-repository.ts';
 import type * as ocr from '#lib/ocr/types.ts';
-import { toastStore } from '#lib/ui/toast.svelte.ts';
 
-export { parseModelSelection, serializeModelSelection } from '#lib/ocr/selection.ts';
-export type { ActiveModelCacheState, ActiveOnnxCacheStatus } from '#lib/ocr/cache-store.svelte.ts';
+export type ProviderChangeListener = (
+	previousId: ocr.OcrProviderId,
+	nextId: ocr.OcrProviderId
+) => void;
 
-export type OcrProviderLoader = () => Promise<ocr.OcrProvider>;
+export interface OcrProviderOption {
+	id: ocr.OcrProviderId;
+	label: string;
+}
+
+export interface OllamaDefaults {
+	url: string;
+	model: string;
+}
 
 export interface OcrSettingsStoreOptions {
-	workerFactory?: () => WorkerLike;
 	repository?: OcrSettingsRepository;
-	providerLoaders?: Partial<Record<ocr.OcrProviderId, OcrProviderLoader>>;
 }
 
 export class OcrSettingsStore {
@@ -40,30 +52,19 @@ export class OcrSettingsStore {
 	byokModel = $state<string>(DEFAULT_BYOK_MODELS.gemini);
 
 	private readonly repository: OcrSettingsRepository;
-	private readonly workerFactory?: () => WorkerLike;
-	private readonly providerLoaders?: Partial<Record<ocr.OcrProviderId, OcrProviderLoader>>;
-	private readonly cache = new OnnxModelCacheStore();
-	private readonly activeRecognitions = new SvelteSet<AbortController>();
-	private readonly loadedProviders: Partial<Record<ocr.OcrProviderId, ocr.OcrProvider>> = {};
-	private readonly providerLoadPromises: Partial<
-		Record<ocr.OcrProviderId, Promise<ocr.OcrProvider>>
-	> = {};
+	private readonly providerChangeListeners = new SvelteSet<ProviderChangeListener>();
 
-	get cacheSupported(): boolean {
-		return this.cache.cacheSupported;
-	}
-	get cacheChecked(): boolean {
-		return this.cache.cacheChecked;
-	}
-	get modelCacheEntries(): Record<string, ModelCacheEntry> {
-		return this.cache.modelCacheEntries;
-	}
-	get cachedModelCount(): number {
-		return this.cache.cachedModelCount;
-	}
-	get totalCachedBytes(): number {
-		return this.cache.totalCachedBytes;
-	}
+	readonly providerOptions: readonly OcrProviderOption[] = OCR_PROVIDER_ORDER.map((id) => ({
+		id,
+		label: OCR_PROVIDER_LABELS[id]
+	}));
+	readonly onnxDeviceOptions: readonly OnnxDeviceOption[] = ONNX_DEVICE_OPTIONS;
+	readonly ollamaDefaults: OllamaDefaults = {
+		url: DEFAULT_OLLAMA_URL,
+		model: DEFAULT_OLLAMA_MODEL
+	};
+	readonly ollamaOriginExample: string = getOllamaOriginExample();
+	readonly byokVendors: readonly ByokVendorOption[] = BYOK_VENDOR_OPTIONS;
 
 	readonly selectedOnnxPreset = $derived(
 		ONNX_MODEL_PRESETS.find((p) => p.id === this.onnxPresetId) ?? ONNX_MODEL_PRESETS[0]
@@ -72,115 +73,16 @@ export class OcrSettingsStore {
 		modelSelection.createModelSelection(this.activeProviderId, this.onnxPresetId)
 	);
 	readonly activeProviderLabel = $derived(OCR_PROVIDER_LABELS[this.activeProviderId]);
-	readonly activeOnnxCacheStatus = $derived(
-		this.cache.getActiveOnnxCacheStatus(this.activeModelSelection, this.selectedOnnxPreset)
-	);
-	readonly activeModelCacheState = $derived(
-		this.cache.getActiveModelCacheState(this.activeModelSelection, this.selectedOnnxPreset)
-	);
 	readonly activeModelSummary = $derived(
 		modelSelection.formatActiveModelSummary(this.activeProviderId, this)
 	);
-	readonly modelOptions = $derived<ocr.OcrModelOption[]>(modelSelection.buildModelOptions(this));
+	readonly byokApiKeyPlaceholder = $derived(
+		BYOK_VENDOR_OPTIONS.find((vendor) => vendor.id === this.byokVendor)?.apiKeyPlaceholder ?? ''
+	);
 
 	constructor(options: OcrSettingsStoreOptions = {}) {
 		this.repository = options.repository ?? new OcrSettingsRepository();
-		this.workerFactory = options.workerFactory;
-		this.providerLoaders = options.providerLoaders;
 		this.applySettings(this.repository.load());
-	}
-
-	private loadProvider(id: ocr.OcrProviderId): Promise<ocr.OcrProvider> {
-		const existing = this.loadedProviders[id];
-		if (existing) return Promise.resolve(existing);
-
-		const pending = this.providerLoadPromises[id];
-		if (pending) return pending;
-
-		const customLoader = this.providerLoaders?.[id];
-		const loader: OcrProviderLoader =
-			customLoader ??
-			(async () => {
-				switch (id) {
-					case 'onnx-worker': {
-						const { createOnnxOcrProvider } = await import('#lib/ocr/onnx.ts');
-						return createOnnxOcrProvider({
-							getPreset: () => this.selectedOnnxPreset,
-							getDevicePreference: () => this.onnxDevicePreference,
-							workerFactory: this.workerFactory
-						});
-					}
-					case 'ollama': {
-						const { createOllamaOcrProvider } = await import('#lib/ocr/ollama.ts');
-						return createOllamaOcrProvider(() => ({
-							baseUrl: this.ollamaUrl,
-							model: this.ollamaModel
-						}));
-					}
-					case 'byok': {
-						const { createByokOcrProvider } = await import('#lib/ocr/byok.ts');
-						return createByokOcrProvider(() => ({
-							vendor: this.byokVendor,
-							apiKey: this.byokApiKey,
-							model: this.byokModel
-						}));
-					}
-				}
-			});
-
-		const loadPromise = loader()
-			.then((provider) => {
-				this.loadedProviders[id] = provider;
-				return provider;
-			})
-			.catch((err: unknown) => {
-				delete this.providerLoadPromises[id];
-				throw err;
-			});
-
-		this.providerLoadPromises[id] = loadPromise;
-		return loadPromise;
-	}
-
-	private loadProviderWithSignal(
-		id: ocr.OcrProviderId,
-		signal: AbortSignal
-	): Promise<ocr.OcrProvider> {
-		const existing = this.loadedProviders[id];
-		if (existing) return Promise.resolve(existing);
-		if (signal.aborted) return Promise.reject(new DOMException('OCR aborted', 'AbortError'));
-
-		return new Promise<ocr.OcrProvider>((resolve, reject) => {
-			const onAbort = () => {
-				reject(new DOMException('OCR aborted', 'AbortError'));
-			};
-			signal.addEventListener('abort', onAbort, { once: true });
-
-			this.loadProvider(id).then(
-				(provider) => {
-					signal.removeEventListener('abort', onAbort);
-					if (signal.aborted) {
-						reject(new DOMException('OCR aborted', 'AbortError'));
-						return;
-					}
-					resolve(provider);
-				},
-				(err: unknown) => {
-					signal.removeEventListener('abort', onAbort);
-					if (signal.aborted) {
-						reject(new DOMException('OCR aborted', 'AbortError'));
-						return;
-					}
-					reject(err instanceof Error ? err : new Error(String(err)));
-				}
-			);
-		});
-	}
-
-	private disposeLoadedProviders(): void {
-		for (const provider of Object.values(this.loadedProviders)) {
-			provider?.dispose?.();
-		}
 	}
 
 	private applySettings(s: StoredOcrSettings): void {
@@ -199,11 +101,13 @@ export class OcrSettingsStore {
 		this.persist();
 	}
 
-	isPresetCached = (presetId: string): boolean => this.cache.isPresetCached(presetId);
-	getPresetCacheEntry = (presetId: string): ModelCacheEntry | null =>
-		this.cache.getPresetCacheEntry(presetId);
-	refreshCacheStatus = (options?: { force?: boolean }): Promise<void> =>
-		this.cache.refreshCacheStatus(options);
+	onProviderChange(listener: ProviderChangeListener): () => void {
+		this.providerChangeListeners.add(listener);
+		return () => {
+			this.providerChangeListeners.delete(listener);
+		};
+	}
+
 	getSelectionLabel = (override: ocr.OcrModelSelection | null): string =>
 		override ? modelSelection.formatModelSelectionLabel(override, this) : this.activeModelSummary;
 
@@ -223,7 +127,11 @@ export class OcrSettingsStore {
 	setProviderId(id: ocr.OcrProviderId): void {
 		const previousId = this.activeProviderId;
 		this.update(() => (this.activeProviderId = id));
-		if (previousId !== id) this.loadedProviders[previousId]?.dispose?.();
+		if (previousId !== id) {
+			for (const listener of this.providerChangeListeners) {
+				listener(previousId, id);
+			}
+		}
 	}
 
 	setOnnxPresetId = (id: string): void => this.update(() => (this.onnxPresetId = id));
@@ -242,75 +150,8 @@ export class OcrSettingsStore {
 	setByokApiKey = (key: string): void => this.update(() => (this.byokApiKey = key));
 	setByokModel = (model: string): void => this.update(() => (this.byokModel = model));
 
-	async recognize(
-		input: ocr.OcrInput,
-		override: ocr.OcrModelSelection | null,
-		options?: ocr.OcrRecognizeOptions
-	): Promise<ocr.OcrResult> {
-		const callerSignal = options?.signal;
-		if (callerSignal?.aborted) throw new DOMException('OCR aborted', 'AbortError');
-		const ac = new AbortController();
-		const onCallerAbort = () => ac.abort();
-		callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
-		this.activeRecognitions.add(ac);
-
-		const selection = override ?? this.activeModelSelection;
-		try {
-			const provider =
-				this.loadedProviders[selection.providerId] ??
-				(await this.loadProviderWithSignal(selection.providerId, ac.signal));
-			if (ac.signal.aborted) throw new DOMException('OCR aborted', 'AbortError');
-			const result = await provider.recognize(input, {
-				...options,
-				signal: ac.signal,
-				selection
-			});
-			this.cache.refreshIfUncached(selection);
-			return result;
-		} finally {
-			callerSignal?.removeEventListener('abort', onCallerAbort);
-			this.activeRecognitions.delete(ac);
-		}
-	}
-
-	dispose(): void {
-		for (const ac of [...this.activeRecognitions]) ac.abort();
-		this.activeRecognitions.clear();
-		this.disposeLoadedProviders();
-	}
-
-	async flushCache(): Promise<void> {
-		this.dispose();
-		const toast = formatFlushCacheToast(await this.cache.flushCache());
-		toastStore.show(toast.message, { tone: toast.tone });
-	}
-
-	async resetAll(): Promise<void> {
-		this.dispose();
-		await this.cache.flushCache();
+	resetSettings(): void {
 		this.applySettings(createDefaultOcrSettings());
 		this.repository.clear();
-		toastStore.show('Cleared all saved browser data', { tone: 'status' });
 	}
-}
-
-let sharedStore: OcrSettingsStore | null = null;
-let sharedCleanup: (() => void) | null = null;
-
-export function getSharedOcrSettingsStore(options?: OcrSettingsStoreOptions): OcrSettingsStore {
-	if (!sharedStore) {
-		let created: OcrSettingsStore | null = null;
-		sharedCleanup = $effect.root(() => {
-			created = new OcrSettingsStore(options);
-		});
-		sharedStore = created ?? new OcrSettingsStore(options);
-	}
-	return sharedStore;
-}
-
-export function resetSharedOcrSettingsStore(): void {
-	sharedStore?.dispose();
-	sharedStore = null;
-	sharedCleanup?.();
-	sharedCleanup = null;
 }

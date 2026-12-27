@@ -1,7 +1,7 @@
-import type { OnnxDevice, OnnxDtype, OnnxRunnerMode } from './onnx.worker';
+import type { OnnxDevice, OnnxDevicePreference, OnnxDtype, OnnxRunnerMode } from './onnx-protocol';
 import type { OcrProviderId } from './types';
 
-export type { OnnxDevice, OnnxDevicePreference } from './onnx.worker';
+export type { OnnxDevice, OnnxDevicePreference } from './onnx-protocol';
 
 export interface OnnxModelPreset {
 	id: string;
@@ -87,10 +87,38 @@ export function getOllamaOriginExample(
 
 export type ByokVendor = 'gemini' | 'openai';
 
+export interface ByokVendorOption {
+	id: ByokVendor;
+	label: string;
+	apiKeyPlaceholder: string;
+}
+
+export const BYOK_VENDOR_OPTIONS: readonly ByokVendorOption[] = [
+	{ id: 'gemini', label: 'Google Gemini', apiKeyPlaceholder: 'AIza…' },
+	{ id: 'openai', label: 'OpenAI', apiKeyPlaceholder: 'sk-…' }
+] as const;
+
 export const DEFAULT_BYOK_MODELS: Record<ByokVendor, string> = {
 	gemini: 'gemini-2.5-flash',
 	openai: 'gpt-4o-mini'
 };
+
+export interface OnnxDeviceOption {
+	id: OnnxDevicePreference;
+	label: string;
+}
+
+export const ONNX_DEVICE_OPTIONS: readonly OnnxDeviceOption[] = [
+	{ id: 'auto', label: 'Auto' },
+	{ id: 'webgpu', label: 'WebGPU' },
+	{ id: 'wasm', label: 'WASM' }
+] as const;
+
+export const OCR_PROVIDER_ORDER: readonly OcrProviderId[] = [
+	'onnx-worker',
+	'ollama',
+	'byok'
+] as const;
 
 export const OCR_PROVIDER_LABELS: Readonly<Record<OcrProviderId, string>> = {
 	'onnx-worker': 'In-Browser ONNX',

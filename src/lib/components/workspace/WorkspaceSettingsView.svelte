@@ -2,11 +2,14 @@
 	import type { Snippet } from 'svelte';
 	import type OcrSettingsPanelComponent from '#lib/components/ocr/OcrSettingsPanel.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import type { OnnxModelCacheStore } from '#lib/ocr/cache-store.svelte.ts';
 	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 
 	interface Props {
 		panel: typeof OcrSettingsPanelComponent;
 		ocrSettings: OcrSettingsStore;
+		ocrCache: OnnxModelCacheStore;
+		onFlushCache: () => Promise<void> | void;
 		singleKeyShortcuts: boolean;
 		headerActions?: Snippet;
 		onClose: () => void;
@@ -18,6 +21,8 @@
 	let {
 		panel: OcrSettingsPanel,
 		ocrSettings,
+		ocrCache,
+		onFlushCache,
 		singleKeyShortcuts,
 		headerActions,
 		onClose,
@@ -29,6 +34,8 @@
 
 <OcrSettingsPanel
 	settings={ocrSettings}
+	cache={ocrCache}
+	{onFlushCache}
 	scopeHint="Global default for new captures. You can override individual captures from the inspector."
 	{headerActions}
 	{onClose}

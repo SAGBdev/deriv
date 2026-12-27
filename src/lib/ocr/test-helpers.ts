@@ -1,5 +1,5 @@
 import type { WorkerLike } from './onnx';
-import type { OnnxWorkerRequest, OnnxWorkerResponse } from './onnx.worker';
+import type { OnnxWorkerRequest, OnnxWorkerResponse } from './onnx-protocol';
 import { runOcrProvider } from './provider-runner';
 import type { OcrProvider, OcrProviderId } from './types';
 

@@ -15,7 +15,7 @@
 	import CanvasStage from '#lib/components/workspace/CanvasStage.svelte';
 	import InspectorPanel from '#lib/components/workspace/InspectorPanel.svelte';
 	import ToolRail from '#lib/components/workspace/ToolRail.svelte';
-	import { getSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
+	import { getSharedOcrContext } from '#lib/ocr/runtime.svelte.ts';
 	import { themeStore } from '#lib/theme.svelte.ts';
 	import { toastStore } from '#lib/ui/toast.svelte.ts';
 	import { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';
@@ -24,7 +24,7 @@
 	if (!useFocusRegistry()) {
 		provideFocusRegistry();
 	}
-	const ocrSettings = getSharedOcrSettingsStore();
+	const ocr = getSharedOcrContext();
 
 	let settingsOpen = $state(false);
 	let clearConfirmOpen = $state(false);
@@ -32,9 +32,9 @@
 
 	const controller = new CanvasController({
 		recognizeWithModel: (input, override, options) =>
-			ocrSettings.recognize(input, override, options),
-		getModelLabel: (override) => ocrSettings.getSelectionLabel(override),
-		getActiveModelSummary: () => ocrSettings.activeModelSummary,
+			ocr.runtime.recognize(input, override, options),
+		getModelLabel: (override) => ocr.settings.getSelectionLabel(override),
+		getActiveModelSummary: () => ocr.settings.activeModelSummary,
 		getResolvedTheme: () => themeStore.resolvedTheme,
 		isSettingsOpen: () => settingsOpen,
 		closeSettings: () => {
@@ -67,7 +67,7 @@
 	async function confirmClearAllData() {
 		clearAllConfirmOpen = false;
 		settingsOpen = false;
-		const results = await Promise.allSettled([controller.clearAllData(), ocrSettings.resetAll()]);
+		const results = await Promise.allSettled([controller.clearAllData(), ocr.runtime.resetAll()]);
 		themeStore.clear();
 		workspacePreferences.clear();
 		controller.scheduleRender();
@@ -120,8 +120,8 @@
 				hasContent: controller.hasContent,
 				hasSelection: controller.hasSelection,
 				settingsOpen,
-				activeModelSummary: ocrSettings.activeModelSummary,
-				activeModelCacheState: ocrSettings.activeModelCacheState,
+				activeModelSummary: ocr.settings.activeModelSummary,
+				activeModelCacheState: ocr.activeModelCacheState,
 				themePref: themeStore.themePref,
 				themeLabel: themeStore.themeLabel,
 				sidebarThin: workspacePreferences.sidebarThin,
@@ -156,7 +156,7 @@
 	{#snippet inspector()}
 		<InspectorPanel
 			{controller}
-			{ocrSettings}
+			{ocr}
 			{settingsOpen}
 			singleKeyShortcuts={workspacePreferences.singleKeyShortcuts}
 			width={workspacePreferences.inspectorWidth}

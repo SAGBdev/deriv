@@ -1,5 +1,6 @@
 import {
 	clearModelCaches,
+	formatByteSize,
 	inspectModelCaches,
 	type ClearCacheResult,
 	type ModelCacheEntry
@@ -19,6 +20,17 @@ export interface ActiveOnnxCacheStatus {
 }
 
 export type ActiveModelCacheState = 'cached' | 'uncached' | null;
+
+export interface OnnxPresetCacheView {
+	id: string;
+	name: string;
+	tagline: string;
+	sizeHint: string;
+	warning?: string;
+	cached: boolean;
+	bytes: number;
+	badgeLabel: string;
+}
 
 function createEmptyCacheEntries(
 	presets: readonly OnnxModelPreset[]
@@ -77,6 +89,42 @@ export class OnnxModelCacheStore {
 		}
 		return total;
 	});
+
+	readonly presetItems = $derived.by<OnnxPresetCacheView[]>(() =>
+		this.presets.map((preset) => {
+			const entry = this.modelCacheEntries[preset.id];
+			const cached = entry?.cached ?? false;
+			const bytes = entry?.bytes ?? 0;
+			return {
+				id: preset.id,
+				name: preset.name,
+				tagline: preset.tagline,
+				sizeHint: preset.sizeHint,
+				warning: preset.warning,
+				cached,
+				bytes,
+				badgeLabel: cached
+					? `Cached · ${bytes > 0 ? formatByteSize(bytes) : preset.sizeHint}`
+					: preset.sizeHint
+			};
+		})
+	);
+
+	readonly cacheSummaryNote = $derived.by(() => {
+		if (!this.cacheSupported) {
+			return 'Browser Cache API unavailable on this origin.';
+		}
+		if (this.cachedModelCount > 0) {
+			const sizePart =
+				this.totalCachedBytes > 0 ? ` (${formatByteSize(this.totalCachedBytes)})` : '';
+			return `${this.cachedModelCount} of ${this.presets.length} models cached in browser${sizePart} · Ready offline.`;
+		}
+		return 'No models cached yet. Downloads once to your browser cache on first run.';
+	});
+
+	readonly flushCacheDisabled = $derived(
+		!this.cacheSupported || (this.cacheChecked && this.cachedModelCount === 0)
+	);
 
 	constructor(presets: readonly OnnxModelPreset[] = ONNX_MODEL_PRESETS) {
 		this.presets = presets;

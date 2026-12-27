@@ -5,7 +5,7 @@
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
-	import { parseModelSelection } from '#lib/ocr/settings.svelte.ts';
+	import { parseModelSelection } from '#lib/ocr/selection.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import { CropInteractionController } from '#lib/simple/crop-controller.svelte.ts';
 	import { MIN_CROP_FRACTION } from '#lib/simple/image.ts';

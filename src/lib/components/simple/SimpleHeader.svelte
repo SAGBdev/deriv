@@ -4,7 +4,7 @@
 	import { restoreFocusAfterTick } from '#lib/a11y/focus.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import BrandMark from '#lib/components/shared/BrandMark.svelte';
-	import type { ActiveModelCacheState } from '#lib/ocr/settings.svelte.ts';
+	import type { ActiveModelCacheState } from '#lib/ocr/cache-store.svelte.ts';
 	import type { ThemePreference } from '#lib/theme.ts';
 
 	interface Props {

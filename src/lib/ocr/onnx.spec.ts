@@ -203,4 +203,26 @@ describe('createOnnxOcrProvider', () => {
 		workers[1].emitMessage({ type: 'result', id: req2.id, rawText: 'y', device: 'wasm' });
 		await expect(secondPromise).resolves.toMatchObject({ latex: 'y' });
 	});
+
+	it('ignores malformed worker messages without matching id and rejects malformed payloads matching requestId', async () => {
+		const fakeWorker = new FakeWorker();
+		const provider = createOnnxOcrProvider({ workerFactory: () => fakeWorker });
+
+		const pending = provider.recognize(dummyInput);
+		const req = fakeWorker.posted[0];
+
+		// Malformed payload without valid id is safely ignored
+		fakeWorker.emitMessage({ type: 'result', rawText: 'bad' } as never);
+		fakeWorker.emitMessage(null as never);
+
+		// Malformed payload with matching id (invalid device) rejects cleanly instead of crashing
+		fakeWorker.emitMessage({
+			type: 'result',
+			id: req.id,
+			rawText: 'x^2',
+			device: 'invalid-device'
+		} as never);
+
+		await expect(pending).rejects.toThrow('ONNX worker returned a malformed message.');
+	});
 });

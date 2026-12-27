@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OnnxRecognizeRequest, OnnxWorkerResponse } from './onnx.worker';
+import type { OnnxRecognizeRequest, OnnxWorkerResponse } from './onnx-protocol';
 
 interface Deferred<T> {
 	promise: Promise<T>;
@@ -95,13 +95,10 @@ vi.mock('./preprocess', () => ({
 	preprocessBlobForTexTeller: mocks.preprocessBlobForTexTeller
 }));
 
-import { InterruptableStoppingCriteria } from '@huggingface/transformers';
-import {
-	createOnnxWorkerController,
-	probeWebGpuCapabilities,
-	resolveCandidateDevices,
-	yieldToMacrotask
-} from './onnx.worker';
+import { InterruptableStoppingCriteria, Tensor } from '@huggingface/transformers';
+import { probeWebGpuCapabilities, resolveCandidateDevices } from './onnx-device';
+import { attachStepYield, yieldToMacrotask } from './onnx-runners';
+import { createOnnxWorkerController } from './onnx.worker';
 
 function makeRecognizeRequest(
 	id: number,
@@ -250,7 +247,7 @@ describe('createOnnxWorkerController', () => {
 			return Promise.resolve([]);
 		});
 		const secondModel = {
-			generate: vi.fn(() => Promise.resolve({})),
+			generate: vi.fn(() => Promise.resolve(new Tensor('int64', [], [1, 1]))),
 			dispose: secondModelDispose
 		};
 		const secondTokenizer = {
@@ -334,7 +331,7 @@ describe('createOnnxWorkerController', () => {
 		const model = {
 			generate: vi.fn((options?: { stopping_criteria?: unknown[] }) => {
 				modelStoppingCriteria.push(options?.stopping_criteria);
-				return Promise.resolve({});
+				return Promise.resolve(new Tensor('int64', [], [1, 1]));
 			}),
 			dispose: vi.fn().mockResolvedValue([])
 		};
@@ -407,7 +404,7 @@ describe('createOnnxWorkerController', () => {
 							break;
 						}
 					}
-					return {};
+					return new Tensor('int64', [], [1, 1]);
 				}
 			),
 			dispose: vi.fn().mockResolvedValue([])
@@ -823,5 +820,69 @@ describe('createOnnxWorkerController root subfolder loading', () => {
 			rawText: 'x^2 + 1',
 			device: 'wasm'
 		});
+	});
+
+	it('drops malformed requests without numeric id and emits an error for malformed requests carrying a valid id', () => {
+		const messages: OnnxWorkerResponse[] = [];
+		const controller = createOnnxWorkerController((msg) => messages.push(msg));
+
+		controller.handleMessage(null);
+		controller.handleMessage({ type: 'recognize' });
+		controller.handleMessage({ type: 'recognize', id: 1.5 });
+		expect(messages).toEqual([]);
+
+		controller.handleMessage({ type: 'recognize', id: 7, modelId: '' });
+		expect(messages).toEqual([
+			{
+				type: 'error',
+				id: 7,
+				message: 'Malformed ONNX worker request.'
+			}
+		]);
+	});
+
+	it('reports a descriptive error when FormulaNet generate() returns a non-Tensor output', async () => {
+		const model = {
+			generate: vi.fn(() => Promise.resolve({ notATensor: true })),
+			dispose: vi.fn().mockResolvedValue([])
+		};
+		mocks.modelFromPretrained.mockResolvedValueOnce(model);
+		mocks.tokenizerFromPretrained.mockResolvedValueOnce({
+			batch_decode: vi.fn(() => ['should-not-run'])
+		});
+
+		const messages: OnnxWorkerResponse[] = [];
+		const controller = createOnnxWorkerController((msg) => messages.push(msg));
+
+		controller.handleMessage(
+			makeRecognizeRequest(1, {
+				modelId: 'alephpi/FormulaNet',
+				runner: 'formulanet',
+				dtype: 'fp32'
+			})
+		);
+
+		await vi.waitFor(() => {
+			expect(messages.some((m) => m.type === 'error')).toBe(true);
+		});
+
+		expect(messages.find((m) => m.type === 'error')).toEqual({
+			type: 'error',
+			id: 1,
+			message: 'FormulaNet returned an unexpected non-Tensor output.'
+		});
+	});
+
+	it('wraps model.forward idempotently in attachStepYield', async () => {
+		const originalForward = vi.fn((...args: unknown[]) => Promise.resolve(args[0]));
+		const model = { forward: originalForward };
+
+		expect(attachStepYield(model)).toBe(true);
+		const firstWrapped = model.forward;
+		expect(attachStepYield(model)).toBe(false);
+		expect(model.forward).toBe(firstWrapped);
+
+		await expect(model.forward('arg')).resolves.toBe('arg');
+		expect(originalForward).toHaveBeenCalledWith('arg');
 	});
 });

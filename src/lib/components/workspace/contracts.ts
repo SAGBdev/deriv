@@ -1,4 +1,4 @@
-import type { ActiveModelCacheState } from '#lib/ocr/settings.svelte.ts';
+import type { ActiveModelCacheState } from '#lib/ocr/cache-store.svelte.ts';
 import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 import type { ThemePreference } from '#lib/theme.ts';
 import type { CanvasController } from '#lib/workspace/canvas-controller.svelte.ts';

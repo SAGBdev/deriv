@@ -5,7 +5,7 @@
 		clearAnnouncerThrottle
 	} from '#lib/a11y/announcer.svelte.ts';
 	import { useFocusRegistry } from '#lib/a11y/focus-registry.ts';
-	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
+	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/selection.ts';
 	import type { CaptureGroup } from '#lib/workspace/types.ts';
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';

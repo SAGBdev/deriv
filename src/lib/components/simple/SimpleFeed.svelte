@@ -3,7 +3,7 @@
 	import { restoreFocusAfterTick, type FocusCandidate } from '#lib/a11y/focus.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { SAMPLE_MATH_IMAGES, type SampleMathImage } from '#lib/ocr/samples.ts';
-	import type { ActiveOnnxCacheStatus } from '#lib/ocr/settings.svelte.ts';
+	import type { ActiveOnnxCacheStatus } from '#lib/ocr/cache-store.svelte.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
 	import SimpleTurnCard from './SimpleTurnCard.svelte';

@@ -23,7 +23,8 @@
 	import ModalDialog from '#lib/components/ui/ModalDialog.svelte';
 	import { SampleLoader } from '#lib/ocr/samples.svelte.ts';
 	import type { SampleMathImage } from '#lib/ocr/samples.ts';
-	import { getSharedOcrSettingsStore, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
+	import { getSharedOcrContext } from '#lib/ocr/runtime.svelte.ts';
+	import { serializeModelSelection } from '#lib/ocr/selection.ts';
 	import type { OcrModelSelection } from '#lib/ocr/types.ts';
 	import { SimpleOcrController } from '#lib/simple/controller.svelte.ts';
 	import type { NormalizedRect, SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
@@ -32,20 +33,20 @@
 	import { isTypingTarget } from '#lib/workspace/keyboard.ts';
 
 	const focusRegistry = useFocusRegistry() ?? provideFocusRegistry();
-	const ocrSettings = getSharedOcrSettingsStore();
+	const ocr = getSharedOcrContext();
 	const sampleLoader = new SampleLoader();
 
 	const controller = new SimpleOcrController({
 		recognizeWithModel: (input, override, options) =>
-			ocrSettings.recognize(input, override, options),
-		getModelLabel: (override) => ocrSettings.getSelectionLabel(override)
+			ocr.runtime.recognize(input, override, options),
+		getModelLabel: (override) => ocr.settings.getSelectionLabel(override)
 	});
 
 	let settingsOpen = $state(false);
 	let inspectedTurn = $state<SimpleTurn | null>(null);
 	let dragDepth = $state(0);
 
-	const activeModelValue = $derived(serializeModelSelection(ocrSettings.activeModelSelection));
+	const activeModelValue = $derived(serializeModelSelection(ocr.settings.activeModelSelection));
 
 	loadLazyWhen(
 		ocrSettingsPanel,
@@ -139,8 +140,8 @@
 	<a class="ui-skip-link" href="#simple-main">Skip to feed</a>
 
 	<SimpleHeader
-		activeModelSummary={ocrSettings.activeModelSummary}
-		activeModelCacheState={ocrSettings.activeModelCacheState}
+		activeModelSummary={ocr.settings.activeModelSummary}
+		activeModelCacheState={ocr.activeModelCacheState}
 		{settingsOpen}
 		themePref={themeStore.themePref}
 		themeLabel={themeStore.themeLabel}
@@ -153,8 +154,8 @@
 	<SimpleFeed
 		turns={controller.turns}
 		{activeModelValue}
-		modelOptions={ocrSettings.modelOptions}
-		activeModelCacheStatus={ocrSettings.activeOnnxCacheStatus}
+		modelOptions={ocr.modelOptions}
+		activeModelCacheStatus={ocr.activeOnnxCacheStatus}
 		loadingSampleId={sampleLoader.loadingSampleId}
 		onInspectImage={(turn: SimpleTurn) => (inspectedTurn = turn)}
 		onCancel={controller.cancelTurn}
@@ -185,7 +186,7 @@
 		<SimpleCropModal
 			staged={controller.staged}
 			{activeModelValue}
-			modelOptions={ocrSettings.modelOptions}
+			modelOptions={ocr.modelOptions}
 			isSubmitting={controller.isSubmitting}
 			fallbackFocus={[
 				() => {
@@ -219,7 +220,12 @@
 	>
 		{#if settingsOpen && ocrSettingsPanel.Component}
 			{@const OcrSettingsPanel = ocrSettingsPanel.Component}
-			<OcrSettingsPanel settings={ocrSettings} onClose={() => (settingsOpen = false)} />
+			<OcrSettingsPanel
+				settings={ocr.settings}
+				cache={ocr.cache}
+				onFlushCache={() => ocr.runtime.flushCache()}
+				onClose={() => (settingsOpen = false)}
+			/>
 		{/if}
 	</ModalDialog>
 

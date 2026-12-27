@@ -5,18 +5,20 @@ import {
 	type OnnxModelPreset
 } from './metadata';
 import { runOcrProvider } from './provider-runner';
-import type {
-	OnnxDevice,
-	OnnxDevicePreference,
-	OnnxDtype,
-	OnnxRunnerMode,
-	OnnxWorkerRequest,
-	OnnxWorkerResponse
-} from './onnx.worker';
+import {
+	extractOnnxMessageId,
+	parseOnnxWorkerResponse,
+	type OnnxDevice,
+	type OnnxDevicePreference,
+	type OnnxDtype,
+	type OnnxRunnerMode,
+	type OnnxWorkerRequest,
+	type OnnxWorkerResponse
+} from './onnx-protocol';
 import type { OcrInput, OcrProgress, OcrProvider, OcrRecognizeOptions, OcrResult } from './types';
 
 export { DEFAULT_ONNX_MODEL_ID, ONNX_MODEL_PRESETS, type OnnxModelPreset } from './metadata';
-export type { OnnxDevice, OnnxDevicePreference } from './onnx.worker';
+export type { OnnxDevice, OnnxDevicePreference } from './onnx-protocol';
 
 export interface WorkerLike {
 	postMessage(message: OnnxWorkerRequest): void;
@@ -133,8 +135,17 @@ export function createOnnxOcrProvider(options: OnnxOcrOptions = {}): OcrProvider
 					};
 
 					const onMessage = (event: MessageEvent<OnnxWorkerResponse>) => {
-						const msg = event.data;
-						if (!msg || msg.id !== requestId) return;
+						const payload: unknown = event.data;
+						const msg = parseOnnxWorkerResponse(payload);
+						if (!msg) {
+							const id = extractOnnxMessageId(payload);
+							if (id === requestId) {
+								cleanup();
+								reject(new Error('ONNX worker returned a malformed message.'));
+							}
+							return;
+						}
+						if (msg.id !== requestId) return;
 
 						if (msg.type === 'progress') {
 							lastProgressStatus = msg.progress.status;

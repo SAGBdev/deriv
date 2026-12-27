@@ -5,8 +5,8 @@ import { resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { clearCanvasState } from '#lib/workspace/storage.ts';
 import { pasteTestImage } from '#lib/workspace/test-helpers.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
-import { resetSharedOcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
-import type { OnnxWorkerRequest, OnnxWorkerResponse } from '#lib/ocr/onnx.worker.ts';
+import { resetSharedOcrContext } from '#lib/ocr/runtime.svelte.ts';
+import type { OnnxWorkerRequest, OnnxWorkerResponse } from '#lib/ocr/onnx-protocol.ts';
 import '#lib/styles/index.css';
 import AppPage from '../../routes/+page.svelte';
 import SimplePage from '../../routes/simple/+page.svelte';
@@ -67,7 +67,7 @@ describe('shared ONNX worker lifecycle across /simple and /', () => {
 		localStorage.clear();
 		await clearCanvasState();
 		resetAnnouncer();
-		resetSharedOcrSettingsStore();
+		resetSharedOcrContext();
 		MockBrowserWorker.instances = [];
 		MockBrowserWorker.autoRespond = true;
 		Object.defineProperty(globalThis, 'Worker', {
@@ -78,7 +78,7 @@ describe('shared ONNX worker lifecycle across /simple and /', () => {
 	});
 
 	afterEach(() => {
-		resetSharedOcrSettingsStore();
+		resetSharedOcrContext();
 		Object.defineProperty(globalThis, 'Worker', {
 			value: originalWorker,
 			configurable: true,

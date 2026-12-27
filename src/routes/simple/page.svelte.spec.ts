@@ -6,10 +6,7 @@ import { resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { createFocusRegistry, FOCUS_REGISTRY_CONTEXT_KEY } from '#lib/a11y/focus-registry.ts';
 import LiveAnnouncer from '#lib/components/ui/LiveAnnouncer.svelte';
 import Toast from '#lib/components/ui/Toast.svelte';
-import {
-	getSharedOcrSettingsStore,
-	resetSharedOcrSettingsStore
-} from '#lib/ocr/settings.svelte.ts';
+import { getSharedOcrContext, resetSharedOcrContext } from '#lib/ocr/runtime.svelte.ts';
 import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
 import '#lib/styles/index.css';
 import { themeStore } from '#lib/theme.svelte.ts';
@@ -23,8 +20,8 @@ describe('simple +page.svelte', () => {
 		resetAnnouncer();
 		resetToast();
 		themeStore.reset();
-		resetSharedOcrSettingsStore();
-		getSharedOcrSettingsStore({
+		resetSharedOcrContext();
+		getSharedOcrContext({
 			providerLoaders: {
 				'onnx-worker': () => Promise.resolve(createFakeOcrProvider())
 			}

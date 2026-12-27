@@ -355,7 +355,7 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 			string,
 			ReadonlyArray<readonly [selector: string, token: string]>
 		> = {
-			'components/ocr/OcrSettingsPanel.svelte': [
+			'components/ocr/OnnxSettingsForm.svelte': [
 				['.model-radio-option', '--md-sys-color-outline'],
 				['.model-radio-option:hover:not(.active)', '--md-sys-color-outline-strong']
 			],
@@ -412,7 +412,7 @@ describe('color theory invariants (paper light + mid-dark graphite dark)', () =>
 
 		// Verify controls migrated to .ui-btn still carry the primitive class and don't downgrade borders
 		const migratedToUiBtn: Record<string, readonly string[]> = {
-			'components/ocr/OcrSettingsPanel.svelte': ['flush-cache-btn'],
+			'components/ocr/OnnxSettingsForm.svelte': ['flush-cache-btn'],
 			'components/ui/ConfirmDialog.svelte': ['confirm-cancel-btn'],
 			'components/workspace/CanvasItemTabBar.svelte': ['inline-done-btn'],
 			'components/workspace/CanvasStage.svelte': ['sample-dock-btn'],

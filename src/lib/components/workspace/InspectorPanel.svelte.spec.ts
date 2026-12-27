@@ -3,10 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { createFocusRegistry, FOCUS_REGISTRY_CONTEXT_KEY } from '#lib/a11y/focus-registry.ts';
 import { formatAllForLlm } from '#lib/latex/format.ts';
-import {
-	getSharedOcrSettingsStore,
-	resetSharedOcrSettingsStore
-} from '#lib/ocr/settings.svelte.ts';
+import { getSharedOcrContext, resetSharedOcrContext } from '#lib/ocr/runtime.svelte.ts';
 import '#lib/styles/index.css';
 import { resetToast, toastStore } from '#lib/ui/toast.svelte.ts';
 import { createTestCaptureGroup, createTestImage } from '#lib/workspace/test-helpers.ts';
@@ -46,7 +43,7 @@ function makeOpenCapture(id = 'cap-1'): CaptureGroup {
 describe('InspectorPanel', () => {
 	beforeEach(() => {
 		localStorage.clear();
-		resetSharedOcrSettingsStore();
+		resetSharedOcrContext();
 		resetToast();
 	});
 
@@ -54,11 +51,11 @@ describe('InspectorPanel', () => {
 		await page.viewport(1280, 800);
 		const onResize = vi.fn();
 		const controller = createMockController([makeOpenCapture()]);
-		const ocrSettings = getSharedOcrSettingsStore();
+		const ocr = getSharedOcrContext();
 
 		const view = await render(InspectorPanel, {
 			controller,
-			ocrSettings,
+			ocr,
 			settingsOpen: false,
 			width: 360,
 			onResize,
@@ -88,7 +85,7 @@ describe('InspectorPanel', () => {
 		onResize.mockClear();
 		await view.rerender({
 			controller,
-			ocrSettings,
+			ocr,
 			settingsOpen: false,
 			width: 560,
 			onResize,
@@ -106,7 +103,7 @@ describe('InspectorPanel', () => {
 		// At MIN_WIDTH (280): aria-disabled="true", not native disabled, retains focus, no-op on click
 		await view.rerender({
 			controller,
-			ocrSettings,
+			ocr,
 			settingsOpen: false,
 			width: 280,
 			onResize,
@@ -126,11 +123,11 @@ describe('InspectorPanel', () => {
 		await page.viewport(1280, 800);
 		const onResize = vi.fn();
 		const controller = createMockController();
-		const ocrSettings = getSharedOcrSettingsStore();
+		const ocr = getSharedOcrContext();
 
 		await render(InspectorPanel, {
 			controller,
-			ocrSettings,
+			ocr,
 			settingsOpen: true,
 			width: 360,
 			onResize,
@@ -154,11 +151,11 @@ describe('InspectorPanel', () => {
 	it('hides resize buttons on mobile viewports (< 48rem)', async () => {
 		await page.viewport(390, 844);
 		const controller = createMockController([makeOpenCapture()]);
-		const ocrSettings = getSharedOcrSettingsStore();
+		const ocr = getSharedOcrContext();
 
 		await render(InspectorPanel, {
 			controller,
-			ocrSettings,
+			ocr,
 			settingsOpen: false,
 			width: 360,
 			onResize: vi.fn(),
@@ -187,12 +184,12 @@ describe('InspectorPanel', () => {
 				openCaptureSet = new Set();
 			})
 		};
-		const ocrSettings = getSharedOcrSettingsStore();
+		const ocr = getSharedOcrContext();
 
 		await render(InspectorPanel, {
 			props: {
 				controller,
-				ocrSettings,
+				ocr,
 				settingsOpen: false,
 				width: 360,
 				onResize: vi.fn(),
@@ -244,12 +241,12 @@ describe('InspectorPanel', () => {
 					openCaptureSet = new Set();
 				})
 			};
-			const ocrSettings = getSharedOcrSettingsStore();
+			const ocr = getSharedOcrContext();
 
 			await render(InspectorPanel, {
 				props: {
 					controller,
-					ocrSettings,
+					ocr,
 					settingsOpen: false,
 					width: 360,
 					onResize: vi.fn(),
@@ -285,7 +282,7 @@ describe('InspectorPanel', () => {
 
 		await render(InspectorPanel, {
 			controller,
-			ocrSettings: getSharedOcrSettingsStore(),
+			ocr: getSharedOcrContext(),
 			settingsOpen: false,
 			width: 360,
 			onResize: vi.fn(),
@@ -314,7 +311,7 @@ describe('InspectorPanel', () => {
 
 		await render(InspectorPanel, {
 			controller,
-			ocrSettings: getSharedOcrSettingsStore(),
+			ocr: getSharedOcrContext(),
 			settingsOpen: false,
 			width: 360,
 			onResize: vi.fn(),
@@ -343,7 +340,7 @@ describe('InspectorPanel', () => {
 
 		await render(InspectorPanel, {
 			controller: captureController,
-			ocrSettings: getSharedOcrSettingsStore(),
+			ocr: getSharedOcrContext(),
 			settingsOpen: false,
 			width: 360,
 			onResize: vi.fn(),
@@ -364,12 +361,12 @@ describe('InspectorPanel', () => {
 		await page.viewport(1280, 800);
 		const img = createTestImage('img-1', 40, 60, { width: 200, height: 120 });
 		const controller = createMockController([], [img]);
-		const ocrSettings = getSharedOcrSettingsStore();
+		const ocr = getSharedOcrContext();
 
 		await render(InspectorPanel, {
 			props: {
 				controller,
-				ocrSettings,
+				ocr,
 				settingsOpen: false,
 				width: 360,
 				onResize: vi.fn(),
@@ -429,7 +426,7 @@ describe('InspectorPanel', () => {
 		await render(InspectorPanel, {
 			props: {
 				controller,
-				ocrSettings: getSharedOcrSettingsStore(),
+				ocr: getSharedOcrContext(),
 				settingsOpen: false,
 				width: 360,
 				onResize: vi.fn(),
@@ -505,7 +502,7 @@ describe('InspectorPanel', () => {
 			await render(InspectorPanel, {
 				props: {
 					controller,
-					ocrSettings: getSharedOcrSettingsStore(),
+					ocr: getSharedOcrContext(),
 					settingsOpen: false,
 					width: 360,
 					onResize: vi.fn(),
@@ -593,7 +590,7 @@ describe('InspectorPanel', () => {
 		await render(InspectorPanel, {
 			props: {
 				controller,
-				ocrSettings: getSharedOcrSettingsStore(),
+				ocr: getSharedOcrContext(),
 				settingsOpen: false,
 				width: 360,
 				onResize: vi.fn(),
@@ -643,7 +640,7 @@ describe('InspectorPanel', () => {
 
 		await render(InspectorPanel, {
 			controller,
-			ocrSettings: getSharedOcrSettingsStore(),
+			ocr: getSharedOcrContext(),
 			settingsOpen: false,
 			width: 280,
 			onResize: vi.fn(),

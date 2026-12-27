@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import OcrSettingsPanel from './OcrSettingsPanel.svelte';
+import { OnnxModelCacheStore } from '#lib/ocr/cache-store.svelte.ts';
 import { ONNX_MODEL_PRESETS } from '#lib/ocr/onnx.ts';
 import { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
 
@@ -21,10 +22,13 @@ describe('OcrSettingsPanel', () => {
 
 	it('displays the active window origin in Ollama CORS guidance instead of wildcard', async () => {
 		const settings = new OcrSettingsStore();
+		const cache = new OnnxModelCacheStore();
 		settings.setProviderId('ollama');
 
 		await render(OcrSettingsPanel, {
 			settings,
+			cache,
+			onFlushCache: vi.fn(),
 			onClose: vi.fn()
 		});
 
@@ -59,10 +63,14 @@ describe('OcrSettingsPanel', () => {
 		});
 
 		const settings = new OcrSettingsStore();
-		await settings.refreshCacheStatus();
+		const cache = new OnnxModelCacheStore();
+		await cache.refreshCacheStatus();
 
+		const onFlushCache = vi.fn();
 		await render(OcrSettingsPanel, {
 			settings,
+			cache,
+			onFlushCache,
 			onClose: vi.fn()
 		});
 
@@ -82,6 +90,8 @@ describe('OcrSettingsPanel', () => {
 			'#ocr-settings-panel button.flush-cache-btn'
 		);
 		expect(flushBtn?.disabled).toBe(false);
+		flushBtn?.click();
+		expect(onFlushCache).toHaveBeenCalledTimes(1);
 	});
 
 	it('falls back to preset.sizeHint on the cached badge when content-length is unavailable', async () => {
@@ -108,10 +118,13 @@ describe('OcrSettingsPanel', () => {
 		});
 
 		const settings = new OcrSettingsStore();
-		await settings.refreshCacheStatus();
+		const cache = new OnnxModelCacheStore();
+		await cache.refreshCacheStatus();
 
 		await render(OcrSettingsPanel, {
 			settings,
+			cache,
+			onFlushCache: vi.fn(),
 			onClose: vi.fn()
 		});
 
@@ -124,10 +137,13 @@ describe('OcrSettingsPanel', () => {
 
 	it('shows a heavy-model warning when TexTeller 3 fp16 is selected and hides it for lighter presets', async () => {
 		const settings = new OcrSettingsStore();
+		const cache = new OnnxModelCacheStore();
 		settings.setOnnxPresetId('texteller3');
 
 		await render(OcrSettingsPanel, {
 			settings,
+			cache,
+			onFlushCache: vi.fn(),
 			onClose: vi.fn()
 		});
 
@@ -146,9 +162,12 @@ describe('OcrSettingsPanel', () => {
 
 	it('renders the execution backend toggle and persists selection changes', async () => {
 		const settings = new OcrSettingsStore();
+		const cache = new OnnxModelCacheStore();
 
 		await render(OcrSettingsPanel, {
 			settings,
+			cache,
+			onFlushCache: vi.fn(),
 			onClose: vi.fn()
 		});
 
@@ -166,5 +185,35 @@ describe('OcrSettingsPanel', () => {
 
 		const reloaded = new OcrSettingsStore();
 		expect(reloaded.onnxDevicePreference).toBe('wasm');
+	});
+
+	it('switches BYOK vendors, updates API key placeholder, and clears the previous key', async () => {
+		const settings = new OcrSettingsStore();
+		const cache = new OnnxModelCacheStore();
+		settings.setProviderId('byok');
+		settings.setByokApiKey('AIza-test');
+
+		await render(OcrSettingsPanel, {
+			settings,
+			cache,
+			onFlushCache: vi.fn(),
+			onClose: vi.fn()
+		});
+
+		const vendorRadios = document.querySelectorAll<HTMLButtonElement>(
+			'#ocr-settings-panel [aria-labelledby="byok-vendor-label"] [role="radio"]'
+		);
+		expect(vendorRadios.length).toBe(2);
+		const keyInput = document.querySelector<HTMLInputElement>(
+			'#ocr-settings-panel input[type="password"]'
+		);
+		expect(keyInput?.placeholder).toBe('AIza…');
+
+		vendorRadios[1]?.click();
+		await vi.waitFor(() => {
+			expect(settings.byokVendor).toBe('openai');
+			expect(settings.byokApiKey).toBe('');
+			expect(keyInput?.placeholder).toBe('sk-…');
+		});
 	});
 });

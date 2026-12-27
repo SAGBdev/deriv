@@ -1,10 +1,7 @@
 import { page, userEvent } from 'vitest/browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import {
-	getSharedOcrSettingsStore,
-	resetSharedOcrSettingsStore
-} from '#lib/ocr/settings.svelte.ts';
+import { getSharedOcrContext, resetSharedOcrContext } from '#lib/ocr/runtime.svelte.ts';
 import { createFakeOcrProvider } from '#lib/ocr/test-helpers.ts';
 import { workspacePreferences } from '#lib/workspace/preferences.svelte.ts';
 import { clearCanvasState } from '#lib/workspace/storage.ts';
@@ -53,8 +50,8 @@ describe('Workspace keyboard accessibility', () => {
 		localStorage.clear();
 		workspacePreferences.clear();
 		await clearCanvasState();
-		resetSharedOcrSettingsStore();
-		getSharedOcrSettingsStore({
+		resetSharedOcrContext();
+		getSharedOcrContext({
 			providerLoaders: {
 				'onnx-worker': () => Promise.resolve(createFakeOcrProvider())
 			}

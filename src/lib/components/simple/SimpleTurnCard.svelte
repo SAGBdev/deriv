@@ -9,7 +9,7 @@
 	import OcrModelSelect from '#lib/components/ocr/OcrModelSelect.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import MathPreview from '#lib/components/ui/MathPreview.svelte';
-	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/settings.svelte.ts';
+	import { parseModelSelection, serializeModelSelection } from '#lib/ocr/selection.ts';
 	import type { OcrModelOption, OcrModelSelection } from '#lib/ocr/types.ts';
 	import type { SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
 

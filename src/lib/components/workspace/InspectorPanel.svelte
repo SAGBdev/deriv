@@ -19,7 +19,7 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { handleRovingKeydown } from '#lib/components/ui/roving.ts';
 	import { cleanLatexOutput } from '#lib/latex/format.ts';
-	import type { OcrSettingsStore } from '#lib/ocr/settings.svelte.ts';
+	import type { OcrContext } from '#lib/ocr/runtime.svelte.ts';
 	import { toastStore } from '#lib/ui/toast.svelte.ts';
 	import { createCapturePopoverActions, type InspectorController } from './contracts.ts';
 	import InspectorOutline from './InspectorOutline.svelte';
@@ -28,7 +28,7 @@
 
 	interface Props {
 		controller: InspectorController;
-		ocrSettings: OcrSettingsStore;
+		ocr: OcrContext;
 		settingsOpen: boolean;
 		singleKeyShortcuts?: boolean;
 		width: number;
@@ -40,7 +40,7 @@
 
 	let {
 		controller,
-		ocrSettings,
+		ocr,
 		settingsOpen,
 		singleKeyShortcuts = true,
 		width,
@@ -62,9 +62,9 @@
 	let allCopiedTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const ocrContext = $derived({
-		activeProviderLabel: ocrSettings.activeProviderLabel,
-		globalModelSummary: ocrSettings.activeModelSummary,
-		modelOptions: ocrSettings.modelOptions
+		activeProviderLabel: ocr.settings.activeProviderLabel,
+		globalModelSummary: ocr.settings.activeModelSummary,
+		modelOptions: ocr.modelOptions
 	});
 
 	const images = $derived(controller.images);
@@ -255,7 +255,9 @@
 				{#if ocrSettingsPanel.Component}
 					<WorkspaceSettingsView
 						panel={ocrSettingsPanel.Component}
-						{ocrSettings}
+						ocrSettings={ocr.settings}
+						ocrCache={ocr.cache}
+						onFlushCache={() => ocr.runtime.flushCache()}
 						{singleKeyShortcuts}
 						headerActions={resizeButtons}
 						onClose={onCloseSettings}
