@@ -4,7 +4,8 @@ import {
 	isImageSurfaceReady,
 	type DecodedImageSurface
 } from '#lib/canvas/export.ts';
-import type { Rect, Stroke } from '#lib/canvas/types.ts';
+import type { Point, Rect, Stroke } from '#lib/canvas/types.ts';
+import type { OcrModelSelection, OcrProgress } from '#lib/ocr/types.ts';
 import {
 	buildCopiedCaptureBundle,
 	collectCapturesForImages as collectCapturesForImagesPure,
@@ -20,6 +21,7 @@ import {
 	type CanvasImage,
 	type CaptureGroup,
 	type CopiedCaptureBundle,
+	type DragGroupItem,
 	type HistorySnapshot
 } from './types.ts';
 
@@ -30,7 +32,6 @@ export interface EntityDiff {
 
 export interface RestoreSnapshotResult {
 	snapshot: HistorySnapshot;
-	strokeDiff: EntityDiff;
 	imageDiff: EntityDiff;
 	prunedSelection: {
 		selectedCaptureIds: string[];
@@ -51,39 +52,15 @@ export interface PasteBundleResult {
 	captureGroups: CaptureGroup[];
 }
 
-export function diffStrokes(
-	prevStrokes: readonly Stroke[],
-	nextStrokes: readonly Stroke[]
-): EntityDiff {
-	const prevById: Record<string, Stroke | undefined> = {};
-	for (const stroke of prevStrokes) {
-		prevById[stroke.id] = stroke;
-	}
-	const nextIds: Record<string, true> = {};
-	const changedIds: string[] = [];
-	for (const stroke of nextStrokes) {
-		nextIds[stroke.id] = true;
-		const prev = prevById[stroke.id];
-		if (
-			!prev ||
-			prev.bounds.x !== stroke.bounds.x ||
-			prev.bounds.y !== stroke.bounds.y ||
-			prev.bounds.width !== stroke.bounds.width ||
-			prev.bounds.height !== stroke.bounds.height ||
-			prev.points.length !== stroke.points.length ||
-			prev.color !== stroke.color ||
-			prev.baseWidth !== stroke.baseWidth
-		) {
-			changedIds.push(stroke.id);
-		}
-	}
-	const removedIds: string[] = [];
-	for (const id of Object.keys(prevById)) {
-		if (!nextIds[id]) {
-			removedIds.push(id);
-		}
-	}
-	return { changedIds, removedIds };
+export interface DocumentDragSession {
+	readonly captureItems: readonly DragGroupItem[];
+	readonly imageItems: readonly DragGroupItem[];
+	readonly draggedImageIds: ReadonlySet<string>;
+	readonly origStrokes: readonly { stroke: Stroke; origPoints: Point[]; origBounds: Rect }[];
+	readonly draggedStrokeIds: ReadonlySet<string>;
+	offsetX: number;
+	offsetY: number;
+	undoTaken: boolean;
 }
 
 export function diffImages(
@@ -122,8 +99,8 @@ export class CanvasDocumentState {
 	strokeCount = $state(0);
 	undoCount = $state(0);
 	redoCount = $state(0);
-	images = $state<CanvasImage[]>([]);
-	captureGroups = $state<CaptureGroup[]>([]);
+	private _images = $state<CanvasImage[]>([]);
+	private _captureGroups = $state<CaptureGroup[]>([]);
 
 	// Plain non-reactive array for 60fps pointer drawing without Svelte proxy overhead
 	private _strokes: Stroke[] = [];
@@ -131,13 +108,25 @@ export class CanvasDocumentState {
 	private redoStack: HistorySnapshot[] = [];
 	private copiedCaptures: CopiedCaptureBundle | null = null;
 	private readonly imageBlobs: Record<string, Blob | undefined> = {};
-	baseSceneVersion = 0;
+	private _baseSceneVersion = 0;
 	strokesVersion = 0;
 
-	readonly captureById = $derived(new SvelteMap(this.captureGroups.map((g) => [g.id, g])));
+	readonly captureById = $derived(new SvelteMap(this._captureGroups.map((g) => [g.id, g])));
 	readonly hasContent = $derived(
-		this.strokeCount > 0 || this.captureGroups.length > 0 || this.images.length > 0
+		this.strokeCount > 0 || this._captureGroups.length > 0 || this._images.length > 0
 	);
+
+	get images(): readonly CanvasImage[] {
+		return this._images;
+	}
+
+	get captureGroups(): readonly CaptureGroup[] {
+		return this._captureGroups;
+	}
+
+	get baseSceneVersion(): number {
+		return this._baseSceneVersion;
+	}
 
 	get strokes(): Stroke[] {
 		return this._strokes;
@@ -148,7 +137,7 @@ export class CanvasDocumentState {
 		this.strokeCount = nextStrokes.length;
 		this.strokesVersion += 1;
 		if (bumpScene) {
-			this.baseSceneVersion += 1;
+			this._baseSceneVersion += 1;
 		}
 	}
 
@@ -172,7 +161,7 @@ export class CanvasDocumentState {
 		if (this._strokes.length !== prevLen) {
 			this.strokesVersion += 1;
 			if (bumpScene) {
-				this.baseSceneVersion += 1;
+				this._baseSceneVersion += 1;
 			}
 		}
 	}
@@ -188,7 +177,7 @@ export class CanvasDocumentState {
 		}
 		if (changed) {
 			this.strokesVersion += 1;
-			this.baseSceneVersion += 1;
+			this._baseSceneVersion += 1;
 		}
 	}
 
@@ -199,21 +188,17 @@ export class CanvasDocumentState {
 		if (removedIds.length > 0) {
 			this.strokesVersion += 1;
 			if (bumpScene) {
-				this.baseSceneVersion += 1;
+				this._baseSceneVersion += 1;
 			}
 		}
 		return removedIds;
 	}
 
-	bumpBaseSceneVersion(): void {
-		this.baseSceneVersion += 1;
-	}
-
 	createSnapshot(): HistorySnapshot {
 		return createSnapshotFromState({
 			strokes: this._strokes,
-			images: this.images,
-			captureGroups: this.captureGroups
+			images: this._images,
+			captureGroups: this._captureGroups
 		});
 	}
 
@@ -277,13 +262,12 @@ export class CanvasDocumentState {
 			selectedImageIds: readonly string[];
 		}
 	): RestoreSnapshotResult {
-		const strokeDiff = diffStrokes(this._strokes, snapshot.strokes);
-		const imageDiff = diffImages(this.images, snapshot.images);
+		const imageDiff = diffImages(this._images, snapshot.images);
 
 		this.setStrokes(snapshot.strokes, false);
-		this.images = snapshot.images;
-		this.baseSceneVersion += 1;
-		this.captureGroups = snapshot.captureGroups;
+		this._images = snapshot.images;
+		this._baseSceneVersion += 1;
+		this._captureGroups = snapshot.captureGroups;
 
 		const prunedSelection = pruneSelectionToSnapshot(
 			snapshot,
@@ -296,7 +280,6 @@ export class CanvasDocumentState {
 
 		return {
 			snapshot,
-			strokeDiff,
 			imageDiff,
 			prunedSelection
 		};
@@ -309,7 +292,7 @@ export class CanvasDocumentState {
 		captureGroups: CaptureGroup[];
 	}): void {
 		this.setStrokes(state.strokes, false);
-		this.images = state.images;
+		this._images = state.images;
 		for (const key of Object.keys(this.imageBlobs)) {
 			delete this.imageBlobs[key];
 		}
@@ -318,18 +301,18 @@ export class CanvasDocumentState {
 				this.imageBlobs[id] = blob;
 			}
 		}
-		this.baseSceneVersion += 1;
-		this.captureGroups = state.captureGroups;
+		this._baseSceneVersion += 1;
+		this._captureGroups = state.captureGroups;
 	}
 
 	addImage(image: CanvasImage): void {
-		this.images.push(image);
-		this.baseSceneVersion += 1;
+		this._images.push(image);
+		this._baseSceneVersion += 1;
 	}
 
 	addCaptureGroup(group: CaptureGroup): CaptureGroup {
-		this.captureGroups.push(group);
-		return this.captureGroups[this.captureGroups.length - 1];
+		this._captureGroups.push(group);
+		return this._captureGroups[this._captureGroups.length - 1];
 	}
 
 	updateCaptureLatex(id: string, latex: string): boolean {
@@ -339,10 +322,54 @@ export class CanvasDocumentState {
 		return true;
 	}
 
+	startCaptureOcr(id: string, modelLabel: string): CaptureGroup | undefined {
+		const group = this.captureById.get(id);
+		if (!group) return undefined;
+		group.isRecognizing = true;
+		group.ocrError = null;
+		group.ocrNote = null;
+		group.ocrProgress = null;
+		group.modelLabel = modelLabel;
+		return group;
+	}
+
+	setCaptureOcrProgress(id: string, progress: OcrProgress | null): boolean {
+		const group = this.captureById.get(id);
+		if (!group) return false;
+		group.ocrProgress = progress;
+		return true;
+	}
+
+	completeCaptureOcr(id: string, result: { latex: string; note?: string | null }): boolean {
+		const group = this.captureById.get(id);
+		if (!group) return false;
+		group.latex = result.latex;
+		group.ocrNote = result.note ?? null;
+		group.ocrProgress = null;
+		group.isRecognizing = false;
+		return true;
+	}
+
+	failCaptureOcr(id: string, errorMessage: string): boolean {
+		const group = this.captureById.get(id);
+		if (!group) return false;
+		group.ocrError = errorMessage;
+		group.ocrProgress = null;
+		group.isRecognizing = false;
+		return true;
+	}
+
+	setCaptureModelOverride(id: string, override: OcrModelSelection | null): boolean {
+		const group = this.captureById.get(id);
+		if (!group) return false;
+		group.modelOverride = override;
+		return true;
+	}
+
 	deleteCaptureGroup(id: string): boolean {
 		if (!this.captureById.has(id)) return false;
 		this.pushUndoSnapshot();
-		this.captureGroups = this.captureGroups.filter((g) => g.id !== id);
+		this._captureGroups = this._captureGroups.filter((g) => g.id !== id);
 		return true;
 	}
 
@@ -351,38 +378,220 @@ export class CanvasDocumentState {
 		direction: 'up' | 'down',
 		listedIds?: ReadonlySet<string>
 	): boolean {
-		const currentIndex = this.captureGroups.findIndex((g) => g.id === captureId);
+		const currentIndex = this._captureGroups.findIndex((g) => g.id === captureId);
 		if (currentIndex === -1) return false;
 		if (listedIds && !listedIds.has(captureId)) return false;
 
 		const step = direction === 'up' ? -1 : 1;
 		let targetIndex = currentIndex + step;
-		while (targetIndex >= 0 && targetIndex < this.captureGroups.length) {
-			if (!listedIds || listedIds.has(this.captureGroups[targetIndex].id)) {
+		while (targetIndex >= 0 && targetIndex < this._captureGroups.length) {
+			if (!listedIds || listedIds.has(this._captureGroups[targetIndex].id)) {
 				break;
 			}
 			targetIndex += step;
 		}
 
-		if (targetIndex < 0 || targetIndex >= this.captureGroups.length) {
+		if (targetIndex < 0 || targetIndex >= this._captureGroups.length) {
 			return false;
 		}
 
 		this.pushUndoSnapshot();
-		const next = [...this.captureGroups];
+		const next = [...this._captureGroups];
 		const temp = next[currentIndex];
 		next[currentIndex] = next[targetIndex];
 		next[targetIndex] = temp;
-		this.captureGroups = next;
+		this._captureGroups = next;
 		return true;
 	}
 
 	collectCapturesForImages(images: readonly CanvasImage[]): CaptureGroup[] {
-		return collectCapturesForImagesPure(images, this.captureGroups);
+		return collectCapturesForImagesPure(images, this._captureGroups);
 	}
 
 	collectStrokesForGroups(groups: readonly CaptureGroup[]): Stroke[] {
 		return collectStrokesForGroupsPure(groups, this._strokes);
+	}
+
+	private translateStroke(
+		stroke: Stroke,
+		dx: number,
+		dy: number,
+		origPoints: readonly Point[] = stroke.points,
+		origBounds: Rect = stroke.bounds
+	): Stroke {
+		return {
+			...stroke,
+			points: origPoints.map((p) => ({
+				x: p.x + dx,
+				y: p.y + dy,
+				pressure: p.pressure
+			})),
+			bounds: {
+				x: origBounds.x + dx,
+				y: origBounds.y + dy,
+				width: origBounds.width,
+				height: origBounds.height
+			}
+		};
+	}
+
+	private applyTranslation(params: {
+		captureItems: readonly DragGroupItem[];
+		imageItems: readonly DragGroupItem[];
+		strokeItems: readonly { stroke: Stroke; origPoints: readonly Point[]; origBounds: Rect }[];
+		dx: number;
+		dy: number;
+	}): { movedStrokeIds: string[]; movedCapturesCount: number; movedImagesCount: number } {
+		const { captureItems, imageItems, strokeItems, dx, dy } = params;
+		let movedCapturesCount = 0;
+		for (const item of captureItems) {
+			const group = this.captureById.get(item.id);
+			if (group) {
+				group.rect = {
+					x: item.origRect.x + dx,
+					y: item.origRect.y + dy,
+					width: item.origRect.width,
+					height: item.origRect.height
+				};
+				movedCapturesCount += 1;
+			}
+		}
+		let movedImagesCount = 0;
+		for (const item of imageItems) {
+			const image = this._images.find((img) => img.id === item.id);
+			if (image) {
+				image.rect = {
+					x: item.origRect.x + dx,
+					y: item.origRect.y + dy,
+					width: item.origRect.width,
+					height: item.origRect.height
+				};
+				movedImagesCount += 1;
+			}
+		}
+		const replacements: Record<string, Stroke | undefined> = {};
+		const movedStrokeIds: string[] = [];
+		for (const item of strokeItems) {
+			movedStrokeIds.push(item.stroke.id);
+			replacements[item.stroke.id] = this.translateStroke(
+				item.stroke,
+				dx,
+				dy,
+				item.origPoints,
+				item.origBounds
+			);
+		}
+		if (movedStrokeIds.length > 0) {
+			this.replaceStrokesById(replacements);
+		} else if (movedImagesCount > 0) {
+			this._baseSceneVersion += 1;
+		}
+		return { movedStrokeIds, movedCapturesCount, movedImagesCount };
+	}
+
+	createDragSession(params: {
+		groups: readonly CaptureGroup[];
+		images: readonly CanvasImage[];
+	}): DocumentDragSession {
+		const seenCaptureIds: Record<string, true> = {};
+		const movingGroups: CaptureGroup[] = [];
+		for (const g of params.groups) {
+			if (!seenCaptureIds[g.id]) {
+				seenCaptureIds[g.id] = true;
+				movingGroups.push(g);
+			}
+		}
+		for (const g of this.collectCapturesForImages(params.images)) {
+			if (!seenCaptureIds[g.id]) {
+				seenCaptureIds[g.id] = true;
+				movingGroups.push(g);
+			}
+		}
+
+		const captureItems: DragGroupItem[] = movingGroups.map((g) => ({
+			id: g.id,
+			origRect: { ...g.rect }
+		}));
+		const imageItems: DragGroupItem[] = params.images.map((img) => ({
+			id: img.id,
+			origRect: { ...img.rect }
+		}));
+		const draggedImageIds = new SvelteSet(imageItems.map((item) => item.id));
+		const origStrokes = this.collectStrokesForGroups(movingGroups).map((s) => ({
+			stroke: s,
+			origPoints: s.points.map((p) => ({ ...p })),
+			origBounds: { ...s.bounds }
+		}));
+		const draggedStrokeIds = new SvelteSet(origStrokes.map((item) => item.stroke.id));
+
+		return {
+			captureItems,
+			imageItems,
+			draggedImageIds,
+			origStrokes,
+			draggedStrokeIds,
+			offsetX: 0,
+			offsetY: 0,
+			undoTaken: false
+		};
+	}
+
+	previewGroupDrag(session: DocumentDragSession, dx: number, dy: number): void {
+		if (
+			!session.undoTaken &&
+			(session.origStrokes.length > 0 ||
+				session.imageItems.length > 0 ||
+				session.captureItems.length > 0)
+		) {
+			this.pushUndoSnapshot();
+			session.undoTaken = true;
+		}
+		for (const item of session.captureItems) {
+			const group = this.captureById.get(item.id);
+			if (group) {
+				group.rect = {
+					x: item.origRect.x + dx,
+					y: item.origRect.y + dy,
+					width: item.origRect.width,
+					height: item.origRect.height
+				};
+			}
+		}
+		session.offsetX = dx;
+		session.offsetY = dy;
+	}
+
+	commitGroupDrag(session: DocumentDragSession): boolean {
+		const hasEntities =
+			session.captureItems.length > 0 ||
+			session.imageItems.length > 0 ||
+			session.origStrokes.length > 0;
+		if (!hasEntities) return false;
+		if (session.offsetX !== 0 || session.offsetY !== 0) {
+			this.applyTranslation({
+				captureItems: session.captureItems,
+				imageItems: session.imageItems,
+				strokeItems: session.origStrokes,
+				dx: session.offsetX,
+				dy: session.offsetY
+			});
+		}
+		return true;
+	}
+
+	cancelGroupDrag(session: DocumentDragSession): void {
+		for (const item of session.captureItems) {
+			const group = this.captureById.get(item.id);
+			if (group) {
+				group.rect = { ...item.origRect };
+			}
+		}
+		session.offsetX = 0;
+		session.offsetY = 0;
+		if (session.undoTaken) {
+			this.popUndoSnapshot();
+			session.undoTaken = false;
+		}
 	}
 
 	nudgeCapture(
@@ -393,40 +602,23 @@ export class CanvasDocumentState {
 		moved: boolean;
 		movedStrokeIds: string[];
 	} {
-		const group = this.captureGroups.find((g) => g.id === id);
+		const group = this._captureGroups.find((g) => g.id === id);
 		if (!group || (worldDx === 0 && worldDy === 0)) {
 			return { moved: false, movedStrokeIds: [] };
 		}
 		this.pushUndoSnapshot();
 		const movingStrokes = this.collectStrokesForGroups([group]);
-		group.rect = {
-			x: group.rect.x + worldDx,
-			y: group.rect.y + worldDy,
-			width: group.rect.width,
-			height: group.rect.height
-		};
-		const replacements: Record<string, Stroke | undefined> = {};
-		const movedStrokeIds: string[] = [];
-		for (const stroke of movingStrokes) {
-			movedStrokeIds.push(stroke.id);
-			replacements[stroke.id] = {
-				...stroke,
-				points: stroke.points.map((p) => ({
-					x: p.x + worldDx,
-					y: p.y + worldDy,
-					pressure: p.pressure
-				})),
-				bounds: {
-					x: stroke.bounds.x + worldDx,
-					y: stroke.bounds.y + worldDy,
-					width: stroke.bounds.width,
-					height: stroke.bounds.height
-				}
-			};
-		}
-		if (movedStrokeIds.length > 0) {
-			this.replaceStrokesById(replacements);
-		}
+		const { movedStrokeIds } = this.applyTranslation({
+			captureItems: [{ id: group.id, origRect: { ...group.rect } }],
+			imageItems: [],
+			strokeItems: movingStrokes.map((s) => ({
+				stroke: s,
+				origPoints: s.points,
+				origBounds: s.bounds
+			})),
+			dx: worldDx,
+			dy: worldDy
+		});
 		return { moved: true, movedStrokeIds };
 	}
 
@@ -439,51 +631,24 @@ export class CanvasDocumentState {
 		movedStrokeIds: string[];
 		movedCapturesCount: number;
 	} {
-		const image = this.images.find((img) => img.id === id);
+		const image = this._images.find((img) => img.id === id);
 		if (!image || (worldDx === 0 && worldDy === 0)) {
 			return { moved: false, movedStrokeIds: [], movedCapturesCount: 0 };
 		}
 		this.pushUndoSnapshot();
 		const attachedCaptures = this.collectCapturesForImages([image]);
 		const movingStrokes = this.collectStrokesForGroups(attachedCaptures);
-		image.rect = {
-			x: image.rect.x + worldDx,
-			y: image.rect.y + worldDy,
-			width: image.rect.width,
-			height: image.rect.height
-		};
-		for (const group of attachedCaptures) {
-			group.rect = {
-				x: group.rect.x + worldDx,
-				y: group.rect.y + worldDy,
-				width: group.rect.width,
-				height: group.rect.height
-			};
-		}
-		const replacements: Record<string, Stroke | undefined> = {};
-		const movedStrokeIds: string[] = [];
-		for (const stroke of movingStrokes) {
-			movedStrokeIds.push(stroke.id);
-			replacements[stroke.id] = {
-				...stroke,
-				points: stroke.points.map((p) => ({
-					x: p.x + worldDx,
-					y: p.y + worldDy,
-					pressure: p.pressure
-				})),
-				bounds: {
-					x: stroke.bounds.x + worldDx,
-					y: stroke.bounds.y + worldDy,
-					width: stroke.bounds.width,
-					height: stroke.bounds.height
-				}
-			};
-		}
-		if (movedStrokeIds.length > 0) {
-			this.replaceStrokesById(replacements);
-		} else {
-			this.baseSceneVersion += 1;
-		}
+		const { movedStrokeIds } = this.applyTranslation({
+			captureItems: attachedCaptures.map((g) => ({ id: g.id, origRect: { ...g.rect } })),
+			imageItems: [{ id: image.id, origRect: { ...image.rect } }],
+			strokeItems: movingStrokes.map((s) => ({
+				stroke: s,
+				origPoints: s.points,
+				origBounds: s.bounds
+			})),
+			dx: worldDx,
+			dy: worldDy
+		});
 		return { moved: true, movedStrokeIds, movedCapturesCount: attachedCaptures.length };
 	}
 
@@ -491,7 +656,7 @@ export class CanvasDocumentState {
 		selectedCaptureIds: readonly string[];
 		selectedImageSet: ReadonlySet<string>;
 	}): DeleteSelectionResult | null {
-		const selectedImages = this.images.filter((img) => params.selectedImageSet.has(img.id));
+		const selectedImages = this._images.filter((img) => params.selectedImageSet.has(img.id));
 		const attachedCaptures = this.collectCapturesForImages(selectedImages);
 		const deletedCaptureIds: Record<string, true> = {};
 		for (const id of params.selectedCaptureIds) {
@@ -500,7 +665,7 @@ export class CanvasDocumentState {
 		for (const g of attachedCaptures) {
 			deletedCaptureIds[g.id] = true;
 		}
-		const selectedCaptures = this.captureGroups.filter((g) => deletedCaptureIds[g.id]);
+		const selectedCaptures = this._captureGroups.filter((g) => deletedCaptureIds[g.id]);
 		if (selectedCaptures.length === 0 && selectedImages.length === 0) {
 			return null;
 		}
@@ -515,10 +680,10 @@ export class CanvasDocumentState {
 			}
 			this.removeStrokesByIds(removeStrokeIds, false);
 		}
-		this.captureGroups = this.captureGroups.filter((g) => !deletedCaptureIds[g.id]);
-		this.images = this.images.filter((img) => !params.selectedImageSet.has(img.id));
+		this._captureGroups = this._captureGroups.filter((g) => !deletedCaptureIds[g.id]);
+		this._images = this._images.filter((img) => !params.selectedImageSet.has(img.id));
 		if (removeStrokes.length > 0 || selectedImages.length > 0) {
-			this.baseSceneVersion += 1;
+			this._baseSceneVersion += 1;
 		}
 
 		return {
@@ -540,11 +705,11 @@ export class CanvasDocumentState {
 			}
 		}
 		this.appendStrokes(pasted.strokes);
-		this.images.push(...pasted.images);
+		this._images.push(...pasted.images);
 		if (pasted.images.length > 0) {
-			this.baseSceneVersion += 1;
+			this._baseSceneVersion += 1;
 		}
-		this.captureGroups.push(...pasted.captureGroups);
+		this._captureGroups.push(...pasted.captureGroups);
 		return pasted;
 	}
 
@@ -563,7 +728,7 @@ export class CanvasDocumentState {
 	}
 
 	getPlacementObstacleRects(): Rect[] {
-		return [...this.images.map((i) => i.rect), ...this.captureGroups.map((g) => g.rect)];
+		return [...this._images.map((i) => i.rect), ...this._captureGroups.map((g) => g.rect)];
 	}
 
 	copySelection(params: {
@@ -571,9 +736,9 @@ export class CanvasDocumentState {
 		selectedCaptureIds: readonly string[];
 	}): boolean {
 		const bundle = buildCopiedCaptureBundle({
-			images: this.images,
+			images: this._images,
 			selectedImageIds: params.selectedImageSet,
-			captureGroups: this.captureGroups,
+			captureGroups: this._captureGroups,
 			selectedCaptureIds: params.selectedCaptureIds,
 			strokes: this._strokes
 		});
@@ -616,8 +781,8 @@ export class CanvasDocumentState {
 	getAllContentRects(): Rect[] {
 		return [
 			...this._strokes.map((s) => s.bounds),
-			...this.images.map((i) => i.rect),
-			...this.captureGroups.map((g) => g.rect)
+			...this._images.map((i) => i.rect),
+			...this._captureGroups.map((g) => g.rect)
 		];
 	}
 
@@ -630,7 +795,7 @@ export class CanvasDocumentState {
 	}
 
 	hasImageReference(imageId: string): boolean {
-		if (this.images.some((img) => img.id === imageId)) return true;
+		if (this._images.some((img) => img.id === imageId)) return true;
 		for (const snap of this.undoStack) {
 			if (snap.images.some((img) => img.id === imageId)) return true;
 		}
@@ -644,7 +809,7 @@ export class CanvasDocumentState {
 	}
 
 	setImageBlobIfReferenced(imageId: string, blob: Blob): 'live' | 'referenced' | 'none' {
-		if (this.images.some((img) => img.id === imageId)) {
+		if (this._images.some((img) => img.id === imageId)) {
 			this.imageBlobs[imageId] = blob;
 			return 'live';
 		}
@@ -657,7 +822,7 @@ export class CanvasDocumentState {
 
 	evictUnusedImageBlobs(): void {
 		const referenced: Record<string, true> = {};
-		for (const img of this.images) referenced[img.id] = true;
+		for (const img of this._images) referenced[img.id] = true;
 		for (const snap of this.undoStack) {
 			for (const img of snap.images) referenced[img.id] = true;
 		}
@@ -682,7 +847,7 @@ export class CanvasDocumentState {
 		}
 		let attached = false;
 		let attachedInLive = false;
-		for (const img of this.images) {
+		for (const img of this._images) {
 			if (img.id === imageId && !isImageSurfaceReady(img.canvas)) {
 				img.canvas = surface;
 				attached = true;
@@ -714,15 +879,15 @@ export class CanvasDocumentState {
 			}
 		}
 		if (attachedInLive) {
-			this.images = [...this.images];
-			this.baseSceneVersion += 1;
+			this._images = [...this._images];
+			this._baseSceneVersion += 1;
 		}
 		return attached;
 	}
 
 	private collectReferencedSurfaces(): Set<DecodedImageSurface> {
 		const referenced = new SvelteSet<DecodedImageSurface>();
-		for (const img of this.images) {
+		for (const img of this._images) {
 			if (img.canvas) referenced.add(img.canvas);
 		}
 		for (const snap of this.undoStack) {
@@ -764,10 +929,10 @@ export class CanvasDocumentState {
 	clearDocument(clearHistory: boolean): { removedStrokeIds: string[]; removedImageIds: string[] } {
 		const candidateSurfaces = clearHistory ? Array.from(this.collectReferencedSurfaces()) : [];
 		const removedStrokeIds = this.clearStrokes(false);
-		const removedImageIds = this.images.map((img) => img.id);
-		this.images = [];
-		this.baseSceneVersion += 1;
-		this.captureGroups = [];
+		const removedImageIds = this._images.map((img) => img.id);
+		this._images = [];
+		this._baseSceneVersion += 1;
+		this._captureGroups = [];
 		if (clearHistory) {
 			this.undoStack = [];
 			this.redoStack = [];

@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MAX_CAMERA_ZOOM, MIN_CAMERA_ZOOM } from '#lib/canvas/camera.ts';
 import {
 	clearZoomAnnounceTimer,
 	fitAllContent,
 	focusCapture,
 	handleWheel,
-	MAX_CAMERA_ZOOM,
-	MIN_CAMERA_ZOOM,
 	panBy,
 	zoomIn,
 	zoomOut,
@@ -92,11 +91,13 @@ describe('canvas-camera-controller', () => {
 		expect(spies.announce).toHaveBeenCalledWith('Canvas view reset to 100%.');
 
 		const g1 = createTestCaptureGroup('g1', 0, 0);
-		doc.captureGroups = [g1];
+		doc.addCaptureGroup(g1);
+		state.setHiddenCaptureIds(['g1']);
 
 		focusCapture(runtime, 'g1');
 		expect(state.selectedCaptureIds).toEqual(['g1']);
 		expect(state.openCaptureSet.has('g1')).toBe(true);
+		expect(state.getHiddenCaptureIds()).toEqual([]);
 		expect(state.camera).toEqual({ x: 10, y: 20, zoom: 1.5 });
 	});
 });

@@ -16,16 +16,29 @@ function createHarness(hasCopiedCaptures = false) {
 	});
 	base.state.setCamera({ x: 10, y: 20, zoom: 2 });
 	vi.spyOn(base.doc, 'hasCopiedCaptures').mockReturnValue(hasCopiedCaptures);
-	const addCanvasImage = vi.fn(() => Promise.resolve());
-	const pasteCopiedCaptures = vi.fn();
+	const fakeCanvas = { width: 120, height: 80 } as unknown as HTMLCanvasElement;
+	const decodeImage = vi.fn(() => Promise.resolve(fakeCanvas));
+	const persistImage = vi.fn();
+	const persistImages = vi.fn();
+	const compressImageInBackground = vi.fn();
 
 	const mediaRuntime: MediaIngestionRuntime = {
 		...base.runtime,
-		addCanvasImage,
-		pasteCopiedCaptures
+		persistence: {
+			schedulePersist: base.spies.schedulePersist,
+			persistImage,
+			persistImages,
+			decodeImage,
+			compressImageInBackground
+		}
 	};
 
-	return { state: base.state, mediaRuntime, spies: { addCanvasImage, pasteCopiedCaptures } };
+	return {
+		doc: base.doc,
+		state: base.state,
+		mediaRuntime,
+		spies: { decodeImage, persistImage, persistImages, compressImageInBackground }
+	};
 }
 
 describe('canvas-media-ingestion', () => {
@@ -78,9 +91,16 @@ describe('canvas-media-ingestion', () => {
 		expect(hasImageTransfer(null)).toBe(false);
 	});
 
-	it('pastes clipboard image files or falls back to copied captures', () => {
+	it('pastes clipboard image files or falls back to copied captures', async () => {
 		const imageFile = { type: 'image/png', name: 'clip.png' } as unknown as File;
-		const { mediaRuntime, spies } = createHarness(true);
+		const { doc, mediaRuntime, spies } = createHarness(true);
+		const pasteSpy = vi.spyOn(doc, 'pasteCopiedCaptures').mockReturnValue(null);
+		vi.spyOn(doc, 'getCopiedCaptureBounds').mockReturnValue({
+			x: 0,
+			y: 0,
+			width: 100,
+			height: 60
+		});
 		const preventDefault = vi.fn();
 
 		handlePaste(mediaRuntime, {
@@ -92,9 +112,11 @@ describe('canvas-media-ingestion', () => {
 			preventDefault
 		} as unknown as ClipboardEvent);
 
+		await Promise.resolve();
 		expect(preventDefault).toHaveBeenCalledTimes(1);
-		expect(spies.addCanvasImage).toHaveBeenCalledWith(imageFile);
-		expect(spies.pasteCopiedCaptures).not.toHaveBeenCalled();
+		expect(spies.decodeImage).toHaveBeenCalledWith(imageFile);
+		expect(doc.images).toHaveLength(1);
+		expect(pasteSpy).not.toHaveBeenCalled();
 
 		handlePaste(mediaRuntime, {
 			target: null,
@@ -102,12 +124,12 @@ describe('canvas-media-ingestion', () => {
 			preventDefault
 		} as unknown as ClipboardEvent);
 
-		expect(spies.pasteCopiedCaptures).toHaveBeenCalledTimes(1);
+		expect(pasteSpy).toHaveBeenCalledTimes(1);
 	});
 
-	it('tracks drag-over state and projects dropped image coordinates into world space', () => {
+	it('tracks drag-over state and projects dropped image coordinates into world space', async () => {
 		const imageFile = { type: 'image/webp', name: 'drop.webp' } as unknown as File;
-		const { state, mediaRuntime, spies } = createHarness();
+		const { doc, state, mediaRuntime, spies } = createHarness();
 		const dragOverEvent = {
 			dataTransfer: {
 				items: [{ kind: 'file', type: 'image/webp', getAsFile: () => imageFile }],
@@ -139,9 +161,13 @@ describe('canvas-media-ingestion', () => {
 		} as unknown as DragEvent;
 
 		handleDrop(mediaRuntime, dropEvent);
+		await Promise.resolve();
 		expect(state.isDragOver).toBe(false);
 		expect(dropPreventDefault).toHaveBeenCalledTimes(1);
+		expect(spies.decodeImage).toHaveBeenCalledWith(imageFile);
 		// sx = 200 - 100 = 100, sy = 150 - 50 = 100; world = (10 + 100/2, 20 + 100/2) = (60, 70)
-		expect(spies.addCanvasImage).toHaveBeenCalledWith(imageFile, { x: 60, y: 70 });
+		expect(doc.images).toHaveLength(1);
+		expect(doc.images[0].rect.x).toBe(60 - doc.images[0].rect.width / 2);
+		expect(doc.images[0].rect.y).toBe(70 - doc.images[0].rect.height / 2);
 	});
 });

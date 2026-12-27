@@ -76,7 +76,7 @@ describe('CanvasController drag commit', () => {
 		const g1 = makeGroup('g1', 100, 100);
 		const insideStroke = makeStroke('s1', 110, 110);
 		const outsideStroke = makeStroke('s2', 400, 400);
-		doc.captureGroups = [g1];
+		doc.addCaptureGroup(g1);
 		doc.setStrokes([insideStroke, outsideStroke], false);
 
 		const origFirstX = insideStroke.points[0].x;
@@ -338,7 +338,7 @@ describe('CanvasController state-drift regressions', () => {
 		const doc = getDoc(controller);
 		const { cleanup } = attachTestCanvas(controller);
 		try {
-			doc.captureGroups = [makeGroup('g1', 100, 100)];
+			doc.addCaptureGroup(makeGroup('g1', 100, 100));
 			controller.setMode('select');
 			controller.handlePointerMove(
 				new PointerEvent('pointermove', { clientX: 120, clientY: 120, pointerId: 1 })
@@ -348,7 +348,7 @@ describe('CanvasController state-drift regressions', () => {
 			controller.clearCanvas();
 			expect(controller.hasHoverTarget).toBe(false);
 
-			doc.captureGroups = [makeGroup('g2', 100, 100)];
+			doc.addCaptureGroup(makeGroup('g2', 100, 100));
 			controller.handlePointerMove(
 				new PointerEvent('pointermove', { clientX: 120, clientY: 120, pointerId: 1 })
 			);
@@ -369,7 +369,7 @@ describe('CanvasController state-drift regressions', () => {
 		const controller = makeController({ writeClipboardText });
 		const doc = getDoc(controller);
 		try {
-			doc.captureGroups = [makeGroup('g1', 100, 100)];
+			doc.addCaptureGroup(makeGroup('g1', 100, 100));
 
 			await controller.copyForLlm(controller.captureGroups[0]);
 			expect(controller.copiedCaptureId).toBe('g1');
@@ -444,7 +444,7 @@ describe('CanvasController state-drift regressions', () => {
 		const doc = getDoc(controller);
 		const announceSpy = vi.spyOn(controller, 'announce');
 		try {
-			doc.captureGroups = [makeGroup('g1', 100, 100)];
+			doc.addCaptureGroup(makeGroup('g1', 100, 100));
 
 			await controller.copyForLlm(controller.captureGroups[0]);
 			expect(announceSpy).toHaveBeenCalledWith('Could not copy to clipboard.');
@@ -464,13 +464,17 @@ describe('CanvasController state-drift regressions', () => {
 		const controller = makeController({ writeClipboardText });
 		const doc = getDoc(controller);
 		try {
-			doc.captureGroups = [
-				createTestCaptureGroup('g1', 0, 0, { latex: 'a = 1' }),
-				createTestCaptureGroup('hidden', 100, 0, { latex: 'h = 0' }),
-				createTestCaptureGroup('g2', 200, 0, { latex: 'b = 2' }),
-				createTestCaptureGroup('err', 300, 0, { latex: 'e = 3', ocrError: 'fail' }),
-				createTestCaptureGroup('busy', 400, 0, { latex: 'p = 4', isRecognizing: true })
-			];
+			doc.applyRestoredState({
+				strokes: [],
+				images: [],
+				captureGroups: [
+					createTestCaptureGroup('g1', 0, 0, { latex: 'a = 1' }),
+					createTestCaptureGroup('hidden', 100, 0, { latex: 'h = 0' }),
+					createTestCaptureGroup('g2', 200, 0, { latex: 'b = 2' }),
+					createTestCaptureGroup('err', 300, 0, { latex: 'e = 3', ocrError: 'fail' }),
+					createTestCaptureGroup('busy', 400, 0, { latex: 'p = 4', isRecognizing: true })
+				]
+			});
 			controller.toggleCapturePopover('g1');
 			controller.toggleCapturePopover('g2');
 			controller.toggleCapturePopover('err');
@@ -505,7 +509,8 @@ describe('CanvasController pointer cancellation (WCAG 2.5.2)', () => {
 		try {
 			const g1 = makeGroup('g1', 100, 100);
 			const g2 = makeGroup('g2', 300, 100);
-			doc.captureGroups = [g1, g2];
+			doc.addCaptureGroup(g1);
+			doc.addCaptureGroup(g2);
 			controller.setMode('select');
 			controller.selectCapture('g1');
 

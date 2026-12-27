@@ -1,10 +1,9 @@
-import { zoomAtPoint } from '#lib/canvas/camera.ts';
+import { MAX_CAMERA_ZOOM, MIN_CAMERA_ZOOM, zoomAtPoint } from '#lib/canvas/camera.ts';
 import type { Camera } from '#lib/canvas/types.ts';
+import { focusCaptureSelection, focusImageSelection } from './canvas-selection-modes.ts';
 import { getViewportCenter } from './canvas-viewport-adapter.ts';
 import type { WorkspaceRuntime } from './workspace-runtime.ts';
 
-export const MIN_CAMERA_ZOOM = 0.1;
-export const MAX_CAMERA_ZOOM = 8;
 const ZOOM_IN_STEP = 1.25;
 const ZOOM_OUT_STEP = 0.8;
 const ZOOM_ANNOUNCE_DEBOUNCE_MS = 150;
@@ -96,8 +95,7 @@ export function focusCapture(rt: CameraRuntime, id: string): void {
 	const group = rt.doc.captureById.get(id);
 	const fitted = group ? rt.viewport.fitRects([group.rect]) : null;
 	if (!group || !fitted) return;
-	rt.state.selectSingleCapture(group.id);
-	rt.state.openCapture(group.id);
+	focusCaptureSelection(rt, group.id);
 	setCamera(rt, fitted);
 }
 
@@ -105,7 +103,7 @@ export function focusImage(rt: CameraRuntime, id: string): void {
 	const image = rt.doc.images.find((img) => img.id === id);
 	const fitted = image ? rt.viewport.fitRects([image.rect]) : null;
 	if (!image || !fitted) return;
-	rt.state.selectSingleImage(image.id);
+	focusImageSelection(rt, image.id);
 	setCamera(rt, fitted);
 }
 
@@ -116,5 +114,5 @@ export function handleWheel(rt: CameraRuntime, e: WheelEvent): void {
 	const sx = e.clientX - rect.left;
 	const sy = e.clientY - rect.top;
 	const zoomFactor = Math.exp(-e.deltaY * 0.0015);
-	setCamera(rt, zoomAtPoint(rt.state.camera, sx, sy, zoomFactor));
+	setCamera(rt, zoomAtPoint(rt.state.camera, sx, sy, zoomFactor, MIN_CAMERA_ZOOM, MAX_CAMERA_ZOOM));
 }

@@ -252,3 +252,42 @@ describe('/simple isolation boundaries', () => {
 		}
 	});
 });
+
+describe('workspace layer boundaries', () => {
+	const stateModules = [
+		path.join(SRC_LIB_DIR, 'workspace/canvas-ui-state.svelte.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-document-state.svelte.ts')
+	];
+	const controllerModules = new Set([
+		path.join(SRC_LIB_DIR, 'workspace/canvas-controller.svelte.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-camera-controller.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-draft-capture.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-input-state-machine.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-keyboard-router.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-media-ingestion.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-ocr-runner.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-persistence-manager.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-selection-modes.ts'),
+		path.join(SRC_LIB_DIR, 'workspace/canvas-viewport-adapter.ts')
+	]);
+
+	it('forbids workspace state modules from importing workspace controller modules', () => {
+		const importRegex =
+			/(?:^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\))/gm;
+
+		for (const file of stateModules) {
+			const relPath = path.relative(REPO_ROOT, file);
+			const source = stripComments(readFileSync(file, 'utf8'));
+			for (const match of source.matchAll(importRegex)) {
+				const specifier = match[1] ?? match[2];
+				if (!specifier) continue;
+				const resolved = resolveInternalImport(file, specifier);
+				if (!resolved) continue;
+				expect(
+					controllerModules.has(resolved),
+					`${relPath} must not import controller module ${path.relative(REPO_ROOT, resolved)}`
+				).toBe(false);
+			}
+		}
+	});
+});

@@ -121,14 +121,12 @@ describe('CanvasInputStateMachine', () => {
 	it('selects and drags capture groups and images through the shared drag setup with flushSync', () => {
 		const { doc, state, input, spies } = createHarness();
 		const g1 = makeGroup('g1', 50, 50);
-		doc.captureGroups = [g1];
-		doc.images = [
-			{
-				id: 'img-1',
-				rect: { x: 250, y: 50, width: 100, height: 80 },
-				canvas: {} as HTMLCanvasElement
-			}
-		];
+		doc.addCaptureGroup(g1);
+		doc.addImage({
+			id: 'img-1',
+			rect: { x: 250, y: 50, width: 100, height: 80 },
+			canvas: {} as HTMLCanvasElement
+		});
 		state.setMode('select');
 
 		input.handlePointerDown(makePointerEvent('pointerdown', { clientX: 80, clientY: 80 }));
@@ -153,7 +151,7 @@ describe('CanvasInputStateMachine', () => {
 	it('cancels handle drag cleanly via cancelActiveGesture', () => {
 		const { doc, input } = createHarness();
 		const g1 = makeGroup('g1', 100, 100);
-		doc.captureGroups = [g1];
+		doc.addCaptureGroup(g1);
 
 		input.startHandleDrag(makePointerEvent('pointerdown', { clientX: 100, clientY: 100 }), g1);
 		input.moveHandleDrag(makePointerEvent('pointermove', { clientX: 160, clientY: 140 }));
@@ -167,13 +165,11 @@ describe('CanvasInputStateMachine', () => {
 
 	it('defers image.rect mutations and baseSceneVersion bumps until finishPointer and exposes draggedImageOffset', () => {
 		const { doc, state, input, spies } = createHarness();
-		doc.images = [
-			{
-				id: 'img-1',
-				rect: { x: 100, y: 80, width: 120, height: 90 },
-				canvas: {} as HTMLCanvasElement
-			}
-		];
+		doc.addImage({
+			id: 'img-1',
+			rect: { x: 100, y: 80, width: 120, height: 90 },
+			canvas: {} as HTMLCanvasElement
+		});
 		state.setMode('select');
 		const initialVersion = doc.baseSceneVersion;
 
@@ -207,13 +203,11 @@ describe('CanvasInputStateMachine', () => {
 
 	it('cancels an active image drag without mutating image.rect or bumping baseSceneVersion', () => {
 		const { doc, state, input } = createHarness();
-		doc.images = [
-			{
-				id: 'img-1',
-				rect: { x: 100, y: 80, width: 120, height: 90 },
-				canvas: {} as HTMLCanvasElement
-			}
-		];
+		doc.addImage({
+			id: 'img-1',
+			rect: { x: 100, y: 80, width: 120, height: 90 },
+			canvas: {} as HTMLCanvasElement
+		});
 		state.setMode('select');
 		const initialVersion = doc.baseSceneVersion;
 
@@ -351,7 +345,7 @@ describe('CanvasInputStateMachine', () => {
 		const canvas = createCaptureMock();
 		const { doc, state, input } = createHarness({ canvas: canvas as unknown as Element });
 		const g1 = makeGroup('g1', 50, 50);
-		doc.captureGroups = [g1];
+		doc.addCaptureGroup(g1);
 
 		input.startHandleDrag(
 			makePointerEvent('pointerdown', { pointerId: 2, clientX: 60, clientY: 60 }),
@@ -387,7 +381,7 @@ describe('CanvasInputStateMachine', () => {
 				canvasRect: { left: 40, top: 20, width: 800, height: 600 }
 			});
 			const g1 = makeGroup('g1', 100, 100);
-			doc.captureGroups = [g1];
+			doc.addCaptureGroup(g1);
 			state.setCamera({ x: 50, y: 25, zoom: 2 });
 
 			const dragHandle = new FakeHTMLElement();
@@ -416,7 +410,7 @@ describe('CanvasInputStateMachine', () => {
 	it('ignores micro-jitter before the deadzone and records undo when dragging an empty capture', () => {
 		const { doc, input } = createHarness();
 		const g1 = makeGroup('g1', 100, 100);
-		doc.captureGroups = [g1];
+		doc.addCaptureGroup(g1);
 
 		input.startHandleDrag(makePointerEvent('pointerdown', { clientX: 120, clientY: 120 }), g1);
 		input.moveHandleDrag(makePointerEvent('pointermove', { clientX: 121, clientY: 120 }));
@@ -438,14 +432,13 @@ describe('CanvasInputStateMachine', () => {
 		const { doc, state, input } = createHarness();
 		const g1 = makeGroup('g1', 50, 50);
 		const g2 = makeGroup('g2', 250, 50);
-		doc.captureGroups = [g1, g2];
-		doc.images = [
-			{
-				id: 'img-1',
-				rect: { x: 50, y: 200, width: 100, height: 80 },
-				canvas: {} as HTMLCanvasElement
-			}
-		];
+		doc.addCaptureGroup(g1);
+		doc.addCaptureGroup(g2);
+		doc.addImage({
+			id: 'img-1',
+			rect: { x: 50, y: 200, width: 100, height: 80 },
+			canvas: {} as HTMLCanvasElement
+		});
 
 		// Empty canvas press in select mode: drag away or pointercancel preserves selection; tap clears
 		state.setMode('select');

@@ -1,5 +1,8 @@
 import type { Camera, Rect } from './types';
 
+export const MIN_CAMERA_ZOOM = 0.1;
+export const MAX_CAMERA_ZOOM = 8;
+
 export function screenToWorld(sx: number, sy: number, camera: Camera): { x: number; y: number } {
 	return {
 		x: sx / camera.zoom + camera.x,
@@ -19,8 +22,8 @@ export function zoomAtPoint(
 	screenX: number,
 	screenY: number,
 	zoomFactor: number,
-	minZoom = 0.1,
-	maxZoom = 8
+	minZoom = MIN_CAMERA_ZOOM,
+	maxZoom = MAX_CAMERA_ZOOM
 ): Camera {
 	const nextZoom = Math.min(maxZoom, Math.max(minZoom, camera.zoom * zoomFactor));
 	if (nextZoom === camera.zoom) return camera;

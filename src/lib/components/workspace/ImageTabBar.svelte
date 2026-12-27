@@ -8,7 +8,7 @@
 	import type { ImageTabBarActions, ImageTabBarState } from './contracts.ts';
 
 	interface Props {
-		images: CanvasImage[];
+		images: readonly CanvasImage[];
 		camera: Camera;
 		state: ImageTabBarState;
 		actions: ImageTabBarActions;

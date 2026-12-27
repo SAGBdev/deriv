@@ -17,6 +17,18 @@ export function selectImage(rt: SelectionModesRuntime, id: string): void {
 	rt.viewport.scheduleRender();
 }
 
+export function focusCaptureSelection(rt: SelectionModesRuntime, id: string): void {
+	if (!rt.doc.captureGroups.some((g) => g.id === id)) return;
+	rt.state.selectSingleCapture(id);
+	rt.state.clearHiddenCaptureIds();
+	rt.state.openCapture(id);
+}
+
+export function focusImageSelection(rt: SelectionModesRuntime, id: string): void {
+	if (!rt.doc.images.some((img) => img.id === id)) return;
+	rt.state.selectSingleImage(id);
+}
+
 export function exitMoveMode(rt: SelectionModesRuntime, announceExit = true): void {
 	if (rt.state.movingCaptureId === null && rt.state.movingImageId === null) return;
 	rt.state.setMovingCaptureId(null);

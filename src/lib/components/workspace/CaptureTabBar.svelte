@@ -6,7 +6,7 @@
 	import type { CaptureTabBarActions, CaptureTabBarState } from './contracts.ts';
 
 	interface Props {
-		groups: CaptureGroup[];
+		groups: readonly CaptureGroup[];
 		camera: Camera;
 		state: CaptureTabBarState;
 		actions: CaptureTabBarActions;

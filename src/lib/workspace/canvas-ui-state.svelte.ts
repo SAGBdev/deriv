@@ -1,6 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity';
+import { MAX_CAMERA_ZOOM, MIN_CAMERA_ZOOM } from '#lib/canvas/camera.ts';
 import type { Camera, Rect } from '#lib/canvas/types.ts';
-import { MAX_CAMERA_ZOOM, MIN_CAMERA_ZOOM } from './canvas-camera-controller.ts';
 import { PEN_SIZES, type WorkspaceMode } from './types.ts';
 
 /**

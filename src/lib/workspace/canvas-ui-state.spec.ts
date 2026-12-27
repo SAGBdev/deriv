@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CAMERA_ZOOM, MIN_CAMERA_ZOOM } from './canvas-camera-controller.ts';
+import { MAX_CAMERA_ZOOM, MIN_CAMERA_ZOOM } from '#lib/canvas/camera.ts';
 import { CanvasUiState } from './canvas-ui-state.svelte.ts';
 
 describe('CanvasUiState', () => {

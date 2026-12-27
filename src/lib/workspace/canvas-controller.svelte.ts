@@ -16,11 +16,7 @@ import { CanvasOcrRunner } from './canvas-ocr-runner.ts';
 import { CanvasPersistenceManager } from './canvas-persistence-manager.ts';
 import * as selectionModes from './canvas-selection-modes.ts';
 import { CanvasUiState } from './canvas-ui-state.svelte.ts';
-import {
-	CanvasViewportAdapter,
-	computeViewportTiledRect,
-	fitImageSizeToViewport
-} from './canvas-viewport-adapter.ts';
+import { CanvasViewportAdapter } from './canvas-viewport-adapter.ts';
 import { renderWorkspaceCanvas } from './renderer.ts';
 import type { CanvasControllerHost, CanvasImage, CaptureGroup, WorkspaceMode } from './types.ts';
 import { ViewportImageDecoder } from './viewport-image-decoder.ts';
@@ -162,7 +158,11 @@ export class CanvasController {
 			getModelLabel: (o) => this.host.getModelLabel(o),
 			getStrokes: () => this.doc.strokes,
 			getImages: () => this.doc.images,
-			getCaptureGroup: (id) => this.doc.captureById.get(id),
+			startCaptureOcr: (id, modelLabel) => this.doc.startCaptureOcr(id, modelLabel),
+			setCaptureOcrProgress: (id, progress) => this.doc.setCaptureOcrProgress(id, progress),
+			completeCaptureOcr: (id, result) => this.doc.completeCaptureOcr(id, result),
+			failCaptureOcr: (id, errorMessage) => this.doc.failCaptureOcr(id, errorMessage),
+			setCaptureModelOverride: (id, override) => this.doc.setCaptureModelOverride(id, override),
 			exportRegion: (strokes, rect, options, images) =>
 				exportRegionToPng(
 					strokes,
@@ -240,7 +240,7 @@ export class CanvasController {
 			viewport: this.viewport,
 			persistence: this.persistence,
 			host: this.host,
-			announce: this.announce
+			announce: (message) => this.announce(message)
 		};
 		this.draftCapture = new CanvasDraftCaptureController({
 			...this.runtime,
@@ -253,8 +253,9 @@ export class CanvasController {
 		});
 		this.mediaRuntime = {
 			...this.runtime,
-			addCanvasImage: (b, a) => this.addCanvasImage(b, a),
-			pasteCopiedCaptures: () => this.pasteCopiedCaptures()
+			persistence: this.persistence,
+			isDisposed: () => this.disposed,
+			getClearGeneration: () => this.clearGeneration
 		};
 		this.input = new CanvasInputStateMachine({
 			...this.runtime,
@@ -519,85 +520,18 @@ export class CanvasController {
 		this.persistence.schedulePersist();
 	};
 
-	private pasteCopiedCaptures() {
-		const bounds = this.doc.getCopiedCaptureBounds();
-		if (!bounds) return;
-		const targetRect = computeViewportTiledRect(
-			{ width: bounds.width, height: bounds.height },
-			this.viewport.getStageSize(),
-			this.ui.camera,
-			this.doc.getPlacementObstacleRects()
-		);
-		const pasted = this.doc.pasteCopiedCaptures(targetRect);
-		if (!pasted) return;
-		this.ui.setSelection({
-			selectedCaptureIds: pasted.captureGroups.map((g) => g.id),
-			selectedImageIds: pasted.images.map((i) => i.id)
-		});
-		this.scheduleRender();
-		const imageEntries: Array<{ id: string; blob: Blob }> = [];
-		for (const img of pasted.images) {
-			const blob = this.doc.getImageBlob(img.id);
-			if (blob) {
-				imageEntries.push({ id: img.id, blob });
-			}
-		}
-		if (imageEntries.length > 0) {
-			this.persistence.persistImages(imageEntries);
-		}
-		this.persistence.schedulePersist();
-	}
-	private placeCanvasImage(
-		canvas: HTMLCanvasElement,
-		sourceBlob?: Blob,
-		anchorWorld?: { x: number; y: number }
-	) {
-		const stageSize = this.viewport.getStageSize();
-		const rect = computeViewportTiledRect(
-			fitImageSizeToViewport(
-				{ width: canvas.width, height: canvas.height },
-				stageSize,
-				this.ui.camera
-			),
-			stageSize,
-			this.ui.camera,
-			this.doc.getPlacementObstacleRects(),
-			anchorWorld
-		);
-		const image = this.doc.placeCanvasImage(canvas, rect, sourceBlob);
-		this.ui.selectSingleImage(image.id);
-		this.scheduleRender();
-		const generation = this.clearGeneration;
-		this.persistence.compressImageInBackground(canvas, sourceBlob, (blob) => {
-			if (this.disposed || this.clearGeneration !== generation) return;
-			if (this.doc.setImageBlobIfReferenced(image.id, blob) === 'live') {
-				this.persistence.persistImage(image.id, blob);
-				this.persistence.schedulePersist();
-			}
-		});
-	}
-	private async addCanvasImage(sourceBlob: Blob, anchorWorld?: { x: number; y: number }) {
-		const generation = this.clearGeneration;
-		try {
-			const canvas = await this.persistence.decodeImage(sourceBlob);
-			if (this.disposed || this.clearGeneration !== generation) return;
-			this.placeCanvasImage(canvas, sourceBlob, anchorWorld);
-		} catch {
-			if (!this.disposed && this.clearGeneration === generation) {
-				this.announce('Could not load image.');
-			}
-		}
-	}
-	importImageBlob = async (sourceBlob: Blob) => this.addCanvasImage(sourceBlob);
-	importImageCanvas = (canvas: HTMLCanvasElement) => this.placeCanvasImage(canvas);
+	importImageBlob = async (sourceBlob: Blob) =>
+		mediaIngestion.addCanvasImage(this.mediaRuntime, sourceBlob);
+	importImageCanvas = (canvas: HTMLCanvasElement) =>
+		mediaIngestion.placeCanvasImage(this.mediaRuntime, canvas);
 	openScreenshotPicker = () =>
 		(this.host.openImageFilePicker ?? browserOpenImageFilePicker)((file) => {
-			void this.addCanvasImage(file);
+			void mediaIngestion.addCanvasImage(this.mediaRuntime, file);
 		});
 	openCameraPicker = () =>
 		(this.host.openImageFilePicker ?? browserOpenImageFilePicker)(
 			(file) => {
-				void this.addCanvasImage(file);
+				void mediaIngestion.addCanvasImage(this.mediaRuntime, file);
 			},
 			{ capture: 'environment' }
 		);
@@ -634,16 +568,20 @@ export class CanvasController {
 	}
 	undo = () => this.restoreHistory('undo');
 	redo = () => this.restoreHistory('redo');
-	clearCanvas = () => {
-		if (!this.hasContent) return;
-		this.doc.pushUndoSnapshot();
-		const { removedImageIds } = this.doc.clearDocument(false);
-		this.ocr.abortAll();
+	private resetTransientState(): void {
 		this.input.resetTransientState();
 		this.draftCapture.resetTransientState();
 		cameraActions.clearZoomAnnounceTimer(this.zoomTimer);
 		this.clearCopyTimer();
 		this.ui.resetTransientUiState();
+	}
+
+	clearCanvas = () => {
+		if (!this.hasContent) return;
+		this.doc.pushUndoSnapshot();
+		const { removedImageIds } = this.doc.clearDocument(false);
+		this.ocr.abortAll();
+		this.resetTransientState();
 		this.scheduleRender();
 		if (removedImageIds.length > 0) {
 			this.persistence.removeImages(removedImageIds);
@@ -655,11 +593,7 @@ export class CanvasController {
 		this.imageDecoder.reset();
 		this.ocr.abortAll();
 		this.doc.clearDocument(true);
-		this.input.resetTransientState();
-		this.draftCapture.resetTransientState();
-		cameraActions.clearZoomAnnounceTimer(this.zoomTimer);
-		this.clearCopyTimer();
-		this.ui.resetTransientUiState();
+		this.resetTransientState();
 		this.ui.resetCamera();
 		this.scheduleRender();
 		await this.persistence.clearAllAndDeleteDatabase();

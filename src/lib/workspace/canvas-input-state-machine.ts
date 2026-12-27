@@ -2,12 +2,12 @@ import { screenToWorld } from '#lib/canvas/camera.ts';
 import { computeBounds, normalizeRect, pointNearStroke } from '#lib/canvas/geometry.ts';
 import { StrokeSmoother } from '#lib/canvas/smoother.ts';
 import type { Point, Rect, Stroke } from '#lib/canvas/types.ts';
+import type { DocumentDragSession } from './canvas-document-state.svelte.ts';
 import { findCaptureGroupAt, findImageAt } from './canvas-hit-testing.ts';
 import {
 	MIN_CAPTURE_SIZE,
 	type CanvasImage,
 	type CaptureGroup,
-	type GroupDragState,
 	type SelectionSnapshot
 } from './types.ts';
 import type { WorkspaceRuntime } from './workspace-runtime.ts';
@@ -45,6 +45,14 @@ type MarqueeGesture = BaseActiveGesture & {
 	start: { x: number; y: number };
 	rect: Rect;
 };
+
+interface GroupDragState {
+	startWorld: { x: number; y: number };
+	session: DocumentDragSession;
+	toggleOnClick: { kind: 'capture' | 'image'; id: string } | null;
+	priorSelection: SelectionSnapshot;
+	moved: boolean;
+}
 
 type GroupDragGesture = BaseActiveGesture & {
 	kind: 'group-drag';
@@ -152,24 +160,25 @@ export class CanvasInputStateMachine {
 				};
 			case 'group-drag': {
 				const { drag } = this.activeGesture;
-				const hasOffset = drag.moved && (drag.offsetX !== 0 || drag.offsetY !== 0);
+				const { session } = drag;
+				const hasOffset = drag.moved && (session.offsetX !== 0 || session.offsetY !== 0);
 				return {
 					activeStroke: null,
 					selectionRect: null,
 					draggedStrokeOffset:
-						hasOffset && drag.origStrokes.length > 0
+						hasOffset && session.origStrokes.length > 0
 							? {
-									strokeIds: drag.draggedStrokeIds,
-									dx: drag.offsetX,
-									dy: drag.offsetY
+									strokeIds: session.draggedStrokeIds,
+									dx: session.offsetX,
+									dy: session.offsetY
 								}
 							: null,
 					draggedImageOffset:
-						hasOffset && drag.imageItems.length > 0
+						hasOffset && session.imageItems.length > 0
 							? {
-									imageIds: drag.draggedImageIds,
-									dx: drag.offsetX,
-									dy: drag.offsetY
+									imageIds: session.draggedImageIds,
+									dx: session.offsetX,
+									dy: session.offsetY
 								}
 							: null
 				};
@@ -326,45 +335,12 @@ export class CanvasInputStateMachine {
 		priorSelection: SelectionSnapshot,
 		toggleOnClick: { kind: 'capture' | 'image'; id: string } | null = null
 	): GroupDragState {
-		const seenCaptureIds: Record<string, true> = {};
-		const movingGroups: CaptureGroup[] = [];
-		for (const g of groups) {
-			if (!seenCaptureIds[g.id]) {
-				seenCaptureIds[g.id] = true;
-				movingGroups.push(g);
-			}
-		}
-		for (const g of this.ctx.doc.collectCapturesForImages(images)) {
-			if (!seenCaptureIds[g.id]) {
-				seenCaptureIds[g.id] = true;
-				movingGroups.push(g);
-			}
-		}
-
-		const imageItems = images.map((img) => ({
-			id: img.id,
-			image: img,
-			origRect: { ...img.rect }
-		}));
-		const draggedImageIds = new Set(imageItems.map((item) => item.id));
-		const origStrokes = this.ctx.doc.collectStrokesForGroups(movingGroups).map((s) => ({
-			stroke: s,
-			origPoints: s.points.map((p) => ({ ...p })),
-			origBounds: { ...s.bounds }
-		}));
-		const draggedStrokeIds = new Set(origStrokes.map((item) => item.stroke.id));
+		const session = this.ctx.doc.createDragSession({ groups, images });
 		return {
 			startWorld,
-			items: movingGroups.map((g) => ({ id: g.id, group: g, origRect: { ...g.rect } })),
-			imageItems,
-			draggedImageIds,
-			origStrokes,
-			draggedStrokeIds,
-			offsetX: 0,
-			offsetY: 0,
+			session,
 			toggleOnClick,
 			priorSelection,
-			undoTaken: false,
 			moved: false
 		};
 	}
@@ -418,25 +394,7 @@ export class CanvasInputStateMachine {
 			drag.moved = true;
 		}
 		if (!drag.moved) return;
-		if (
-			!drag.undoTaken &&
-			(drag.origStrokes.length > 0 || drag.imageItems.length > 0 || drag.items.length > 0)
-		) {
-			this.ctx.doc.pushUndoSnapshot();
-			drag.undoTaken = true;
-		}
-		for (const item of drag.items) {
-			item.group.rect = {
-				x: item.origRect.x + dx,
-				y: item.origRect.y + dy,
-				width: item.origRect.width,
-				height: item.origRect.height
-			};
-		}
-		if (drag.origStrokes.length > 0 || drag.imageItems.length > 0) {
-			drag.offsetX = dx;
-			drag.offsetY = dy;
-		}
+		this.ctx.doc.previewGroupDrag(drag.session, dx, dy);
 		this.ctx.viewport.scheduleRender();
 	}
 
@@ -455,42 +413,7 @@ export class CanvasInputStateMachine {
 			}
 			this.ctx.viewport.scheduleRender();
 		} else if (drag.moved) {
-			if (drag.origStrokes.length > 0 && (drag.offsetX !== 0 || drag.offsetY !== 0)) {
-				const dx = drag.offsetX;
-				const dy = drag.offsetY;
-				const replacements: Record<string, Stroke | undefined> = {};
-				for (const item of drag.origStrokes) {
-					replacements[item.stroke.id] = {
-						...item.stroke,
-						points: item.origPoints.map((p) => ({
-							x: p.x + dx,
-							y: p.y + dy,
-							pressure: p.pressure
-						})),
-						bounds: {
-							x: item.origBounds.x + dx,
-							y: item.origBounds.y + dy,
-							width: item.origBounds.width,
-							height: item.origBounds.height
-						}
-					};
-				}
-				this.ctx.doc.replaceStrokesById(replacements);
-			}
-			if (drag.imageItems.length > 0 && (drag.offsetX !== 0 || drag.offsetY !== 0)) {
-				const dx = drag.offsetX;
-				const dy = drag.offsetY;
-				for (const item of drag.imageItems) {
-					item.image.rect = {
-						x: item.origRect.x + dx,
-						y: item.origRect.y + dy,
-						width: item.origRect.width,
-						height: item.origRect.height
-					};
-				}
-				this.ctx.doc.bumpBaseSceneVersion();
-			}
-			if (drag.items.length > 0 || drag.imageItems.length > 0 || drag.origStrokes.length > 0) {
+			if (this.ctx.doc.commitGroupDrag(drag.session)) {
 				this.ctx.persistence.schedulePersist();
 			}
 			this.ctx.viewport.scheduleRender();
@@ -498,14 +421,7 @@ export class CanvasInputStateMachine {
 	}
 
 	private cancelGroupDragState(drag: GroupDragState): void {
-		for (const item of drag.items) {
-			item.group.rect = { ...item.origRect };
-		}
-		drag.offsetX = 0;
-		drag.offsetY = 0;
-		if (drag.undoTaken) {
-			this.ctx.doc.popUndoSnapshot();
-		}
+		this.ctx.doc.cancelGroupDrag(drag.session);
 		this.state.setSelection(drag.priorSelection);
 		this.ctx.viewport.scheduleRender();
 	}

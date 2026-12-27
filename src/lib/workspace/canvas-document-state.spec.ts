@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CanvasDocumentState, diffImages, diffStrokes } from './canvas-document-state.svelte.ts';
+import { CanvasDocumentState, diffImages } from './canvas-document-state.svelte.ts';
 import { createTestCaptureGroup, createTestImage, createTestStroke } from './test-helpers.ts';
 
 const makeStroke = createTestStroke;
@@ -54,8 +54,6 @@ describe('CanvasDocumentState', () => {
 			selectedImageIds: ['i1']
 		});
 		expect(undoResult).not.toBeNull();
-		expect(undoResult!.strokeDiff.removedIds).toEqual(['s2']);
-		expect(undoResult!.strokeDiff.changedIds).toEqual([]);
 		expect(undoResult!.imageDiff.changedIds).toEqual(['i1']);
 		expect(doc.strokeCount).toBe(1);
 		expect(doc.undoCount).toBe(0);
@@ -66,23 +64,13 @@ describe('CanvasDocumentState', () => {
 			selectedImageIds: ['i1']
 		});
 		expect(redoResult).not.toBeNull();
-		expect(redoResult!.strokeDiff.changedIds).toEqual(['s2']);
 		expect(redoResult!.imageDiff.changedIds).toEqual(['i1']);
 		expect(doc.strokeCount).toBe(2);
 		expect(doc.undoCount).toBe(1);
 		expect(doc.redoCount).toBe(0);
 	});
 
-	it('diffs strokes and images accurately for modified and removed records', () => {
-		const s1 = makeStroke('s1', 0, 0);
-		const s2 = makeStroke('s2', 10, 10);
-		const s1Moved = { ...s1, bounds: { ...s1.bounds, x: 50 } };
-		const s3 = makeStroke('s3', 20, 20);
-		expect(diffStrokes([s1, s2], [s1Moved, s3])).toEqual({
-			changedIds: ['s1', 's3'],
-			removedIds: ['s2']
-		});
-
+	it('diffs images accurately for modified and removed records', () => {
 		const img1 = makeImage('img1', 0, 0);
 		const img2 = makeImage('img2', 10, 10);
 		const img1Updated = makeImage('img1', 5, 0);
@@ -158,7 +146,7 @@ describe('CanvasDocumentState', () => {
 		const doc = new CanvasDocumentState();
 		const g1 = makeGroup('g1', 100, 100);
 		const inside = makeStroke('s1', 110, 110);
-		doc.captureGroups = [g1];
+		doc.addCaptureGroup(g1);
 		doc.setStrokes([inside]);
 
 		const res = doc.nudgeCapture('g1', 20, -10);
@@ -209,7 +197,8 @@ describe('CanvasDocumentState', () => {
 		const doc = new CanvasDocumentState();
 		const g1 = makeGroup('g1', 10, 10);
 		const g2 = makeGroup('g2', 200, 10);
-		doc.captureGroups = [g1, g2];
+		doc.addCaptureGroup(g1);
+		doc.addCaptureGroup(g2);
 
 		expect(doc.deleteCaptureGroup('missing')).toBe(false);
 		expect(doc.undoCount).toBe(0);
@@ -265,7 +254,7 @@ describe('CanvasDocumentState', () => {
 		const g2 = makeGroup('g2', 100, 0);
 		const g3 = makeGroup('g3', 200, 0);
 		const g4 = makeGroup('g4', 300, 0);
-		doc.captureGroups = [g1, g2, g3, g4];
+		doc.applyRestoredState({ strokes: [], images: [], captureGroups: [g1, g2, g3, g4] });
 
 		// Boundary and invalid ID no-ops push no undo snapshots
 		expect(doc.reorderCapture('missing', 'up')).toBe(false);
@@ -298,5 +287,87 @@ describe('CanvasDocumentState', () => {
 		// Redo reapplies reorder
 		doc.redo({ selectedCaptureIds: [], selectedImageIds: [] });
 		expect(doc.captureGroups.map((g) => g.id)).toEqual(['g3', 'g2', 'g1', 'g4']);
+	});
+
+	it('transitions OCR state atomically and ignores missing capture IDs', () => {
+		const doc = new CanvasDocumentState();
+		const g1 = makeGroup('g1', 0, 0, {
+			latex: 'old',
+			ocrError: 'boom',
+			ocrNote: 'note',
+			isRecognizing: false
+		});
+		doc.addCaptureGroup(g1);
+
+		expect(doc.startCaptureOcr('missing', 'Model')).toBeUndefined();
+		expect(doc.setCaptureOcrProgress('missing', { status: 'loading', message: 'Load' })).toBe(
+			false
+		);
+		expect(doc.completeCaptureOcr('missing', { latex: 'x' })).toBe(false);
+		expect(doc.failCaptureOcr('missing', 'err')).toBe(false);
+		expect(doc.setCaptureModelOverride('missing', null)).toBe(false);
+
+		const started = doc.startCaptureOcr('g1', 'TexTeller');
+		expect(started?.isRecognizing).toBe(true);
+		expect(started?.ocrError).toBeNull();
+		expect(started?.ocrNote).toBeNull();
+		expect(started?.modelLabel).toBe('TexTeller');
+
+		expect(doc.setCaptureOcrProgress('g1', { status: 'recognizing', message: 'Recognizing' })).toBe(
+			true
+		);
+		expect(doc.captureGroups[0].ocrProgress?.message).toBe('Recognizing');
+
+		expect(doc.completeCaptureOcr('g1', { latex: 'x^2', note: 'ok' })).toBe(true);
+		expect(doc.captureGroups[0]).toMatchObject({
+			latex: 'x^2',
+			ocrNote: 'ok',
+			ocrProgress: null,
+			isRecognizing: false
+		});
+
+		expect(doc.failCaptureOcr('g1', 'Network failed')).toBe(true);
+		expect(doc.captureGroups[0]).toMatchObject({
+			ocrError: 'Network failed',
+			ocrProgress: null,
+			isRecognizing: false
+		});
+
+		expect(doc.setCaptureModelOverride('g1', { providerId: 'ollama' })).toBe(true);
+		expect(doc.captureGroups[0].modelOverride).toEqual({ providerId: 'ollama' });
+	});
+
+	it('previews, commits, and cancels group drag sessions through the shared translation command', () => {
+		const doc = new CanvasDocumentState();
+		const img = makeImage('img-1', 100, 100);
+		const cap = makeGroup('cap-1', 110, 105, { width: 40, height: 20 });
+		const stroke = makeStroke('s-1', 115, 110);
+		doc.addImage(img);
+		doc.addCaptureGroup(cap);
+		doc.addStroke(stroke);
+
+		const session = doc.createDragSession({ groups: [cap], images: [img] });
+		const versionBefore = doc.baseSceneVersion;
+
+		doc.previewGroupDrag(session, 30, 15);
+		expect(session.undoTaken).toBe(true);
+		expect(doc.captureGroups[0].rect).toMatchObject({ x: 140, y: 120 });
+		expect(doc.images[0].rect).toMatchObject({ x: 100, y: 100 });
+		expect(doc.strokes[0]).toBe(stroke);
+		expect(doc.baseSceneVersion).toBe(versionBefore);
+
+		doc.cancelGroupDrag(session);
+		expect(session.undoTaken).toBe(false);
+		expect(doc.captureGroups[0].rect).toMatchObject({ x: 110, y: 105 });
+		expect(doc.undoCount).toBe(0);
+
+		const commitSession = doc.createDragSession({ groups: [cap], images: [img] });
+		doc.previewGroupDrag(commitSession, 25, -10);
+		expect(doc.commitGroupDrag(commitSession)).toBe(true);
+		expect(doc.captureGroups[0].rect).toMatchObject({ x: 135, y: 95 });
+		expect(doc.images[0].rect).toMatchObject({ x: 125, y: 90 });
+		expect(doc.strokes[0].bounds.x).toBe(stroke.bounds.x + 25);
+		expect(doc.strokes[0].bounds.y).toBe(stroke.bounds.y - 10);
+		expect(doc.baseSceneVersion).toBeGreaterThan(versionBefore);
 	});
 });

@@ -17,7 +17,11 @@ import {
 describe('canvas-selection-modes', () => {
 	it('toggles move mode on and off for an existing capture', () => {
 		const { runtime, doc, state } = createMockWorkspaceRuntime();
-		doc.captureGroups = [createTestCaptureGroup('g1', 0, 0), createTestCaptureGroup('g2', 200, 0)];
+		doc.applyRestoredState({
+			strokes: [],
+			images: [],
+			captureGroups: [createTestCaptureGroup('g1', 0, 0), createTestCaptureGroup('g2', 200, 0)]
+		});
 
 		toggleMoveMode(runtime, 'g1');
 		expect(state.movingCaptureId).toBe('g1');
@@ -32,7 +36,7 @@ describe('canvas-selection-modes', () => {
 		const g1 = createTestCaptureGroup('g1', 0, 0);
 		const g2 = createTestCaptureGroup('g2', 200, 0);
 		state.openCapture('g1');
-		doc.captureGroups = [g1, g2];
+		doc.applyRestoredState({ strokes: [], images: [], captureGroups: [g1, g2] });
 
 		// 1. Hide open capture popovers and remember hiddenCaptureIds
 		expect(handleEscapeOverlayOrSelection(runtime)).toBe(true);
@@ -52,7 +56,7 @@ describe('canvas-selection-modes', () => {
 		expect(state.openCaptureSet.has('g2')).toBe(true);
 
 		// 4. With no capture groups, Escape clears selection
-		doc.captureGroups = [];
+		doc.clearDocument(true);
 		state.selectSingleImage('img-1');
 		expect(handleEscapeOverlayOrSelection(runtime)).toBe(true);
 		expect(state.selectedImageIds).toEqual([]);
@@ -64,7 +68,7 @@ describe('canvas-selection-modes', () => {
 	it('yields in dismissOnly mode when no capture popover is open and ignores stale hidden IDs', () => {
 		const { runtime, doc, state } = createMockWorkspaceRuntime();
 		const g1 = createTestCaptureGroup('g1', 0, 0);
-		doc.captureGroups = [g1];
+		doc.applyRestoredState({ strokes: [], images: [], captureGroups: [g1] });
 		state.setHiddenCaptureIds(['g1']);
 
 		// dismissOnly yields when no capture popover is currently open
@@ -78,7 +82,7 @@ describe('canvas-selection-modes', () => {
 		expect(state.openCaptureSet.has('g1')).toBe(false);
 
 		// dismissOnly yields instead of clearing passive selection
-		doc.captureGroups = [];
+		doc.clearDocument(true);
 		state.clearHiddenCaptureIds();
 		state.selectSingleImage('img-1');
 		expect(handleEscapeOverlayOrSelection(runtime, { dismissOnly: true })).toBe(false);
@@ -101,7 +105,11 @@ describe('canvas-selection-modes', () => {
 
 	it('preserves multi-selected captures while clearing images in selectCapture', () => {
 		const { runtime, doc, state } = createMockWorkspaceRuntime();
-		doc.captureGroups = [createTestCaptureGroup('g1', 0, 0), createTestCaptureGroup('g2', 200, 0)];
+		doc.applyRestoredState({
+			strokes: [],
+			images: [],
+			captureGroups: [createTestCaptureGroup('g1', 0, 0), createTestCaptureGroup('g2', 200, 0)]
+		});
 		state.setSelection({
 			selectedCaptureIds: ['g1', 'g2'],
 			selectedImageIds: ['img-1']
@@ -119,8 +127,8 @@ describe('canvas-selection-modes', () => {
 
 	it('selects images, toggles image move mode mutually exclusively, and prunes stale movingImageId', () => {
 		const { runtime, doc, state, spies } = createMockWorkspaceRuntime();
-		doc.captureGroups = [createTestCaptureGroup('g1', 0, 0)];
-		doc.images = [createTestImage('img-1', 10, 20)];
+		doc.addCaptureGroup(createTestCaptureGroup('g1', 0, 0));
+		doc.addImage(createTestImage('img-1', 10, 20));
 
 		selectImage(runtime, 'img-1');
 		expect(state.selectedImageIds).toEqual(['img-1']);

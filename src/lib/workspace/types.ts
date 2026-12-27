@@ -1,5 +1,5 @@
 import type { DecodedImageSurface } from '#lib/canvas/export.ts';
-import type { CanvasMode, Point, Rect, Stroke } from '#lib/canvas/types.ts';
+import type { CanvasMode, Rect, Stroke } from '#lib/canvas/types.ts';
 import type {
 	OcrInput,
 	OcrModelSelection,
@@ -75,32 +75,9 @@ export interface DragGroupItem {
 	origRect: Rect;
 }
 
-export interface DragCaptureItem extends DragGroupItem {
-	group: CaptureGroup;
-}
-
-export interface DragImageItem extends DragGroupItem {
-	image: CanvasImage;
-}
-
 export interface SelectionSnapshot {
 	selectedCaptureIds: string[];
 	selectedImageIds: string[];
-}
-
-export interface GroupDragState {
-	startWorld: { x: number; y: number };
-	items: DragCaptureItem[];
-	imageItems: DragImageItem[];
-	draggedImageIds: ReadonlySet<string>;
-	origStrokes: { stroke: Stroke; origPoints: Point[]; origBounds: Rect }[];
-	draggedStrokeIds: ReadonlySet<string>;
-	offsetX: number;
-	offsetY: number;
-	toggleOnClick: { kind: 'capture' | 'image'; id: string } | null;
-	priorSelection: SelectionSnapshot;
-	undoTaken: boolean;
-	moved: boolean;
 }
 
 export interface ShrinkAnim {

@@ -30,7 +30,10 @@ function makeOcrResult(latex: string, note?: string): OcrResult {
 	};
 }
 
-function createRunner(group: CaptureGroup, overrides: Partial<CanvasOcrRunnerDependencies> = {}) {
+function createRunner(
+	getLiveGroup: () => CaptureGroup | undefined,
+	overrides: Partial<CanvasOcrRunnerDependencies> = {}
+) {
 	const onCaptureSettled = vi.fn();
 	const onPersistCaptures = vi.fn();
 	const runner = new CanvasOcrRunner({
@@ -39,7 +42,45 @@ function createRunner(group: CaptureGroup, overrides: Partial<CanvasOcrRunnerDep
 		getModelLabel: () => 'Ollama',
 		getStrokes: () => [],
 		getImages: () => [],
-		getCaptureGroup: () => group,
+		startCaptureOcr: (id, modelLabel) => {
+			const live = getLiveGroup();
+			if (!live || live.id !== id) return undefined;
+			live.isRecognizing = true;
+			live.ocrError = null;
+			live.ocrNote = null;
+			live.ocrProgress = null;
+			live.modelLabel = modelLabel;
+			return live;
+		},
+		setCaptureOcrProgress: (id, progress) => {
+			const live = getLiveGroup();
+			if (!live || live.id !== id) return false;
+			live.ocrProgress = progress;
+			return true;
+		},
+		completeCaptureOcr: (id, result) => {
+			const live = getLiveGroup();
+			if (!live || live.id !== id) return false;
+			live.latex = result.latex;
+			live.ocrNote = result.note ?? null;
+			live.ocrProgress = null;
+			live.isRecognizing = false;
+			return true;
+		},
+		failCaptureOcr: (id, errorMessage) => {
+			const live = getLiveGroup();
+			if (!live || live.id !== id) return false;
+			live.ocrError = errorMessage;
+			live.ocrProgress = null;
+			live.isRecognizing = false;
+			return true;
+		},
+		setCaptureModelOverride: (id, override) => {
+			const live = getLiveGroup();
+			if (!live || live.id !== id) return false;
+			live.modelOverride = override;
+			return true;
+		},
 		onCaptureSettled,
 		onPersistCaptures,
 		...overrides
@@ -67,10 +108,9 @@ describe('CanvasOcrRunner', () => {
 			}
 		);
 
-		const { runner, onCaptureSettled } = createRunner(group, {
+		const { runner, onCaptureSettled } = createRunner(() => group, {
 			exportRegion,
-			recognizeWithModel,
-			getCaptureGroup: (id) => (id === 'g1' ? group : undefined)
+			recognizeWithModel
 		});
 
 		await runner.runCaptureGroup(group);
@@ -89,7 +129,7 @@ describe('CanvasOcrRunner', () => {
 		let receivedSignal: AbortSignal | undefined;
 		let resolveRecognize!: (value: OcrResult) => void;
 
-		const { runner, onCaptureSettled } = createRunner(group, {
+		const { runner, onCaptureSettled } = createRunner(() => group, {
 			recognizeWithModel: (_input, _override, options) => {
 				receivedSignal = options?.signal;
 				return new Promise<OcrResult>((resolve) => {
@@ -115,7 +155,7 @@ describe('CanvasOcrRunner', () => {
 
 	it('records ocrError when recognition fails with a non-abort error', async () => {
 		const group = makeGroup('g1');
-		const { runner, onCaptureSettled } = createRunner(group, {
+		const { runner, onCaptureSettled } = createRunner(() => group, {
 			recognizeWithModel: () => Promise.reject(new Error('Network offline'))
 		});
 
@@ -128,7 +168,7 @@ describe('CanvasOcrRunner', () => {
 
 	it('records ocrError when aborted externally (e.g. provider disposed on switch)', async () => {
 		const group = makeGroup('g1');
-		const { runner, onCaptureSettled } = createRunner(group, {
+		const { runner, onCaptureSettled } = createRunner(() => group, {
 			recognizeWithModel: () =>
 				Promise.reject(new DOMException('ONNX worker disposed.', 'AbortError'))
 		});
@@ -145,7 +185,7 @@ describe('CanvasOcrRunner', () => {
 		group.isRecognizing = false;
 		group.latex = 'x^2';
 		const recognizeWithModel = vi.fn(() => Promise.resolve(makeOcrResult('\\alpha')));
-		const { runner, onPersistCaptures } = createRunner(group, {
+		const { runner, onPersistCaptures } = createRunner(() => group, {
 			recognizeWithModel,
 			getModelLabel: () => 'Custom Model'
 		});
@@ -164,12 +204,11 @@ describe('CanvasOcrRunner', () => {
 		let live: CaptureGroup | undefined = stale;
 		let resolveRecognize!: (value: OcrResult) => void;
 
-		const { runner, onCaptureSettled } = createRunner(stale, {
+		const { runner, onCaptureSettled } = createRunner(() => live, {
 			recognizeWithModel: () =>
 				new Promise<OcrResult>((resolve) => {
 					resolveRecognize = resolve;
-				}),
-			getCaptureGroup: (id) => (id === 'g1' ? live : undefined)
+				})
 		});
 
 		const runPromise = runner.runCaptureGroup(stale);

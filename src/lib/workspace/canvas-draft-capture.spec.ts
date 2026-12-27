@@ -33,20 +33,18 @@ describe('CanvasDraftCaptureController', () => {
 	it('creates captures for intersecting images without shrink animation and tightens stroke captures with shrink animation', () => {
 		const { doc, state, draftCapture, spies } = createHarness(false);
 
-		doc.images = [
-			{
-				id: 'img-1',
-				rect: { x: 100, y: 120, width: 180, height: 90 },
-				canvas: {} as HTMLCanvasElement
-			}
-		];
+		doc.addImage({
+			id: 'img-1',
+			rect: { x: 100, y: 120, width: 180, height: 90 },
+			canvas: {} as HTMLCanvasElement
+		});
 		const imgGroup = draftCapture.createCaptureFromRect({ x: 90, y: 110, width: 200, height: 110 });
 		expect(imgGroup).not.toBeNull();
 		expect(imgGroup?.rect).toEqual({ x: 90, y: 110, width: 200, height: 110 });
 		expect(draftCapture.getShrinkAnims()[imgGroup!.id]).toBeUndefined();
 		expect(state.selectedCaptureIds).toEqual([imgGroup!.id]);
 
-		doc.images = [];
+		doc.applyRestoredState({ strokes: [], images: [], captureGroups: [] });
 		doc.addStroke(createTestStroke('s1', 300, 200));
 		const strokeGroup = draftCapture.createCaptureFromRect({
 			x: 250,
@@ -105,18 +103,16 @@ describe('CanvasDraftCaptureController', () => {
 	it('captures selected images directly or places, nudges, resizes, commits, and cancels a draft box', () => {
 		const { doc, state, draftCapture, spies } = createHarness();
 
-		doc.images = [
-			{
-				id: 'img-1',
-				rect: { x: 100, y: 120, width: 180, height: 90 },
-				canvas: {} as HTMLCanvasElement
-			}
-		];
+		doc.addImage({
+			id: 'img-1',
+			rect: { x: 100, y: 120, width: 180, height: 90 },
+			canvas: {} as HTMLCanvasElement
+		});
 		state.selectSingleImage('img-1');
 		const created = draftCapture.captureSelectedOrStartDraft();
 		expect(created?.rect).toEqual({ x: 100, y: 120, width: 180, height: 90 });
 
-		doc.images = [];
+		doc.applyRestoredState({ strokes: [], images: [], captureGroups: [] });
 		state.clearSelection();
 		doc.addStroke(createTestStroke('s1', 390, 295));
 		expect(draftCapture.captureSelectedOrStartDraft()).toBeNull();
