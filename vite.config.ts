@@ -6,7 +6,11 @@ import { playwright } from '@vitest/browser-playwright';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import type { Plugin } from 'vite';
+
 const LOCAL_MODELS_DIR = path.resolve(import.meta.dirname, '.local-models');
+const PACKAGE_JSON = JSON.parse(
+	fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf-8')
+) as { version: string };
 
 const MODEL_CONTENT_TYPES: Record<string, string> = {
 	'.json': 'application/json; charset=utf-8',
@@ -141,6 +145,9 @@ export function localDevModelsPlugin(modelsDir = LOCAL_MODELS_DIR): Plugin {
 }
 
 export default defineConfig({
+	define: {
+		__APP_VERSION__: JSON.stringify(PACKAGE_JSON.version)
+	},
 	plugins: [
 		localDevModelsPlugin(),
 		svelteDevtools(),
@@ -162,8 +169,8 @@ export default defineConfig({
 				directives: {
 					'default-src': ['self'],
 					'script-src': ['self', 'wasm-unsafe-eval'],
-					'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
-					'font-src': ['self', 'data:', 'https://fonts.gstatic.com'],
+					'style-src': ['self', 'unsafe-inline'],
+					'font-src': ['self', 'data:'],
 					'img-src': ['self', 'blob:', 'data:'],
 					'media-src': ['self', 'blob:'],
 					'worker-src': ['self', 'blob:'],

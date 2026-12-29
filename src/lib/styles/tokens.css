@@ -173,7 +173,7 @@
 	--grain-opacity: 0.04;
 
 	/* Typography (Inter with optical sizing, generous scale for low-density UI) */
-	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+	--font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
 	--font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
 	--text-xs: 0.75rem; /* 12px — kbd, inline code, subtle metadata */

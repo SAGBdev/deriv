@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import '@fontsource-variable/inter/opsz.css';
 	import '#lib/styles/index.css';
 	import { provideFocusRegistry } from '#lib/a11y/focus-registry.ts';
 	import favicon from '#lib/assets/favicon.svg';
@@ -8,9 +8,6 @@
 	import { THEME_COLORS } from '#lib/theme.ts';
 	import { themeStore } from '#lib/theme.svelte.ts';
 	import type { LayoutProps } from './$types';
-
-	const INTER_FONT_STYLESHEET =
-		'https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap';
 
 	let { children }: LayoutProps = $props();
 
@@ -27,39 +24,10 @@
 	});
 
 	$effect(() => themeStore.subscribeSystemPreference());
-
-	onMount(() => {
-		if (document.querySelector(`link[rel="stylesheet"][href="${INTER_FONT_STYLESHEET}"]`)) {
-			return;
-		}
-		const preloaded = document.querySelector<HTMLLinkElement>(
-			`link[rel="preload"][as="style"][href="${INTER_FONT_STYLESHEET}"]`
-		);
-		if (preloaded) {
-			preloaded.rel = 'stylesheet';
-			preloaded.removeAttribute('as');
-			return;
-		}
-		const link = document.createElement('link');
-		link.rel = 'stylesheet';
-		link.href = INTER_FONT_STYLESHEET;
-		document.head.append(link);
-	});
 </script>
 
 <svelte:head>
 	<link rel="icon" type="image/svg+xml" href={favicon} />
-	<meta property="og:type" content="website" />
-	<meta property="og:site_name" content="Deriv" />
-	<meta property="og:image" content="https://deriv.sagb.dev/og-image.png" />
-	<meta property="og:image:width" content="1200" />
-	<meta property="og:image:height" content="630" />
-	<meta
-		property="og:image:alt"
-		content="Deriv — Infinite math scratchpad and mobile-first quick OCR with live KaTeX"
-	/>
-	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:image" content="https://deriv.sagb.dev/og-image.png" />
 </svelte:head>
 
 <LiveAnnouncer />
