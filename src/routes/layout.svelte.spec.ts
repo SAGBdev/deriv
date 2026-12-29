@@ -65,6 +65,30 @@ describe('+layout.svelte Inter font promotion', () => {
 	});
 });
 
+describe('+layout.svelte SEO head scope', () => {
+	it('renders site-wide Open Graph metadata and leaves route-specific canonical/OG tags to pages', async () => {
+		const rendered = await render(RootLayout, {
+			children: emptyChildren,
+			data: {},
+			params: {}
+		});
+		try {
+			expect(
+				document.head.querySelector('meta[property="og:site_name"]')?.getAttribute('content')
+			).toBe('Deriv');
+			expect(
+				document.head.querySelector('meta[name="twitter:card"]')?.getAttribute('content')
+			).toBe('summary_large_image');
+			expect(document.head.querySelectorAll('link[rel="canonical"]')).toHaveLength(0);
+			expect(document.head.querySelectorAll('meta[property="og:url"]')).toHaveLength(0);
+			expect(document.head.querySelectorAll('meta[property="og:title"]')).toHaveLength(0);
+			expect(document.head.querySelectorAll('meta[name="twitter:title"]')).toHaveLength(0);
+		} finally {
+			await rendered.unmount();
+		}
+	});
+});
+
 describe('+layout.svelte theme-color sync', () => {
 	afterEach(() => {
 		themeStore.reset();

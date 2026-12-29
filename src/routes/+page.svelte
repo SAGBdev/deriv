@@ -108,6 +108,18 @@
 		name="description"
 		content="Infinite math scratchpad: write equations or import screenshots, capture regions, and get instant KaTeX-rendered LaTeX with in-browser ONNX, Ollama, or BYOK."
 	/>
+	<link rel="canonical" href="https://deriv.sagb.dev/" />
+	<meta property="og:url" content="https://deriv.sagb.dev/" />
+	<meta property="og:title" content="Deriv — Infinite Math Scratchpad &amp; Quick OCR" />
+	<meta
+		property="og:description"
+		content="Write math freely or snap a photo. Instant KaTeX-rendered LaTeX powered by in-browser ONNX, Ollama, or BYOK — zero login required."
+	/>
+	<meta name="twitter:title" content="Deriv — Infinite Math Scratchpad &amp; Quick OCR" />
+	<meta
+		name="twitter:description"
+		content="Write math freely or snap a photo. Instant KaTeX-rendered LaTeX powered by in-browser ONNX, Ollama, or BYOK — zero login required."
+	/>
 </svelte:head>
 
 <WorkspaceShell sidebarThin={workspacePreferences.sidebarThin} theme={themeStore.resolvedTheme}>
