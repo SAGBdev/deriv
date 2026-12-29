@@ -1,6 +1,6 @@
-# deriv
+# Deriv
 
-**Live:** [deriv.sagb.dev](https://deriv.sagb.dev)
+**Live:** [sagbdev.github.io/deriv](https://sagbdev.github.io/deriv) _(custom domain `deriv.sagb.dev` coming soon)_
 
 Client-side infinite math scratchpad and mobile-first quick OCR workspace with handwritten derivation capture, multi-provider math OCR (in-browser ONNX Web Worker, local Ollama, and BYOK Gemini/OpenAI), and live KaTeX rendering — zero accounts, zero backend round-trips.
 
