@@ -17,6 +17,7 @@ const HAS_BUILD_OUTPUT =
 interface ManifestEntry {
 	file?: string;
 	css?: string[];
+	assets?: string[];
 	dynamicImports?: string[];
 }
 
@@ -141,24 +142,20 @@ describe.skipIf(!HAS_BUILD_OUTPUT)('prerendered build asset hygiene', () => {
 		}
 	});
 
-	it('preloads the Inter webfont stylesheet in prerendered HTML without inline onload handlers', () => {
-		const fontUrl =
-			'https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap';
-		const escapedUrl = fontUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-		const preloadPattern = new RegExp(
-			`<link[^>]+rel="preload"[^>]+as="style"[^>]+href="${escapedUrl}"[^>]*>`
+	it('self-hosts Inter without Google Fonts requests and includes static OG/Twitter fallback metadata', () => {
+		const clientManifest = JSON.parse(readFileSync(CLIENT_MANIFEST_PATH, 'utf-8')) as ViteManifest;
+		const bundledInterFonts = Object.values(clientManifest).flatMap((entry) =>
+			(entry.assets ?? []).filter((asset) => /inter-.*-opsz-normal.*\.woff2$/i.test(asset))
 		);
-		const noscriptPattern = new RegExp(
-			`<noscript>[\\s\\S]*?<link[^>]+rel="stylesheet"[^>]+href="${escapedUrl}"[^>]*>[\\s\\S]*?<\\/noscript>`
-		);
+		expect(bundledInterFonts.length, 'bundled self-hosted Inter woff2 assets').toBeGreaterThan(0);
 
 		for (const path of [INDEX_HTML_PATH, SIMPLE_HTML_PATH]) {
 			const html = readFileSync(path, 'utf-8');
-			const preloadTag = html.match(preloadPattern)?.[0] ?? '';
-			expect(preloadTag, `${path} preload link`).toBeTruthy();
-			expect(preloadTag, `${path} preload omits crossorigin`).not.toContain('crossorigin');
-			expect(preloadTag, `${path} preload omits inline onload`).not.toContain('onload');
-			expect(html, `${path} noscript font fallback`).toMatch(noscriptPattern);
+			expect(html, `${path} omits fonts.googleapis.com`).not.toContain('fonts.googleapis.com');
+			expect(html, `${path} omits fonts.gstatic.com`).not.toContain('fonts.gstatic.com');
+			expect(html, `${path} includes static og:title`).toContain('property="og:title"');
+			expect(html, `${path} includes static og:image`).toContain('property="og:image"');
+			expect(html, `${path} includes static twitter:card`).toContain('name="twitter:card"');
 		}
 	});
 });

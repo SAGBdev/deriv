@@ -33,6 +33,7 @@
 	import { SimpleOcrController } from '#lib/simple/controller.svelte.ts';
 	import type { NormalizedRect, SimpleCopyMode, SimpleTurn } from '#lib/simple/types.ts';
 	import { createMediaIngestionHandlers } from '#lib/media/dom-input.ts';
+	import { getCanonicalUrl } from '#lib/site.ts';
 	import { themeStore } from '#lib/theme.svelte.ts';
 	import { toastStore } from '#lib/ui/toast.svelte.ts';
 
@@ -125,18 +126,7 @@
 		name="description"
 		content="Mobile-first quick math OCR mode: snap or upload an equation, optionally crop, and copy clean KaTeX-rendered LaTeX."
 	/>
-	<link rel="canonical" href="https://deriv.sagb.dev/simple" />
-	<meta property="og:url" content="https://deriv.sagb.dev/simple" />
-	<meta property="og:title" content="Deriv — Quick Math OCR" />
-	<meta
-		property="og:description"
-		content="Snap or upload a math equation, optionally crop, and copy clean KaTeX-rendered LaTeX with in-browser ONNX, Ollama, or BYOK."
-	/>
-	<meta name="twitter:title" content="Deriv — Quick Math OCR" />
-	<meta
-		name="twitter:description"
-		content="Snap or upload a math equation, optionally crop, and copy clean KaTeX-rendered LaTeX with in-browser ONNX, Ollama, or BYOK."
-	/>
+	<link rel="canonical" href={getCanonicalUrl('/simple')} />
 </svelte:head>
 
 <div class="simple-shell" data-theme={themeStore.resolvedTheme}>

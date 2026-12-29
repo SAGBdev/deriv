@@ -35,6 +35,9 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
 
+      # When migrating to the custom domain (deriv.sagb.dev):
+      # 1. Add static/CNAME containing "deriv.sagb.dev" (GitHub Pages will redirect sagbdev.github.io/deriv -> deriv.sagb.dev).
+      # 2. Set BASE_PATH to "" below (and update fallback OG URLs in src/app.html).
       - name: Build Static SPA
         env:
           BASE_PATH: /deriv
