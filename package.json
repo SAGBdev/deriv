@@ -1,6 +1,16 @@
 {
 	"name": "deriv",
 	"version": "0.6.0",
+	"description": "Client-side infinite math scratchpad and mobile-first quick OCR workspace with in-browser ONNX, Ollama, BYOK, and live KaTeX.",
+	"license": "AGPL-3.0-only",
+	"homepage": "https://deriv.sagb.dev",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/SAGBdev/deriv.git"
+	},
+	"bugs": {
+		"url": "https://github.com/SAGBdev/deriv/issues"
+	},
 	"private": true,
 	"type": "module",
 	"engines": {
