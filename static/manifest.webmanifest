@@ -28,6 +28,22 @@
 			"purpose": "maskable"
 		}
 	],
+	"screenshots": [
+		{
+			"src": "./screenshots/canvas-mode.png",
+			"sizes": "2560x1600",
+			"type": "image/png",
+			"form_factor": "wide",
+			"label": "Deriv infinite math scratchpad with live KaTeX preview"
+		},
+		{
+			"src": "./screenshots/simple-mode.png",
+			"sizes": "840x1688",
+			"type": "image/png",
+			"form_factor": "narrow",
+			"label": "Deriv mobile Quick OCR mode with camera capture and LaTeX output"
+		}
+	],
 	"shortcuts": [
 		{
 			"name": "Canvas Scratchpad",

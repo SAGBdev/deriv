@@ -1,6 +1,7 @@
 export const SHELL_CACHE_PREFIX = 'deriv-shell-';
 
 const NON_PRECACHEABLE_STATIC_SUFFIXES = ['/_headers', '/robots.txt', '/og-image.png'];
+const NON_PRECACHEABLE_STATIC_SEGMENTS = ['/screenshots/'];
 
 export type FetchStrategy =
 	'bypass' | 'cache-first' | 'network-first-navigate' | 'network-first-asset';
@@ -14,7 +15,10 @@ export function isObsoleteShellCache(cacheName: string, currentCacheName: string
 }
 
 export function isPrecacheableAssetPath(pathname: string): boolean {
-	return !NON_PRECACHEABLE_STATIC_SUFFIXES.some((suffix) => pathname.endsWith(suffix));
+	return (
+		!NON_PRECACHEABLE_STATIC_SUFFIXES.some((suffix) => pathname.endsWith(suffix)) &&
+		!NON_PRECACHEABLE_STATIC_SEGMENTS.some((segment) => pathname.includes(segment))
+	);
 }
 
 export function normalizeBasePath(basePath: string): string {

@@ -25,9 +25,12 @@ describe('service-worker-policy', () => {
 		expect(isPrecacheableAssetPath('/_headers')).toBe(false);
 		expect(isPrecacheableAssetPath('/robots.txt')).toBe(false);
 		expect(isPrecacheableAssetPath('/og-image.png')).toBe(false);
+		expect(isPrecacheableAssetPath('/screenshots/canvas-mode.png')).toBe(false);
+		expect(isPrecacheableAssetPath('/deriv/screenshots/simple-mode.png')).toBe(false);
 		expect(isPrecacheableAssetPath('/subpath/_headers')).toBe(false);
 		expect(isPrecacheableAssetPath('/manifest.webmanifest')).toBe(true);
 		expect(isPrecacheableAssetPath('/icons/icon-192.png')).toBe(true);
+		expect(isPrecacheableAssetPath('/icons/apple-touch-icon.png')).toBe(true);
 		expect(isPrecacheableAssetPath('/_app/immutable/entry/app.js')).toBe(true);
 	});
 
