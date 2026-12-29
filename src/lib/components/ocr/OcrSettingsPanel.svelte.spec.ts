@@ -299,4 +299,27 @@ describe('OcrSettingsPanel', () => {
 			expect(keyInput?.placeholder).toBe('sk-…');
 		});
 	});
+
+	it('renders the About & Privacy section with version, GitHub source link, and privacy summary', async () => {
+		const settings = new OcrSettingsStore();
+		const cache = new OnnxModelCacheStore();
+
+		await render(OcrSettingsPanel, {
+			settings,
+			cache,
+			onFlushCache: vi.fn(),
+			onClose: vi.fn()
+		});
+
+		const about = document.querySelector('#ocr-settings-panel section[aria-label="About Deriv"]');
+		expect(about).not.toBeNull();
+		expect(about?.textContent).toContain(`Deriv v${__APP_VERSION__}`);
+		expect(about?.textContent).toContain('AGPL-3.0');
+		expect(about?.textContent).toContain('Canvas data and API keys stay in this browser.');
+
+		const link = about?.querySelector<HTMLAnchorElement>('a.about-link');
+		expect(link?.getAttribute('href')).toBe('https://github.com/SAGBdev/deriv');
+		expect(link?.getAttribute('target')).toBe('_blank');
+		expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+	});
 });

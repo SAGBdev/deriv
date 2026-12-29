@@ -114,6 +114,27 @@
 		{/if}
 
 		{@render extraSections?.()}
+
+		<section class="about-section" aria-label="About Deriv">
+			<p class="about-meta">
+				<span>Deriv v{__APP_VERSION__}</span>
+				<span aria-hidden="true">·</span>
+				<span>AGPL-3.0</span>
+				<span aria-hidden="true">·</span>
+				<a
+					class="about-link"
+					href="https://github.com/SAGBdev/deriv"
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					Source on GitHub
+				</a>
+			</p>
+			<p class="about-privacy">
+				Canvas data and API keys stay in this browser. External requests go only to your chosen OCR
+				provider or Hugging Face for model weights.
+			</p>
+		</section>
 	</div>
 
 	{#if footer}
@@ -166,6 +187,43 @@
 
 	.field select {
 		background: var(--md-sys-color-surface-container);
+	}
+
+	.about-section {
+		display: flex;
+		flex-direction: column;
+		gap: var(--md-sys-space-1);
+		padding-block-start: var(--md-sys-space-3);
+		border-block-start: 1px solid var(--md-sys-color-outline-variant);
+		font-size: var(--text-xs);
+		line-height: var(--leading-normal);
+		color: var(--md-sys-color-on-surface-subtle);
+	}
+
+	.about-meta {
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--md-sys-space-1-5);
+		color: var(--md-sys-color-on-surface-variant);
+	}
+
+	.about-link {
+		color: var(--md-sys-color-primary);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		border-radius: var(--md-sys-shape-corner-extra-small);
+	}
+
+	.about-link:focus-visible {
+		outline: 2px solid var(--md-sys-color-primary);
+		outline-offset: 2px;
+	}
+
+	.about-privacy {
+		margin: 0;
+		text-wrap: pretty;
 	}
 
 	.settings-footer {
