@@ -10,15 +10,9 @@ Client-side infinite math scratchpad and mobile-first quick OCR workspace with h
 
 Infinite math scratchpad for desktop, tablet, and stylus: smooth pressure-sensitive handwriting, pasted/dropped screenshots, region capture boxes, live KaTeX preview, inline LaTeX editing, docked/resizable inspector, and automatic IndexedDB persistence.
 
-![Deriv Canvas Mode](./docs/screenshots/canvas-mode.png)
-
 ### Simplified Mode (`/simple`)
 
 Mobile-first, ephemeral conversation-style UX for fast one-off math recognition: native camera capture or upload, quick preview with optional drag-to-crop, live OCR progress with cancellation, KaTeX preview, inline LaTeX editing, and one-tap `$$…$$` copy.
-
-<p align="center">
-  <img src="./docs/screenshots/simple-mode.png" alt="Deriv Simplified Mode on mobile" width="320" />
-</p>
 
 ## Install as a PWA (Offline Support)
 
