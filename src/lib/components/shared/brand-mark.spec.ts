@@ -27,7 +27,7 @@ describe('BrandMark parity with logo.svg', () => {
 		const brandMark = extractSvgGeometry(readFileSync(BRAND_MARK_PATH, 'utf-8'));
 		const logoSvg = extractSvgGeometry(readFileSync(LOGO_SVG_PATH, 'utf-8'));
 
-		expect(brandMark.viewBox).toBe('0 0 170 64');
+		expect(brandMark.viewBox).toBe('0 0 167 64');
 		expect(brandMark.paths.length).toBeGreaterThan(0);
 		expect(brandMark).toEqual(logoSvg);
 	});
