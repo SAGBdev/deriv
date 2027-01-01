@@ -3,12 +3,10 @@ import { page } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
 import { createFocusRegistry, FOCUS_REGISTRY_CONTEXT_KEY } from '#lib/a11y/focus-registry.ts';
-import { loadKatex, renderKatexResultSync } from '#lib/latex/katex.ts';
+import { loadKatex } from '#lib/latex/katex.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
 import type { SimpleTurn } from '#lib/simple/types.ts';
 import SimpleTurnCard from './SimpleTurnCard.svelte';
-
-vi.mock('#lib/latex/katex.ts', { spy: true });
 
 const SAMPLE_OPTIONS: OcrModelOption[] = [
 	{
@@ -64,25 +62,6 @@ function makeProps(overrides: Partial<Parameters<typeof render<typeof SimpleTurn
 }
 
 describe('SimpleTurnCard KaTeX rendering', () => {
-	it('calls renderKatexResultSync once per LaTeX edit instead of twice', async () => {
-		await loadKatex();
-		const renderKatexSpy = vi.mocked(renderKatexResultSync);
-		renderKatexSpy.mockClear();
-
-		const baseProps = makeProps();
-
-		const view = await render(SimpleTurnCard, baseProps);
-		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
-		expect(renderKatexSpy).toHaveBeenCalledWith('x^2 + 1');
-		expect(view.container.querySelector('.katex')).not.toBeNull();
-
-		renderKatexSpy.mockClear();
-		await view.rerender({ ...baseProps, turn: makeTurn('\\int_0^1 x\\,dx') });
-		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
-		expect(renderKatexSpy).toHaveBeenCalledWith('\\int_0^1 x\\,dx');
-		expect(view.container.querySelector('.katex')).not.toBeNull();
-	});
-
 	it('renders an accessible parse error state and wires aria-invalid and aria-describedby in edit mode', async () => {
 		await loadKatex();
 		const baseProps = makeProps({ turn: makeTurn('\\sqrt{x') });

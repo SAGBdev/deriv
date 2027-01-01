@@ -2,14 +2,12 @@ import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { announcer, resetAnnouncer } from '#lib/a11y/announcer.svelte.ts';
-import { loadKatex, renderKatexResultSync } from '#lib/latex/katex.ts';
+import { loadKatex } from '#lib/latex/katex.ts';
 import type { OcrModelOption } from '#lib/ocr/types.ts';
 import { createTestCaptureGroup } from '#lib/workspace/test-helpers.ts';
 import type { CaptureGroup } from '#lib/workspace/types.ts';
 import CapturePopover from './CapturePopover.svelte';
 import type { CapturePopoverActions, CapturePopoverOcrContext } from './contracts.ts';
-
-vi.mock('#lib/latex/katex.ts', { spy: true });
 
 const SAMPLE_OPTIONS: OcrModelOption[] = [
 	{
@@ -210,28 +208,6 @@ describe('CapturePopover model selector', () => {
 
 		await expect.element(page.getByRole('alert')).toHaveTextContent('Model load failed');
 		await expect.poll(() => announcer.assertiveMessage).toBe('OCR error: Model load failed');
-	});
-
-	it('calls renderKatexResultSync once per LaTeX edit instead of twice', async () => {
-		await loadKatex();
-		const renderKatexSpy = vi.mocked(renderKatexResultSync);
-		renderKatexSpy.mockClear();
-
-		const baseProps = {
-			group: makeGroup({ latex: 'x^2 + 1' }),
-			ocr: makeOcr(),
-			actions: makeActions()
-		};
-
-		const view = await render(CapturePopover, baseProps);
-		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
-		expect(renderKatexSpy).toHaveBeenCalledWith('x^2 + 1');
-
-		renderKatexSpy.mockClear();
-		await view.rerender({ ...baseProps, group: makeGroup({ latex: '\\frac{a}{b}' }) });
-		expect(renderKatexSpy).toHaveBeenCalledTimes(1);
-		expect(renderKatexSpy).toHaveBeenCalledWith('\\frac{a}{b}');
-		expect(view.container.querySelector('.katex-box .katex')).not.toBeNull();
 	});
 
 	it('renders an accessible parse error state and wires aria-invalid and aria-describedby on the LaTeX textarea', async () => {

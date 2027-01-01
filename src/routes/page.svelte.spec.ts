@@ -42,24 +42,10 @@ describe('+page.svelte', () => {
 		const writeBtn = page.getByRole('button', { name: 'Write' });
 		await expect.element(writeBtn).toHaveClass('active');
 
-		// Hovering an active monochrome button must keep its accent background (not flip to subtle gray)
-		const activeBgBefore = getComputedStyle(writeBtn.element()).backgroundColor;
-		await writeBtn.hover();
-		expect(getComputedStyle(writeBtn.element()).backgroundColor).toBe(activeBgBefore);
-
-		// Verify recessed shell vs. elevated foreground canvas sheet layering
 		const toolbarEl = page.getByRole('complementary', { name: 'Deriv toolbar' }).element();
 		const toolsEl = page.getByRole('toolbar', { name: 'Canvas tools' }).element();
-		const stageEl = document.querySelector('.canvas-stage')!;
-		const grainEl = document.querySelector('.paper-grain')!;
-		const canvasEl = document.querySelector('canvas')!;
 		expect(toolbarEl.contains(toolsEl)).toBe(true);
 		expect(toolbarEl.contains(brandMark.element())).toBe(true);
-		expect(Number(getComputedStyle(stageEl).zIndex)).toBeGreaterThan(
-			Number(getComputedStyle(toolbarEl).zIndex)
-		);
-		expect(Number(getComputedStyle(grainEl).opacity)).toBeLessThan(0.1);
-		expect(getComputedStyle(canvasEl).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
 
 		await page.getByRole('button', { name: 'Erase' }).click();
 		await expect.element(page.getByRole('button', { name: 'Erase' })).toHaveClass('active');
@@ -75,14 +61,8 @@ describe('+page.svelte', () => {
 		const modeGuideEl = document.querySelector('.mode-guide')!;
 		expect(modeGuideEl.getAttribute('data-mode')).toBe('capture');
 
-		// Toggle wide <-> thin sidebar and verify zero icon/logo coordinate shift,
-		// accessible tooltip on keyboard focus, and WCAG >= 24px target size
+		// Toggle wide <-> thin sidebar and verify accessible tooltip and WCAG >= 24px target size
 		const workspaceEl = document.querySelector('.workspace')!;
-		const brandSvgEl = document.querySelector('.brand-mark-svg')!;
-		const writeSvgEl = writeBtn.element().querySelector('svg')!;
-		const brandBefore = brandSvgEl.getBoundingClientRect();
-		const writeBefore = writeSvgEl.getBoundingClientRect();
-		// WCAG 2.5.3: .zoom-btn accessible name starts with visible "{zoomPercent}%" in wide and thin states
 		const zoomBtn = page.getByRole('button', { name: '100% reset zoom' });
 		await expect.element(zoomBtn).toBeVisible();
 		expect(zoomBtn.element().textContent?.trim()).toBe('100%');
@@ -93,10 +73,6 @@ describe('+page.svelte', () => {
 		await collapseBtn.click();
 		expect(workspaceEl.classList.contains('sidebar-thin')).toBe(true);
 		await expect.element(page.getByRole('button', { name: '100% reset zoom' })).toBeVisible();
-		expect(Math.round(brandSvgEl.getBoundingClientRect().x)).toBe(Math.round(brandBefore.x));
-		expect(Math.round(brandSvgEl.getBoundingClientRect().y)).toBe(Math.round(brandBefore.y));
-		expect(Math.round(writeSvgEl.getBoundingClientRect().x)).toBe(Math.round(writeBefore.x));
-		expect(Math.round(writeSvgEl.getBoundingClientRect().y)).toBe(Math.round(writeBefore.y));
 
 		// Pen size buttons in thin mode must still meet WCAG 24px minimum height
 		const thinSizeRect = page

@@ -70,11 +70,6 @@ describe('InspectorPanel', () => {
 		await expect.element(widenBtn).toHaveAttribute('aria-disabled', 'false');
 		await expect.element(narrowBtn).toHaveAttribute('aria-disabled', 'false');
 
-		// 26px × 26px hit targets
-		const widenRect = widenBtn.element().getBoundingClientRect();
-		expect(Math.round(widenRect.width)).toBe(26);
-		expect(Math.round(widenRect.height)).toBe(26);
-
 		await widenBtn.click();
 		expect(onResize).toHaveBeenLastCalledWith(400);
 

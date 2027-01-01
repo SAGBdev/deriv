@@ -40,7 +40,7 @@ Follow this loop on every task so changes stay safe and predictable without need
    - **Secrets & Privacy**: BYOK API keys and user canvas data live strictly on the client. Never hardcode credentials, log API keys, or send user data to unintended endpoints.
 
 3. **Test Changes**
-   - Add or update tests alongside behavior changes (`expect.requireAssertions` is enabled — every test must execute at least one `expect(...)`).
+   - Add or update tests alongside behavior changes (`expect.requireAssertions` is enabled — every test must execute at least one `expect(...)`), following the testing philosophy in [`SPEC.md`](./SPEC.md) (`## 5. Engineering, UI & Verification Guardrails` → `Tests & verification`).
    - **Pure TS / logic tests**: `src/**/*.spec.ts` (runs in the `server` / Node Vitest project).
    - **Component / browser DOM tests**: `src/**/*.svelte.spec.ts` (runs in headless Chromium via `vitest-browser-svelte` + Playwright).
 
