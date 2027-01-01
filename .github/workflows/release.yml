@@ -6,42 +6,42 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        with:
-          version: 12.23.0
+      - name: Verify tag matches package.json version
+        id: version
+        run: |
+          pkg_version="$(jq -r '.version' package.json)"
+          expected="v${pkg_version}"
+          if [ "${GITHUB_REF_NAME}" != "${expected}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version (${expected})." >&2
+            exit 1
+          fi
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 26
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Typecheck (svelte-check)
-        run: pnpm check
-
-      - name: Lint & Format Check
-        run: pnpm lint
+      - uses: ./.github/actions/setup
 
       - name: Build Static SPA
         run: pnpm build
-
-      - name: Unit & Browser Component Tests
-        run: pnpm test
 
       - name: Package static bundle
         run: tar -czf "deriv-${GITHUB_REF_NAME}-static.tar.gz" -C build .
@@ -50,7 +50,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            "deriv-${GITHUB_REF_NAME}-static.tar.gz" \
-            --title "Deriv ${GITHUB_REF_NAME}" \
+          args=(
+            "${GITHUB_REF_NAME}"
+            "deriv-${GITHUB_REF_NAME}-static.tar.gz"
+            --title "Deriv ${GITHUB_REF_NAME}"
             --generate-notes
+          )
+          if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          gh release create "${args[@]}"

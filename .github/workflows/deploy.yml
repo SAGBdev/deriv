@@ -1,7 +1,9 @@
 name: Deploy to GitHub Pages
 
 on:
-  push:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -14,41 +16,94 @@ concurrency:
 
 jobs:
   build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      should_deploy: ${{ steps.changes.outputs.should_deploy }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        with:
-          version: 12.23.0
+      - name: Check if deployable files changed
+        id: changes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 26
-          cache: pnpm
+          last_sha=""
+          while IFS= read -r row; do
+            dep_id="${row%% *}"
+            dep_sha="${row#* }"
+            state="$(gh api "repos/${GITHUB_REPOSITORY}/deployments/${dep_id}/statuses?per_page=1" --jq '.[0].state // ""' 2>/dev/null || true)"
+            if [ "$state" = "success" ]; then
+              last_sha="$dep_sha"
+              break
+            fi
+          done < <(gh api "repos/${GITHUB_REPOSITORY}/deployments?environment=github-pages&per_page=5" --jq '.[] | "\(.id) \(.sha)"' 2>/dev/null || true)
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          if [ -z "$last_sha" ] || ! git cat-file -e "${last_sha}^{commit}" 2>/dev/null; then
+            echo "No prior successful deployment SHA in history; deploying."
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          changed="$(git diff --name-only "$last_sha" HEAD)"
+          if [ -z "$changed" ]; then
+            echo "No file changes since last deployed commit (${last_sha}); skipping deploy."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          deployable="$(printf '%s\n' "$changed" | grep -Ev '(^|/)(README|CHANGELOG|CONTRIBUTING|SECURITY|SPEC|AGENTS)\.md$|^docs/|^LICENSE$|^\.githooks/|^\.github/dependabot\.yml$|^\.github/workflows/release\.yml$' || true)"
+          if [ -n "$deployable" ]; then
+            echo "Deployable files changed since ${last_sha}:"
+            printf '%s\n' "$deployable"
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only docs/non-deploy files changed since ${last_sha}; skipping deploy."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.changes.outputs.should_deploy == 'true'
+        uses: ./.github/actions/setup
 
       - name: Setup Pages
+        if: steps.changes.outputs.should_deploy == 'true'
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
 
       # When migrating to the custom domain (deriv.sagb.dev):
       # 1. Add static/CNAME containing "deriv.sagb.dev" (GitHub Pages will redirect sagbdev.github.io/deriv -> deriv.sagb.dev).
       # 2. Set BASE_PATH to "" below (and update fallback OG URLs in src/app.html).
       - name: Build Static SPA
+        if: steps.changes.outputs.should_deploy == 'true'
         env:
           BASE_PATH: /deriv
         run: pnpm build
 
       - name: Upload Pages artifact
+        if: steps.changes.outputs.should_deploy == 'true'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: build
 
   deploy:
+    needs: build
+    if: needs.build.outputs.should_deploy == 'true'
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write
@@ -56,7 +111,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
